@@ -35,17 +35,18 @@ export class Sky {
         return textureLod(t, uv, 0.0);
       #endif
       }
-      // Cirros: velo alto y deshilachado. x = opacidad, y = lejanía
-      vec2 cirrus(vec3 d){
-        const float R = 6.371e6; float y = d.y, tc = R * (-y + sqrt(y * y + 14000.0 / R)); vec2 q = d.xz * tc / 52000.0 + uCielo * 0.7;
+      // Cirros: velo alto y deshilachado. Las hebras se leen con el tamaño real del píxel: junto al horizonte se funden en vez de motear.
+      vec4 hebra(vec2 q, vec2 gx, vec2 gy, vec2 s, vec2 o){ return textureGrad(uNoiseT, q * s + o, gx * s, gy * s); }
+      vec2 cirroXZ(vec3 d, out float tc){ const float R = 6.371e6; float y = max(d.y, 0.004); tc = R * (-y + sqrt(y * y + 14000.0 / R)); return d.xz * tc / 52000.0 + uCielo * 0.7; }
+      vec2 cirrus(vec2 q, vec2 gx, vec2 gy, float y, float tc){ // x = opacidad, y = lejanía
         vec2 wv = vec2(textureLod(uNoiseT, q * 0.31, 3.5).g + textureLod(uNoiseT, q * 0.83 + 0.21, 4.0).r * 0.5, textureLod(uNoiseT, q * 0.31 + 0.4, 3.5).r + textureLod(uNoiseT, q * 0.83 + 0.66, 4.0).b * 0.5) - 0.75; // solo curvas amplias: hebras largas, no onduladas
-        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.12);
-        float s0 = textureLod(uNoiseT, q * vec2(0.55, 0.9) + 0.17, 0.0).g, s1 = textureLod(uNoiseT, q * vec2(0.8, 2.3), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.0, 6.5) + wv * 0.05, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(1.35, 19.0) + wv * 0.05, 0.0).b, s4 = textureLod(uNoiseT, q * vec2(2.3, 49.0) + wv * 0.09, 0.0).a;
-        float m = s0 * 0.34 + s1 * 0.36 + s2 * 0.24 + s3 * 0.14, h = smoothstep(0.5, 0.86, m);
-        return vec2(h * 0.62 * (0.50 + 0.62 * s3 + 0.30 * s4) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
+        const mat2 G = mat2(0.86, 0.5, -0.5, 0.86); q = G * (q + wv * 0.12); gx = G * gx * 0.8; gy = G * gy * 0.8;
+        float s0 = hebra(q, gx, gy, vec2(0.55, 0.9), vec2(0.17)).g, s1 = hebra(q, gx, gy, vec2(0.8, 2.3), vec2(0.0)).r, s2 = hebra(q, gx, gy, vec2(1.0, 5.6), wv * 0.05).g, s3 = hebra(q, gx, gy, vec2(1.5, 13.0), wv * 0.07).b, s4 = hebra(q, gx, gy, vec2(3.1, 24.0), wv * 0.11 + 0.3).b;
+        float m = s0 * 0.36 + s1 * 0.38 + s2 * 0.24 + s3 * 0.09, h = smoothstep(0.49, 0.88, m), velo = smoothstep(0.42, 0.78, s0 * 0.55 + s1 * 0.45);
+        return vec2((h * 0.62 * (0.66 + 0.42 * s3 + 0.24 * (s4 - 0.5)) + velo * velo * 0.09) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
       }
       void main(){
-        vec3 d = normalize(vD);
+        vec3 d = normalize(vD); float tc; vec2 cq = cirroXZ(d, tc), cx = dFdx(cq), cy = dFdy(cq);
         vec3 c = skyBase(d);
         float up = max(d.y, 0.0);
         // Nubes con volumen, ya calculadas en la cúpula: r = sol, g = luz del cielo, b = lejanía, a = opacidad
@@ -57,7 +58,7 @@ export class Sky {
           uv += (f * 0.0016 + g * 0.0009) * vec2(1.0 / max(0.35, sqrt(1.0 - d.y * d.y)), 1.8);
           k = mix(dome(uDome0, uv), dome(uDome1, uv), uDomeK);
           if (k.a > 0.001) { float er = 0.06 + 0.60 * abs(n1.g - 0.5) + 0.50 * abs(n2.r - 0.5), a = smoothstep(er, er + 0.62, k.a); k.rg *= a / k.a; k.a = a; }
-          vec2 ci = cirrus(d) * vec2(1.0 - k.a, 1.0); float A = k.a + ci.x; k.b = (k.b * k.a + ci.y * ci.x) / max(A, 1e-3); k.r += ci.x * 0.80; k.g += ci.x * 0.55; k.a = A; k *= fade;
+          vec2 ci = cirrus(cq, cx, cy, d.y, tc) * vec2(1.0 - k.a, 1.0); float A = k.a + ci.x; k.b = (k.b * k.a + ci.y * ci.x) / max(A, 1e-3); k.r += ci.x * 0.80; k.g += ci.x * 0.55; k.a = A; k *= fade;
         }
         float clr = (1.0 - k.a) * (1.0 - k.a);
         // Estrellas y vía láctea

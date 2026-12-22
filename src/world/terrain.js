@@ -214,7 +214,8 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     // De cerca: aristas menudas, fisuras y grano de la piedra.
     float n0 = 1.0 - smoothstep(14.0, 55.0, d); vec3 w0 = pow(abs(mix(nb, nc, 0.85)), vec3(4.0)); w0 /= w0.x + w0.y + w0.z; vec4 r0 = n0 > 0.0 ? rockTri(wp * vec3(1.0, 1.25, 1.0) + 3.0, w0, dx, dy, 0.52) : vec4(0.5);
 #else
-    const float n0 = 0.0; const vec4 r0 = vec4(0.5); vec3 w0 = w;
+    float n0 = 1.0 - smoothstep(9.0, 34.0, d); vec3 w0 = w; vec4 r0 = vec4(0.5); // en baja, una sola lectura por la cara que manda
+    if (n0 > 0.0) { vec3 a = abs(nb); r0 = a.y > max(a.x, a.z) ? textureGrad(uRockT, wp.xz * 0.52, dx.xz * 0.52, dy.xz * 0.52) : a.x > a.z ? textureGrad(uRockT, wp.zy * 0.52, dx.zy * 0.52, dy.zy * 0.52) : textureGrad(uRockT, wp.xy * 0.52, dx.xy * 0.52, dy.xy * 0.52); }
 #endif
     float n00 = 1.0 - smoothstep(3.0, 14.0, d); vec4 rf0 = vec4(0.5);
 #if HQ
@@ -241,7 +242,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     rc = mix(rc, rc * vec3(0.74, 0.84, 0.98), smoothstep(0.50, 0.25, strat) * 0.65);
     rc *= mix(1.0, 0.52, smoothstep(0.55, 0.74, run) * smoothstep(0.85, 0.45, nb.y));
     // Líquenes: manchas pequeñas, amarillentas y negruzcas, que solo se aprecian de cerca.
-    if (n0 > 0.0) { // corros pequeños, gris verdoso los más y anaranjado alguno
+    if (HQ > 0 && n0 > 0.0) { // corros pequeños, gris verdoso los más y anaranjado alguno
       vec2 lp = vec2(wp.x + wp.y * 0.61, wp.z - wp.y * 0.53); float li = texture(uNoiseT, lp * 0.87).g + (texture(uNoiseT, lp * 0.061).g - 0.5) * 0.55 + (r0.a - 0.5) * 0.30;
       rc = mix(rc, mix(vec3(0.225, 0.232, 0.180), vec3(0.260, 0.150, 0.048), smoothstep(0.58, 0.64, texture(uNoiseT, lp.yx * 0.19 + 0.4).r)), smoothstep(0.725, 0.785, li + (rf0.a - 0.5) * 0.20 * n00) * 0.44 * n0); rc *= 1.0 - 0.35 * smoothstep(0.34, 0.24, li) * n0;
     }
@@ -300,18 +301,16 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     spec = mix(spec, 1.0 * (1.0 - dust * 0.94), ice);
     glit *= 1.0 - ice * (1.0 - dust * dust);
   }
-  // --- Bosque lejano: a partir de donde ya no se dibujan árboles
-  float far = smoothstep(uFocus.y, uFocus.z, d) * sat(m.b * 1.35);
+  // --- Bosque lejano: a partir de donde ya no se dibujan árboles. Mismo tono medio que los de verdad: copas nevadas que se hacen sombra unas a otras.
+  float far = smoothstep(uFocus.y, uFocus.z, d) * sat(m.b * 1.35), copa = 0.0;
   ao *= 1.0 - 0.30 * m.b;
   if (far > 0.0) {
     vec2 q = wp.xz; // copas sueltas: grano de ~9 m que se funde al alejarse
-    float a1 = texture(uNoiseT, q * 0.0071).b, a2 = texture(uNoiseT, q.yx * 0.0193).b, a3 = texture(uNoiseT, q * 0.0013).g;
-    float ft = 1.0 - 0.60 * smoothstep(2200.0, 7000.0, d), g = 0.5 + (a1 * 0.5 + a2 * 0.5 - 0.5) * ft, a4 = texture(uNoiseT, q.yx * 0.0034 + 0.2).b, edge = 1.0 - smoothstep(0.45, 0.95, m.b), cov = smoothstep(0.36, 0.56, m.b * 1.45 - (g - 0.5) * mix(1.5, 2.6, edge) - (a3 - 0.5) * 0.7 - (a4 - 0.5) * 1.5 * edge);
-    vec3 fc = mix(vec3(0.034, 0.048, 0.044), vec3(0.200, 0.222, 0.228), smoothstep(0.40, 0.82, g + (a3 - 0.5) * 0.35));
-    alb = mix(alb, fc, far * cov);
-    n = normalize(mix(n, normalize(n + vec3((a1 - 0.5) * 1.6, 0.0, (a2 - 0.5) * 1.6) * ft), far * cov));
-    ao *= 1.0 - 0.30 * far * cov * smoothstep(0.62, 0.36, g);
-    glit *= 1.0 - far;
+    float a1 = texture(uNoiseT, q * 0.0071).b, a2 = texture(uNoiseT, q.yx * 0.0193).b, a3 = texture(uNoiseT, q * 0.0013).g, a4 = texture(uNoiseT, q.yx * 0.0034 + 0.2).b;
+    float ft = 1.0 - 0.60 * smoothstep(2200.0, 7000.0, d), g = (a1 + a2 - 1.0) * ft, edge = 1.0 - smoothstep(0.45, 0.95, m.b), cov = smoothstep(0.36, 0.56, m.b * 1.45 - g * mix(0.75, 1.3, edge) - (a3 - 0.5) * 0.7 - (a4 - 0.5) * 1.5 * edge);
+    copa = far * cov; vec3 fc = mix(vec3(0.245, 0.300, 0.300), vec3(0.330, 0.382, 0.390), smoothstep(0.0, 0.35, V.y)) * max(1.0 + g * 2.2 + (a3 - 0.5) * 0.35, 0.15);
+    alb = mix(alb, fc, copa); n = normalize(mix(n, nb, copa * 0.7)); glit *= 1.0 - far;
+    copa *= 1.0 - sat(0.40 + g * 0.6 + 0.27 * dot(V.xz, uSunDir.xz)); // parte del sol que se queda en las copas de delante
   }
 
   // --- Luz
@@ -320,7 +319,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   if (sun > 0.001 && d < 420.0) sun *= castShadow(wp, nb);
   // Más allá de las sombras dibujadas, el suelo del bosque queda en la penumbra media que darían los árboles.
   if (m.b > 0.02) { float fz = smoothstep(260.0, 640.0, d) * (1.0 - far); sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
-  sun *= smoothstep(-0.08, 0.10, nbl) * tapa;
+  sun *= smoothstep(-0.08, 0.10, nbl) * tapa * (1.0 - copa);
   float dif = sat((ndl + 0.10) / 1.10);
   dif = mix(dif * mix(0.66, 1.0, dif), sat(ndl), rock);
   // Las paredes reciben de vuelta el sol que rebota en la nieve de enfrente: su sombra es gris y con detalle, no negra.
