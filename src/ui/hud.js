@@ -55,7 +55,7 @@ export class Hud {
   }
   _build(k, h) {
     const B = {
-      race: `<p class="big">${h.pos ? '<b id="r-p"></b><i id="r-o"></i>' : ''}<span id="r-t"></span></p><p class="sub"><span id="r-g"></span><span id="r-pen" class="bad"></span></p>`,
+      race: `<p class="big">${h.pos ? '<b id="r-p"></b><i id="r-o"></i>' : ''}<span id="r-t"></span></p><p class="sub"><span id="r-g"></span><span id="r-pen" class="bad"></span><b id="r-d" class="dif"></b></p>`,
       score: `<p class="big"><b id="r-s"></b><i>puntos</i></p>${this._goalBar('r-b')}<p class="sub"><span id="r-l"></span></p>`,
       air: `<p class="big"><b id="r-s"></b><i>mejor</i></p>${this._goalBar('r-b')}<p class="sub"><span id="r-l"></span></p>`,
       prox: `<p class="big"><b id="r-s"></b><i>puntos</i></p>${this._goalBar('r-b')}<p class="sub"><span id="r-l"></span></p>`,
@@ -70,7 +70,7 @@ export class Hud {
   _event(h) {
     if (this.kind !== h.kind) this._build(h.kind, h); const r = this.r;
     switch (h.kind) {
-      case 'race': if (r.p) { txt(r.p, h.pos + '.º'); txt(r.o, `de ${h.of}`); } txt(r.t, clock(h.time)); txt(r.g, h.gates ? `Puerta ${h.gate}/${h.gates}` : ''); txt(r.pen, h.pen ? `+${h.pen} s` : ''); break;
+      case 'race': if (r.p) { txt(r.p, h.pos + '.º'); txt(r.o, `de ${h.of}`); } txt(r.t, clock(h.time)); txt(r.g, h.gates ? `Puerta ${h.gate}/${h.gates}` : ''); txt(r.pen, h.pen ? `+${h.pen} s` : ''); txt(r.d, h.dif === null ? '' : `${h.dif > 0 ? '+' : '−'}${Math.abs(h.dif).toFixed(2).replace('.', ',')}`); cls(r.d, 'mal', h.dif > 0); break;
       case 'score': txt(r.s, num(h.score)); this._goal(r.b, h.score, h.goals); txt(r.l, `Quedan ${clock(h.left, false)}`); cls(r.l, 'bad', h.left < 10); break;
       case 'air': txt(r.s, num(h.best)); this._goal(r.b, h.best, h.goals); txt(r.l, `Intento ${h.n} de ${h.tries}`); break;
       case 'prox': txt(r.s, num(h.score)); this._goal(r.b, h.score, h.goals); txt(r.l, h.safe ? 'Puntos asegurados' : h.tip ? 'Abre el parapente' : h.prox < 26 ? `Pared a ${Math.round(h.prox)} m` : 'Acércate a la roca'); cls(r.l, 'bad', h.tip && !h.safe); break;
@@ -85,7 +85,7 @@ export class Hud {
       const L = h.list, me = L.findIndex((a) => a.me), n = L.length, rows = innerHeight < 480 || innerWidth < 620 ? 3 : 6, pick = new Set([0]); let a = me; pick.add(a); for (let d = 1; pick.size < Math.min(rows, n); d++) { if (me - d >= 0) pick.add(me - d); if (pick.size < rows && me + d < n) pick.add(me + d); }
       const P = L[me]; html(this.e.rank, [...pick].sort((x, y) => x - y).map((i) => { const b = L[i], g = b.prog - P.prog, t = i === me ? '' : b.done && P.done ? `${b.done > P.done ? '+' : '−'}${dec(Math.abs(b.done - P.done))} s` : b.done ? 'meta' : `${g > 0 ? '+' : '−'}${Math.abs(Math.round(g))} m`; return `<li class="${b.me ? 'yo' : ''}"><b>${i + 1}</b><span>${esc(b.name)}</span><i>${t}</i></li>`; }).join(''));
     }
-    if (h.dots) { const R = this.e.ruta; if (R._n !== h.dots.length) { R._n = h.dots.length; R.innerHTML = h.dots.map((d) => `<i class="${d[0] ? 'yo' : ''}"></i>`).join(''); } h.dots.forEach((d, i) => sty(R.children[i], '--k', clamp(d[1]).toFixed(4))); }
+    if (h.dots) { const R = this.e.ruta; if (R._n !== h.dots.length) { R._n = h.dots.length; R.innerHTML = h.dots.map((d) => `<i class="${d[0] === 2 ? 'fan' : d[0] ? 'yo' : ''}"></i>`).join(''); } h.dots.forEach((d, i) => sty(R.children[i], '--k', clamp(d[1]).toFixed(4))); }
     show(this.e.ruta, !!h.dots); show(this.e.rank, !!h.list);
   }
 

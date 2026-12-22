@@ -7,7 +7,8 @@ const PASO = 0.05, LIBRE = 90, PRUEBA = 260, LEJOS = 230 * 230;
 const MODOS = ['ground', 'air', 'grind', 'fly', 'foot', 'crash'], DEP = Object.keys(SPORTS);
 const NUM = ['w', 'yawOff', 'pitch', 'roll', 'cl', 'airT', 'charge', 'fuel', 'spin', 'flip', 'spinV', 'flipV', 'grabT', 'lean', 'skid', 'comp', 'tuck', 'beta', 'accel', 'dist', 'prox', 'phase', 'hop', 'canopy', 'agl', 'vT'];
 const INS = ['steer', 'fwd', 'mx', 'mz'], NIEVE = ['groom', 'rock', 'ice', 'pow'];
-const N0 = 18, N1 = N0 + NUM.length, N2 = N1 + INS.length, N3 = N2 + NIEVE.length, N = N3 + 5;
+const N0 = 18, N1 = N0 + NUM.length, N2 = N1 + INS.length, N3 = N2 + NIEVE.length;
+export const N = N3 + 5; // números por deportista: los cinco últimos son el tiempo hasta caer y cuatro enteros
 /** Planos que se pueden elegir a mano; «cine» los va mezclando solo. */
 export const PLANOS = [['cine', 'Cine'], ['fija', 'A pie de pista'], ['dron', 'Dron'], ['frente', 'De frente'], ['lado', 'Al lado'], ['casco', 'Casco'], ['libre', 'Libre']];
 
@@ -15,13 +16,13 @@ const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), e = V()
 const QUIETO = { camX: 0, camY: 0, zoom: 0, down: () => false };
 
 /** Guarda en A, desde o, lo que hace falta para volver a dibujar a alguien igual. */
-function guarda(r, A, o) {
+export function guarda(r, A, o) {
   const { p, v, q, B, n } = r; A[o] = p.x; A[o + 1] = p.y; A[o + 2] = p.z; A[o + 3] = v.x; A[o + 4] = v.y; A[o + 5] = v.z; A[o + 6] = q.x; A[o + 7] = q.y; A[o + 8] = q.z; A[o + 9] = q.w; A[o + 10] = B.x; A[o + 11] = B.y; A[o + 12] = B.z; A[o + 13] = B.w; A[o + 14] = n.x; A[o + 15] = n.y; A[o + 16] = n.z; A[o + 17] = r.yaw;
   for (let i = 0; i < NUM.length; i++) A[o + N0 + i] = r[NUM[i]] || 0; for (let i = 0; i < 4; i++) { A[o + N1 + i] = r.in[INS[i]] || 0; A[o + N2 + i] = r.sf[NIEVE[i]] || 0; }
   A[o + N3] = r.pred.T || 0; A[o + N3 + 1] = MODOS.indexOf(r.mode); A[o + N3 + 2] = DEP.indexOf(r.sport); A[o + N3 + 3] = r.grab || 0; A[o + N3 + 4] = (r.sw ? 1 : 0) | (r.boosting ? 2 : 0) | (r.sf.deck ? 4 : 0) | (r.in.jump ? 8 : 0) | (r.in.boost ? 16 : 0);
 }
 /** Pone a alguien entre dos instantes: k = 0..1, T = segundos que los separan. */
-function pon(r, A, o, B, u, k, T) {
+export function pon(r, A, o, B, u, k, T) {
   const mix = (i) => A[o + i] + (B[u + i] - A[o + i]) * k, same = A[o + N3 + 1] === B[u + N3 + 1] && A[o + N3 + 2] === B[u + N3 + 2], K = same ? k : 0; curva(A, o, B, u, k, T, r.p); r.v.set(mix(3), mix(4), mix(5)); r.speed = r.v.length();
   r.q.fromArray(A, o + 6).slerp(q0.fromArray(B, u + 6), k); r.B.fromArray(A, o + 10).slerp(q0.fromArray(B, u + 10), k); r.n.set(mix(14), mix(15), mix(16)).normalize(); r.yaw = A[o + 17] + wrapPi(B[u + 17] - A[o + 17]) * k;
   for (let i = 0; i < NUM.length; i++) r[NUM[i]] = A[o + N0 + i] + (B[u + N0 + i] - A[o + N0 + i]) * K; for (let i = 0; i < 4; i++) { r.in[INS[i]] = mix(N1 + i); r.sf[NIEVE[i]] = mix(N2 + i); }
@@ -59,7 +60,7 @@ export class Repeticion {
     const G = this.G, F = this.F; if (!this.ready) return false;
     const who = [null, ...G.bots], A = new Float32Array(who.length * N); who.forEach((x, i) => guarda(x ? x.r : G.player.r, A, i * N));
     this.vivo = { who, A, rag: who.map((x) => (x ? x.r : G.player.r).rag), gr: G.player.r.gr, hide: who.map((x) => (x ? x.slot : G.player.slot).hide), loose: who.map((x) => (x ? x.slot : G.player.slot).loose), orbit: G.cam.orbit, modo: G.cam.mode, tr: G.trails.t, hora: G.light.hour, rate: G.light.rate, men: G.run?.men?.list.map((o) => o.on), av: G.run?.av ? { ...G.run.av } : null };
-    this.T0 = F[0].t; this.T1 = F[F.length - 1].t; this.on = true; this.play = true; this.vel = 1; this.slow = 1; this.fin = false; G.cam.orbit = null; if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.trails.hold = true; G.light.rate = 0; G.frost = 0;
+    this.T0 = F[0].t; this.T1 = F[F.length - 1].t; this.on = true; this.play = true; this.vel = 1; this.slow = 1; this.fin = false; G.cam.orbit = null; if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.trails.hold = true; G.light.rate = 0; G.frost = 0; if (G.fan.slot) G.fan.slot.hide = true;
     // Saltos y vuelos largos: el realizador los conoce de antemano y coloca la cámara antes de que pasen.
     this.aires = []; let s = null; const m = (f) => MODOS[f.A[N3 + 1]]; for (const f of F) { const up = m(f) === 'air' || m(f) === 'grind'; if (up && !s) s = f.t; if (!up && s) { if (f.t - s > 0.55 && m(f) !== 'fly') this.aires.push({ a: s, b: f.t, T: f.t - s }); s = null; } }
     this.seek(this.T0 + 0.01); return true;

@@ -86,6 +86,14 @@ function digits() {
 // En primera persona brazos y manillar pasan pegados al ojo: a menos de medio metro la profundidad se comprime en vez de cortarse en el plano cercano.
 const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.999, projectionMatrix[3][2] * 2.0 - projectionMatrix[2][2], max(gl_Position.w, 0.0) * 2.0);';
 
+/** Trama de puntos para transparentar sin ordenar, y la silueta de luz del fantasma: azul por dentro, para que se vea sobre la nieve, y encendida en el contorno. */
+const SILUETA = /* glsl */ `
+float trama(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+void luz(float w){
+  float d = distance(vW, uCam), f = pow(1.0 - abs(dot(normalize(vN), normalize(uCam - vW))), 1.5); if (trama() > (w - 2.0) * smoothstep(1.0, 4.0, d) * (0.52 + 0.48 * f)) discard;
+  outColor = finish(applyFog(mix(vec3(0.015, 0.15, 0.80), vec3(0.25, 0.85, 1.40), f) * 1.15 / uExposure, vW), 1.0);
+}`;
+
 export class Skins {
   constructor(max = 56) {
     this.max = max; this.group = new THREE.Group(); this.parts = new Map();
@@ -114,6 +122,7 @@ export class Skins {
       fs: LIT + /* glsl */ `
       uniform sampler2D uPal, uClothT, uNumT;
       in vec3 vW, vN, vB, vG, vTx, vTy; in vec4 vX; in vec2 vO, vS; flat in ivec2 vI;
+      ${SILUETA}
       vec4 pal(int z){ return texelFetch(uPal, ivec2(z, vI.y), 0); }
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
       float px; // tamaño de un píxel en metros
@@ -126,7 +135,7 @@ export class Skins {
       ${membrane ? MEMBRANA : ''}
       void main(){
         int z = vI.x; float dc = distance(vW, uCam); vec3 Wn = vec3(0.0);
-        if (vX.w > 0.5 && dc < 2.1) { float k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
+        if (vX.w > 1.5) { luz(vX.w); return; } if (vX.w > 0.5 && dc < 2.1 && trama() > smoothstep(0.75, 2.1, dc)) discard;
         vec4 pc = pal(z > 13 ? 2 : z), pr = pal(15), pf = pal(14); vec3 b = vB, ac = lin(pal(10).rgb); A = lin(pc.rgb); G = normalize(vG); AO = vO.x; px = fwidth(b.x) + fwidth(b.y) + fwidth(b.z); px *= 0.5;
         vec3 g0 = G;
         ${membrane ? 'float side = gl_FrontFacing ? 1.0 : -1.0;' : 'const float side = 1.0;'}
@@ -268,7 +277,7 @@ export class Skins {
     });
     this.mat = make(false); this.matW = make(true);
     this.depth = mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
-      vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(put(position), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+      vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id) || texelFetch(uBones, ivec2(' + (W - 1) + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(put(position), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
   }
   /** Registra una prenda (una geometría). */
   add(key, geo, { membrane = false, shadow = true, main = true } = {}) {
@@ -359,9 +368,10 @@ export class Rigids {
         gl_Position = projectionMatrix * viewMatrix * w; ${CERCA}
       }`,
       fs: LIT + /* glsl */ `
-      in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}${cloth ? VELA : ''}
+      in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}
+      ${SILUETA}${cloth ? VELA : ''}
       void main(){
-        if (vM.w > 0.5) { float dc = distance(vW, uCam), k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
+        ${glow ? '' : 'if (vM.w > 1.5) { luz(vM.w); return; }'} if (vM.w > 0.5 && trama() > smoothstep(0.75, 2.1, distance(vW, uCam))) discard;
         vec3 n = normalize(vN);
         ${glow ? LLAMA : ''}
         ${cloth ? 'if (!gl_FrontFacing) n = -n;' : ''}
@@ -380,7 +390,7 @@ export class Rigids {
     m.frustumCulled = false; m.visible = false; m.renderOrder = kind === 'glow' ? 950 : 1;
     let s = null;
     if (shadow && kind !== 'glow') {
-      this.dm ||= mat({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+      this.dm ||= mat({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 }, vs: 'in vec4 aT2; void main(){ gl_Position = aT2.w > 1.5 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
       s = new THREE.InstancedMesh(geo, this.dm, max); s.instanceMatrix = m.instanceMatrix; s.frustumCulled = false; s.layers.set(SHADOW_LAYER); this.group.add(s);
     }
     this.group.add(m);

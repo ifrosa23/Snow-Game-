@@ -24,6 +24,8 @@ La calidad se ajusta sola a tu equipo. Se puede fijar a mano en **Ajustes**.
 - **Ropa:** 16 conjuntos, de la equipación de la escuela al traje de yeti.
 - **Tres cámaras:** cercana, lejana y en primera persona, con tus brazos, tus tablas o el manillar delante.
 - **Modo foto:** gira alrededor de tu deportista, cambia la hora y el tiempo y desenfoca el fondo como con una cámara de verdad.
+- **Repetición:** al acabar (o desde la pausa) ves tu bajada como en la tele, con cámara fija, dron, casco, lado y órbita, y a cámara lenta en los saltos.
+- **Fantasma:** tu mejor bajada de cada prueba corre a tu lado como una silueta de luz azul y te dice en cada puerta cuánto le sacas.
 - **Rebobinado:** si te caes, vuelves atrás unos segundos.
 
 ## Controles

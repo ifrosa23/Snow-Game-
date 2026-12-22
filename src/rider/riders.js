@@ -69,7 +69,8 @@ export class Riders {
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
-      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.solid ? 0 : 1);
+      s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz
+      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
       const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
       if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
@@ -87,10 +88,10 @@ export class Riders {
   }
   /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */
   _blob(s, d) {
-    if (d > 80 || s.fp) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
+    if (d > 80 || s.fp || s.ghost !== undefined) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
     const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
-  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl, s.solid ? 0 : 1); }
+  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl, s.fade); }
 
   _gear(s, t, dt) {
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));

@@ -56,7 +56,7 @@ class Run {
   begin(first = false) {
     const { G, r } = this; this.state = first ? 'intro' : 'count'; this.t = 0; this.time = 0; this.pen = 0; this.falls = 0; this.missed = 0; this.score = 0; this.gi = 0; this.away = this.gnd = 0; this.res = null; this.beep = 4; this.endT = 0;
     G.tricks.reset(); G.tricks.on = true; G.flow = 0.35; G.trails.clear(); G.est.clear(); G.clearRewind(); G.rep.clear(); r.dragK = 1; r.pushK = 1; if (r.mode === 'crash') { r.mode = 'ground'; r.rag = null; }
-    this.place(); G.cam.setOrbit(null); G.cam.cut(); G.settle();
+    this.place(); G.cam.setOrbit(null); G.cam.cut(); G.settle(); G.fan.begin(this);
     if (first) { const y = r.yaw; G.cam.setOrbit({ az: y + 2.5, el: 0.2, dist: 7.5, spin: 0.62, up: 1.1, fov: 50 }, true); }
   }
   place() {}
@@ -70,7 +70,7 @@ class Run {
       const n = 3 - Math.floor(this.t / 0.72); if (n !== this.beep && n > 0) { this.beep = n; G.ui.count(n); G.audio.beep(false); }
       if (this.t > 2.16) { this.state = 'go'; this.t = 0; G.ui.count(0); G.audio.beep(true); this.go(); }
     } else if (this.state === 'go') { this.time += dt; this.tick(dt); } else if (this.state === 'end') { this.endT += dt; this.post(dt); if (this.endT > 1.7 && !this.shown) { this.shown = true; G.showResults(this); } }
-    this.c.update(dt, this.nextRing ?? -1); this.view?.(dt);
+    this.c.update(dt, this.nextRing ?? -1); this.view?.(dt); this.G.fan.update(this, dt);
   }
   go() {}
   tick() {}
@@ -83,7 +83,7 @@ class Run {
   }
   hud() { return { }; }
   marker() { return null; }
-  dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.G.riders.number(this.P.slot, 0); this.c?.dispose(); this.G.cam.setOrbit(null); }
+  dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.G.riders.number(this.P.slot, 0); this.G.fan.fuera(); this.c?.dispose(); this.G.cam.setOrbit(null); }
 
   // ----- utilidades
   /** Lejos del trazado un buen rato: de vuelta a él, que estas pruebas no tienen otro final. */
@@ -185,7 +185,7 @@ export class RaceRun extends Run {
     if (this.endT > 0.6 && r.mode === 'fly' && !r.S.canopy) r.setSport('para'); // quien llega volando abre la vela: con los resultados delante nadie frena
   }
   hud() {
-    const P = this.P, n = this.gl.length, solo = this.all.length < 2; return { kind: 'race', time: this.time + this.pen, pos: solo ? 0 : P.rank, of: this.all.length, gate: Math.min(this.gi, n), gates: n, prog: P.prog / this.total, list: solo ? null : this.order, pen: this.pen, dots: this.all.length < 12 ? this.all.map((a) => [a === P, a.prog / this.total]) : null };
+    const P = this.P, n = this.gl.length, solo = this.all.length < 2; return { kind: 'race', time: this.time + this.pen, pos: solo ? 0 : P.rank, of: this.all.length, gate: Math.min(this.gi, n), gates: n, prog: P.prog / this.total, list: solo ? null : this.order, pen: this.pen, dif: this.G.fan.dif, dots: this.all.length < 12 ? [...(this.G.fan.slot ? [[2, this.G.fan.prog]] : []), ...this.all.map((a) => [a === P, a.prog / this.total])] : null };
   }
   marker() { const g = this.gl[this.gi]; if (g) return { x: g.x, y: g.y ?? this.hf.at(g.x, g.z) + 3.4, z: g.z, ring: g.ring }; const l = this.legs[this.legs.length - 1]; if (l.fly) return null; l.track.at(l.s1, q); return { x: q.x, y: this.hf.at(q.x, q.z) + 6, z: q.z, fin: true }; }
 }

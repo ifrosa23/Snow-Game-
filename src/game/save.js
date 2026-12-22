@@ -1,6 +1,6 @@
 // Progreso guardado en el navegador: estrellas, experiencia, récords, sitios descubiertos y ajustes.
 const KEY = 'alud.v1';
-const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, vib: true, assist: true, hud: true, units: 0 } });
+const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, vib: true, assist: true, hud: true, ghost: true, units: 0 } });
 
 /** Aprovecha lo que se entienda de una partida guardada; lo que falte, sobre o esté roto vuelve a su valor de fábrica. */
 export function sane(o) {
@@ -21,7 +21,7 @@ export class Save {
   }
   flush() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { this.ok = false; } }
   soon() { clearTimeout(this.t); this.t = setTimeout(() => this.flush(), 600); }
-  wipe() { const c = this.d.cfg; this.d = FRESH(); this.d.cfg = c; this.flush(); }
+  wipe() { try { for (const k of Object.keys(localStorage)) if (k.startsWith('alud.f.')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ } const c = this.d.cfg; this.d = FRESH(); this.d.cfg = c; this.flush(); }
 
   get stars() { let n = 0; for (const k in this.d.stars) n += this.d.stars[k].filter(Boolean).length; return n; }
   get level() { return Save.levelOf(this.d.xp).n; }
