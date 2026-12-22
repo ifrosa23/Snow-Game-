@@ -122,8 +122,8 @@ float surco(float d, float a, float w){ float v = max(w, px * 0.9); a *= w / v; 
 void guante(vec3 b, vec3 ac, float dc, inout float rough, inout float spec, inout float sheen, inout vec3 Wn){
   float s = vT.w < -1.5 ? -1.0 : 1.0, t = vT.x, q = vT.y, pu = vT.z, u = b.x, cerca = 1.0 - smoothstep(1.6, 4.5, dc), man = 1.0 - edge(-0.006, u), du = 0.0, dt = 0.0, dq = 0.0; vec3 base = A, cuero = base * 0.55 + 0.008; rough = 0.82; spec = 0.045; sheen = 0.7;
   // Palma, yemas y pulgar por dentro, de cuero
-  float bo = q - 0.10 + 0.55 * smoothstep(0.052, 0.066, t) * (1.0 - pu), cu = clamp(bo / max(fwidth(q), 0.03) + 0.5, 0.0, 1.0) * (1.0 - man); A = mix(A, cuero, cu); rough = mix(rough, 0.64, cu); spec = mix(spec, 0.085, cu); sheen *= 1.0 - cu;
-  float e = exp(-bo * bo * 55.0) * (1.0 - man); A *= 1.0 - 0.34 * e; AO *= 1.0 - 0.22 * e; dq += 0.07 * bo * e; // costura entre dorso y palma
+  float bo = q - 0.10 - 0.50 * smoothstep(0.046, 0.016, u) + 0.55 * smoothstep(0.052, 0.066, t) * (1.0 - pu), lim = edge(0.0135, u), cu = clamp(bo / max(fwidth(q), 0.03) + 0.5, 0.0, 1.0) * lim; A = mix(A, cuero, cu); rough = mix(rough, 0.64, cu); spec = mix(spec, 0.085, cu); sheen *= 1.0 - cu;
+  float e = exp(-bo * bo * 55.0) * lim; du += canto(u - 0.0135, 0.0006, 0.0014) * step(0.0, bo); A *= 1.0 - 0.34 * e; AO *= 1.0 - 0.22 * e; dq += 0.07 * bo * e; // costura entre dorso y palma
   // Refuerzo acolchado de los nudillos y tiras en cada falange
   float dor = smoothstep(0.05, -0.25, q) * (1.0 - man) * (1.0 - pu), nu = bar(0.071, 0.106, u) * dor, k1 = abs(t - 0.0245) - 0.0085, k2 = abs(t - 0.0490) - 0.0065, k = max(nu, max(1.0 - edge(0.0, k1), 1.0 - edge(0.0, k2)) * dor); A = mix(A, cuero * 0.80, k); rough = mix(rough, 0.60, k); spec = mix(spec, 0.10, k); sheen *= 1.0 - 0.8 * k;
   du += (canto(u - 0.071, 0.0012, 0.0016) - canto(u - 0.106, 0.0012, 0.0016)) * dor; dt += (sign(t - 0.0245) * -canto(k1, 0.0008, 0.0012) + sign(t - 0.0490) * -canto(k2, 0.0008, 0.0012)) * dor;
