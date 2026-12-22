@@ -90,9 +90,17 @@ const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.9
 /** Trama de puntos para transparentar sin ordenar, y la silueta de luz del fantasma: azul por dentro, para que se vea sobre la nieve, y encendida en el contorno. */
 const SILUETA = /* glsl */ `
 float trama(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
+/** Opacidad que se escribe: con varias muestras por píxel la reparte la gráfica entre ellas y la trama solo suaviza los escalones; sin ellas, el punto se pinta o no. */
+float opaco(float a){
+#if HQ
+  a = clamp(a + (trama() - 0.5) * (HQ > 1 ? 0.25 : 0.5), 0.0, 1.0); if (a < 0.02) discard; return a;
+#else
+  if (trama() > a) discard; return 1.0;
+#endif
+}
 void luz(float w){
-  float d = distance(vW, uCam), f = pow(1.0 - abs(dot(normalize(vN), normalize(uCam - vW))), 1.5); if (trama() > (w - 2.0) * smoothstep(1.0, 4.0, d) * (0.52 + 0.48 * f)) discard;
-  outColor = finish(applyFog(mix(vec3(0.015, 0.15, 0.80), vec3(0.25, 0.85, 1.40), f) * 1.15 / uExposure, vW), 1.0);
+  float d = distance(vW, uCam), f = pow(1.0 - abs(dot(normalize(vN), normalize(uCam - vW))), 1.5), a = opaco((w - 2.0) * smoothstep(1.0, 4.0, d) * (0.52 + 0.48 * f));
+  outColor = finish(applyFog(mix(vec3(0.015, 0.15, 0.80), vec3(0.25, 0.85, 1.40), f) * 1.15 / uExposure, vW), a);
 }`;
 
 export class Skins {
@@ -103,7 +111,7 @@ export class Skins {
     this.tB = T(this.bones, W, THREE.FloatType); this.tP = T(this.pal, 16, THREE.UnsignedByteType);
     const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP }, uClothT: { value: clothTexture() }, uNumT: { value: digits() } };
     const make = (membrane) => mat({
-      uniforms, side: membrane ? THREE.DoubleSide : THREE.FrontSide,
+      uniforms, side: membrane ? THREE.DoubleSide : THREE.FrontSide, alphaToCoverage: true,
       vs: SKIN_VS + /* glsl */ `
       out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX; out vec2 vO, vS; flat out ivec2 vI;
       void main(){
@@ -136,7 +144,7 @@ export class Skins {
       ${membrane ? MEMBRANA : ''}
       void main(){
         int z = vI.x; float dc = distance(vW, uCam); vec3 Wn = vec3(0.0);
-        if (vX.w > 1.5) { luz(vX.w); return; } if (vX.w > 0.5 && dc < 2.1 && trama() > smoothstep(0.75, 2.1, dc)) discard;
+        if (vX.w > 1.5) { luz(vX.w); return; } float al = vX.w > 0.5 && dc < 2.1 ? opaco(smoothstep(0.75, 2.1, dc)) : 1.0;
         vec4 pc = pal(z > 13 ? 2 : z), pr = pal(15), pf = pal(14); vec3 b = vB, ac = lin(pal(10).rgb); A = lin(pc.rgb); G = normalize(vG); AO = vO.x; px = fwidth(b.x) + fwidth(b.y) + fwidth(b.z); px *= 0.5;
         vec3 g0 = G;
         ${membrane ? 'float side = gl_FrontFacing ? 1.0 : -1.0;' : 'const float side = 1.0;'}
@@ -273,7 +281,7 @@ export class Skins {
         // Pelusilla de la tela a contraluz
         float ndv = max(dot(n, V), 0.0); c += sheen * (A * 0.8 + 0.035) * (ambient(n, AO) * 0.75 + uSunCol * 0.10 * sat(dot(n, uSunDir) + 0.5)) * pow(1.0 - ndv, 3.0);
         c = mix(c, lente, le);
-        outColor = finish(applyFog(c, vW), 1.0);
+        outColor = finish(applyFog(c, vW), al);
       }`,
     });
     this.mat = make(false); this.matW = make(true);
@@ -348,7 +356,7 @@ export class Rigids {
     if (this.mats[kind]) return this.mats[kind];
     const cloth = kind === 'cloth', glow = kind === 'glow';
     return (this.mats[kind] = mat({
-      ...(cloth ? { uniforms: { uLogoT: { value: logotipo() } } } : {}), side: cloth ? THREE.DoubleSide : THREE.FrontSide, ...(glow ? { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } : {}),
+      ...(cloth ? { uniforms: { uLogoT: { value: logotipo() } } } : {}), side: cloth ? THREE.DoubleSide : THREE.FrontSide, ...(glow ? { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } : { alphaToCoverage: true }),
       vs: /* glsl */ `
       in vec3 aCol; in vec2 aMat; in vec4 aT1, aT2;
       out vec3 vC, vN, vW; out vec4 vM; ${glow ? 'out vec3 vE; out float vY;' : ''}${cloth ? 'out vec3 vT1, vT2;' : ''}
@@ -364,15 +372,15 @@ export class Rigids {
       in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}
       ${SILUETA}${cloth ? VELA : ''}
       void main(){
-        ${glow ? '' : 'if (vM.w > 1.5) { luz(vM.w); return; }'} if (vM.w > 0.5 && trama() > smoothstep(0.75, 2.1, distance(vW, uCam))) discard;
+        ${glow ? '' : 'if (vM.w > 1.5) { luz(vM.w); return; }'} float dc = vM.w > 0.5 ? distance(vW, uCam) : 9.0, al = dc < 2.1 ? opaco(smoothstep(0.75, 2.1, dc)) : 1.0;
         vec3 n = normalize(vN);
         ${glow ? LLAMA : ''}
         ${cloth ? 'if (!gl_FrontFacing) n = -n;' : ''}
-        ${cloth ? 'if (vM.x < 5.0) { outColor = finish(applyFog(vela(n), vW), 1.0); return; }' : ''}
+        ${cloth ? 'if (vM.x < 5.0) { outColor = finish(applyFog(vela(n), vW), al); return; }' : ''}
         float dk = smoothstep(0.012, 0.07, max(vC.r, max(vC.g, vC.b))); // lo oscuro es goma y plástico mate
         vec3 c = lit(vC, n, vW, vM.z + 1.0, 0.74 + 0.26 * n.y, ${cloth ? '0.8, 0.08, 0.25' : 'mix(0.62, 0.34, dk), mix(0.12, 0.34, dk), 0.0'});
         ${cloth ? '' : 'c += vC * vM.x * 3.0;'}
-        outColor = finish(applyFog(c, vW), 1.0);
+        outColor = finish(applyFog(c, vW), al);
       }`,
     }));
   }
