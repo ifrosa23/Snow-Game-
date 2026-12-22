@@ -46,11 +46,18 @@ export class Tela {
     const ra = [], rb = [], rl = []; P.forEach((p, q) => { const o = this.off[q], U = p.nuf, V = p.nvf, rie = (k0, paso, N, cir, F, salto) => { const c = [0], id = (t) => k0 + (cir ? t % N : t) * paso, M = cir ? N * 1.5 : N; for (let t = 1; t < M; t++) { const A = id(t - 1), Bq = id(t); c.push(c[t - 1] + (sv[A] > 0.5 || sv[Bq] > 0.5 ? 1e3 : (D(A, Bq) * (F[A] + F[Bq])) / 2)); } for (let t = 0; t < N && t + salto < c.length; t++) { const l = c[t + salto] - c[t]; if (l < 900) { ra.push(id(t)); rb.push(id(t + salto)); rl.push(l * l); } } };
       for (const s of [96, 48, 24, 12, 6, 3]) { if (s / f < 2) continue; for (let i = 0; i < U; i++) rie(o + i, U, V, false, ev, Math.round(s / f)); if (s < p.nu / 2) for (let j = 0; j < V; j++) rie(o + j * U, 1, U, !p.abierta, eu, Math.round(s / f)); } });
     this.ra = Int32Array.from(ra); this.rb = Int32Array.from(rb); this.rl = Float64Array.from(rl);
-    this.a = Int32Array.from(a); this.b = Int32Array.from(b); this.L = Float64Array.from(L); this.al = Float64Array.from(al); this.ta = Int32Array.from(ta); this.tb = Int32Array.from(tb); this.tc = Int32Array.from(tc); this.tl = Float64Array.from(tl);
+    this.a = Int32Array.from(a); this.b = Int32Array.from(b); this.L = Float64Array.from(L); this.al = Float64Array.from(al); this.ta = Int32Array.from(ta); this.tb = Int32Array.from(tb); this.tc = Int32Array.from(tc); this.tl = Float64Array.from(tl); this.t0 = new Float64Array(tl.length); // t0: arruga que la tela recuerda, medida por su normal
     // Cosidos: un punto de una pieza sobre un triángulo de otra (o sobre otro punto)
     this.co = []; for (const c of this.cosidos) c.nivel(this, f, D);
     this.x = new Float64Array(n * 3); this.p = new Float64Array(n * 3); this.v = new Float64Array(n * 3); this.nor = new Float64Array(n * 3); this.x.set(x || R); this.T = new Float64Array(n * 3); this.m = 0;
     this.each = each; return this;
+  }
+  /** Arrugas de fábrica: h da la altura, en metros, que tendría cada punto si la tela pudiera arrugarse a su gusto. */
+  arruga(h) { const { ta, tb, tc, t0, n } = this, H = new Float64Array(n); this.piezas.forEach((p, q) => { for (let j = 0; j < p.nvf; j++) for (let i = 0; i < p.nuf; i++) H[this.off[q] + j * p.nuf + i] = h(q, i * this.f, j * this.f, p); }); for (let c = 0; c < ta.length; c++) t0[c] = (H[ta[c]] + H[tc[c]]) * 0.5 - H[tb[c]]; return this; }
+  /** La tela se queda con parte de los dobleces que tiene ahora, como la que lleva horas puesta. */
+  memoria(k, tope = 0.18) {
+    const { ta, tb, tc, t0, x, nor } = this; this.normales(); for (let c = 0; c < ta.length; c++) { const A = ta[c] * 3, B = tb[c] * 3, C = tc[c] * 3; let s = 0, l = 0; for (let e = 0; e < 3; e++) { s += ((x[A + e] + x[C + e]) * 0.5 - x[B + e]) * nor[B + e]; l += (x[A + e] - x[C + e]) ** 2; } const m = Math.sqrt(l) * tope; t0[c] += (Math.max(-m, Math.min(m, s)) - t0[c]) * k; }
+    return this;
   }
   /** Coloca el cuerpo (matrices de hueso) y arrastra la tela con él, como si fuera pegada; luego la dinámica la acomoda. */
   cuerpo(M, arrastra = true) {
@@ -71,9 +78,9 @@ export class Tela {
   }
   /** Avanza `pasos` pasos de dt segundos. */
   avanza(pasos, dt, { capas = 5, freno = this.amort, g = this.g, pres = this.presion } = {}) {
-    const { n, x, p, v, im, ra, rb, rl, a, b, L, al, ta, tb, tc, tl, nor, T, pk, so, sv, piezas, pieza } = this, i2 = 1 / (dt * dt), nd = a.length, nt = ta.length, nr = ra.length;
+    const { n, x, p, v, im, ra, rb, rl, a, b, L, al, ta, tb, tc, tl, t0, nor, T, pk, so, sv, piezas, pieza } = this, i2 = 1 / (dt * dt), nd = a.length, nt = ta.length, nr = ra.length;
     for (let s = 0; s < pasos; s++) {
-      if (this.m % 8 === 0) this.normales(); const k0 = Math.max(0, 1 - freno * dt), vm = 2.5 * dt;
+      if (this.m % 5 === 0) this.normales(); const k0 = Math.max(0, 1 - freno * dt), vm = 2.5 * dt;
       for (let i = 0, o = 0; i < n; i++, o += 3) {
         if (!im[i]) { p[o] = T[o]; p[o + 1] = T[o + 1]; p[o + 2] = T[o + 2]; continue; }
         const bl = sv[i] > 0.5 ? 0 : 1, P = pres * (piezas[pieza[i]].pres ?? 1) * bl * this.area[i] * im[i] * dt; let dx = (v[o] * k0 + nor[o] * P) * dt, dy = (v[o + 1] * k0 + nor[o + 1] * P - g * dt * bl) * dt, dz = (v[o + 2] * k0 + nor[o + 2] * P) * dt; const l = Math.hypot(dx, dy, dz); if (l > vm) { const q = vm / l; dx *= q; dy *= q; dz *= q; }
@@ -88,7 +95,7 @@ export class Tela {
         p[A] += dx * ki; p[A + 1] += dy * ki; p[A + 2] += dz * ki; p[Bq] -= dx * kj; p[Bq + 1] -= dy * kj; p[Bq + 2] -= dz * kj;
       }
       for (let z = 0; z < nt; z++) {
-        const c = par ? nt - 1 - z : z, i = ta[c], j = tb[c], k = tc[c], wi = im[i], wj = im[j], wk = im[k], A = i * 3, Bq = j * 3, C = k * 3, l = -1 / (wi * 0.25 + wk * 0.25 + wj + tl[c] * i2), cx = ((p[A] + p[C]) * 0.5 - p[Bq]) * l, cy = ((p[A + 1] + p[C + 1]) * 0.5 - p[Bq + 1]) * l, cz = ((p[A + 2] + p[C + 2]) * 0.5 - p[Bq + 2]) * l, hi = wi * 0.5, hk = wk * 0.5;
+        const c = par ? nt - 1 - z : z, i = ta[c], j = tb[c], k = tc[c], wi = im[i], wj = im[j], wk = im[k], A = i * 3, Bq = j * 3, C = k * 3, l = -1 / (wi * 0.25 + wk * 0.25 + wj + tl[c] * i2), m = t0[c], cx = ((p[A] + p[C]) * 0.5 - p[Bq] - nor[Bq] * m) * l, cy = ((p[A + 1] + p[C + 1]) * 0.5 - p[Bq + 1] - nor[Bq + 1] * m) * l, cz = ((p[A + 2] + p[C + 2]) * 0.5 - p[Bq + 2] - nor[Bq + 2] * m) * l, hi = wi * 0.5, hk = wk * 0.5;
         p[A] += cx * hi; p[A + 1] += cy * hi; p[A + 2] += cz * hi; p[C] += cx * hk; p[C + 1] += cy * hk; p[C + 2] += cz * hk; p[Bq] -= cx * wj; p[Bq + 1] -= cy * wj; p[Bq + 2] -= cz * wj;
       }
       for (const c of this.co) { // p[i] = Σ w·p[j]

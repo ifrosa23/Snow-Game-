@@ -1,6 +1,6 @@
 // Horno de la ropa: oclusión, normales en postura de reposo y mallas de cuatro niveles a partir de la tela simulada.
 import fs from 'node:fs'; import path from 'node:path';
-import { encodePNG } from './png.mjs'; import { mezcla, inversa } from './tela.mjs'; import { clamp, lerp, smooth, rng } from './noise.mjs';
+import { encodePNG } from './png.mjs'; import { mezcla, inversa } from './tela.mjs'; import { Noise, clamp, lerp, smooth, rng } from './noise.mjs';
 
 const LADO = 1024;
 /** Sitio de cada pieza en el atlas: x, y, ancho y alto de su dibujo, sin contar el margen. */
@@ -11,10 +11,10 @@ const NIVELES = [{ c: [60, 26, 32], f: [33, 34, 44] }, { c: [30, 13, 16], f: [15
 let G_ = null; // el generador: patrones, pesos y posturas
 export function hornea(G, cache, salida) {
   G_ = G; const t0 = performance.now(), log = (...a) => console.log(((performance.now() - t0) / 1000).toFixed(1) + 's', ...a), P = [];
-  for (const [id, zona] of [['chaqueta', 0], ['pantalon', 1]]) { const q = G.prenda(id); let o = 0; const X = [0, 1].map((k) => { const b = fs.readFileSync(path.join(cache, `${id}${k}.f32`)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }); for (const p of q.piezas) { const n = p.nu * p.nv * 3; P.push({ ...p, id, zona, n: P.length, X: X.map((x) => x.subarray(o, o + n)) }); o += n; } }
+  for (const [id, zona] of [['chaqueta', 0], ['pantalon', 1]]) { const q = G.prenda(id); let o = 0; const X = [0, 1].map((k) => { const b = fs.readFileSync(path.join(cache, `${id}${k}.f32`)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }); for (const p of q.piezas) { const n = p.nu * p.nv * 3; P.push({ ...p, id, zona, n: P.length, X: X.map((x) => alisa(p, x.subarray(o, o + n))) }); o += n; } }
   const M = G.POSTURAS.map((p) => G.matrices(G.locales(p), 1));
   // Normales de la tela y oclusión en cada postura
-  for (const p of P) { p.N = p.X.map((x) => normales(p, x)); p.NR = normales(p, p.R); p.AO = [null, null]; p.G = [null, null]; }
+  for (const p of P) { p.N = p.X.map((x) => normales(p, arruguilla(p, x, normales(p, x)))); p.NR = normales(p, p.R); p.AO = [null, null]; p.G = [null, null]; }
   for (const k of [0, 1]) { oclusion(P, k); log('oclusión', k); for (const p of P) p.G[k] = alReposo(p, M[k], p.N[k]); }
   fs.mkdirSync(salida, { recursive: true });
   for (const k of [0, 1]) { const f = path.join(salida, `ropa${k}.png`), b = encodePNG(LADO, LADO, 4, atlas(P, k)); fs.writeFileSync(f, b); log(f, (b.length / 1024) | 0, 'KB'); }
@@ -26,6 +26,17 @@ export function hornea(G, cache, salida) {
   log(f, (todo.length / 1024) | 0, 'KB', niv.map((m, i) => `nivel ${i}: ${m.P.length / 3} vértices, ${m.I.length / 3} triángulos, delta máx ${m.D.reduce((a, v) => Math.max(a, Math.abs(v)), 0).toFixed(3)}`).join(' · '));
 }
 
+/** Quita el temblor de una celda que deja la simulación; los pliegues, de tres centímetros para arriba, no se enteran. */
+function alisa(p, x, veces = 3) {
+  const { nu, nv, suave } = p; let a = Float32Array.from(x), b = new Float32Array(a.length); for (let q = 0; q < veces; q++) { for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const k = j * nu + i, w = [j * nu + ((i + 1) % nu), j * nu + ((i + nu - 1) % nu), j ? k - nu : -1, j < nv - 1 ? k + nu : -1]; for (let e = 0; e < 3; e++) { let h = a[k * 3 + e] * 4, n = 4; if (j && j < nv - 1) for (const t of w) { h += a[t * 3 + e]; n++; } else for (const t of w.slice(0, 2)) { h += a[t * 3 + e]; n++; } b[k * 3 + e] = suave[k] > 0.5 ? a[k * 3 + e] : h / n; } } [a, b] = [b, a]; } return a;
+}
+/** Arruguilla fina de tela usada, de uno a tres centímetros y menos de un milímetro: solo entra en las normales. */
+const FI = new Noise(5);
+function arruguilla(p, x, N) {
+  const { nu, nv, R } = p, o = Float32Array.from(x), lu = p.zona === 0 && p.n === 0 ? 1.18 : p.zona === 1 ? 0.62 : 0.42, lv = p.zona === 1 ? 0.9 : p.n === 0 ? 0.8 : 0.55, s = p.n * 9.1;
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const k = (j * nu + i) * 3, u = (i / nu) * lu, v = (j / (nv - 1)) * lv, a = FI.n(u * 9 + s, v * 9) * 1.6, b = FI.n(u * 7 - s, v * 7 + 4) * 1.6, m = smooth(-0.25, 0.45, FI.n(u * 5 + s, v * 5 - 7)), h = (0.0011 * Math.abs(FI.n(u * 24 + a, v * 27 + b)) + 0.0006 * Math.abs(FI.n(u * 52 + b * 1.5, v * 58 - a * 1.5))) * (0.35 + m) * (p.zona === 0 && R[k + 1] > 1.46 ? 0.4 : 1); for (let e = 0; e < 3; e++) o[k + e] += N[k + e] * h * 1.6; }
+  return o;
+}
 /** Normales por celdas, sin contar las que son relleno. */
 function normales(p, x) {
   const { nu, nv, lado, suave, R } = p, N = new Float32Array(nu * nv * 3), interior = (k) => suave[k] > 0.5 || (p.zona === 1 && Math.abs(R[k * 3]) < 0.003 && R[k * 3 + 1] > 0.8);
