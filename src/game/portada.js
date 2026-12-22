@@ -33,7 +33,7 @@ export class Portada {
     const G = this.G; do this.i = (this.i + 1) % PLANOS.length; while (RED.matches && PLANOS[this.i].alud); this.t = 0; const s = PLANOS[this.i], r = G.player.r;
     if (this.av) { this.av.dispose(); this.av = null; } G.light.setWeather(s.w || 'despejado', true); G.light.setHour(s.h); G.eyeCut = true; G.snow.pc = null; G.ui.cut?.();
     if (s.heroe || s.alud) { r.rag = null; r.mode = 'ground'; G.forceSport(r, 'ski'); r.in.steer = r.in.fwd = 0; r.in.jump = r.in.boost = false; }
-    if (s.heroe) { r.place(s.heroe[0], s.heroe[1], s.heroe[2], 0); r.v.set(0, 0, 0); r.speed = 0; }
+    if (s.heroe) { r.place(s.heroe[0], s.heroe[1], s.heroe[2], 0); r.v.set(0, 0, 0); r.speed = 0; G.player.slot.quieto = 9; G.player.slot.ge.gaf = 1; }
     if (s.alud) {
       const [id, s0, gap] = s.alud, W = G.hf.world, p = W.pistes.find((x) => x.id === id); this.tr = new Track(p ? p.pts : W.routes[id]); this.tr.at(s0, q); r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); r.v.x = Math.sin(r.yaw) * 19; r.v.z = Math.cos(r.yaw) * 19;
       this.drv = new Driver(this.tr, { lane: 0, skill: 0.75, seed: 3, tricks: 0 }); this.drv.reset(s0); this.av = new Avalanche(G.world, this.tr, { density: G.parts.k, vol: G.clouds.vol }); G.scene.add(this.av.group); this.av.reset(s0 - gap); this.av.on = true; this.av.v = 20; this.av.rise = 1; this.av.F = gap + 40;

@@ -25,7 +25,7 @@ vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(
 /** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas. */
 bool off(int z, int id){ if (z != 8 && z != 2 && z != 14 && z != 15 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 || z == 15 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : (k & 4) == 4; }
 /** Gafas subidas al casco: giran por delante y la cinta las sigue. */
-vec3 gafas(vec3 q, int id){ float g = texelFetch(uBones, ivec2(DAT_ + 2, id), 0).z; if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x); return vec3(q.x * (1.0 + 0.05 * g * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z))); }
+vec3 gafas(vec3 q, int id){ if ((int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 2) == 2) { float w = smoothstep(0.088, 0.045, q.z); q.x *= 1.0 - 0.060 * w; q.z = 0.003 + (q.z - 0.003) * (1.0 - 0.085 * w); } float g = texelFetch(uBones, ivec2(DAT_ + 2, id), 0).z; if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x); return vec3(q.x * (1.0 + 0.05 * g * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z))); }
 `;
 
 /** Alas del traje aéreo: celdas infladas entre costillas, paños de color, tomas de aire y bordes reforzados. */

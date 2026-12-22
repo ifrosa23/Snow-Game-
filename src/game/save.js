@@ -1,6 +1,6 @@
 // Progreso guardado en el navegador: estrellas, experiencia, récords, sitios descubiertos y ajustes.
 const KEY = 'alud.v1';
-const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, vib: true, assist: true, hud: true, ghost: true, full: true, units: 0 } });
+const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', cara: 0, toca: 0, tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, vib: true, assist: true, hud: true, ghost: true, full: true, units: 0 } });
 
 /** Aprovecha lo que se entienda de una partida guardada; lo que falte, sobre o esté roto vuelve a su valor de fábrica. */
 export function sane(o) {

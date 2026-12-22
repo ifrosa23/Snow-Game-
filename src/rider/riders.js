@@ -51,7 +51,7 @@ export class Riders {
     for (const c of outfit.add || EMPTY) this._costume(c);
     if (outfit.costume) this._costume(outfit.costume);
   }
-  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0), s.num || 0); s.cara = o.cara ?? s.cara ?? 0; }
+  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0), s.num || 0); s.cara = o.cara ?? s.cara ?? 0; s.gorro = o.helmet === false && !!o.add?.includes('gorro'); }
   /** Dorsal de carrera (0 = sin dorsal). */
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
@@ -81,7 +81,8 @@ export class Riders {
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
-      if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.mode === 'foot' && r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 8, s.o.gorro ? 2 : s.o.helmet === false ? 0 : 1);
+      s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2; // parado, las gafas van arriba
+      if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 8, s.gorro ? 2 : s.o.helmet === false ? 0 : 1);
       // Nivel de detalle por tamaño en pantalla, con un margen para que no baile en la frontera.
       const D = d * zoom, cerca = Math.min(this.near, this.tope), hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && D < this.near) C.push(D);
       let lo = 0; while (lo < 3 && D > (lo === 0 ? cerca : lo === 1 ? 34 * esc : 90 * esc) * (s.lo > lo ? 0.93 : 1)) lo++; s.lo = lo;
@@ -90,7 +91,7 @@ export class Riders {
       for (let q = 0; q < 3; q++) {
         if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3; // a las sombras les basta con menos detalle
         S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
-        if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, q); if (s.o.helmet === false) { S.push('sien' + n, s.id, q); if (!s.o.gorro) S.push('craneo' + n, s.id, q); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.o.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, q); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, q); }
+        if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, q); if (s.o.helmet === false) { S.push('sien' + n, s.id, q); if (!s.gorro) S.push('craneo' + n, s.id, q); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, q); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, q); }
         if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
       }
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; // esc: talla infantil

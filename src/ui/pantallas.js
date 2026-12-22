@@ -1,6 +1,6 @@
 // Pantallas: portada, pausa, resultados, vestuario, ajustes, controles y foto.
 import { EVENTS, goalText } from '../game/events.js';
-import { OUTFITS } from '../rider/outfits.js';
+import { OUTFITS, NOMBRES } from '../rider/outfits.js';
 import { Save } from '../game/save.js';
 import { LABEL } from '../game/input.js';
 import { key } from './hud.js';
@@ -38,8 +38,9 @@ export class Pantallas {
     R.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a; G.audio.tick(); if (a === 'repetir') G.restart(); else if (a === 'siguiente') G.startEvent(b.dataset.e); else if (a === 'seguir') G.quit(); else if (a === 'repe') G.openReplay(); else if (a === 'mapa') G.openMap(b.dataset.e || null); });
 
     // ----- Vestuario
-    const V = add('vestuario', 'Vestuario', `<div class="ve panel"><header><h1>Vestuario</h1><p id="ve-r"></p></header><ul class="ve-l" id="ve-l"></ul><button type="button" class="bt" data-a="volver">${icon('back')} Volver</button></div>`);
+    const V = add('vestuario', 'Vestuario', `<div class="ve panel"><header><h1>Vestuario</h1><p id="ve-r"></p></header><div class="ve-q"><div class="aj"><span>Quién eres</span>${paso('data-v="cara" aria-label="Quién eres"', NOMBRES.map((n, i) => `<option value="${i}">${n}</option>`).join(''))}</div><div class="aj"><span>En la cabeza</span>${paso('data-v="toca" aria-label="En la cabeza"', ['Casco', 'Gorro', 'Nada'].map((n, i) => `<option value="${i}">${n}</option>`).join(''))}</div></div><ul class="ve-l" id="ve-l"></ul><button type="button" class="bt" data-a="volver">${icon('back')} Volver</button></div>`);
     V.addEventListener('click', (e) => { const b = e.target.closest('[data-o]'); if (b) { G.wear(b.dataset.o); G.audio.tick(); this.wardrobe(b.dataset.o); return; } if (e.target.closest('[data-a]')) G.closeWardrobe(); });
+    V.addEventListener('change', (e) => { const k = e.target.dataset.v, d = G.save.d; if (k) G.persona(k === 'cara' ? +e.target.value : d.cara, k === 'toca' ? +e.target.value : d.toca); });
     this._orbit(V);
 
     // ----- Ajustes
@@ -92,7 +93,7 @@ export class Pantallas {
     $('#ct-l', this.p.controles).innerHTML = rows.filter(([, k]) => L[k] !== '—').map(([t, k]) => `<div><dt>${t}</dt><dd>${d === 'kb' && L[k].includes(' ') ? L[k].split(' ').map((x) => `<kbd>${x}</kbd>`).join('') : key(k, d)}</dd></div>`).join('');
   }
   wardrobe(sel) {
-    const G = this.G, s = G.save, cur = s.d.outfit; txt($('#ve-r', this.p.vestuario), `Nivel ${s.level} · ${s.stars} estrellas`); const L = $('#ve-l', this.p.vestuario), y = L.scrollTop;
+    const G = this.G, s = G.save, cur = s.d.outfit; for (const n of $$('[data-v]', this.p.vestuario)) n.value = s.d[n.dataset.v]; txt($('#ve-r', this.p.vestuario), `Nivel ${s.level} · ${s.stars} estrellas`); const L = $('#ve-l', this.p.vestuario), y = L.scrollTop;
     L.innerHTML = Object.values(OUTFITS).map((o) => { const ok = G.canWear(o), c = o.cols; return `<li><button type="button" class="prenda ${ok ? '' : 'cerrado'}" ${ok ? `data-o="${o.id}"` : 'disabled'} aria-pressed="${o.id === cur}"><span class="pr" style="--a:${hex(c[0])};--b:${hex(c[1])};--c:${hex(c[4])};--d:${hex(c[10])}">${o.costume ? '<i></i>' : ''}</span><span class="pr-n">${esc(o.name)}<small>${ok ? (o.costume ? 'Disfraz' : 'Equipación') : o.stars ? `${o.stars} estrellas` : `Nivel ${o.need}`}</small></span>${ok ? '' : icon('lock')}</button></li>`; }).join(''); L.scrollTop = y; const n = sel && $(`[data-o=${sel}]`, L); n?.focus({ preventScroll: true });
   }
   photoIn() { const G = this.G, F = this.p.foto; $('#fo-h', F).value = G.light.hour; $('#fo-w', F).value = G.light.weather; $('#fo-f', F).value = G.cam.orbit?.fov || 48; $('#fo-d', F).value = G.fotoK ??= 0.6; $('#fo-p', F).hidden = $('#fo-a', F).hidden = false; txt($('#fo-a', F), G.input.device === 'touch' ? 'Arrastra para girar. Toca «Ocultar» y haz la captura con tu móvil.' : 'Arrastra para girar y usa la rueda para acercarte. Haz la captura con tu dispositivo.'); }

@@ -1,5 +1,7 @@
 // Banco de juego: simula a un deportista con el piloto automático y dibuja el resultado con huellas y partículas.
 import { Riders } from '../src/rider/riders.js';
+import { cargaCaras } from '../src/rider/cara.js';
+import { cargaPelo } from '../src/rider/pelo.js';
 import { OUTFITS } from '../src/rider/outfits.js';
 import { World } from '../src/game/world.js';
 import { Rider } from '../src/game/physics.js';
@@ -18,6 +20,7 @@ window.extend = async (V) => {
     V.trees = new TreeIndex(f); V.props = new Props(V.hf, V.trees); V.scene.add(V.props.group);
     V.hooks.push((cam) => { f.update(cam.position); V.props.update(V.U.uTime.value + 40, cam.position); });
   }
+  await Promise.all([cargaCaras('../'), cargaPelo('../')]);
   const W = (V.W = new World(V.hf, V.trees || null, V.props || null)), R = (V.R = new Riders(48));
   const tr = (V.tr = new Trails()), pt = (V.pt = new Particles()), sn = (V.sn = new Snowfall()), cs = (V.cs = new CloudSea(V.clouds.vol)), fx = (V.fx = new Fx(tr, pt));
   V.scene.add(R.group, pt.mesh, sn.mesh, cs.mesh); V.OUTFITS = OUTFITS;

@@ -3,7 +3,7 @@ import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial } from '../gfx/geo.js';
 import { P } from '../gfx/particles.js';
 import { Track, rng, clamp, damp, wrapPi, TAU } from '../core/util.js';
-import { OUTFITS, randomOutfit } from '../rider/outfits.js';
+import { OUTFITS, NINOS, randomOutfit } from '../rider/outfits.js';
 
 // ---------------------------------------------------------------- Telesillas
 const CHA = 0, PAN = 1, CAS = 2, PIEL = 3, NEG = 4, TAB = 5, BRA = 1, PIE = 2; // prenda; miembro que se mueve
@@ -90,7 +90,9 @@ export class Gente {
     const r = this.rng, { hf } = this.G; this.sit = []; for (const p of hf.world.pistes) { const t = new Track(p.pts); for (let s = 150 + r() * 80; s < t.length - 90; s += 210 + r() * 170) { const o = (r() < 0.5 ? 1 : -1) * (p.w / 2 + 0.6 + r()); t.at(s, q); const x = q.x - q.dz * o, z = q.z + q.dx * o, gx = (hf.base(x + 2, z) - hf.base(x - 2, z)) / 4, gz = (hf.base(x, z + 2) - hf.base(x, z - 2)) / 4, g = Math.hypot(gx, gz); if (g < 0.1 || g > 0.6 || hf.featureAt(x, z) || !this._libre(x, z, 1.6)) continue; this.sit.push({ x, z, yaw: Math.atan2(-gz / g, gx / g), n: r() < 0.45 ? 2 : 1, L: [] }); } }
   }
   /** Una persona del montón (null si no quedan plazas). k: talla. */
-  _pers(sport, k, gesto, outfit = randomOutfit(R, 0.12)) { const b = this.G.spawnBot('', outfit, sport); if (!b) return null; b.static = true; b.r.semilla = R() * 10; b.r.gesto = gesto; b.slot.av.esc = k; return b; }
+  _pers(sport, k, gesto, outfit = randomOutfit(R, 0.12)) {
+    if (!outfit.costume) { if (k < 0.9) outfit.cara = NINOS[(R() * NINOS.length) | 0]; if (sport === 'foot' && R() < 0.4) { outfit.helmet = outfit.gafas = false; outfit.add = R() < 0.45 ? ['gorro'] : []; } } // por el pueblo se va sin casco
+    const b = this.G.spawnBot('', outfit, sport); if (!b) return null; b.static = true; b.r.semilla = R() * 10; b.r.gesto = gesto; b.slot.av.esc = k; return b; }
   _quita(L) { for (const b of L) this.G.removeBot(b); L.length = 0; }
   /** Al empezar una prueba hacen falta la pista y las plazas. */
   fuera() { for (const L of [this.vec, this.crios, this.clase, ...this.sit.map((s) => s.L)]) this._quita(L); this.bolas.length = 0; this.trineo = null; }
@@ -108,7 +110,7 @@ export class Gente {
     for (const b of L) {
       if (b === this.trineo || !this._enPie(b)) continue; const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz); let vt = 0, yw = b.yw; b.t -= dt;
       if (this._aparta(b, p, vp)) { yw = Math.atan2(-dx, -dz); b.t = 1.2; if (d < 6) b.slot.av.wave = 0.4; }
-      else if (d < 6.5 && vp < 5 && (b.ho ??= 3) > 0) { yw = Math.atan2(-dx, -dz); b.ho -= dt; b.t = Math.max(b.t, 0.2); if (b.ho > 0.8) b.slot.av.wave = 0.3; } // se para, saluda y sigue su camino
+      else if (d < 6.5 && vp < 5 && (b.ho ??= 3) > 0) { yw = Math.atan2(-dx, -dz); b.ho -= dt; b.t = Math.max(b.t, 0.2); if (b.ho > 0.8) { b.slot.av.wave = 0.3; b.slot.ge.risa = 1; } } // se para, saluda y sigue su camino
       else { if (d > 14) b.ho = null; if (b.t < 0) { const n = b.a, X = n.x - b.de.x, Z = n.z - b.de.z, D = Math.hypot(X, Z) || 1, x = n.x - (Z / D) * 0.5 - b.x, z = n.z + (X / D) * 0.5 - b.z; yw = Math.atan2(x, z); vt = b.vm; if (x * x + z * z < ((n.x - p.x) ** 2 + (n.z - p.z) ** 2 < 4 ? 6 : 0.4)) { const o = n.v.filter((e) => e !== b.de); b.a = o[(R() * o.length) | 0] || b.de; b.de = n; if (R() < 0.3 && b !== L[0]) b.t = 2 + R() * 5; } } } // por su derecha, para no chocar con quien viene
       for (const M of [L, this.crios, G.amb.folk]) for (const e of M) if (e !== b && (e !== this.trineo || b !== L[0])) { const X = b.x - e.r.p.x, Z = b.z - e.r.p.z, D = Math.hypot(X, Z); if (D < 1 && D > 0.01) { w.x += (X / D) * (1 - D) * 4; w.z += (Z / D) * (1 - D) * 4; } }
       for (const e of [p, b === L[0] && this.trineo]) if (e) { const X = b.x - e.x, Z = b.z - e.z, D = Math.hypot(X, Z) || 1, k = Math.max(0, 1.6 - D) / D; w.x += (X * 1.5 - Z * 2.5) * k; w.z += (Z * 1.5 + X * 2.5) * k; } // rodea a quien juega y, al dar la vuelta, su propio trineo
