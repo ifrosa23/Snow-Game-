@@ -6,13 +6,13 @@ import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
 import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
-import { Avatar } from './pose.js';
+import { Avatar, MANO } from './pose.js';
 import { OUTFITS } from './outfits.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const M = new THREE.Matrix4(), dir = V(), P1 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
-const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
+const SOLE = V(0, -0.085, 0.02);
 
 const EMPTY = [];
 /** Ropa, guantes y botas sin cabeza ni mochila, para la cámara en primera persona. */
@@ -110,6 +110,16 @@ export class Riders {
     if (s.ve) R.push(n ? n[Math.min(2, s.lo)] : key, M, s.o.g1, s.o.g2, s.agl, s.fade); if (s.s1) R.sombra(n ? n[s.lo ? 2 : 1] : key, M, 1); if (s.s2 && key !== 'pole') R.sombra(n ? n[2] : key, M, 2); // en la sombra amplia un bastón no llega a un texel
   }
 
+  /** Un bastón: pasa por dentro del puño con la holgura que da la muñeca. Clavado (cl) la punta descansa en la nieve, con la palma en el pomo (pm) cuelga de ella y suelto (dr) pende de la dragonera. */
+  _baston(s, i, B, m, crash) {
+    const { r, av } = s, h = av.q[i]; p.copy(m.g).applyQuaternion(h).add(av.p[i]); a.copy(m.e).applyQuaternion(h).negate();
+    if (!crash) {
+      c.copy(B.b).normalize().applyQuaternion(av.RU); const k = c.dot(a), l = (1 - B.pm) * (1 - B.dr); if (k < 0.92) { a.lerp(b.copy(c).addScaledVector(a, -k).normalize(), 0.39).normalize(); a.lerp(c, 1 - l); } else a.copy(c);
+      if (B.pm > 0.01) p.lerp(b.copy(m.p).applyQuaternion(h).add(av.p[i]).addScaledVector(a, 0.085), B.pm); if (B.dr > 0.01) { p.lerp(b.copy(av.p[i]).addScaledVector(DN, 0.13), B.dr); a.lerp(DN, B.dr); }
+      a.normalize(); const g = r.W.h(p.x + a.x * 1.1, p.z + a.z * 1.1), y = clamp((g - 0.03 - p.y) / 1.13, -1, 0.4), n = a.y < y - 0.02 ? y - 0.02 : lerp(a.y, y, B.cl), w = Math.hypot(a.x, a.z); if (n !== a.y && w > 1e-4) { a.x *= Math.sqrt(1 - n * n) / w; a.z *= Math.sqrt(1 - n * n) / w; a.y = n; } // la punta ni se entierra ni, clavada, se queda en el aire
+    }
+    this._put('pole', p, q.setFromUnitVectors(DN, a.normalize()), s);
+  }
   _gear(s, t, dt) {
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
     const foot = (i, out) => out.copy(SOLE).applyQuaternion(av.q[i]).add(av.p[i]);
@@ -119,16 +129,7 @@ export class Riders {
         if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
         foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s);
       }
-      if (sp === 'ski' && s.lo < 3) for (const [i, sd] of [[6, 1], [9, -1]]) {
-        p.set(GRIP.x * sd, GRIP.y, GRIP.z).applyQuaternion(av.q[i]).add(av.p[i]);
-        if (crash) q.copy(av.q[i]); else {
-          a.copy(sd > 0 ? av.P.pdL : av.P.pdR).normalize().applyQuaternion(R);
-          // La punta no se clava bajo la nieve.
-          const h = r.W.h(p.x + a.x * 1.1, p.z + a.z * 1.1) - 0.05, y = p.y + a.y * 1.12; if (y < h) { a.y += (h - y) / 1.12; a.normalize(); }
-          q.setFromUnitVectors(DN, a);
-        }
-        this._put('pole', p, q, s);
-      }
+      if (sp === 'ski' && s.lo < 3) { this._baston(s, 6, av.P.L, MANO.L, crash); this._baston(s, 9, av.P.R, MANO.R, crash); }
     } else if (sp === 'board') {
       foot(12, a); foot(15, b); p.copy(a).add(b).multiplyScalar(0.5);
       if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
@@ -146,9 +147,9 @@ export class Riders {
       const base = b.copy(p);
       if (sp === 'sled') {
         this._put('sled', base, r0, s); for (const k of [0, 1]) s.trail[k].set(k ? -0.21 : 0.21, 0, 0).applyQuaternion(r0).add(base);
-        if (s.dist < 70) for (const [i, sd] of [[6, 1], [9, -1]]) { // riendas: del travesaño a la mano; sueltas, descansan sobre el asiento
-          p.set(RIENDA[0] * sd, RIENDA[1], RIENDA[2]).applyQuaternion(r0).add(base); a.set(0.1 * sd, 0.31, 0.02).applyQuaternion(r0).add(base);
-          if (!crash) a.lerp(c.set(GRIP.x * sd, GRIP.y, GRIP.z).applyQuaternion(av.q[i]).add(av.p[i]), av.rie);
+        if (s.dist < 70) for (const [i, m] of [[6, MANO.L], [9, MANO.R]]) { // riendas: del travesaño a la mano, donde entran por el lado del meñique; sueltas, descansan sobre el asiento
+          p.set(RIENDA[0] * m.s, RIENDA[1], RIENDA[2]).applyQuaternion(r0).add(base); a.set(0.1 * m.s, 0.31, 0.02).applyQuaternion(r0).add(base);
+          if (!crash) a.lerp(c.copy(m.g).addScaledVector(m.e, -0.045).applyQuaternion(av.q[i]).add(av.p[i]), av.rie);
           a.sub(p); const l = a.length(); this._put('rienda', p, q.setFromUnitVectors(DN, a.multiplyScalar(1 / l)), s, sc.set(1, l, 1));
         }
       }
