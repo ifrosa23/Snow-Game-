@@ -86,10 +86,10 @@ export class Camera {
 
     // Punto de mira con algo de inercia: el jugador se mueve dentro del cuadro.
     t.copy(r.p); t.y += aim; if (P && (air || M === 'crash') && P.p[0].distanceToSquared(r.p) < 16) { t.lerp(P.p[0], 0.7); t.y += air ? 0.2 : 0; }
-    const lead = Math.min(ahead * sp, 3.2) * (back ? -0.4 : Math.cos(this.az)); u.set(hs > 1 ? v.x / sp * lead : 0, sp > 1 ? (v.y / sp) * lead * 0.75 : 0, hs > 1 ? v.z / sp * lead : 0);
+    const lead = Math.min(ahead * sp, 3.2) * (back ? -0.4 : Math.cos(this.az)); const sq = Math.max(sp, hs, 1); u.set(hs > 1 ? v.x / sq * lead : 0, sp > 1 ? (v.y / sq) * lead * 0.75 : 0, hs > 1 ? v.z / sq * lead : 0);
     if (!this.ready || back !== this.wasBack) { this.lag.copy(u); if (!this.ready) this.accel = 0; this.wasBack = back; } else this.lag.lerp(u, 1 - Math.exp(-4 * dt));
     b.copy(t).add(this.lag);
-    if (air && !back && r.pred.T > 0.5) b.lerp(a.copy(r.pred.p), 0.1 * smooth(0.5, 1.6, r.pred.T));
+    if (air && !back && r.pred.T > 0.5) { a.copy(r.pred.p).sub(b).multiplyScalar(0.1 * smooth(0.5, 1.6, r.pred.T)); a.y = Math.max(a.y, -2.5); b.add(a); } // hacia la recepción; con tope, que sobre un precipicio dejaría al jugador fuera de cuadro
     this.accel = damp(this.accel || 0, clamp(r.accel * 0.05, -0.7, 0.9), 3, dt);
     const pos = u.copy(t).add(d).addScaledVector(a.copy(v).multiplyScalar(1 / Math.max(sp, 6)), -this.accel);
     if (back && !fly) pos.y = Math.min(pos.y, Math.max(pos.y - 5, this.W.hf.base(pos.x, pos.z) + 1.5)); // mirada atrás desde abajo: se ve lo que viene por la ladera

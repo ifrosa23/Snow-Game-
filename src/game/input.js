@@ -12,7 +12,7 @@ const dz = (v) => { const a = Math.abs(v); return a < 0.16 ? 0 : Math.sign(v) * 
 
 export class Input {
   constructor(canvas) {
-    this.keys = new Set(); this.pad = new Set(); this.touch = new Set(); this.edge = new Set(); this.up = new Set();
+    this.keys = new Set(); this.pad = new Set(); this.touch = new Set(); this.edge = new Set(); this.up = new Set(); this.eaten = new Set(); this.tabs = false;
     this.steer = 0; this.fwd = 0; this.sx = 0; this.sy = 0; this.camX = 0; this.camY = 0; this.zoom = 0; this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb'; this.onDevice = null;
     this.tx = 0; this.ty = 0; this.padX = 0; this.padY = 0; this.rt = 0; this.lt = 0; this.enabled = true; this.vib = true; this.ptr = null; this.nav = null; this.navT = 0;
     addEventListener('keydown', (e) => {
@@ -23,7 +23,10 @@ export class Input {
       this._dev('kb');
       // En los menús, Intro y espacio pulsan el botón enfocado y Tab recorre los botones.
       if (this.nav && (e.code === 'Tab' || e.code === 'Enter' || e.code === 'Space')) { if (e.code !== 'Tab') this.nav.key?.(e); return; }
-      if (e.code === 'Tab' || e.code === 'Space' || e.code.startsWith('Arrow') || e.code === 'Backspace') e.preventDefault();
+      // En el mapa y la foto, Tab recorre los mandos y el que está enfocado se queda con sus teclas.
+      const mine = this.tabs && el && el.matches('button, input, select, [href]'), arrow = e.code.startsWith('Arrow');
+      if (this.tabs && (e.code === 'Tab' || (mine && (e.code.endsWith('Enter') || e.code === 'Space' || (arrow && el.tagName !== 'BUTTON'))))) return;
+      if (e.code === 'Tab' || e.code === 'Space' || arrow || e.code === 'Backspace') e.preventDefault();
       if (e.repeat) return;
       if (this.nav && this.nav.move && ['left', 'right', 'up', 'down'].includes(a)) { this.nav.move(a); return; }
       this.keys.add(a); this.edge.add(a);
@@ -44,8 +47,11 @@ export class Input {
   // ----- Pantalla táctil (la interfaz llama aquí)
   press(a) { this._dev('touch'); if (!this.touch.has(a)) { this.touch.add(a); this.edge.add(a); } }
   release(a) { if (this.touch.delete(a)) this.up.add(a); }
-  stick(x, y) { this._dev('touch'); this.tx = clamp(x, -1, 1); this.ty = clamp(y, -1, 1); }
+  stick(x, y) { if (x || y) this._dev('touch'); this.tx = clamp(x, -1, 1); this.ty = clamp(y, -1, 1); }
   drag(dx, dy) { this.camX -= dx * 0.006; this.camY += dy * 0.005; }
+
+  /** Un mismo toque no vale dos veces: lo que ha servido para cambiar de pantalla no cuenta en la siguiente hasta soltarlo. */
+  spend() { for (const a of ['jump', 'use', 'g2', 'pause', 'map', 'photo']) { this.edge.delete(a); this.keys.delete(a); this.touch.delete(a); if (this.pad.delete(a)) this.eaten.add(a); } }
 
   down(a) { return this.keys.has(a) || this.pad.has(a) || this.touch.has(a); }
   hit(a) { return this.edge.has(a); }
@@ -58,7 +64,9 @@ export class Input {
     if (P) {
       const now = new Set();
       P.buttons.forEach((b, i) => { if (b.pressed && PAD[i]) now.add(PAD[i]); });
-      for (const a of now) if (!this.pad.has(a)) { this.edge.add(a); this._dev('pad'); }
+      for (const a of this.eaten) if (now.has(a)) now.delete(a); else this.eaten.delete(a);
+      // En los menús la cruceta solo mueve el foco: abajo no puede valer además por «empezar de nuevo».
+      for (const a of now) if (!this.pad.has(a)) { if (!this.nav || a === 'jump' || a === 'g2' || a === 'pause') this.edge.add(a); this._dev('pad'); }
       for (const a of this.pad) if (!now.has(a)) this.up.add(a);
       this.pad = now; this.padX = dz(P.axes[0]); this.padY = dz(P.axes[1]); this.rt = P.buttons[7]?.value || 0; this.lt = P.buttons[6]?.value || 0;
       const cx = dz(P.axes[2] || 0), cy = dz(P.axes[3] || 0); if (this.padX || this.padY || this.rt > 0.2 || cx || cy) this._dev('pad');
@@ -69,7 +77,7 @@ export class Input {
         if (!d) this.navT = 0; else if (this.navT <= 0) { this.navT = 0.22; this.nav.move?.(d); }
         if (this.edge.has('jump')) this.nav.ok?.(); if (this.edge.has('g2')) this.nav.back?.();
       }
-    } else if (this.pad.size) this.pad.clear();
+    } else if (this.pad.size || this.eaten.size) { this.pad.clear(); this.eaten.clear(); }
     // Ejes: el teclado entra con rampa para poder dosificar el canto.
     const kx = (this.keys.has('right') ? 1 : 0) - (this.keys.has('left') ? 1 : 0), ky = (this.keys.has('up') ? 1 : 0) - (this.keys.has('down') ? 1 : 0);
     const ramp = air ? 60 : kx && Math.sign(kx) === Math.sign(this.sx || kx) ? 7.5 : 14;

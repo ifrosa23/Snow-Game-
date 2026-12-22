@@ -27,12 +27,12 @@ export class UI {
 
   // ----- Pantallas
   state(s, prev) {
-    this._lazy(); this.scr.sub = null; this.wheel(false); this.cur = SCREEN[s] || null; if (s === 'title') this.scr.title(); if (s === 'pause') this.scr.pause(); if (s === 'wardrobe') this.scr.wardrobe(); if (s === 'photo') setTimeout(() => this.scr.photoIn(), 0); if (s === 'map') this.map.open(); document.body.dataset.estado = s; this.refresh(); void prev;
+    this._lazy(); this.scr.sub = null; this._closeWheel(false); this.cur = SCREEN[s] || null; if (s === 'title') this.scr.title(); if (s === 'pause') this.scr.pause(); if (s === 'wardrobe') this.scr.wardrobe(); if (s === 'photo') setTimeout(() => this.scr.photoIn(), 0); if (s === 'map') this.map.open(); document.body.dataset.estado = s; this.refresh(); void prev;
     if (this.cur && this.cur !== 'mapa' && this.cur !== 'foto') setTimeout(() => { const n = $('#' + this.cur, this.root); (n && ($('.pri', n) || $(FOC, n)))?.focus({ preventScroll: true }); }, 40); else if (!this.cur) document.activeElement?.blur?.();
   }
   refresh() { this.show(this.scr.sub || this.cur); }
   show(id) {
-    for (const n of $$('.pant', this.root)) show(n, n.id === id); const I = this.G.input; if (!id) { I.nav = null; return; }
+    for (const n of $$('.pant', this.root)) show(n, n.id === id); const I = this.G.input; I.tabs = id === 'mapa' || id === 'foto'; if (!id) { I.nav = null; return; }
     if (id === 'mapa' || id === 'foto') { I.nav = null; return; }
     I.nav = { move: (d) => this._move(d), ok: () => document.activeElement?.click?.(), back: () => this.goBack(), key: () => {} }; if (this.scr.sub) setTimeout(() => $(FOC, $('#' + id, this.root))?.focus({ preventScroll: true }), 30);
   }
@@ -50,7 +50,7 @@ export class UI {
   toast(t, kind = '') { const A = this.e.avisos; if (t === null) { A.innerHTML = ''; return; } for (const x of [...A.children]) if (x.dataset.t === t) x.remove(); while (A.children.length > 2) A.firstElementChild.remove(); const n = el(`<p class="aviso ${kind}">${kind === 'gold' ? icon('bell') : ''}${esc(t)}</p>`); n.dataset.t = t; A.append(n); setTimeout(() => n.classList.add('fuera'), kind === 'warn' ? 3600 : 2600); setTimeout(() => n.remove(), kind === 'warn' ? 4000 : 3000); }
   banner(h, ms = 3800) { const n = el(`<div class="cartel">${h}</div>`); this.e.avisos.append(n); setTimeout(() => n.classList.add('fuera'), ms); setTimeout(() => n.remove(), ms + 400); }
   discover(name, n, of) { this.banner(`${icon('map')}<p><b>${esc(name)}</b><small>Sitio descubierto · ${n} de ${of}</small></p>`); }
-  level(n, un) { this.banner(`<span class="nv">${n}</span><p><b>Nivel ${n}</b><small>${un.length ? `Ropa nueva: ${un.map(esc).join(', ')}` : 'Sigue así'}</small></p>`, 4400); }
+  level(n, un) { if (this.G.state === 'results') { this.scr.gained(un); return; } this.banner(`<span class="nv">${n}</span><p><b>Nivel ${n}</b><small>${un.length ? `Ropa nueva: ${un.map(esc).join(', ')}` : 'Sigue así'}</small></p>`, 4400); }
   flash() { pulse(this.e.flash, 'on'); }
   count(n) { const c = this.e.cuenta; txt(c, n || '¡Ya!'); c.className = `u-cuenta${n ? '' : ' ya'}`; pulse(c, 'on'); if (n === 3) show(this.e.intro, false); }
   event(e) { this.hud.event(e); this.ev = e; this.e.intro.innerHTML = `${disc(e.dif, e.sport, 'gr')}<div><h2>${esc(e.name)}</h2><p class="in-l">${esc(legsText(e))}</p><p>${esc(e.desc)}</p><ul class="metas">${e.goals.map((g, i) => `<li class="${(this.G.save.d.stars[e.id] || [])[i] ? 'on' : ''}">${icon('star')}<span>${goalText(g, e)}</span></li>`).join('')}</ul></div>`; show(this.e.intro, true); pulse(this.e.intro, 'on'); }
