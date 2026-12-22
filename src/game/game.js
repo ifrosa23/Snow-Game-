@@ -38,6 +38,9 @@ import { Penachos } from '../world/penachos.js';
 import { Aves } from '../world/aves.js';
 import { Maquinas } from '../world/maquinas.js';
 import { Fauna } from '../world/fauna.js';
+import { Gente } from '../world/gente.js';
+import { Parapentes } from '../world/aire.js';
+import { Helicoptero } from '../world/helicoptero.js';
 import { Repeticion } from './repeticion.js';
 
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
@@ -85,7 +88,7 @@ export class Game {
       let p; if (e.legs) { const l = buildLeg(e.legs[0], hf, e, 0); if (e.legs[0].base) p = { x: BRUJA.start[0], z: BRUJA.start[1] }; else if (l.fly) p = { x: l.pts[0][0], z: l.pts[0][2] }; else { l.track.at(l.s0, q); p = { x: q.x, z: q.z }; } } else if (e.on === 'park') { const P = w.park, L = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / L, dz = (P.to[1] - P.from[1]) / L, o = e.lat || 0, s = e.s0 ?? 6; p = { x: P.from[0] + dx * s - dz * o, z: P.from[1] + dz * s + dx * o }; } else if (e.on) p = T(e.on, e.from); else if (e.mesa !== undefined) { const f = w.features[e.mesa]; p = { x: f.x - Math.sin(f.a) * 96, z: f.z - Math.cos(f.a) * 96 }; } else if (Array.isArray(e.from)) p = { x: e.from[0], z: e.from[1] }; else p = { x: S[e.from].x, z: S[e.from].z };
       e.x = p.x; e.z = p.z; e.y = hf.at(p.x, p.z);
     }
-    carteles(this.props, S); for (const d of hf.decks) pasarela(this.props, d); this.props._bakeLamps(); this.aves = new Aves(hf, S); this.scene.add(this.aves.mesh); this.maq = new Maquinas(this); this.fauna = new Fauna(this); // las señales van delante de cada salida; con todas las farolas puestas se hornea su luz
+    carteles(this.props, S); for (const d of hf.decks) pasarela(this.props, d); this.props._bakeLamps(); this.aves = new Aves(hf, S); this.scene.add(this.aves.mesh); this.maq = new Maquinas(this); this.fauna = new Fauna(this); this.gente = new Gente(this); this.velas = new Parapentes(hf); this.scene.add(this.velas.mesh); this.heli = new Helicoptero(this); // las señales van delante de cada salida; con todas las farolas puestas se hornea su luz
   }
   known(id) { const s = this.spots[id]; return !!s && (s.balloon ? this.save.d.places.length >= 6 || this.save.d.places.includes(id) : ['media', 'alta', 'loma', 'pueblo', 'umbria', 'cima'].includes(id) || this.save.d.places.includes(id)); }
   unlocked(e) { return this.save.stars >= (e.star || 0); }
@@ -267,7 +270,7 @@ export class Game {
   }
   _sim0(dt) { for (const b of this.bots) if (b.amb) { this.amb.drive(b, dt); b.r.step(dt / 2); b.r.step(dt / 2); this.fx.rider(b.slot, dt, false); } this.port.update(dt); }
   _world(dt) {
-    const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.maq.update(dt); this.fauna.update(dt); this.disc -= dt;
+    const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.maq.update(dt); this.fauna.update(dt); this.gente.update(dt); this.heli.update(dt); this.disc -= dt;
     if (this.disc < 0) { this.disc = 0.3; if (!this.run) for (const id in this.spots) { const s = this.spots[id]; if (!this.save.d.places.includes(id) && Math.hypot(s.px - p.x, s.pz - p.z) < s.r && (!s.balloon || Math.abs(p.y - s.y) < 90)) this.discover(id); } if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 3880 && r.mode !== 'crash') this.safe = [p.x, p.z, r.yaw]; }
     if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast(this.run ? 'Aquí acaba el forfait: de vuelta al recorrido' : 'Aquí acaba el forfait: de vuelta al valle'); if (this.run?.back && this.run.state === 'go') this.run.back(); else if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, Math.max(p.y + 20, this.hf.base(s[0], s[1]) + 120)); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); if (this.run) this.player.hint = this.run.hint = -1; }
     // El tiempo cambia despacio en el modo libre.
@@ -310,7 +313,7 @@ export class Game {
     c.getWorldDirection(v); const f = v2; if (this.state === 'title' || this.state === 'map') { f.copy(c.position).addScaledVector(v, 60); f.y = this.hf.base(f.x, f.z); } else { f.copy(r.p).addScaledVector(v, 7); }
     // Frontal de noche
     const n = L.night; if (n > 0.05 && this.state !== 'map' && this.state !== 'title') { const h = this.player.slot.av.p[3]; U.uHead.value.set(h.x, h.y + 0.15, h.z, n * 1.0); const d = U.uHeadDir.value; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); } else U.uHead.value.w = 0;
-    this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / innerWidth); this.forest.update(c.position); this.matas.update(c.position); this.props.update(U.uTime.value, c.position); this.maq.render(c); this.fauna.render(c); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
+    this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / innerWidth); this.forest.update(c.position); this.matas.update(c.position); this.props.update(U.uTime.value, c.position); this.heli.render(); this.maq.render(c); this.fauna.render(c); this.gente.render(); this.velas.update(this.light); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
     { const h = U.uHero.value, a = this.player.slot?.av.p[0]; if (this.state === 'map' || this.state === 'photo' || !a) h.set(0, -1e5, 0); else h.copy(a.distanceToSquared(r.p) < 9 ? a : r.p).y += 0.35; }
     if (st > 1e-4 && !this.rewOn) this.fx.air(this.riders.slots, this.state === 'event' || (this.rep.on && !!this.run)); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, this.rep.on ? 0 : st, o.x + v.x * 11, o.z + v.z * 11); } if (this.blind) return;
     this.shadows.r[0] = this.state === 'title' ? 60 : r.mode === 'fly' && r.agl > 30 ? 60 : 27; this.shadows.render(R, scene, f, L.sun); post.focus = Math.max(0.6, c.position.distanceTo(this.player.slot.av.p[2])); post.dof = this.rep.on ? (this.quality.q.hq > 1 ? this.rep.dof : 0) : (this.state === 'photo' ? this.fotoK ?? 0.6 : this.state === 'wardrobe' ? 0.45 : this.state === 'results' ? 0.35 : 0) * Math.min(1, 7 / post.focus); // fondo desenfocado en fotos y vestuario

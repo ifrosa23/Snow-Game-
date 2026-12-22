@@ -7,8 +7,8 @@ import { Track, clamp, lerp, smooth, damp, wrapPi, TAU } from '../core/util.js';
 
 const NAR = rgb(0xf26a0a), NARO = rgb(0xb84a05), GRA = rgb(0x2a2f36), NEG = rgb(0x14161a), GOM = rgb(0x1b1c1f), ACE = rgb(0x9aa4ad), ALU = rgb(0xb9c0c6), BLA = rgb(0xeef1f3), NIE = [0.60, 0.62, 0.66], LUZ = [1, 0.95, 0.86], ROJ = [1, 0.03, 0.02], AMB = [1, 0.36, 0.02];
 // Acabados (unidades) y piezas con movimiento (decenas) de cada vértice.
-const PINT = 0, GOMA = 1, METAL = 2, VIDRIO = 3, FARO = 4, NIEVE = 5, ROTULO = 6, DENTRO = 7, GIRO = 8;
-const ORI = 10, ORD = 20, RUI = 30, RUD = 40, PALA = 50, FRESA = 60, ROTOR = 70, ROLLO = 90;
+export const PINT = 0, GOMA = 1, METAL = 2, VIDRIO = 3, FARO = 4, NIEVE = 5, ROTULO = 6, DENTRO = 7, GIRO = 8;
+export const ORI = 10, ORD = 20, RUI = 30, RUD = 40, PALA = 50, FRESA = 60, ROTOR = 70, ROLLO = 90, HELICE = 100, COLA = 110;
 const NO = 48, RU = [[0.62, -1.98, 0.35], [0.37, -1.36, 0.32], [0.37, -0.46, 0.32], [0.37, 0.44, 0.32], [0.37, 1.34, 0.32], [0.64, 2.02, 0.33]], EJE = [0.40, -3.36];
 
 /** Contorno de la oruga: cinta tensa alrededor de sus ruedas en NO puntos a igual distancia (altura, z y normal). Avanza hacia atrás por el suelo. */
@@ -65,12 +65,12 @@ function pisanieves(hi) {
   // Nieve que rueda delante de la pala
   b.mat(NIEVE + ROLLO).tube(Array.from({ length: hi ? 34 : 8 }, (_, i, n = hi ? 33 : 7) => { const x = (i / n - 0.5) * 5.6, a = Math.max(0, Math.abs(x) - 2.2); return [x, 0.12, 3.52 + a * 0.9]; }), (t) => 0.02 + (0.22 + 0.07 * Math.sin(t * 31) + 0.04 * Math.sin(t * 77)) * Math.pow(Math.sin(Math.PI * clamp(t, 0.02, 0.98)), 0.35), hi ? 8 : 5, NIE);
   // Rótulos: valle en los costados del capó y número en la puerta
-  if (hi) for (const s of [1, -1]) for (const [y0, y1, z0, z1, v0, v1] of [[1.50, 1.76, -1.32, -0.02, 0, 0.5], [1.08, 1.32, 0.95, 1.45, 0.5, 1]]) { const x = s * (z0 < 0 ? 0.944 : 1.035), k0 = n0(); b.mat(ROTULO); if (s > 0) b.quad([x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1], NAR); else b.quad([x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], NAR); [[0, v1], [1, v1], [1, v0], [0, v0]].forEach(([u, v], i) => { b.q[(k0 + i) * 3] = u; b.q[(k0 + i) * 3 + 1] = v; }); }
+  if (hi) for (const s of [1, -1]) for (const [y0, y1, z0, z1, v0, v1] of [[1.50, 1.76, -1.32, -0.02, 0, 0.25], [1.08, 1.32, 0.95, 1.45, 0.25, 0.5]]) { const x = s * (z0 < 0 ? 0.944 : 1.035), k0 = n0(); b.mat(ROTULO); if (s > 0) b.quad([x, y0, z1], [x, y0, z0], [x, y1, z0], [x, y1, z1], NAR); else b.quad([x, y0, z0], [x, y0, z1], [x, y1, z1], [x, y1, z0], NAR); [[0, v1], [1, v1], [1, v0], [0, v0]].forEach(([u, v], i) => { b.q[(k0 + i) * 3] = u; b.q[(k0 + i) * 3 + 1] = v; }); }
   return hi ? [b.build(), g.build()] : [b.build()];
 }
 
 /** Lámpara de trabajo: carcasa y lente. */
-function faro(b, x, y, z, ry, rx, r, col, em, hi) { b.push(x, y, z, ry, rx); if (hi) b.mat(GOMA).cyl(r * 0.6, r * 1.12, 0.09, 9, 0, 0, -0.09, NEG, { rx: Math.PI / 2 }).mat(FARO).cyl(r, r * 0.9, 0.014, 9, 0, 0, 0, col, { rx: Math.PI / 2, em }); else b.mat(FARO).quad([-r, -r, 0], [r, -r, 0], [r, r, 0], [-r, r, 0], col, em); b.pop(); }
+export function faro(b, x, y, z, ry, rx, r, col, em, hi) { b.push(x, y, z, ry, rx); if (hi) b.mat(GOMA).cyl(r * 0.6, r * 1.12, 0.09, 9, 0, 0, -0.09, NEG, { rx: Math.PI / 2 }).mat(FARO).cyl(r, r * 0.9, 0.014, 9, 0, 0, 0, col, { rx: Math.PI / 2, em }); else b.mat(FARO).quad([-r, -r, 0], [r, -r, 0], [r, r, 0], [-r, r, 0], col, em); b.pop(); }
 
 /** Cabina panorámica: anillos de planta redondeada; los paños acristalados van a g. */
 function cabina(b, g, hi) {
@@ -107,6 +107,7 @@ void pieza(out vec3 p, out vec3 n){
   p = position; n = normal; int k = int(aUV.z * 0.1 + 0.01); float av = k == 1 || k == 3 ? iS.x : iS.y;
   if (k == 1 || k == 2) { float q = fract((aUV.x + av) / ${CONT.L.toFixed(4)}) * ${NO}.0; int i = int(q); vec4 o = mix(uOr[i], uOr[(i + 1) % ${NO}], q - float(i)); vec2 m = normalize(o.zw), t = vec2(-m.y, m.x); p = vec3(p.x, o.xy + m * p.y + t * p.z); n = vec3(n.x, m * n.y + t * n.z); }
   else if (k == 3 || k == 4 || k == 7) { float a = k == 7 ? uTime * 31.0 * step(iS.w, 0.05) : av / 0.35, c = cos(a), s = sin(a); mat2 R = mat2(c, s, -s, c); p.yz = aUV.xy + R * (p.yz - aUV.xy); n.yz = R * n.yz; if (k == 7) p.y += iS.w; }
+  else if (k == 10 || k == 11) { float a = uTime * (k == 10 ? 31.0 : 57.0), c = cos(a), s = sin(a); mat2 R = mat2(c, s, -s, c); if (k == 10) { p.xz = vec2(0.0, aUV.y) + R * (p.xz - vec2(0.0, aUV.y)); n.xz = R * n.xz; } else { p.yz = aUV.xy + R * (p.yz - aUV.xy); n.yz = R * n.yz; } }
   else if (k == 5) p.y += iS.z * smoothstep(2.1, 2.9, p.z);
   else if (k == 6) p.y += iS.w * smoothstep(-2.2, -3.1, p.z);
   else if (k == 9) { float r = 1.0 - smoothstep(0.02, 0.25, iS.z); p += n * (0.05 * sin(p.x * 6.0 + uTime * 5.0 + n.y * 3.0) + 0.03 * sin(p.x * 13.0 - uTime * 7.0 + n.z * 2.0)); p.y -= (1.0 - r) * 0.9; }
@@ -149,8 +150,8 @@ const N = 3, LADO = 4.4, DENTRO_M = 4.7; // máquinas; metros del borde a su eje
 
 export class Maquinas {
   constructor(G) {
-    this.G = G; const [hi, vi] = pisanieves(true), [lo] = pisanieves(false), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 256;
-    const t = new THREE.CanvasTexture(c), pinta = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 256); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'italic 800 92px "Barlow Condensed", sans-serif'; g.fillText('VALDENIEVE', 256, 70); g.font = 'italic 800 112px "Barlow Condensed", sans-serif'; g.fillText('PISTAS', 256, 198); t.needsUpdate = true; };
+    this.G = G; const [hi, vi] = pisanieves(true), [lo] = pisanieves(false), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 512;
+    const t = new THREE.CanvasTexture(c), pinta = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'italic 800 92px "Barlow Condensed", sans-serif'; g.fillText('VALDENIEVE', 256, 70); g.font = 'italic 800 112px "Barlow Condensed", sans-serif'; g.fillText('PISTAS', 256, 198); g.fillText('RESCATE', 256, 326); g.fillText('112', 256, 454); t.needsUpdate = true; };
     pinta(); document.fonts?.load('italic 800 40px "Barlow Condensed"').then(pinta, () => {}); t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
     const uniforms = { uOr: { value: CONT.O.map((o) => new THREE.Vector4(...o)) }, uRot: { value: t } }, sale = 'out vec3 vC, vN, vW, vO; out vec2 vU, vM; flat out float vK; flat out vec4 vT; void main(){ vec3 p, n; pieza(p, n); vec4 w = instanceMatrix * vec4(p, 1.0); vW = w.xyz; vO = p; vN = mat3(instanceMatrix) * n; vC = aCol; vU = aUV.xy; vM = aMat; vK = mod(aUV.z + 0.01, 10.0); vT = iT; gl_Position = projectionMatrix * viewMatrix * w; }';
     const ent = 'in vec3 vC, vN, vW, vO; in vec2 vU, vM; flat in float vK; flat in vec4 vT;';
@@ -180,7 +181,7 @@ export class Maquinas {
         c = mix(c, vec3(0.62, 0.64, 0.68) * (uSunCol * sol * 0.4 + ambient(n, 1.0)), s); float al = max(clamp(0.26 + f, 0.0, 1.0), s); outColor = vec4(finish(applyFog(c, vW), 1.0).rgb * mix(1.0, al, s), al);
       }` });
     const dep = mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 }, vs: VS + 'void main(){ vec3 p, n; pieza(p, n); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
-    this.group = new THREE.Group(); const lote = (geo, m, capa, extra) => { const im = new THREE.InstancedBufferAttribute(new Float32Array(N * 16), 16), S = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), T = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), L = [], mk = (ge, ma, ca) => { ge.setAttribute('iS', S); ge.setAttribute('iT', T); const o = new THREE.InstancedMesh(ge, ma, N); o.instanceMatrix = im; o.frustumCulled = false; o.visible = false; if (ca) o.layers.set(ca); this.group.add(o); L.push(o); return o; }; for (const a of [im, S, T]) a.setUsage(THREE.DynamicDrawUsage); mk(geo, m); mk(geo, dep, capa); if (extra) mk(extra, vidrio).renderOrder = 900; return { im, S, T, L, n: 0 }; };
+    this.mat = { cuerpo, vidrio, dep }; this.group = new THREE.Group(); const lote = (geo, m, capa, extra) => { const im = new THREE.InstancedBufferAttribute(new Float32Array(N * 16), 16), S = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), T = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), L = [], mk = (ge, ma, ca) => { ge.setAttribute('iS', S); ge.setAttribute('iT', T); const o = new THREE.InstancedMesh(ge, ma, N); o.instanceMatrix = im; o.frustumCulled = false; o.visible = false; if (ca) o.layers.set(ca); this.group.add(o); L.push(o); return o; }; for (const a of [im, S, T]) a.setUsage(THREE.DynamicDrawUsage); mk(geo, m); mk(geo, dep, capa); if (extra) mk(extra, vidrio).renderOrder = 900; return { im, S, T, L, n: 0 }; };
     this.hi = lote(hi, cuerpo, SHADOW_LAYER, vi); this.lo = lote(lo, cuerpo, SHADOW_FAR); this.des = new Destellos(); this.group.add(this.des.mesh); G.scene.add(this.group);
     this.tramos = this._tramos(); this.list = Array.from({ length: N }, (_, i) => { const box = { x: 0, z: 0, s: 0, c: 1, w: 2.55, d: 4.3, y0: 0, y1: 0, r: -1e9 }; G.props.boxes.push(box); return { i, box, on: false, tr: null, x: 0, y: 0, z: 0, yaw: 0, v: 0, w: 0, s: 0, dir: 1, a: 0, d: 1e9, fy: 0, sy: 0, il: 0, ir: 0, pala: 0.5, fresa: 0.5, luz: 0, gi: i * 2, gion: 0, cabo: {}, cabo2: {}, m: new THREE.Matrix4(), pol: 0, pita: 0 }; });
     this.px = this.pz = 1e9; this.t = 0; this.noche = null; this.veto = null; U.uFocos.value = 0;
@@ -245,8 +246,8 @@ export class Maquinas {
     const hf = this.G.hf, s = Math.sin(m.yaw), c = Math.cos(m.yaw), h = (x, z) => (m.d < 400 ? hf.at(m.x + c * x + s * z, m.z - s * x + c * z) : hf.base(m.x + c * x + s * z, m.z - s * x + c * z)), a = h(1.41, 1.7), b = h(-1.41, 1.7), d = h(1.41, -1.7), e = h(-1.41, -1.7), y = (a + b + d + e) / 4 - 0.05, fy = (a + b - d - e) / 6.8, sy = (a + d - b - e) / 5.64, k = m.nuevo ? 1 : 1 - Math.exp(-9 * dt); m.nuevo = false;
     m.y += (y - m.y) * k; m.fy += (fy - m.fy) * k; m.sy += (sy - m.sy) * k; Y.set(-(s * m.fy + c * m.sy), 1, -(c * m.fy - s * m.sy)).normalize(); Z.set(s, 0, c).addScaledVector(Y, -(s * Y.x + c * Y.z)).normalize(); X.crossVectors(Y, Z); m.m.makeBasis(X, Y, Z).setPosition(m.x, m.y, m.z);
   }
-  /** Dibujo: de cerca la máquina entera, de lejos la sencilla; focos, halos y haces. extra(destellos) deja que otros añadan los suyos. */
-  render(cam, extra) {
+  /** Dibujo: de cerca la máquina entera, de lejos la sencilla; focos, halos y haces. this.extra(destellos, n) añade los de fuera (el helicóptero). */
+  render(cam) {
     const D = this.des, luces = U.uLuces.value, cp = cam.position, cerca = this.G.quality.q.hq ? 95 : 42; D.begin(); this.hi.n = this.lo.n = 0; let nf = 0; fru.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const m of this.list) {
       if (!m.on) continue; const d = Math.hypot(m.x - cp.x, m.y - cp.y, m.z - cp.z); if (d > 5200) continue; esf.center.set(m.x, m.y + 1.4, m.z); esf.radius = 5.6; const ve = fru.intersectsSphere(esf), l = m.luz, e = m.m.elements, at = (x, y, z) => v.set(x, y, z).applyMatrix4(m.m), fx = e[8], fy = e[9], fz = e[10];
@@ -258,6 +259,6 @@ export class Maquinas {
         if (m.gion) { const g = m.gi + m.yaw, sx = Math.sin(g), cz = Math.cos(g), k = 0.35 + luces * 0.9; at(0.68, 3.03, 0.72); D.pon(v.x, v.y, v.z, 0.8, sx, 0, cz, 0, 6 * k, 1.9 * k, 0.1 * k, 4); D.pon(v.x, v.y, v.z, 0.35, 0, 1, 0, 0, 1.2 * k, 0.4 * k, 0.03 * k); }
       }
     }
-    U.uFocos.value = nf; nf = extra ? extra(D, nf) : nf; for (const B of [this.hi, this.lo]) { for (const o of B.L) { o.count = B.n; o.visible = B.n > 0; } if (B.n) for (const [a, k] of [[B.im, 16], [B.S, 4], [B.T, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * k); a.needsUpdate = true; } } D.end();
+    U.uFocos.value = this.extra ? this.extra(D, nf) : nf; for (const B of [this.hi, this.lo]) { for (const o of B.L) { o.count = B.n; o.visible = B.n > 0; } if (B.n) for (const [a, k] of [[B.im, 16], [B.S, 4], [B.T, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * k); a.needsUpdate = true; } } D.end();
   }
 }
