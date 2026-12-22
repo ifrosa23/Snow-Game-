@@ -22,7 +22,7 @@ body { user-select: none; -webkit-user-select: none; touch-action: none; }
 [hidden] { display: none !important; }
 /* El escenario: siempre apaisado. Con el móvil de pie se gira 90° y todo lo de dentro mide en su ancho y su alto (cqw, cqh, @container). */
 #escena { position: fixed; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; container: escena / size; }
-.girado :is(#pausa, #ajustes, #controles, #resultados, .m-lado) { touch-action: pan-x pan-y; }
+.girado #escena * { touch-action: none !important; } /* deslizadores y listas los mueve pantalla.js */
 .girado #escena { width: var(--W); height: var(--H); transform-origin: 0 0; transform: translateX(var(--H)) rotate(90deg); }
 .girado { --sl: env(safe-area-inset-top, 0px); --sa: env(safe-area-inset-right, 0px); --sr: env(safe-area-inset-bottom, 0px); --sb: env(safe-area-inset-left, 0px); }
 canvas#lienzo { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
