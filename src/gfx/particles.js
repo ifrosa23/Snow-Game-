@@ -38,7 +38,7 @@ export class Particles {
         vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Uu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         float a = aS.z * 6.283 + (k == 4 ? t * 5.0 : (aS.z - 0.5) * t * 1.2), c = cos(a), s = sin(a);
         vec2 q = position.xy; vec3 off;
-        if (k == 8) { vec2 d = vec2(dot(vel, R), dot(vel, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1); c = d.y; s = -d.x; q.y *= 1.0 + min(L * 0.16, 2.2); } // nieve lanzada: se alarga en el sentido en que vuela
+        if (k == 8) { vec2 d = vec2(dot(vel, R), dot(vel, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1); c = d.y; s = -d.x; q.y *= 1.0 + min(L * 0.09, 1.2); } // nieve lanzada: se alarga en el sentido en que vuela
         if (k == 1 || k == 3) { // estelas cortas en el sentido del movimiento
           vec3 vv = vel - (k == 1 ? vec3(0.0) : vec3(0.0)); vec2 d = vec2(dot(vv, R), dot(vv, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1);
           float len = sz + L * (k == 3 ? 0.022 : 0.0045); off = (R * d.x + Uu * d.y) * q.y * len + (R * -d.y + Uu * d.x) * q.x * sz;
@@ -50,9 +50,9 @@ export class Particles {
           vec2 sl = vec2(mix(hb - ha, hd - hc, f.y), mix(hc - ha, hd - hb, f.x)) / 4.0;
           float gy = mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y); vG = (vW.y - gy - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); gAlud = aludVer(p.xz, p.y - gy); }
         float d = distance(p, uCam);
-        float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : 3.2, d - sz * 0.4) * aS.w;
+        float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : k == 8 ? 9.0 : 3.2, d - sz * 0.4) * aS.w;
         if (k == 0 || k == 8) { // el polvo que queda entre la cámara y el deportista se aclara para no taparle los colores
-          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) al *= 1.0 - 0.80 * smoothstep(1.7 + sz * 0.7, 0.5 + sz * 0.35, length(rp - hv * (hz / hl))) * smoothstep(0.3, -0.5, hz - hl);
+          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) al *= 1.0 - 0.92 * smoothstep(2.0 + sz, 0.6 + sz * 0.6, length(rp - hv * (hz / hl))) * smoothstep(0.3, -0.5, hz - hl);
         }
         vL = vec4(uSunCol * mountainSun(p.xz, 2.0), al);
         vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a)); vSz = dot(uSunDir, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
