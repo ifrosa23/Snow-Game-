@@ -59,14 +59,14 @@ function cuna(T, t, rot, av) {
   if (anda(this) < 0.3) return false; const s = this.semilla, n = av.esc < 0.9, u = Math.sin(t * 1.9 + s) * (n ? 0.03 : 0.012), g = this.lean / -0.06, m = n ? 0 : smooth(0.3, 0.75, Math.sin(t * 0.36 + s)), k = n ? Math.floor(s * 7) % 3 : 3;
   T.pel.set(u - 0.05 * g, n ? 0.77 : 0.83, -0.07); T.fL.set(0.26, 0.15, 0.02); T.fR.set(-0.26, 0.15, 0.02); rot(T.fqL, 0, -0.27, 0.09); rot(T.fqR, 0, 0.27, -0.09); T.kL.set(-0.1, 0, 1); T.kR.set(0.1, 0, 1);
   rot(T.pq, 0.22, 0.1 * g + 0.25 * m, 0.06 * g); rot(T.cq, (n ? 0.42 : 0.3) + 0.12 * (k === 2), 0.12 * g + 0.65 * m, u * 2 + 0.06 * g); rot(T.hq, 0.04, 0.3 * g + 1.45 * m, 0); av.hombros();
-  for (const [B, l] of [[T.L, 1], [T.R, -1]]) { if (k === 2) { pon(B, 1, l * 0.24, 0.60, 0.20, l, -0.2, -0.6); palma(B, l, 1, -l * 0.1, -0.5, 0.8, -l * 0.2, -0.8, -0.5); B.dr = 1; } else desde(B, l, 1, l * [0.3, 0.03, 0, 0.13][k], -0.24 - 0.07 * (k === 3) + u * l, [0.14, 0.40, 0, 0.34][k], l * 0.6, -0.7, -0.45); }
+  for (const [B, l] of T.dos) { if (k === 2) { pon(B, 1, l * 0.24, 0.60, 0.20, l, -0.2, -0.6); palma(B, l, 1, -l * 0.1, -0.5, 0.8, -l * 0.2, -0.8, -0.5); B.dr = 1; } else desde(B, l, 1, l * [0.3, 0.03, 0, 0.13][k], -0.24 - 0.07 * (k === 3) + u * l, [0.14, 0.40, 0, 0.34][k], l * 0.6, -0.7, -0.45); }
 }
 /** Sentado en la nieve con la tabla puesta, de espaldas a la ladera: los antebrazos en las rodillas o una mano atrás, y a ratos cambia. */
 function sentado(T, t, rot, av) {
   const s = this.semilla, e = av.es, a = Math.atan2(av.N.x, av.N.y), k = smooth(-0.1, 0.1, Math.sin(t * 0.14 + s * 1.7)), h = s % 2 < 1 ? 1 : -1; raiz(); // a: lo que hay que echarse atrás para quedar a plomo
   T.gy = 0; T.pel.set(0.60, 0.085, 0); rot(T.pq, -0.12, -1.5, -a * 0.5); rot(T.cq, 0.26 - 0.36 * k + 0.012 * Math.sin(t * 1.5 + s), -1.45 + e.c * 0.35, -a * 0.9); rot(T.hq, 0.04 + e.y, -1.4 + e.x, -a * 0.9);
   T.fL.set(-0.02, 0.075, 0.25); T.fR.set(-0.02, 0.075, -0.25); rot(T.fqL, -0.42, -1.25, 0); rot(T.fqR, -0.42, -1.55, 0); T.kL.set(-0.5, 1, 0.25); T.kR.set(-0.5, 1, -0.25);
-  for (const [B, l] of [[T.L, 1], [T.R, -1]]) { pon(B, 1, 0.10 + 0.03 * l * h, 0.44, l * 0.09, 0.5, -0.8, l * 0.7); palma(B, l, 1, -0.5, -0.8, -l * 0.3, 0.6, -0.4, -l * 0.5); if (l === h) { pon(B, k, 0.88, 0.075, l * 0.34, 0.4, 0.2, l); palma(B, l, k, 0.5, -0.2, l * 0.8, 0, -1, 0); } }
+  for (const [B, l] of T.dos) { pon(B, 1, 0.10 + 0.03 * l * h, 0.44, l * 0.09, 0.5, -0.8, l * 0.7); palma(B, l, 1, -0.5, -0.8, -l * 0.3, 0.6, -0.4, -l * 0.5); if (l === h) { pon(B, k, 0.88, 0.075, l * 0.34, 0.4, 0.2, l); palma(B, l, k, 0.5, -0.2, l * 0.8, 0, -1, 0); } }
 }
 sentado.suelo = 1;
 /** Chiquillería: hace la bola en cuclillas y la lanza por encima del hombro. que: 0 mira, 1 amasa, 2 lanza (k de 0 a 1,3). */
@@ -74,7 +74,7 @@ function bolazo(T, t, rot, av) {
   const k = this.k; if (!this.que) return false; raiz();
   if (this.que === 1) {
     const a = Math.sin(t * 9); T.pel.set(0, 0.50, -0.15); rot(T.pq, 0.45, 0, 0); rot(T.cq, 0.88, 0.05 * a, 0); rot(T.hq, 0.5, 0, 0); T.fL.set(0.13, 0.09, 0.15); T.fR.set(-0.13, 0.12, -0.17); rot(T.fqL, 0, 0.2, 0); rot(T.fqR, 0.5, -0.2, 0); T.kL.set(0.45, 0, 1); T.kR.set(-0.5, 0, 1);
-    for (const [B, l] of [[T.L, 1], [T.R, -1]]) { pon(B, 1, l * 0.055, 0.42 + 0.022 * a * l, 0.36 + 0.015 * a, l * 0.9, -0.4, -0.2); palma(B, l, 1, -l * 0.15, 0.1 + 0.3 * a * l, 1, -l, 0, 0); } return;
+    for (const [B, l] of T.dos) { pon(B, 1, l * 0.055, 0.42 + 0.022 * a * l, 0.36 + 0.015 * a, l * 0.9, -0.4, -0.2); palma(B, l, 1, -l * 0.15, 0.1 + 0.3 * a * l, 1, -l, 0, 0); } return;
   }
   const a = smooth(0, 0.45, k), b = smooth(0.5, 0.72, k), c = smooth(0.7, 1.2, k), y = -0.8 * a + 1.45 * b - 0.65 * c, D = T.R;
   T.pel.set(-0.05 * a + 0.09 * b, 0.915 - 0.03 * b, -0.10 * a + 0.20 * b - 0.08 * c); rot(T.pq, 0.04 + 0.12 * b, y * 0.6, 0); rot(T.cq, -0.14 * a + 0.55 * b - 0.3 * c, y, 0.1 * a - 0.15 * b); rot(T.hq, 0.02, 0, 0); T.fL.set(0.13, 0.09 + 0.14 * Math.sin(clamp(k / 0.6) * Math.PI), 0.05 + 0.24 * smooth(0.2, 0.6, k)); T.fR.set(-0.14, 0.09 + 0.05 * b, -0.17); rot(T.fqL, 0, 0.1, 0); rot(T.fqR, 0.5 * b, -0.4, 0);
@@ -85,13 +85,13 @@ function bolazo(T, t, rot, av) {
 function tira(T, t, rot) { const k = smooth(0.1, 0.8, anda(this)); raiz(); pon(T.L, 1, 0.26, lerp(0.86, 0.93, k), lerp(-0.08, -0.36, k), 0.5, -0.2, -1); palma(T.L, 1, 1, -0.1, -0.9, -0.4, -0.3, 0.3, -1); T.pq.multiply(rot(q4, 0.04 * k, 0, 0)); T.cq.multiply(rot(q4, 0.10 * k, -0.1 * k, 0)); }
 /** Público: aplaude, alza los brazos, agita el puño, saluda en alto o vocea, cada cual a su aire. animo: de 0 a 1. */
 function anima(T, t, rot) {
-  const n = this.animo || 0; if (n < 0.02) return false; const s = this.semilla, u = (t + s * 3.7) / 6.5, f = u - Math.floor(u), k = n * smooth(0, 0.1, f) * (1 - smooth(0.89, 0.99, f)), m = Math.floor(Math.abs(Math.sin((Math.floor(u) + s) * 78.2)) * 4.99), b = Math.abs(Math.sin(t * (5.4 + s * 0.1) + s)), P = [[T.L, 1], [T.R, -1]];
+  const n = this.animo || 0; if (n < 0.02) return false; const s = this.semilla, u = (t + s * 3.7) / 6.5, f = u - Math.floor(u), k = n * smooth(0, 0.1, f) * (1 - smooth(0.89, 0.99, f)), m = Math.floor(Math.abs(Math.sin((Math.floor(u) + s) * 78.2)) * 4.99), b = Math.abs(Math.sin(t * (5.4 + s * 0.1) + s));
   T.hom += 0.015 * k; if (m === 1 || m === 2) T.pel.y -= 0.035 * (1 - b) * k;
-  if (m === 0) { const c = Math.abs(Math.sin(t * 10.5 + s)); for (const [B, l] of P) { pon(B, k, l * (0.04 + 0.12 * c), 1.28 + 0.01 * l, 0.29, l * 0.85, -0.7, -0.2); palma(B, l, k, -l * 0.25, 0.75, 0.6, -l, 0, 0); } }
-  else if (m === 1) for (const [B, l] of P) { pon(B, k, l * 0.36, 1.80 + 0.10 * b, 0.08, l, -0.3, -0.2); palma(B, l, k, l * 0.15, 1, 0, 0, 0, 1); }
+  if (m === 0) { const c = Math.abs(Math.sin(t * 10.5 + s)); for (const [B, l] of T.dos) { pon(B, k, l * (0.04 + 0.12 * c), 1.28 + 0.01 * l, 0.29, l * 0.85, -0.7, -0.2); palma(B, l, k, -l * 0.25, 0.75, 0.6, -l, 0, 0); } }
+  else if (m === 1) for (const [B, l] of T.dos) { pon(B, k, l * 0.36, 1.80 + 0.10 * b, 0.08, l, -0.3, -0.2); palma(B, l, k, l * 0.15, 1, 0, 0, 0, 1); }
   else if (m === 2) { pon(T.R, k, -0.30, 1.50 + 0.34 * b, 0.20, -0.9, -0.5, 0); palma(T.R, -1, k, 0, 1, 0.1, 0.7, 0, 0.7); }
   else if (m === 3) { const a = 0.4 * Math.sin(t * 6.4 + s), l = s % 2 < 1 ? 1 : -1, B = l > 0 ? T.L : T.R; pon(B, k, l * (0.34 + 0.25 * Math.sin(a)), 1.60 + 0.26 * Math.cos(a), 0.1, l, -0.4, -0.1); palma(B, l, k, l * Math.sin(a), Math.cos(a), 0, 0, 0, 1); }
-  else { for (const [B, l] of P) { pon(B, k, l * 0.078, 1.475, 0.185, l * 0.85, -0.75, 0); palma(B, l, k, -l * 0.12, 0.95, 0.28, -l * 0.75, 0, -0.65); } T.hq.multiply(rot(q4, -0.14 * k, 0, 0)); T.cq.multiply(rot(q4, -0.08 * k, 0, 0)); }
+  else { for (const [B, l] of T.dos) { pon(B, k, l * 0.078, 1.475, 0.185, l * 0.85, -0.75, 0); palma(B, l, k, -l * 0.12, 0.95, 0.28, -l * 0.75, 0, -0.65); } T.hq.multiply(rot(q4, -0.14 * k, 0, 0)); T.cq.multiply(rot(q4, -0.08 * k, 0, 0)); }
 }
 export const GESTOS = { cuna, sentado, bolazo, tira, anima };
 

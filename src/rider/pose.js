@@ -25,7 +25,7 @@ export const MANO = { L: mano(1), R: mano(-1) }, GRIP = MANO.L.g;
 
 /** Punto de la articulación intermedia para llegar de A a T doblando hacia `pole`; deja en _a la dirección, en _b el lado del codo y devuelve la distancia. Cerca del brazo estirado frena poco a poco, para que no dé un tirón. */
 function dobla(A, T, a, b, min, pole, E) {
-  _a.copy(T).sub(A); let d = _a.length() || 1e-4; _a.multiplyScalar(1 / d); const M = (a + b) * 0.998 - 0.012; if (d > M) d = M + 0.012 * (1 - Math.exp((M - d) / 0.012)); else if (d < min) d = min;
+  _a.copy(T).sub(A); let d = _a.length() || 1e-4; _a.multiplyScalar(1 / d); const g = (a + b) * 0.022, M = (a + b) * 0.998 - g; if (d > M) d = M + g * (1 - Math.exp((M - d) / g)); else if (d < min + 0.05) d = min + 0.05 * Math.exp((d - min) / 0.05 - 1);
   _b.copy(pole).addScaledVector(_a, -pole.dot(_a)); if (_b.lengthSq() < 1e-5) _b.set(_a.y, -_a.x, 0.1); _b.normalize();
   const c = (a * a + d * d - b * b) / (2 * a * d), s = Math.sqrt(Math.max(0, 1 - c * c)); E.copy(A).addScaledVector(_a, a * c).addScaledVector(_b, a * s); return d;
 }
@@ -38,10 +38,10 @@ function limb(A, T, a, b, min, pole, R, qU, qL, E, end) {
 const rot = (q, x, y, z) => { q.setFromAxisAngle(Yv, y); if (x) q.multiply(_q3.setFromAxisAngle(X, x)); if (z) q.premultiply(_q3.setFromAxisAngle(Zv, z)); return q; }; // Rz·Ry·Rx
 
 // Un brazo: h muñeca (o lo que agarra, si ag = 1), e hacia dónde cae el codo, g eje del puño, u hacia dónde van los nudillos, b del puño a la punta del bastón.
-// w cuánto manda g, n cuánto manda u; cl bastón clavado en la nieve, pm palma apoyada en el pomo, dr bastón colgando de la dragonera.
+// k hacia dónde quedó el codo, en el marco del pecho; w cuánto manda g, n cuánto manda u; cl bastón clavado en la nieve, pm palma apoyada en el pomo, dr bastón colgando de la dragonera.
 const VB = ['h', 'e', 'g', 'u', 'b'], NB = ['w', 'n', 'ag', 'cl', 'pm', 'dr'], VK = ['pel', 'fL', 'fR', 'kL', 'kR'], QK = ['pq', 'cq', 'fqL', 'fqR'];
-const brazo = () => ({ h: V(), e: V(), g: V(0, 0, 1), u: V(0, -1, 0), b: V(0, -1, 0), w: 0, n: 0, ag: 0, cl: 0, pm: 0, dr: 0 });
-const blank = () => { const o = { rp: 0, rr: 0, gy: 0, hom: 0, hq: Q(), L: brazo(), R: brazo() }; for (const k of VK) o[k] = V(); for (const k of QK) o[k] = Q(); o.hL = o.L.h; o.hR = o.R.h; o.eL = o.L.e; o.eR = o.R.e; return o; };
+const brazo = () => ({ k: V(0, -1, 0), h: V(), e: V(), g: V(0, 0, 1), u: V(0, -1, 0), b: V(0, -1, 0), w: 0, n: 0, ag: 0, cl: 0, pm: 0, dr: 0 });
+const blank = () => { const o = { rp: 0, rr: 0, gy: 0, hom: 0, hq: Q(), L: brazo(), R: brazo() }; for (const k of VK) o[k] = V(); for (const k of QK) o[k] = Q(); o.hL = o.L.h; o.hR = o.R.h; o.eL = o.L.e; o.eR = o.R.e; o.dos = [[o.L, 1], [o.R, -1]]; return o; };
 
 // ---------- Vocabulario de los brazos. MC: marco del cuerpo en el que se dictan (los mismos gestos valen de frente a pie y de lado en la tabla); SH: hombros de la postura que se está componiendo.
 const MC = { c: 1, s: 0, x: 0, y: 0, z: 0 }, SH = { L: V(), R: V() };
@@ -64,6 +64,12 @@ const pilla = (B, f, q, x, y, z, a, b, c) => { B.h.set(x, y, z).applyQuaternion(
 
 /** Manera propia de moverse: anchura de pies, flexión, brazos y tronco. La de quien juega es neutra. */
 const manera = (ai) => { const n = (a, b) => (ai ? a + AZ() * (b - a) : 0); return { w: 1 + n(-0.12, 0.18), c: n(-0.07, 0.12), o: n(-0.03, 0.06), h: n(-0.05, 0.06), b: n(-0.06, 0.1) }; };
+/** Agarres con la tabla: lado (1 izquierda), caderas xyz, altura, desvío y vuelco de los pies, pecho xyz, caída del hombro, pelvis, punto del canto (x, z) y codo. */
+const CANTO = [null,
+  [-1, 0.21, 0.64, 0, 0.37, 0, 0, 1.24, -0.19, 0, 0.16, 0.62, -0.125, -0.03, 0.46, 0.43, -0.1], // Indy: mano de atrás, puntera
+  [1, 0.22, 0.55, -0.06, 0.42, 0, 0, 1.07, 0.41, 0, -0.44, 0.57, 0.125, 0.09, 0.67, 0.51, 0.32], // Melon: la de delante, talón
+  [1, 0, 0.77, 0.02, 0.59, 0.3, 1.03, 0.1, 0.54, -0.41, -0.45, -0.18, 0.125, 0.11, 0.52, 0.55, 0.1], // Método: igual, con la tabla a la espalda
+  [-1, 0.24, 0.55, 0.05, 0.42, 0, 0, 1.07, -0.4, 0.02, 0.46, 0.57, 0.125, -0.08, 0.98, 0.37, -0.46]]; // Stalefish: la de atrás, talón por fuera
 /** Esperas por equipo: [gesto, peso, duración mínima y máxima, 1 si también lo hace quien juega o 2 si hace falta alguien con quien hablar (r.charla)]. */
 const ESPERAS = {
   foot: [['nada', 3.2, 4, 9, 1], ['bolsillos', 3, 7, 16, 0], ['jarra', 1.5, 4, 9, 1], ['cruza', 1.5, 6, 13, 0], ['gafas', 0.8, 2.6, 3.4, 1], ['frota', 1, 3.6, 5.2, 1], ['reloj', 0.5, 2.8, 3.6, 0], ['cuello', 0.8, 3.8, 4.8, 1], ['habla', 9, 3.5, 8, 2], ['rie', 3.5, 2.4, 3.2, 2]],
@@ -76,7 +82,7 @@ export class Avatar {
     this.P = blank(); this.T = blank(); this.first = true;
     this.q = Array.from({ length: BONES }, Q); this.p = Array.from({ length: BONES }, () => V());
     this.O = V(); this.R = Q(); this.RU = Q(); this.OU = V(); this.vq = Q(); this.vk = 0; this.N = V(0, 1, 0); this.off = V(); this.mode = ''; this.mT = 9; this.joints = Array.from({ length: 15 }, () => V());
-    this.wheel = 0; this.crank = 0; this.steer = 0; this.snow = 0; this.fase = 0;
+    this.h = 0; this.wheel = 0; this.crank = 0; this.steer = 0; this.snow = 0; this.fase = 0;
     this.seed = AZ() * 10; this.wave = 0; this.sk = this.sc = this.alto = 0; this.esc = 1; // esc: talla (la chiquillería va a menos de 1)
     this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false;
     this.es = { i: -1, a: -1, t: 0, d: 0, ta: 0, s: 1, sa: 1, n: 0, l: AZ() < 0.5 ? 1 : -1, l0: 0, lT: 1, lt: 0, mt: 0, mx: 0, my: 0, x: 0, y: 0, vx: 0, vy: 0, c: 0, oj: 1 };
@@ -118,38 +124,40 @@ export class Avatar {
   /** Cada cual tiene sus costumbres. */
   _gusto(i) { const x = Math.sin(this.seed * 91.7 + i * 12.9) * 43758.5; return 0.25 + 1.6 * (x - Math.floor(x)); }
   _cabeza(k, x, y, z) { this.T.hq.multiply(rot(_q, x * k, y * k, z * k)); }
+  /** La cara, de frente al cuerpo: hay gestos que la necesitan ahí. */
+  _cara(k, x, y = 0) { this.T.hq.slerp(rot(_q, x, Math.atan2(MC.s, MC.c) + y, 0), k); }
   _e_nada() {}
-  _e_bolsillos(T, t, k, u, s) { for (const [B, l] of [[T.L, 1], [T.R, -1]]) { if (s < 0 && l > 0 && this.seed % 3 < 1) continue; pon(B, k, l * 0.178, 1.066, 0.098, l * 0.75, -0.35, -0.8); palma(B, l, k, -l * 0.74, -0.58, -0.34, -l * 0.3, 0, -1); } T.hom += 0.012 * k; }
+  _e_bolsillos(T, t, k, u, s) { for (const [B, l] of T.dos) { if (s < 0 && l > 0 && this.seed % 3 < 1) continue; pon(B, k, l * 0.178, 1.066, 0.098, l * 0.75, -0.35, -0.8); palma(B, l, k, -l * 0.74, -0.58, -0.34, -l * 0.3, 0, -1); } T.hom += 0.012 * k; }
   _e_jarra(T, t, k, u, s) { const B = s > 0 ? T.L : T.R; pon(B, k, s * 0.262, 1.035, 0.005, s, 0.02, -0.5); palma(B, s, k, -s * 0.3, -0.5, 0.8, -s, 0, -0.2); }
   _e_cruza(T, t, k, u, s) {
     const A = s > 0 ? T.L : T.R, B = s > 0 ? T.R : T.L, z = 0.07 * Math.sin(Math.min(1, k) * PI); // al cruzarlos pasan por delante del pecho
     pon(A, k, -s * 0.085, 1.19, 0.205 + z, s * 0.75, -0.75, 0.05); palma(A, s, k, -s * 0.95, 0.12, -0.12, 0, 0.1, -1); pon(B, k, s * 0.10, 1.25, 0.262 + z, -s * 0.75, -0.75, 0.05); palma(B, -s, k, s * 0.92, 0.18, -0.3, 0, -0.25, -1); T.hom += 0.008 * k;
   }
-  _e_gafas(T, t, k, u, s) { const B = s > 0 ? T.L : T.R, w = Math.sin(u * 9) * 0.008 * smooth(0.7, 1, u) * (1 - smooth(1.9, 2.2, u)); k *= 1 - smooth(2.1, 2.9, u); pon(B, k, s * 0.150, 1.578 + w, 0.108 + w, s * 0.7, -0.85, 0.3); palma(B, s, k, -s * 0.34, 0.85, 0.12, -s * 0.65, 0, -0.75); B.dr = Math.max(B.dr, k); this._cabeza(k, 0.16, s * 0.05, -s * 0.05); }
+  _e_gafas(T, t, k, u, s) { const B = s > 0 ? T.L : T.R, w = Math.sin(u * 9) * 0.008 * smooth(0.7, 1, u) * (1 - smooth(1.9, 2.2, u)); k *= 1 - smooth(2.1, 2.9, u); pon(B, k, s * 0.145, 1.525 + w, 0.205 + w, s * 0.75, -0.85, 0.1); palma(B, s, k, -s * 0.28, 0.86, -0.42, -s * 0.4, -0.2, -0.9); B.dr = Math.max(B.dr, k); this._cara(k, 0.2, s * 0.05); }
   _e_frota(T, t, k, u) {
     const so = smooth(1.5, 2.0, u) * (1 - smooth(3.0, 3.5, u)), w = Math.sin(u * 15) * 0.028 * (1 - so), z = 0.05 * Math.sin(Math.min(1, k) * PI);
-    for (const [B, l] of [[T.L, 1], [T.R, -1]]) { pon(B, k, l * 0.052, lerp(1.15, 1.405, so) + w * l, lerp(0.27, 0.205, so) + z + w * l * 0.5, l * 0.75, -0.7, -0.2); palma(B, l, k, -l * 0.16, lerp(0.45, 0.8, so), lerp(0.88, 0.5, so), -l, 0, -0.1 - 0.4 * so); B.dr = Math.max(B.dr, k); }
-    T.hom += (0.012 + 0.014 * so) * k; this._cabeza(k, 0.1 + 0.2 * so, 0, 0);
+    for (const [B, l] of T.dos) { pon(B, k, l * 0.052, lerp(1.15, 1.405, so) + w * l, lerp(0.27, 0.205, so) + z + w * l * 0.5, l * 0.75, -0.7, -0.2); palma(B, l, k, -l * 0.16, lerp(0.45, 0.8, so), lerp(0.88, 0.5, so), -l, 0, -0.1 - 0.4 * so); B.dr = Math.max(B.dr, k); }
+    T.hom += (0.012 + 0.014 * so) * k; this._cara(k * (0.4 + 0.6 * so), 0.14 + 0.2 * so);
   }
-  _e_reloj(T, t, k, u) { k *= 1 - smooth(2.2, 2.9, u); pon(T.L, k, 0.03, 1.235, 0.285, 0.9, -0.4, 0.1); palma(T.L, 1, k, -0.92, 0.12, 0.3, 0, -1, -0.1); pon(T.R, k, -0.055, 1.17, 0.335, -0.75, -0.65, 0); palma(T.R, -1, k, 0.72, 0.4, -0.1, 0.2, 0, -1); this._cabeza(k, 0.42, 0.06, 0); }
+  _e_reloj(T, t, k, u) { k *= 1 - smooth(2.2, 2.9, u); pon(T.L, k, 0.03, 1.235, 0.285, 0.9, -0.4, 0.1); palma(T.L, 1, k, -0.92, 0.12, 0.3, 0, -1, -0.1); pon(T.R, k, -0.055, 1.17, 0.335, -0.75, -0.65, 0); palma(T.R, -1, k, 0.72, 0.4, -0.1, 0.2, 0, -1); this._cara(k, 0.46, 0.06); }
   _e_cuello(T, t, k, u, s) { const c = u * 1.75; this._cabeza(k, 0.12 + 0.13 * Math.cos(c * 2), 0, s * 0.36 * Math.sin(c)); T.hom += 0.022 * k * smooth(0.3, 1, Math.sin(c * 0.5) ** 2); }
   /** Los dos bastones clavados delante y las palmas sobre los pomos. */
   _e_apoya(T, t, k, u, s) {
     const e = this.es, w = this.lado() * 0.02; T.pel.z -= 0.035 * k; T.cq.multiply(rot(_q, 0.12 * k, 0, 0)); this._cabeza(k, -0.04, 0, 0); T.hom += 0.02 * k;
-    for (const [B, l] of [[T.L, 1], [T.R, -1]]) { pon(B, k, l * 0.2 + w, 1.165 - 0.02 * l * e.l, 0.31, l * 0.75, -0.75, -0.3); palma(B, l, k, -l * 0.3, -0.32, 0.88, 0, -1, -0.36); B.b.lerp(_f.set(l * (0.1 + 0.05 * (l === s)), -1, 0.26), k); B.cl += (1 - B.cl) * k; B.pm += (1 - B.pm) * k; }
+    for (const [B, l] of T.dos) { pon(B, k, l * 0.2 + w, 1.165 - 0.02 * l * this.lado(), 0.31, l * 0.75, -0.75, -0.3); palma(B, l, k, -l * 0.3, -0.32, 0.88, 0, -1, -0.36); B.b.lerp(_f.set(l * (0.1 + 0.05 * (l === s)), -1, 0.26), k); B.cl += (1 - B.cl) * k; B.pm += (1 - B.pm) * k; }
   }
   /** Un bastón clavado y el otro colgando de la mano. */
   _e_uno(T, t, k, u, s) { const B = s > 0 ? T.L : T.R; pon(B, k, s * 0.27 + this.lado() * 0.02, 1.175, 0.25, s * 0.8, -0.75, -0.35); palma(B, s, k, -s * 0.36, -0.32, 0.86, 0, -1, -0.36); B.b.lerp(_f.set(s * 0.22, -1, 0.16), k); B.cl += (1 - B.cl) * k; B.pm += (1 - B.pm) * k; }
   /** Doblado con las manos en las rodillas, para descansar la espalda. */
   _e_rodillas(T, t, k, u) {
     T.pel.y -= 0.12 * k; const b = _f.set(0, 0, -0.17 * k); gira(b); T.pel.x += b.x; T.pel.z += b.z; T.pq.multiply(rot(_q, 0.5 * k, 0, 0)); T.cq.multiply(rot(_q, (0.82 + 0.02 * Math.sin(u * 2.2)) * k, 0, 0)); this._cabeza(k, 0.12, 0, 0);
-    for (const [B, l] of [[T.L, 1], [T.R, -1]]) { pon(B, k, l * 0.25, 0.645, 0.10, l, -0.1, -0.5); palma(B, l, k, -l * 0.1, -0.7, 0.62, -l * 0.15, -0.5, -0.8); }
+    for (const [B, l] of T.dos) { pon(B, k, l * 0.25, 0.645, 0.10, l, -0.1, -0.5); palma(B, l, k, -l * 0.1, -0.7, 0.62, -l * 0.15, -0.5, -0.8); }
   }
 
   /** Hablar con las manos: una lleva la voz cantante y la otra acompaña. */
   _e_habla(T, t, k, u, s) {
     const a = Math.sin(u * 2.3 + s) * 0.6 + Math.sin(u * 3.9) * 0.4, v = smooth(-0.35, 0.4, Math.sin(u * 0.9 + 0.6)); this._cabeza(k, 0.05 * Math.sin(u * 4.6) * v, 0.04 * a, 0.05 * a * s);
-    for (const [B, l] of [[T.L, 1], [T.R, -1]]) { const p = l === s ? v : v * 0.55 * smooth(-0.1, 0.5, Math.sin(u * 0.6)), q = k * smooth(0.02, 0.6, p), c = l === s ? a : -a * 0.6; pon(B, q, l * (0.2 + 0.055 * c), 1.12 + 0.05 * c + 0.05 * p, 0.27 + 0.05 * Math.sin(u * 3.1 + l), l * 0.5, -0.85, -0.45); palma(B, l, q, -l * (0.35 - 0.3 * c), 0.3 + 0.25 * c, 0.85, -l * 0.75, 0.65, 0.1); B.dr = Math.max(B.dr, q); }
+    for (const [B, l] of T.dos) { const p = l === s ? v : v * 0.55 * smooth(-0.1, 0.5, Math.sin(u * 0.6)), q = k * smooth(0.02, 0.6, p), c = l === s ? a : -a * 0.6; pon(B, q, l * (0.2 + 0.055 * c), 1.12 + 0.05 * c + 0.05 * p, 0.27 + 0.05 * Math.sin(u * 3.1 + l), l * 0.5, -0.85, -0.45); palma(B, l, q, -l * (0.35 - 0.3 * c), 0.3 + 0.25 * c, 0.85, -l * 0.75, 0.65, 0.1); B.dr = Math.max(B.dr, q); }
   }
   /** Reírse: el pecho se echa atrás y los hombros dan botes. */
   _e_rie(T, t, k, u) { const e = smooth(0.1, 0.5, u) * (1 - smooth(1.7, 2.5, u)) * k, h = Math.sin(u * 26) * e; T.hom += 0.016 * e + 0.011 * h; T.pq.multiply(rot(_q, -0.05 * e, 0, 0)); T.cq.multiply(rot(_q, (0.16 * smooth(0.9, 1.6, u) - 0.13) * e + 0.018 * h, 0, 0)); this._cabeza(e, -0.24 + 0.42 * smooth(0.8, 1.5, u), 0, 0.06); }
@@ -183,12 +191,12 @@ export class Avatar {
     A.b.set(0.12 + 0.22 * oL - 0.08 * oR, -0.82, -0.56 - 0.2 * aw); B.b.set(-0.12 - 0.22 * oR + 0.08 * oL, -0.82, -0.56 - 0.2 * aw);
     if (id > 0.003) { cuelga(A, 1, id, 0.12 + 0.03 * br, 0.5, 0.2); cuelga(B, -1, id, 0.12 - 0.03 * br, 0.5, 0.2); A.b.lerp(_f.set(0.16, -0.72, -0.62), id); B.b.lerp(_f.set(-0.16, -0.72, -0.62), id); }
     if (this.pl < 0.6) { const u = this.pl, k = smooth(0, 0.13, u) * (1 - smooth(0.24, 0.56, u)) * (1 - tk) * (1 - 0.45 * smooth(13, 25, sp)), s = this.plS, C = s > 0 ? A : B; desde(C, s, k, s * 0.08, -0.2 - 0.07 * smooth(0.1, 0.22, u), 0.45, s * 0.5, -0.8, -0.3); C.b.lerp(_f.set(s * 0.06, -0.92, 0.42 - 1.05 * smooth(0.15, 0.45, u)), k); }
-    if (tk > 0) for (const [C, s] of [[A, 1], [B, -1]]) { desde(C, s, tk, -s * 0.105, 0.03, 0.33, s * 0.25, -1, 0.05); C.b.lerp(_f.set(s * 0.14, -0.12, -1), tk); } // huevo: puños delante de la barbilla y bastones bajo las axilas
+    if (tk > 0) for (const [C, s] of T.dos) { desde(C, s, tk, -s * 0.105, 0.03, 0.33, s * 0.25, -1, 0.05); C.b.lerp(_f.set(s * 0.14, -0.12, -1), tk); } // huevo: puños delante de la barbilla y bastones bajo las axilas
     // Remada con los dos bastones a poca velocidad
     if (r.in.fwd > 0.1 && sp < (r.S.pushV || 9) - 0.6 && r.mode === 'ground') {
       const u = (t * (1.1 + E.w * 0.4 - 0.4) + this.seed) % 1, a = u < 0.4 ? smooth(0, 0.4, u) : 1 - smooth(0.4, 1, u), k = smooth(0, 1, r.in.fwd), em = u < 0.4 ? 1 - smooth(0.3, 0.4, u) : 0;
       T.pel.y -= 0.1 * a * k; T.pel.z -= 0.08 * a * k; rot(T.cq, lerp(0.28, 0.98, a), 0, 0); rot(T.pq, lerp(0.16, 0.42, a), 0, 0); this.hombros();
-      for (const [C, s] of [[A, 1], [B, -1]]) { desde(C, s, k, s * 0.08, lerp(-0.04, -0.5, a), lerp(0.45, -0.2, a), s * 0.6, -0.6, -0.5); C.b.lerp(_f.set(s * 0.08, -0.95, lerp(-0.12, -1.25, a)), k); C.cl = em * k * (1 - smooth(4, 8, sp)); }
+      for (const [C, s] of T.dos) { desde(C, s, k, s * 0.08, lerp(-0.04, -0.5, a), lerp(0.45, -0.2, a), s * 0.6, -0.6, -0.5); C.b.lerp(_f.set(s * 0.08, -0.95, lerp(-0.12, -1.25, a)), k); C.cl = em * k * (1 - smooth(4, 8, sp)); }
     }
     this._empuna();
   }
@@ -207,7 +215,7 @@ export class Avatar {
     const A = T.L, B = T.R; T.pel.set(0, 0.70, -0.16); T.fL.set(0.1, 0.36, 0.06); T.fR.set(-0.1, 0.36, 0); rot(T.pq, 0.72, 0, 0); rot(T.hq, 0.42, 0, 0); T.kL.set(0.35, 0.3, 1); T.kR.set(-0.35, 0.3, 1);
     if (g === 1) { rot(T.cq, 1.3, 0.5, 0.1); rot(T.fqL, -0.3, -0.24, 0.1); rot(T.fqR, -0.16, 0.22, -0.05); T.fL.set(0.05, 0.38, 0.08); this.hombros(); pilla(B, T.fL, T.fqL, 0.05, -0.13, 0.30, 0, 0, 1); desde(A, 1, 1, 0.34, 0.12, -0.12, 0.6, -0.6, -0.5); } // cruzado
     else if (g === 2) { rot(T.cq, 1.22, -0.2, 0.16); rot(T.fqL, -0.22, 0.06, 0); rot(T.fqR, -0.22, -0.06, -0.12); this.hombros(); pilla(B, T.fR, T.fqR, -0.055, -0.135, 0.06, 0, 0, 1); desde(A, 1, 1, 0.36, 0.16, 0.0, 0.6, -0.6, -0.5); } // por fuera, bajo la bota
-    else if (g === 3) { rot(T.pq, 0.6, 0, 0); rot(T.cq, 1.0, 0.75, 0.25); T.fL.set(0.10, 0.44, -0.16); T.fR.set(-0.06, 0.34, 0.06); rot(T.fqL, 0.42, 0.42, 0.2); rot(T.fqR, -0.1, 0.1, 0); this.hombros(); pilla(B, T.fL, T.fqL, -0.05, -0.135, -0.10, 0, 0, 1); desde(A, 1, 1, 0.38, 0.05, 0.16, 0.6, -0.6, -0.4); } // por detrás de la rodilla
+    else if (g === 3) { T.pel.set(-0.02, 0.71, -0.22); rot(T.pq, 0.67, 0, 0); rot(T.cq, 1.31, 0.57, 0.16); T.fL.set(0.13, 0.5, -0.05); T.fR.set(-0.11, 0.35, 0.07); rot(T.fqL, 0.43, 0.38, 0.1); rot(T.fqR, -0.1, 0.1, 0); this.hombros(); pilla(B, T.fL, T.fqL, -0.05, -0.135, -0.06, 0, 0, 1); B.e.set(-0.53, 0.16, -0.94); desde(A, 1, 1, 0.38, 0.05, 0.16, 0.6, -0.6, -0.4); } // por detrás de la rodilla
     else { rot(T.pq, 0.5, 0, 0); rot(T.cq, 0.72, -0.75, 0.2); T.fR.set(-0.12, 0.46, -0.2); T.fL.set(0.1, 0.3, 0.1); rot(T.fqR, 0.98, 0, 0); rot(T.fqL, -0.12, 0, 0); this.hombros(); pilla(B, T.fR, T.fqR, -0.055, -0.13, -0.6, 0, 0, 1); desde(A, 1, 1, 0.3, 0.1, 0.3, 0.6, -0.6, -0.4); } // cola
     A.b.set(0.3, -0.6, -0.74); B.b.set(-0.3, -0.25, -0.92); B.dr = 0.0;
   }
@@ -224,30 +232,28 @@ export class Avatar {
     const foot = (z, duck, v, q) => { v.set(z * sg - sr * 0.13, cr * 0.13, z * cg); rot(q, 0, yb + duck, ph * 0.98); }; foot(0.255, 0.22, T.fL, T.fqL); foot(-0.255, -0.1, T.fR, T.fqR);
     T.kL.set(-1 * cg + 0.42 * sg - sr, 0, 0.42 * cg + sg); T.kR.set(-1 * cg - 0.42 * sg - sr, 0, -0.42 * cg + sg);
     // Brazos bajos y sueltos, casi a la altura de la cadera: el de delante apunta a la espátula y el otro acompaña sobre la cola.
-    this.hombros(); const w = Math.sin(t * 1.9 + this.seed) * 0.012, y = -0.41 + E.h + 0.04 * c;
+    MC.c = Math.cos(gy * 0.6); MC.s = Math.sin(gy * 0.6); this.hombros(); const w = Math.sin(t * 1.9 + this.seed) * 0.012, y = -0.41 + E.h + 0.04 * c;
     desde(A, 1, 1, -0.1 - 0.12 * pu + 0.02 * ta, y + w + 0.05 * ta + 0.08 * pu, 0.27 + E.o + 0.03 * aw, 0.75, -0.55, 0.05); desde(B, -1, 1, -0.12 - 0.05 * pu - 0.12 * ta, y + 0.03 - w + 0.1 * pu + 0.06 * ta, -0.25 - E.o - 0.05 * aw, 0.75, -0.55, -0.1);
     palma(A, 1, 0.75, -0.35, -0.45, 0.82, 0, -1, -0.45); palma(B, -1, 0.75, -0.4, -0.5, -0.76, 0, -1, 0.5);
-    if (tk > 0 && !air) { desde(A, 1, tk, -0.12, -0.34, 0.2, 0.8, -0.5, 0.1); desde(B, -1, tk, 0.06, -0.33, -0.14, 0.8, -0.5, -0.2); }
-    if (!air && aw > 0.7) { const k = smooth(0.74, 0.98, aw); if (ph > 0) pon(B, k, T.pel.x - 0.36, 0.09, T.pel.z - 0.06, 0.8, 0.4, -0.5); else pon(B, k, T.pel.x + 0.22, 0.09, T.pel.z - 0.36, -0.5, 0.5, -0.7); palma(B, -1, k, ph > 0 ? -0.5 : 0.3, -0.6, -0.5, 0, -1, 0); } // la mano roza la nieve
+    if (tk > 0 && !air) { desde(A, 1, tk, -0.12, -0.34, 0.2, 0.8, -0.5, 0.1); desde(B, -1, tk, -0.15, -0.34, -0.05, 0.8, -0.5, -0.5); }
+    raiz(); if (!air && aw > 0.7) { const k = smooth(0.74, 0.98, aw); if (ph > 0) pon(B, k, T.pel.x - 0.36, 0.09, T.pel.z - 0.1, 0.4, 0.3, -0.9); else pon(B, k, T.pel.x + 0.22, 0.09, T.pel.z - 0.40, -0.3, 0.5, -0.8); palma(B, -1, k, ph > 0 ? -0.5 : 0.3, -0.6, -0.5, 0, -1, 0); } // la mano roza la nieve
     if (air || grind) {
       const b = Math.sin(t * 5 + this.seed) * (grind ? 0.07 : 0.04) * (1 - fv), v = 1 - fv * 0.6, gi = Math.max(0, sv);
       desde(A, 1, 1, -0.17 - 0.06 * gi, -0.3 + 0.16 * pop + b + 0.04 * cae, (0.31 + 0.05 * pop) * v - 0.1 * Math.abs(sv), 0.9, -0.35, 0.1); desde(B, -1, 1, -0.03 - 0.14 * gi, -0.17 + 0.16 * pop - b - 0.12 * cae, (-0.38 - 0.03 * pop) * v + 0.1 * Math.abs(sv), 0.85, -0.45, 0.15);
-      palma(A, 1, 0.8, -0.45, -0.4, 0.75, 0.3, -1, -0.2); palma(B, -1, 0.8, -0.2, -0.3, -0.9, 0.35, -1, 0.2); if (air) { T.fL.y += 0.12 * (1 - cae) * (1 - pop); T.fR.y += 0.12 * (1 - cae) * (1 - pop); if (r.grab) this._grabTabla(r.grab, T, face, yb); }
+      palma(A, 1, 0.8, -0.45, -0.4, 0.75, 0.3, -1, -0.2); palma(B, -1, 0.8, -0.2, -0.3, -0.9, 0.35, -1, 0.2); if (air) { T.fL.y += 0.12 * (1 - cae) * (1 - pop); T.fR.y += 0.12 * (1 - cae) * (1 - pop); if (r.grab) this._grabTabla(r.grab, face, yb); }
     }
     if (id > 0.003) { MC.c = Math.cos(face); MC.s = Math.sin(face); MC.x = T.pel.x; MC.y = T.pel.y - 0.945; MC.z = T.pel.z; cuelga(A, 1, id, 0.05 + 0.04 * br, 0.3, 0.2); cuelga(B, -1, id, 0.05 - 0.04 * br, 0.3, 0.2); }
   }
-  /** Agarres con la tabla. En el marco de cada bota: x hacia el talón… el canto de la puntera queda delante (z) y el del talón detrás. */
-  _grabTabla(g, T, face, yb) {
-    const A = T.L, B = T.R; T.pel.set(0.17, 0.72, 0); T.fL.set(0, 0.36, 0.255); T.fR.set(0, 0.36, -0.255); rot(T.pq, 0.68, yb, 0); rot(T.hq, 0.4, -0.35, 0);
-    if (g === 1) { rot(T.cq, 1.28, face - 0.12, 0.12); this.hombros(); this._canto(B, -0.125, -0.04, 0, 0, -1); desde(A, 1, 1, -0.05, 0.22, 0.36, 0.6, -0.6, 0.2); palma(A, 1, 1, 0, 0.35, 0.9, -0.3, -1, 0); } // Indy: mano de atrás, puntera
-    else if (g === 2) { rot(T.cq, 1.02, face + 0.55, -0.2); T.pel.set(0.13, 0.7, -0.03); this.hombros(); this._canto(A, 0.125, 0.05, 0, 0, 1); T.L.e.set(0.6, 0.2, 0.8); desde(B, -1, 1, -0.05, 0.26, -0.36, 0.6, -0.6, -0.2); palma(B, -1, 1, 0, 0.35, -0.9, -0.3, -1, 0); } // Melon: la de delante, talón
-    else if (g === 3) { rot(T.pq, -0.1, yb, -0.1); rot(T.cq, 0.12, face + 0.6, -0.5); T.pel.set(0.04, 0.78, 0); T.fL.set(0.3, 0.46, 0.235); T.fR.set(0.3, 0.42, -0.255); rot(T.fqL, 0, yb + 0.22, -1.0); rot(T.fqR, 0, yb - 0.1, -1.0); T.kL.set(-1, -0.6, 0.5); T.kR.set(-1, -0.6, -0.4); this.hombros(); this._canto(A, 0.125, 0.12, 0, 0, 1); T.L.e.set(0.5, 0.1, 0.9); desde(B, -1, 1, -0.12, 0.34, -0.3, 0.4, -0.7, -0.4); palma(B, -1, 1, -0.2, 0.7, -0.6, -0.8, -0.3, 0); rot(T.hq, 0.1, -0.3, -0.2); } // Método
-    else { rot(T.cq, 1.05, face - 0.6, -0.12); T.pel.set(0.13, 0.7, 0.03); this.hombros(); this._canto(B, 0.125, -0.06, 0, 0, -1); T.R.e.set(0.6, 0.2, -0.8); desde(A, 1, 1, -0.12, 0.2, 0.36, 0.6, -0.6, 0.2); palma(A, 1, 1, 0, 0.35, 0.9, -0.3, -1, 0); } // Stalefish: la de atrás, talón
+  /** Agarres con la tabla: cuerpo hecho un ovillo, el hombro de la mano que agarra baja hacia el canto y el otro brazo compensa por detrás. */
+  _grabTabla(g, face, yb) {
+    const [s, px, py, pz, fy, fx, tz, cx, cy, cz, cl, pp, x, z, ex, ey, ez] = CANTO[g] || CANTO[4], T = this.T, B = s > 0 ? T.L : T.R, C = s > 0 ? T.R : T.L;
+    T.pel.set(px, py, pz); T.fL.set(fx, fy, 0.255); T.fR.set(fx, fy, -0.255); rot(T.fqL, 0, yb + 0.22, tz); rot(T.fqR, 0, yb - 0.1, tz); rot(T.pq, pp, yb, 0); rot(T.cq, cx, face + cy, cz).multiply(_q3.setFromAxisAngle(Zv, cl)); rot(T.hq, g === 3 ? 0.05 : 0.4, -0.35, g === 3 ? -0.2 : 0); if (g === 3) { T.kL.set(-1, -0.6, 0.5); T.kR.set(-1, -0.6, -0.4); }
+    this.hombros(); this._canto(B, x, z, -s); B.e.set(ex, ey, ez); desde(C, -s, 1, -0.08, 0.24, -s * 0.37, 0.6, -0.55, -s * 0.2); palma(C, -s, 1, -0.1, 0.3, -s * 0.9, -0.3, -1, 0);
   }
-  /** Mano al canto de la tabla: x a lo ancho (− puntera, + talón) y z a lo largo, entre las dos botas. */
-  _canto(B, x, z, ex, ey, ez) {
+  /** Mano al canto de la tabla: x a lo ancho (− puntera, + talón) y z a lo largo, entre las dos botas; el puño se cierra a lo largo (s: hacia dónde mira el pulgar). */
+  _canto(B, x, z, s) {
     const T = this.T; _a.copy(T.fL).sub(T.fR).normalize(); _b.set(0, 1, 0).applyQuaternion(T.fqL); _c.crossVectors(_b, _a).normalize(); _b.crossVectors(_a, _c);
-    B.h.copy(T.fL).add(T.fR).multiplyScalar(0.5).addScaledVector(_c, x).addScaledVector(_b, -0.125).addScaledVector(_a, z); B.ag = B.w = 1; B.n = 0; B.g.set(0, 0, 0).addScaledVector(_c, ex).addScaledVector(_b, ey).addScaledVector(_a, ez).normalize(); B.e.set(0.5, 0.3, z * 4);
+    B.h.copy(T.fL).add(T.fR).multiplyScalar(0.5).addScaledVector(_c, x).addScaledVector(_b, -0.125).addScaledVector(_a, z); B.ag = B.w = 1; B.n = 0; B.g.copy(_a).multiplyScalar(-s);
   }
 
   _sled(r, t) {
@@ -258,10 +264,10 @@ export class Avatar {
     pon(A, 1, 0.1 + 0.07 * tL - ph * 0.12, hy + 0.03 * tL - 0.03 * tR, hz - 0.13 * tL + 0.05 * tR, 0.75, -0.7, -0.3); pon(B, 1, -0.1 - 0.07 * tR - ph * 0.12, hy + 0.03 * tR - 0.03 * tL, hz - 0.13 * tR + 0.05 * tL, -0.75, -0.7, -0.3); A.ag = B.ag = 1; puno(A, 1, -0.2, 0.95, -0.25); puno(B, 1, 0.2, 0.95, -0.25);
     T.fL.set(0.16 + br * 0.14, lerp(0.40, 0.13, br), 0.55 + 0.1 * k + br * 0.05); T.fR.set(-0.16 - br * 0.14, lerp(0.40, 0.13, br), 0.55 + 0.1 * k + br * 0.05); rot(T.fqL, lerp(-0.62, 0.25, br), 0.14, 0); rot(T.fqR, lerp(-0.62, 0.25, br), -0.14, 0);
     T.kL.set(0.25, 1, 0.3); T.kR.set(-0.25, 1, 0.3);
-    if (!air && r.speed < (r.S.pushV || 6) - 1 && r.in.fwd > 0.1) { this.rT = 0; const a = Math.sin(t * 7) * 0.5 + 0.5; for (const [C, s] of [[A, 1], [B, -1]]) { pon(C, 1, s * 0.43, 0.13 + 0.24 * (1 - a), lerp(0.24, -0.42, a), s, 0.1, -0.7); palma(C, s, 1, 0, -0.55, 0.8 - 0.9 * a, 0, -0.6, -0.8); } rot(T.cq, 0.1 + 0.25 * a, 0, 0); } // empuja la nieve con las manos
+    if (!air && r.speed < (r.S.pushV || 6) - 1 && r.in.fwd > 0.1) { this.rT = 0; const a = Math.sin(t * 7) * 0.5 + 0.5; for (const [C, s] of T.dos) { pon(C, 1, s * 0.43, 0.13 + 0.24 * (1 - a), lerp(0.24, -0.42, a), s, 0.1, -0.7); palma(C, s, 1, 0, -0.55, 0.8 - 0.9 * a, 0, -0.6, -0.8); } rot(T.cq, 0.1 + 0.25 * a, 0, 0); } // empuja la nieve con las manos
     if (air && r.grab) {
-      const g = r.grab, libre = (y, z) => { for (const [C, s] of [[A, 1], [B, -1]]) { this.hombros(); desde(C, s, 1, s * 0.42, y, z, s * 0.5, -0.6, -0.6); palma(C, s, 1, s, 0.5, 0.1, 0, -0.5, 1); } };
-      if (g === 1) { T.pel.set(0, 0.66, -0.55); rot(T.pq, 1.45, 0, 0); rot(T.cq, 1.3, 0, 0); rot(T.hq, 0.25, 0, 0); T.fL.set(0.12, 0.72, -1.3); T.fR.set(-0.12, 0.66, -1.32); rot(T.fqL, 1.7, 0, 0); rot(T.fqR, 1.7, 0, 0); T.kL.set(0, -1, 0); T.kR.set(0, -1, 0); for (const [C, s] of [[A, 1], [B, -1]]) { C.h.set(s * 0.193, 0.265, 0.14); C.ag = 1; C.e.set(s, 0.2, -0.2); puno(C, 1, -s * 0.2, 0, 1); } }
+      const g = r.grab, libre = (y, z) => { for (const [C, s] of T.dos) { this.hombros(); desde(C, s, 1, s * 0.42, y, z, s * 0.5, -0.6, -0.6); palma(C, s, 1, s, 0.5, 0.1, 0, -0.5, 1); } };
+      if (g === 1) { T.pel.set(0, 0.66, -0.55); rot(T.pq, 1.45, 0, 0); rot(T.cq, 1.3, 0, 0); rot(T.hq, 0.25, 0, 0); T.fL.set(0.12, 0.72, -1.3); T.fR.set(-0.12, 0.66, -1.32); rot(T.fqL, 1.7, 0, 0); rot(T.fqR, 1.7, 0, 0); T.kL.set(0, -1, 0); T.kR.set(0, -1, 0); for (const [C, s] of T.dos) { C.h.set(s * 0.193, 0.265, 0.14); C.ag = 1; C.e.set(s, 0.2, -0.2); puno(C, 1, -s * 0.2, 0, 1); } }
       else if (g === 2) { rot(T.cq, -0.15, 0, 0); libre(0.36, 0.08); }
       else if (g === 3) { T.pel.set(0, 1.12, -0.08); rot(T.pq, 0.12, 0, 0); rot(T.cq, 0.22, 0, 0); T.fL.set(0.12, 0.38, 0.12); T.fR.set(-0.12, 0.38, -0.16); rot(T.fqL, 0, 0.2, 0); rot(T.fqR, 0, -0.3, 0); T.kL.set(0.1, 0, 1); T.kR.set(-0.1, 0, 1); libre(0.02, 0.12); }
       else { libre(0.16, 0.05); T.fL.set(0.6, 0.62, 0.45); T.fR.set(-0.6, 0.62, 0.45); }
@@ -283,7 +289,7 @@ export class Avatar {
   _gripTricks(r, T, y) {
     if (r.mode !== 'air' || !r.grab) return;
     const g = r.grab;
-    if (g === 1) { T.pel.y += 0.05; rot(T.cq, 0.12, 0, 0); this.hombros(); for (const [B, s] of [[T.L, 1], [T.R, -1]]) { desde(B, s, 1, s * 0.44, 0.24 - 0.08 * s, -0.06, s * 0.4, -0.7, -0.6); palma(B, s, 1, s, 0.45, -0.1, 0, -0.5, 1); } }
+    if (g === 1) { T.pel.y += 0.05; rot(T.cq, 0.12, 0, 0); this.hombros(); for (const [B, s] of T.dos) { desde(B, s, 1, s * 0.44, 0.24 - 0.08 * s, -0.06, s * 0.4, -0.7, -0.6); palma(B, s, 1, s, 0.45, -0.1, 0, -0.5, 1); } }
     else if (g === 2) { T.pel.set(0, y + 0.18, -0.52); rot(T.pq, 1.35, 0, 0); rot(T.cq, 1.3, 0, 0); rot(T.hq, 0.2, 0, 0); T.fL.set(0.14, y + 0.42, -1.28); T.fR.set(-0.14, y + 0.34, -1.30); rot(T.fqL, 1.7, 0, 0); rot(T.fqR, 1.7, 0, 0); T.kL.set(0, -1, 0); T.kR.set(0, -1, 0); }
     else if (g === 3) { T.fL.set(0.62, 0.72, 0.18); T.fR.set(-0.62, 0.72, 0.18); rot(T.fqL, 0.3, 0.5, 0); rot(T.fqR, 0.3, -0.5, 0); T.kL.set(1, 0.4, 0.5); T.kR.set(-1, 0.4, 0.5); }
     else { T.fL.set(0.16, 0.95, 0.72); T.fR.set(-0.16, 0.95, 0.72); T.pel.set(0, y - 0.1, -0.34); rot(T.cq, 0.3, 0, 0); rot(T.fqL, -0.7, 0, 0); rot(T.fqR, -0.7, 0, 0); T.kL.set(0.4, 1, 0.2); T.kR.set(-0.4, 1, 0.2); }
@@ -299,28 +305,27 @@ export class Avatar {
     const T = this.T, E = this.sty, A = T.L, B = T.R, sp = Math.hypot(r.v.x, r.v.z), run = smooth(1.9, 3.3, sp), go = smooth(0.08, 0.85, sp), spr = smooth(4, 8.5, sp), id = this.idl, e = this.es, vela = r.S.canopy;
     if (r.mode === 'air') { this._saltoPie(r, t); return; }
     // Zancada: cada pie toca con el talón, rueda sobre la planta, despega de puntera y vuelve por el aire. La fase avanza con el suelo, así el pie apoyado no resbala.
-    const st = lerp(0.62 + 0.5 * sp, 0.95 + 0.37 * sp, run), D = lerp(0.62, lerp(0.38, 0.28, spr), run); if (this.first) this.fase = r.dist / st; else this.fase += (sp * dt) / st; const u = this.fase - Math.floor(this.fase), a = u * TAU;
-    const tr = Math.min(D * st, lerp(0.84, 0.76, run)), zc = tr * lerp(0.42, 0.36, run), t0 = lerp(0.36, 0.1, run), t1 = lerp(0.92, 1.05, run) * go, li = lerp(0.045, lerp(0.17, 0.34, spr), run), l = this.lado() * id, le = Math.max(0, -l), ld = Math.max(0, l);
+    const st = lerp(0.62 + 0.5 * sp, 0.95 + 0.37 * sp, run), D = Math.min(lerp(0.62, lerp(0.38, 0.28, spr), run), lerp(0.84, 0.70, run) / st); if (this.first) this.fase = r.dist / st; else this.fase += (sp * dt) / st; const u = this.fase - Math.floor(this.fase), a = u * TAU;
+    const tr = D * st, zc = tr * lerp(0.41, 0.33, run), t0 = lerp(0.36, 0.1, run), t1 = lerp(0.92, 1.05, run) * go, li = lerp(0.045, lerp(0.17, 0.34, spr), run), l = this.lado() * id, le = Math.max(0, -l), ld = Math.max(0, l);
     this._pie(u, D, tr, zc, t0, t1, li, run, 1, T.fL, T.fqL, go, 0.118 + 0.014 * le, -0.02 + 0.085 * le, 0.2 + 0.12 * le); this._pie((u + 0.5) % 1, D, tr, zc, t0, t1, li, run, -1, T.fR, T.fqR, go, -0.118 - 0.014 * ld, -0.02 + 0.085 * ld, -0.2 - 0.12 * ld);
     T.kL.set(lerp(0.2, 0.06, go), 0, 1); T.kR.set(-lerp(0.2, 0.06, go), 0, 1);
     // Caderas: suben sobre la pierna que apoya, caen del lado que vuela y giran con el paso; los hombros hacen lo contrario y la cabeza va quieta.
     const ap = Math.cos(a - (run ? 0.9 : 1.6)) * go, bo = -Math.cos(a * 2) * 0.017 * (1 - run) * go - Math.cos(a * 2 - TAU * D) * 0.034 * run * go, gi = Math.cos(a) * go, br = Math.sin(t * 1.55 + this.seed), nw = this.N, cu = nw.z / nw.y; // cu > 0: cuesta abajo
-    T.pel.set(0.02 * ap + 0.036 * l, lerp(0.943, lerp(0.93, 0.915, run), go) + bo - 0.006 * ld - 0.006 * le - Math.abs(cu) * 0.05 * go - clamp(r.comp, -0.2, 0.7) * 0.35, -0.012 - 0.03 * run); if (!go) T.pel.y -= Math.abs(nw.x / nw.y) * 0.05;
+    T.pel.set(0.02 * ap + 0.036 * l, lerp(0.943, lerp(0.923, 0.908, run), go) + bo - 0.006 * ld - 0.006 * le - Math.abs(cu) * 0.05 * go - clamp(r.comp, -0.2, 0.7) * 0.35, -0.012 - 0.03 * run); if (!go) T.pel.y -= Math.abs(nw.x / nw.y) * 0.05;
     rot(T.pq, 0.02 + 0.11 * run + 0.05 * spr, -0.1 * gi - 0.05 * l, 0.055 * ap + 0.08 * l + r.lean * 0.5); rot(T.cq, 0.04 + E.b * 0.5 + 0.02 * go + 0.17 * run + 0.09 * spr - cu * 0.22 + 0.012 * br * (1 - go), 0.13 * gi * (1 + 0.4 * run) + e.c * 0.35 * id, -0.03 * ap - 0.05 * l + r.lean); rot(T.hq, 0.03 - cu * 0.1 + e.y * id, e.x * id, 0.015 * l + r.lean * 0.4);
     this.hombros(); T.hom = 0.004 * br * (1 - go) + 0.012 * run;
     // Brazos: péndulo desde el hombro con el codo suelto; al correr, a noventa grados y cruzando un poco por delante.
     const am = lerp(0.36, 0.62 + 0.14 * spr, run) * go, me = lerp(0.05, -0.12, run) * go, co = lerp(0.24, lerp(0.34, 1.5, run), go), ab = lerp(0.17, 0.2, run) + E.o * 0.6, bz = Math.cos(a - 0.25);
-    for (const [C, s, f] of [[A, 1, -bz], [B, -1, bz]]) { cuelga(C, s, 1, 0.03 * (1 - go) * (1 + br * 0.5 + s * 0.8 * Math.sin(this.seed)) + me + am * f, co + (0.2 + 0.1 * run) * am * f + 0.05 * s * Math.sin(this.seed * 3) * (1 - go), ab); C.h.x -= s * 0.1 * run * Math.max(0, f); }
+    for (const [C, s] of T.dos) { const f = -s * bz; cuelga(C, s, 1, 0.03 * (1 - go) * (1 + br * 0.5 + s * 0.8 * Math.sin(this.seed)) + me + am * f, co + (0.2 + 0.1 * run) * am * f + 0.05 * s * Math.sin(this.seed * 3) * (1 - go), ab); C.h.x -= s * 0.1 * run * Math.max(0, f); }
     if (id > 0.003 && !vela) { MC.x = T.pel.x; MC.y = T.pel.y - 0.945; MC.z = T.pel.z; }
-    if (vela) for (const [C, s] of [[A, 1], [B, -1]]) this._mando(C, s, 0, 0.34, 1.75, 0.02);
+    if (vela) for (const [C, s] of T.dos) this._mando(C, s, 0, 0.34, 1.75, 0.02);
   }
   /** Un pie durante el paso (u de 0 a 1 desde que toca) mezclado con su sitio parado (sx, sz, sg) según go. */
   _pie(u, D, tr, zc, t0, t1, li, run, s, v, q, go, sx, sz, sg) {
-    const giro = (x) => (x > 0 ? 0.12 - 0.12 * Math.cos(x) + 0.09 * Math.sin(x) : -0.06 + 0.06 * Math.cos(x) + 0.09 * Math.sin(x)), alza = (x) => 0.09 * Math.cos(x) + (x > 0 ? 0.12 * Math.sin(x) : -0.06 * Math.sin(x)); // rueda sobre la puntera o sobre el talón
-    let y, z, x; if (u < D) { const k = smooth(D * 0.55, D * 1.06, u); x = -t0 * go * (1 - smooth(0, D * 0.2, u)) + t1 * k * k * 1.12; z = zc - tr * (u / D) + giro(x); y = alza(x); } else {
-      const w = (u - D) / (1 - D), w2 = w * w, w3 = w2 * w, m = -tr * ((1 - D) / D) * 0.55, z1 = zc - tr + giro(t1), z0 = zc + giro(-t0 * go); x = t1 * (1 - smooth(0.02, 0.66, w)) - t0 * go * smooth(0.5, 0.96, w);
-      z = (2 * w3 - 3 * w2 + 1) * z1 + (w3 - 2 * w2 + w) * m + (3 * w2 - 2 * w3) * z0 + (w3 - w2) * m; y = lerp(alza(t1), alza(-t0 * go), smooth(0, 1, w)) + li * go * Math.sin(PI * Math.pow(w, lerp(0.75, 0.85, run)));
+    let x, z, y = 0; t0 *= go; if (u < D) { x = t1 * Math.pow(smooth(D * 0.5, D, u), 1.4) - t0 * (1 - smooth(0, D * 0.22, u)); z = zc - (tr * u) / D; } else {
+      const w = (u - D) / (1 - D), a = w * w * (3 - 2 * w); x = t1 * (1 - smooth(0, 0.66, w)) - t0 * smooth(0.5, 1, w); z = zc - tr * (1 - a) - Math.min(tr * ((1 - D) / D), 1.05) * w * (1 - w) * (1 - 2 * w); y = li * go * 9.7 * Math.pow(w, 1.5) * Math.pow(1 - w, 1.8);
     }
+    const c = Math.cos(x), e = Math.sin(x); z += (x > 0 ? 0.12 : -0.06) * (1 - c) + 0.09 * e; y += 0.09 * c + 0.03 * e + 0.09 * (Math.sqrt(e * e + 0.0064) - 0.08); // rueda sobre el talón o sobre la puntera
     const N = this.N; v.set(lerp(sx, s * lerp(0.078, 0.062, run), go), lerp(0.09, y, go), lerp(sz, z, go)); v.y -= clamp((v.x * N.x + v.z * N.z) / N.y, -0.4, 0.4); // y el relieve bajo cada bota
     rot(q, x * go, lerp(sg, s * 0.1, go), 0).premultiply(_q2.setFromUnitVectors(Yv, N));
   }
@@ -328,8 +333,8 @@ export class Avatar {
     const T = this.T, cae = 1 - smooth(0.12, 0.5, r.pred.T), m = Math.sin(t * 10) * smooth(0.8, 2.5, r.pred.T), po = 1 - smooth(0.02, 0.3, r.airT);
     T.pel.set(0, 0.93, -0.03); rot(T.pq, 0.14, 0, 0); rot(T.cq, 0.26, 0.08, 0); rot(T.hq, 0.2 * (1 - po), 0, 0); T.fL.set(0.12, lerp(0.36, 0.12, cae) + m * 0.08, lerp(0.27, 0.1, cae)); T.fR.set(-0.12, lerp(0.23, 0.12, cae) - m * 0.08, lerp(-0.24, -0.04, cae)); rot(T.fqL, 0.1, 0.1, 0); rot(T.fqR, lerp(0.75, 0.1, cae), -0.1, 0); this.hombros();
     desde(T.L, 1, 1, 0.32, -0.2 + 0.14 * po + m * 0.12, -0.1, 0.5, -0.4, -0.7); desde(T.R, -1, 1, -0.24, -0.13 + 0.12 * po - m * 0.12, 0.3, -0.75, -0.6, -0.2); palma(T.L, 1, 0.6, 0.8, -0.35, -0.2, 0, -1, 0.4); palma(T.R, -1, 0.6, -0.4, -0.05, 0.85, 0, -1, 0);
-    if (r.grab) { T.fL.set(0.5, 0.45, 0); T.fR.set(-0.5, 0.45, 0); rot(T.fqL, 0.3, 0.5, 0.4); rot(T.fqR, 0.3, -0.5, -0.4); for (const [B, s] of [[T.L, 1], [T.R, -1]]) { desde(B, s, 1, s * 0.42, 0.34, 0, s * 0.3, -0.8, -0.4); palma(B, s, 1, s * 0.7, 0.7, 0, 0, 0, 1); } }
-    if (r.S.canopy) for (const [C, s] of [[T.L, 1], [T.R, -1]]) this._mando(C, s, 0, 0.34, 1.75, 0.02);
+    if (r.grab) { T.fL.set(0.5, 0.45, 0); T.fR.set(-0.5, 0.45, 0); rot(T.fqL, 0.3, 0.5, 0.4); rot(T.fqR, 0.3, -0.5, -0.4); for (const [B, s] of T.dos) { desde(B, s, 1, s * 0.42, 0.34, 0, s * 0.3, -0.8, -0.4); palma(B, s, 1, s * 0.7, 0.7, 0, 0, 0, 1); } }
+    if (r.S.canopy) for (const [C, s] of T.dos) this._mando(C, s, 0, 0.34, 1.75, 0.02);
   }
   _wing(r, t, rocket) {
     const T = this.T, st = clamp(r.lean / (r.S.roll || 1), -1, 1), dive = smooth(1, 0.3, r.cl), pull = smooth(1, 1.8, r.cl), fl = Math.sin(t * 23 + this.seed) * 0.006 * smooth(20, 60, r.speed);
@@ -337,7 +342,7 @@ export class Avatar {
     // Cuerpo «de pie» girado boca abajo: espalda algo arqueada, brazos en cruz caída y piernas abiertas y tensas
     T.pel.set(0, 0.95, 0.02); rot(T.pq, -0.08, 0, -st * 0.06); rot(T.cq, 0.02 - pull * 0.2, 0, -st * 0.12); rot(T.hq, -0.72 + dive * 0.25, 0, st * 0.25);
     const ax = lerp(0.70, 0.46, dive), ay = lerp(rocket ? 1.14 : 1.08, 0.94, dive);
-    for (const [B, s] of [[T.L, 1], [T.R, -1]]) { pon(B, 1, s * ax, ay + s * (fl + st * 0.13), -0.03 + s * st * 0.1, s * 0.1, 0.25, -1); palma(B, s, 1, s * 0.72, -0.66, 0, 0, 0, 1); }
+    for (const [B, s] of T.dos) { pon(B, 1, s * ax, ay + s * (fl + st * 0.13), -0.03 + s * st * 0.1, s * 0.1, 0.25, -1); palma(B, s, 1, s * 0.72, -0.66, 0, 0, 0, 1); }
     const lg = lerp(0.35, 0.12, dive); T.fL.set(lg, 0.16, -0.05 - pull * 0.1); T.fR.set(-lg, 0.16, -0.05 - pull * 0.1); rot(T.fqL, 1.0, 0.1, 0); rot(T.fqR, 1.0, -0.1, 0); T.kL.set(0.3, 0, 1); T.kR.set(-0.3, 0, 1);
   }
   /** Mando de freno de una vela: puño cerrado con la palma al frente; tira = cuánto baja la mano. */
@@ -396,7 +401,7 @@ export class Avatar {
     else O.copy(r.p);
     if (cambia && !this.first) { this.off.copy(this.O).sub(O).addScaledVector(r.v, dt); if (this.off.lengthSq() > 9) this.off.set(0, 0, 0); }
     this.off.multiplyScalar(Math.exp(-9 * dt)); O.add(this.off); this.O.copy(O);
-    this.mode = r.mode; this.first = false;
+    this.mode = r.mode; this.h = this.first ? 0 : dt; this.first = false;
     this.snow = Math.max(0, this.snow - dt * 0.05);
     // Lo que cuelga del muelle, en el marco del cuerpo.
     this.sl.copy(this.s).applyQuaternion(_q2.copy(R).invert()); const agarra = sport === 'bike' || sport === 'moto' || sport === 'sled' || r.S.canopy, suelta = r.mode === 'fly' ? 0 : 1;
@@ -421,7 +426,9 @@ export class Avatar {
   /** Un brazo entero: el hombro acompaña al húmero, el codo cae hacia donde toca y la mano se orienta sola. Si agarra algo, el objetivo es lo agarrado y se descuenta la mano. */
   _brazo(B, M, U, C, hom) {
     const { q, p } = this, i = M.i, S = p[i], E = p[i + 1], W = p[i + 2], T = V0.copy(B.h).applyQuaternion(U).add(C).addScaledVector(this.s, this.kh), K = V1.copy(B.e).applyQuaternion(U), G = V2.copy(B.g).applyQuaternion(U), N = V3.copy(B.u).applyQuaternion(U);
-    S.copy(M.sh).applyQuaternion(q[2]).add(p[2]); dobla(S, T, L.ua, L.fa, 0.17, K, V4); V4.sub(S).multiplyScalar(1 / L.ua).applyQuaternion(_q2.copy(q[2]).invert());
+    S.copy(M.sh).applyQuaternion(q[2]).add(p[2]); if (this.h > 0) { // el codo gira alrededor del brazo sin dar la vuelta de golpe
+      _a.copy(T).sub(S).normalize(); K.addScaledVector(_a, -K.dot(_a)).normalize(); _b.copy(B.k).applyQuaternion(q[2]); _b.addScaledVector(_a, -_b.dot(_a)).normalize(); const c = clamp(_b.dot(K), -1, 1), g = Math.acos(c), m = this.h * 8; if (g > m) { _c.copy(K).addScaledVector(_b, -c); if (_c.lengthSq() < 1e-6) _c.crossVectors(_a, _b); K.copy(_b).multiplyScalar(Math.cos(m)).addScaledVector(_c.normalize(), Math.sin(m)); }
+    } B.k.copy(K).applyQuaternion(_q2.copy(q[2]).invert()); dobla(S, T, L.ua, L.fa, 0.17, K, V4); V4.sub(S).multiplyScalar(1 / L.ua).applyQuaternion(_q2.copy(q[2]).invert());
     const up = smooth(-0.5, 0.95, V4.y), de = Math.max(0, V4.z), at = Math.max(0, -V4.z), cr = Math.max(0, -V4.x * M.s); S.add(V4.set(-M.s * (0.022 * up + 0.012 * de + 0.02 * cr), 0.042 * up + hom, 0.028 * de + 0.02 * cr - 0.016 * at).applyQuaternion(q[2])); // sube al levantarlo y se adelanta al alargarlo
     limb(S, T, L.ua, L.fa, 0.17, K, M.R, q[i], q[i + 1], E, W); this._mano(B, M, G, N); const ag = B.ag * B.w;
     if (ag > 0.01) for (let k = 0; k < 2; k++) { V5.copy(M.g).applyQuaternion(q[i + 2]).multiplyScalar(-ag).add(T); limb(S, V5, L.ua, L.fa, 0.17, K, M.R, q[i], q[i + 1], E, W); this._mano(B, M, G, N); }
