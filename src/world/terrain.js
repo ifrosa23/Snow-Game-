@@ -152,7 +152,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 #else
   vec4 t2 = texture(uSnowT, wp.xz * 0.105 + nzA.rg * 1.4);
 #endif
-  sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.24, 0.62, wind), 0.05, groom) * f2 * rgh;
+  sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.24, 0.62, wind), 0.05, groom) * (HQ > 0 ? 1.0 : 1.35) * f2 * rgh;
   float cav = (t2.b - 0.45) * f2 * mix(mix(0.35, 0.8, wind), 0.15, groom);
   // Dunas y crestas de viento de varios metros: dan forma a la nieve sin pisar.
   float f1 = (1.0 - smoothstep(260.0, 1100.0, d)) * (1.0 - groom) * rgh;
@@ -267,42 +267,38 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   }
   // --- Hielo del ibón
   if (ice > 0.003) {
-#if HQ
     // Hielo negro: grietas que bajan en cortina, burbujas en columnas y nieve que el viento junta en placas con canto.
     vec2 ip = wp.xz, rq = V.xz / 1.31, par = rq / sqrt(1.0 - dot(rq, rq)); // lo que avanza la vista, ya doblada por el hielo, por cada metro que baja
-    float px = max(length(dx.xz), length(dy.xz)), cer = 1.0 - smoothstep(30.0, 130.0, d), lej = 1.0 - smoothstep(120.0, 700.0, d);
-    float so, fd = placas(ip, nzA, nzB, cer) - tr.x * 0.30; vec2 gd = vec2(0.0);
+    float px = max(length(dx.xz), length(dy.xz)), cer = (1.0 - smoothstep(30.0, 130.0, d)) * step(0.5, float(HQ)), lej = 1.0 - smoothstep(120.0, 700.0, d);
+    float so = 1.0, fd = placas(ip, nzA, nzB, cer) - tr.x * 0.30; vec2 gd = vec2(0.0), el = vec2(0.0);
+#if HQ
     if (cer > 0.0) { const float E = 0.22; gd = (vec2(placas(ip + vec2(E, 0.0), nzA, texture(uNoiseT, (ip + vec2(E, 0.0)) * 0.043), cer), placas(ip + vec2(0.0, E), nzA, texture(uNoiseT, (ip + vec2(0.0, E)) * 0.043), cer)) - fd - tr.x * 0.30) / E; }
-    float wf2 = clamp(length(gd) * px * 0.9, 0.012, 0.09), dust = smoothstep(-wf2, wf2, fd); vec2 el = canto(-fd, -gd, 0.16, 0.055, 0.10, so) * cer;
-    float velo = 0.30 * smoothstep(-0.16, 0.02, fd) * (0.30 + 1.0 * texture(uNoiseT, vec2(ip.x * 0.026, ip.y * 0.19)).g), rug = texture(uSnowT, ip * 0.27).b; // polvo fino que corre pegado al hielo
-    vec2 wq = (nzB.gb - 0.5) * 1.1 + (nzA.rg - 0.5) * 6.0 + (texture(uSnowT, ip * 0.83).rg - 0.5) * 0.10 * cer; vec4 g0 = grieta((ip + wq) / 15.0), g2 = grieta((ip + wq * 0.5) / 4.6 + 7.0);
-    float s0 = g0.x * 15.0, s2 = g2.x * 4.6, a0 = 0.008 + 0.020 * g0.y * rug * 2.0, h0 = max(a0, 0.7 * (abs(dot(dx.xz, g0.zw)) + abs(dot(dy.xz, g0.zw)))), h2 = max(0.006, 0.7 * (abs(dot(dx.xz, g2.zw)) + abs(dot(dy.xz, g2.zw))));
-    float raya = (1.0 - smoothstep(0.35 * h0, h0, s0)) * g0.y * max(min(1.0, 1.7 * a0 / h0), 0.20 * lej) + (1.0 - smoothstep(0.35 * h2, h2, s2)) * step(0.45, g2.y) * min(1.0, 0.010 / h2) * 0.8;
+    float wf2 = clamp(length(gd) * px * 0.9, 0.012, 0.09); el = canto(-fd, -gd, 0.16, 0.055, 0.10, so) * cer;
+#else
+    float wf2 = clamp(px * 0.30, 0.020, 0.09);
+#endif
+    float dust = smoothstep(-wf2, wf2, fd), velo = 0.30 * smoothstep(-0.16, 0.02, fd) * (0.30 + 1.0 * texture(uNoiseT, vec2(ip.x * 0.026, ip.y * 0.19)).g), rug = texture(uSnowT, ip * 0.27).b; // velo: polvo fino que corre pegado al hielo
+    vec2 wq = (nzB.gb - 0.5) * 1.1 + (nzA.rg - 0.5) * 6.0 + (texture(uSnowT, ip * 0.83).rg - 0.5) * 0.10 * cer; vec4 g0 = grieta((ip + wq) / 15.0);
+    float s0 = g0.x * 15.0, a0 = 0.008 + 0.020 * g0.y * rug * 2.0, h0 = max(a0, 0.7 * (abs(dot(dx.xz, g0.zw)) + abs(dot(dy.xz, g0.zw))));
+    float raya = (1.0 - smoothstep(0.35 * h0, h0, s0)) * g0.y * max(min(1.0, 1.7 * a0 / h0), 0.20 * lej), bub = 0.0;
     // La grieta es un plano vertical: se ve de canto y, por el lado hacia el que baja la vista, como una cortina blanquecina.
-    float p0 = s0 / max(-dot(par, g0.zw), 1e-3) / (0.06 + 0.75 * g0.y * rug), p2 = s2 / max(-dot(par, g2.zw), 1e-3) / 0.16, cort = (exp(-3.2 * p0) * 0.75 * g0.y + exp(-3.2 * p2) * 0.35 * step(0.45, g2.y)) * (0.55 + 0.9 * rug) * (1.0 - smoothstep(18.0, 90.0, d));
-    float bub = 0.0; if (d < 45.0) for (int k = 0; k < 4; k++) { // burbujas de gas heladas unas bajo otras
+    float cort = exp(-3.2 * s0 / max(-dot(par, g0.zw), 1e-3) / (0.06 + 0.75 * g0.y * rug)) * 0.75 * g0.y;
+#if HQ
+    vec4 g2 = grieta((ip + wq * 0.5) / 4.6 + 7.0); float s2 = g2.x * 4.6, h2 = max(0.006, 0.7 * (abs(dot(dx.xz, g2.zw)) + abs(dot(dy.xz, g2.zw))));
+    raya += (1.0 - smoothstep(0.35 * h2, h2, s2)) * step(0.45, g2.y) * min(1.0, 0.010 / h2) * 0.8; cort += exp(-20.0 * s2 / max(-dot(par, g2.zw), 1e-3)) * 0.35 * step(0.45, g2.y);
+    if (d < 45.0) for (int k = 0; k < 4; k++) { // burbujas de gas heladas unas bajo otras
       vec2 q = (ip - par * (0.03 + 0.10 * float(k))) / 0.62, c = floor(q); vec3 r = hash32(c), r2 = hash32(c + 31.0 * float(k + 1)); float R = (0.03 + 0.15 * r.z * r.z) * (0.35 + 0.85 * r2.x), D = length((q - c - 0.25 - 0.5 * r.xy - (r2.yz - 0.5) * 0.12) * vec2(1.0, 0.8 + 0.4 * r2.z)) - R, e2 = px / 0.62 + 0.015;
       bub = max(bub, step(0.60, r.z) * step(0.30, r2.y) * (1.0 - smoothstep(-e2, e2, D)) * (0.55 + 0.35 * smoothstep(-0.6 * R, 0.0, D)) * (1.0 - 0.23 * float(k)));
     }
     bub *= smoothstep(0.50, 0.64, nzB.b) * (1.0 - smoothstep(22.0, 45.0, d));
+#endif
+    cort *= (0.55 + 0.9 * rug) * (1.0 - smoothstep(18.0, 90.0, d));
     float hond = texture(uNoiseT, (ip - par * 0.8) * 0.0098 + 0.15).r; vec3 ic = mix(vec3(0.009, 0.028, 0.044), vec3(0.040, 0.118, 0.155), smoothstep(0.30, 0.72, hond * 0.7 + nzB.g * 0.3));
     ic = mix(mix(ic, vec3(0.24, 0.36, 0.41), min(cort, 0.85)), vec3(0.50, 0.58, 0.61), min(max(raya, bub * 0.80), 1.0));
     vec3 nv = alb; alb = mix(alb, mix(mix(ic, vec3(0.58, 0.61, 0.65), velo), nv * (0.94 + 0.12 * smoothstep(0.0, 0.14, fd)), dust), ice); tapa = mix(tapa, mix(1.0, 0.30 + 0.70 * so, 1.0 - dust), ice * cer);
     n = normalize(mix(n, normalize(vec3(-(sl - S) * 0.45 * dust, 1.0).xzy + vec3(-el.x, 0.0, -el.y)), ice)); dust = max(dust, max(velo, raya * 0.6));
     spec = mix(spec, 1.0 * (1.0 - dust * 0.94), ice);
-#else
-    // Hielo negro con grietas blancas a dos profundidades, burbujas atrapadas y nieve que el viento junta en placas.
-    vec2 ip = wp.xz, par = V.xz / max(V.y, 0.16) * 0.22; float th = 0.0045 + d * 0.00005, far2 = 1.0 - smoothstep(120.0, 700.0, d);
-    vec2 wq = (nzB.gb - 0.5) * 0.030; float k1 = texture(uNoiseT, ip * 0.0067 + wq).r, k2 = texture(uNoiseT, ip.yx * 0.0125 + wq.yx + 0.3).r, k3 = texture(uNoiseT, (ip - par) * 0.021 + 0.6).g, k4 = texture(uNoiseT, (ip - par * 2.0).yx * 0.0098 + 0.15).r;
-    float cr = (1.0 - smoothstep(th, th * 3.2, abs(k1 - 0.5))) + (1.0 - smoothstep(th, th * 3.0, abs(k2 - 0.46))) * 0.75, deep = (1.0 - smoothstep(th, th * 9.0, abs(k3 - 0.5))) * 0.30 + (1.0 - smoothstep(th, th * 7.0, abs(k4 - 0.52))) * 0.42;
-    float bub = d < 60.0 ? smoothstep(0.93, 0.99, texture(uNoiseT, (ip - par * 1.4) * 0.11).a) * smoothstep(0.50, 0.68, nzB.b) * (1.0 - smoothstep(20.0, 60.0, d)) : 0.0;
-    float dust = smoothstep(0.50, 0.66, nzA.g * 0.62 + nzB.r * 0.22 + (texture(uSnowT, ip * 0.07).b - 0.45) * 0.34 + 0.09); dust = max(dust, 0.09 * (0.6 + nzB.g));
-    vec3 ic = mix(vec3(0.012, 0.050, 0.080), vec3(0.055, 0.165, 0.215), smoothstep(0.30, 0.75, k4 * 0.6 + nzB.g * 0.4)); ic += vec3(0.10, 0.22, 0.27) * deep * far2 + vec3(0.34, 0.42, 0.45) * min(cr, 1.0) * mix(0.35, 1.0, far2) + vec3(0.30, 0.38, 0.40) * bub;
-    alb = mix(alb, mix(ic, vec3(0.60, 0.62, 0.65), dust), ice);
-    n = normalize(mix(n, vec3(0.0, 1.0, 0.0), ice * (1.0 - dust * 0.6)));
-    spec = mix(spec, 1.0 * (1.0 - dust * 0.92), ice);
-#endif
-    glit *= 1.0 - ice * (1.0 - dust);
+    glit *= 1.0 - ice * (1.0 - dust * dust);
   }
   // --- Bosque lejano: a partir de donde ya no se dibujan árboles
   float far = smoothstep(uFocus.y, uFocus.z, d) * sat(m.b * 1.35);

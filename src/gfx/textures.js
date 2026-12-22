@@ -66,7 +66,7 @@ export function makeTextures(detail, crag, sierra = null) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const u = x / N, v = y / N, i = y * N + x; let h = C[i]; for (let k = 0; k < 4; k++) h = at(x + h * 23, y + h * 10);
       const g = fbm(n2, u * 40, v * 40, 40, 3, 0.62); G[i] = g;
-      H[i] = h * (0.18 + 0.82 * ss(-0.25, 0.35, n2(u * 3 + 0.7, v * 4, 3, 4) + 0.3 * n1(u * 11, v * 11, 11))) + fbm(n1, u * 5 + 0.3, v * 5, 5, 3, 0.42) * 0.50 + g * 0.030; me += H[i]; X[i] = r();
+      H[i] = h * (0.18 + 0.82 * ss(-0.25, 0.35, n2(u * 3 + 0.7, v * 4, 3, 4) + 0.3 * n1(u * 11, v * 11, 11))) + fbm(n1, u * 5 + 0.3, v * 5, 5, 3, 0.42) * 0.50 + g * 0.045; me += H[i]; X[i] = r();
     }
     me /= N * N; for (let i = 0; i < V.length; i++) va += (H[i] - me) ** 2; const e = 0.115 / Math.sqrt(va / V.length);
     for (let i = 0; i < V.length; i++) V[i] = 0.45 + (H[i] - me) * e + G[i] * 0.26;
