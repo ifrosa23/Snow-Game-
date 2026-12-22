@@ -41,7 +41,8 @@ export class Fx {
     } else {
       T.lift(o.a); T.lift(o.b); T.lift(o.c);
       if (m === 'crash' && r.rag) {
-        const p = r.p; T.line(o.d, p.x, p.z, 0.75, snow * 0.6, snow * 0.8, 0.3, ring);
+        const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
+        T.line(o.d, p.x, p.z, 0.75, snow * 0.6, snow * 0.8, 0.3, ring);
         if (r.p.y - r.W.h(p.x, p.z) > 0.7) T.lift(o.d);
         else if (sp > 2) { o.acc += dt * (14 + sp * 3) * d * pt.k; while (o.acc > 1) { o.acc--; const k = sp * 0.35; pt.emit(P.POLVO, p.x + S() * 0.9, p.y + 0.15 + R() * 0.3, p.z + S() * 0.9, r.v.x * 0.35 + S() * k, 1 + R() * 0.22 * sp, r.v.z * 0.35 + S() * k, 0.24 + R() * 0.25, 0.8 + R() * 0.9, 0.9); if (R() < 0.7) pt.emit(P.GRANO, p.x + S() * 0.6, p.y + 0.2, p.z + S() * 0.6, r.v.x * 0.5 + S() * sp * 0.6, 1.5 + R() * 0.3 * sp, r.v.z * 0.5 + S() * sp * 0.6, 0.016 + R() * 0.024, 0.8); } }
       } else T.lift(o.d);
@@ -84,7 +85,7 @@ export class Fx {
     while (o.ac3 > 1) {
       o.ac3--;
       const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve), fw = sp * (0.88 - 0.4 * u);
-      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.10 + sk * 0.10) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.045 + R() * 0.05 + pow * 0.02, 0.26 + R() * 0.36, 0.9);
+      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.10 + sk * 0.10) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.055 + R() * 0.065 + pow * 0.03, 0.3 + R() * 0.42, 0.95);
     }
     void n;
   }
