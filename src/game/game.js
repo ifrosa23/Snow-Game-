@@ -15,7 +15,8 @@ import { Lineas } from '../world/lineas.js';
 import { Shadows } from '../gfx/shadows.js';
 import { Post } from '../gfx/post.js';
 import { Trails } from '../gfx/trails.js';
-import { Particles, Snowfall, CloudSea, P } from '../gfx/particles.js';
+import { Particles, Snowfall, P } from '../gfx/particles.js';
+import { CloudSea } from '../world/mar.js';
 import { Estelas } from '../gfx/estelas.js';
 import { Riders } from '../rider/riders.js';
 import { OUTFITS } from '../rider/outfits.js';
@@ -50,7 +51,7 @@ export class Game {
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props);
-    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: innerWidth > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(6000); this.sea = new CloudSea(); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
+    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: innerWidth > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(6000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.quality = new Quality(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;

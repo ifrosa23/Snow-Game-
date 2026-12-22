@@ -16,7 +16,7 @@ function billows(N = 64) {
     }
     d[o] = Math.min(255, s * 300);
   }
-  const t = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+  const t = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
   return t;
 }
 
@@ -31,7 +31,7 @@ export class Clouds {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.mat = mat({
       depthTest: false, depthWrite: false, defines: { SHADOWS: 0 },
-      uniforms: { uVol: { value: billows() }, uCov: this.uCov, uDir: this.uDir, uOff: this.uOff, uSteps: this.uSteps, uTop: this.uTop, uJit: this.uJit },
+      uniforms: { uVol: { value: (this.vol = billows()) }, uCov: this.uCov, uDir: this.uDir, uOff: this.uOff, uSteps: this.uSteps, uTop: this.uTop, uJit: this.uJit },
       vs: 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fs: /* glsl */ `
       precision highp sampler3D;

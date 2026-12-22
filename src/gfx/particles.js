@@ -138,46 +138,4 @@ export class Snowfall {
   }
 }
 
-/** Mar de nubes: capa ondulante que rellena los valles y se deshilacha contra las laderas. */
-export class CloudSea {
-  constructor(level = 1470) {
-    this.level = level; const g = new THREE.BufferGeometry(), R = 76, S = 120, P2 = [], I = [];
-    for (let i = 0; i <= R; i++) for (let j = 0; j < S; j++) { const r = 26000 * Math.pow(i / R, 2.6) + i * 3, a = ((j + (i & 1) * 0.5) / S) * Math.PI * 2; P2.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
-    for (let i = 0; i < R; i++) for (let j = 0; j < S; j++) { const a = i * S + j, b = i * S + ((j + 1) % S), c = a + S, d = b + S; I.push(a, b, c, b, d, c); }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P2, 3)); g.setIndex(I);
-    this.uSea = { value: new THREE.Vector2(level, 0) };
-    this.mesh = new THREE.Mesh(g, mat({
-      uniforms: { uSea: this.uSea }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      vs: /* glsl */ `
-      uniform vec2 uSea; out vec3 vW;
-      void main(){
-        vec2 p = position.xz + uCam.xz; vec2 w = uWind * uTime * 0.0000035;
-        float n = texture(uNoiseT, p / 5200.0 + w).r * 0.65 + texture(uNoiseT, p / 1500.0 - w * 2.0).g * 0.35;
-        vW = vec3(p.x, uSea.x + (n - 0.5) * 190.0 * smoothstep(20000.0, 6000.0, length(position.xz)), p.y);
-        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
-      }`,
-      fs: /* glsl */ `
-      uniform vec2 uSea; uniform highp sampler2D uHeightT; in vec3 vW;
-      float nn(vec2 p){ vec2 w = uWind * uTime * 0.0000035; return texture(uNoiseT, p / 5200.0 + w).r * 0.65 + texture(uNoiseT, p / 1500.0 - w * 2.0).g * 0.35 + texture(uNoiseT, p / 610.0 + w * 5.0).b * 0.13 + texture(uNoiseT, p / 230.0 - w * 9.0).b * 0.055; }
-      int mi(int i){ i &= 4095; return i < 2048 ? i : 4095 - i; }
-      float H(vec2 xz){ vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
-        float a = texelFetch(uHeightT, ivec2(mi(i.x), mi(i.y)), 0).r, b = texelFetch(uHeightT, ivec2(mi(i.x + 1), mi(i.y)), 0).r, c = texelFetch(uHeightT, ivec2(mi(i.x), mi(i.y + 1)), 0).r, d = texelFetch(uHeightT, ivec2(mi(i.x + 1), mi(i.y + 1)), 0).r;
-        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y); }
-      void main(){
-        float d = distance(vW, uCam), e = max(16.0, d * 0.012), n0 = nn(vW.xz), nx = nn(vW.xz + vec2(e, 0.0)), nz = nn(vW.xz + vec2(0.0, e));
-        vec3 n = normalize(vec3((n0 - nx) * 230.0 / e, 1.0, (n0 - nz) * 230.0 / e)), V = (uCam - vW) / d;
-        float under = step(uCam.y, vW.y), th = vW.y + (n0 - 0.5) * 60.0 - H(vW.xz);
-        float a = smoothstep(-6.0, 62.0, th) * uSea.y * smoothstep(3.0, 90.0, d) * mix(1.0, 0.75, under);
-        if (a < 0.004) discard;
-        float sh = mountainSun(vW.xz, max(th, 0.0) + 2.0), nl = dot(n, uSunDir);
-        vec3 c = uSunCol * sh * (0.22 + 0.62 * sat((nl + 0.35) / 1.35)) + mix(uBounce, uHor, 0.55) * (0.62 + 0.55 * smoothstep(0.35, 0.75, n0));
-        c += uSunCol * sh * pow(max(dot(-V, uSunDir), 0.0), 8.0) * 0.45 * smoothstep(0.62, 0.42, n0);
-        if (under > 0.5) c = fogColor(-V) * 0.9;
-        outColor = finish(applyFog(c, vW), a);
-      }`,
-    }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 910; this.mesh.visible = false;
-  }
-  update(light) { const s = light.w.sea; this.uSea.value.y = s; this.mesh.visible = s > 0.02; }
-}
 void U;

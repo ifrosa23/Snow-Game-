@@ -5,7 +5,8 @@ import { World } from '../src/game/world.js';
 import { Rider } from '../src/game/physics.js';
 import { Driver } from '../src/game/driver.js';
 import { Trails } from '../src/gfx/trails.js';
-import { Particles, Snowfall, CloudSea } from '../src/gfx/particles.js';
+import { Particles, Snowfall } from '../src/gfx/particles.js';
+import { CloudSea } from '../src/world/mar.js';
 import { Fx } from '../src/game/fx.js';
 import { Track } from '../src/core/util.js';
 import { Forest, TreeIndex } from '../src/world/forest.js';
@@ -18,7 +19,7 @@ window.extend = async (V) => {
     V.hooks.push((cam) => { f.update(cam.position); V.props.update(V.U.uTime.value + 40, cam.position); });
   }
   const W = (V.W = new World(V.hf, V.trees || null, V.props || null)), R = (V.R = new Riders(48));
-  const tr = (V.tr = new Trails()), pt = (V.pt = new Particles()), sn = (V.sn = new Snowfall()), cs = (V.cs = new CloudSea()), fx = (V.fx = new Fx(tr, pt));
+  const tr = (V.tr = new Trails()), pt = (V.pt = new Particles()), sn = (V.sn = new Snowfall()), cs = (V.cs = new CloudSea(V.clouds.vol)), fx = (V.fx = new Fx(tr, pt));
   V.scene.add(R.group, pt.mesh, sn.mesh, cs.mesh); V.OUTFITS = OUTFITS;
   if (V.trees) tr.occ = (x, z, R, put) => V.trees.around(x, z, R, put);
   const pistes = Object.fromEntries(V.hf.world.pistes.map((p) => [p.id, p.pts]));
