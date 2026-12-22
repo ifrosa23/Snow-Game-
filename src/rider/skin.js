@@ -232,7 +232,7 @@ export class Skins {
         else if (z == 0) {
           rough = 0.86; spec = 0.016; sheen = 0.7;
           float t = (ax - 0.19) * 0.75 + (1.42 - b.y) * 0.66; bool mga = ropa ? pz > 0 : ax > 0.215; vec3 em = vec3(sd * 0.75, -0.66, 0.0);
-          if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax); A = mix(A, ac, edge(y0, b.y) * (1.0 - edge(0.30, ax))); cost(b.y - y0, vec3(0, 1, 0), b.x, 1.0 - edge(0.30, ax)); }
+          if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax), k = ropa ? 1.0 - float(mga) : 1.0 - edge(0.30, ax); A = mix(A, ac, edge(y0, b.y) * k); cost(b.y - y0, vec3(0, 1, 0), b.x, k); } // canesú: acaba en la costura de la sisa
           else if (pt == 1) { float s = b.y + b.x * 0.5; vec3 c2 = lin(pal(4).rgb), c3 = lin(pal(8).rgb); A = mix(A, ac, bar(1.20, 1.262, s)); A = mix(A, c2, bar(1.262, 1.312, s)); A = mix(A, c3, bar(1.312, 1.35, s)); }
           else if (pt == 4) A = mix(ac, A, smoothstep(0.92, 1.38, b.y + ax * 0.3));
           else estampa(pt, b, ac);
