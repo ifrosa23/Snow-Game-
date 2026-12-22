@@ -64,5 +64,5 @@ export function pasarela(P, d) {
   }
  for (const [u, v, k] of [[-0.5, 0.7, 1], [-0.4, -0.6, 1.2], [-0.7, 0, 1.3]]) { const q = pt(u, v, -0.05); b.ball(0.62 * k, q[0], q[1], q[2], SNOW, { sy: 0.4, seg: 18 }); } b.mat(0);
 
-  P.lamps.push([d.x + d.sa * PU, d.z + d.ca * PU, 0.7, 9]); P._add(b.build(), P.solid);
+  P.lamps.push([d.x + d.sa * PU, d.z + d.ca * PU, 0.7, 9]); P._fija(b.build(), P.solid);
 }

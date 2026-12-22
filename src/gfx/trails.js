@@ -10,7 +10,7 @@ class Ring {
     this.buf = new THREE.InstancedInterleavedBuffer(this.a, 8); this.buf.setUsage(THREE.DynamicDrawUsage);
     this.reset();
   }
-  reset() { for (let k = 0; k < this.n; k++) this.a[k * 8 + 7] = -1e4; this.lo = 0; this.hi = this.n; this.count = 0; }
+  reset() { for (let k = 0; k < this.n; k++) this.a[k * 8 + 7] = -1e4; this.lo = 0; this.hi = this.n; this.i = this.count = 0; }
   push(x0, z0, x1, z1, w, d, b, t) {
     const k = this.i, o = k * 8, a = this.a; this.i = (k + 1) % this.n; this.count++;
     a[o] = x0; a[o + 1] = z0; a[o + 2] = x1; a[o + 3] = z1; a[o + 4] = w; a[o + 5] = d; a[o + 6] = b; a[o + 7] = t;
@@ -26,7 +26,7 @@ class Ring {
 
 export class Trails {
   constructor(size = 2048, n = 14000) {
-    this.t = 0; this.hold = false; this.frame = 0; this.cx = 1e9; this.cz = 1e9; this.dirty = 0;
+    this.t = 0; this.hold = false; this.frame = 0; this.cx = 1e9; this.cz = 1e9; this.dirty = 0; this.cc = new THREE.Color();
     this.rings = [new Ring(n, 95), new Ring(n >> 1, 26)]; // jugador, resto
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
     this.uRect = { value: new THREE.Vector4() }; this.uNow = { value: 0 };
@@ -133,10 +133,10 @@ export class Trails {
   update(renderer, dt, x, z) {
     this.t += dt; this.frame++; this.uNow.value = this.t;
     const cx = Math.round(x / SNAP) * SNAP, cz = Math.round(z / SNAP) * SNAP, moved = cx !== this.cx || cz !== this.cz;
-    let fresh = this.hold; for (const r of this.rings) fresh = r.flush() || fresh;
+    let fresh = this.hold; this.rings.forEach((r, i) => { fresh = r.flush() || fresh; const m = this.meshes[i]; m.geometry.instanceCount = Math.min(r.n, r.count); m.visible = r.count > 0; }); // solo lo ya pintado
     if (!moved && !fresh && !this.dirty && this.frame % 30) return;
     this.cx = cx; this.cz = cz; this._old(cx, cz); this._occ(cx, cz);
-    const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    const old = renderer.getRenderTarget(), cc = renderer.getClearColor(this.cc), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 1);
     const all = moved || this.dirty || this.frame % 30 === 0;
     for (let i = 0; i < 3; i++) {

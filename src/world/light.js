@@ -71,8 +71,9 @@ export class Light {
     Light.lightDir(hour, d);
     return { hour, d, line: 0, prev: new Float32Array(G), cur: new Float32Array(G) };
   }
-  _lines(job, out, count) {
-    const { d } = job, e = this.e, ax = Math.abs(d.x) >= Math.abs(d.z);
+  /** Barre `count` líneas. Con `can`, deja además el resultado en ese canal de la textura: así no hay que convertirla entera de golpe. */
+  _lines(job, out, count, can = -1) {
+    const { d } = job, e = this.e, H = this.half, F = THREE.DataUtils.toHalfFloat, ax = Math.abs(d.x) >= Math.abs(d.z);
     const major = ax ? d.x : d.z, minor = ax ? d.z : d.x;
     const off = minor / Math.abs(major), len = GC * Math.sqrt(1 + off * off), hl = Math.hypot(d.x, d.z), drop = (d.y / hl) * len;
     const oi = Math.floor(off), of = off - oi;
@@ -88,18 +89,13 @@ export class Light {
           s = prev[a0] * (1 - of) + prev[a1] * of - drop;
         }
         const h = e[k];
-        out[k] = Math.max(-60, Math.min(900, s - h));
+        out[k] = Math.max(-60, Math.min(900, s - h)); if (can >= 0) H[k * 2 + can] = F(out[k]);
         cur[q] = s > h ? s : h;
       }
       const t = prev; prev = cur; cur = t;
     }
     job.prev = prev; job.cur = cur; job.line = end;
     return end === G;
-  }
-  _upload() {
-    const { A, B, half } = this, f = THREE.DataUtils.toHalfFloat;
-    for (let i = 0; i < A.length; i++) { half[i * 2] = f(A[i]); half[i * 2 + 1] = f(B[i]); }
-    this.tex.needsUpdate = true;
   }
   setHour(h) {
     this.jump = true; // avisa a las nubes de que el cambio es brusco
@@ -109,8 +105,8 @@ export class Light {
     this.h0 = this.h1 = this.hour;
     this.job = null;
     this.ready = false;
-    this._upload();
-    U.uShadMix.value = 0;
+    for (let i = 0, F = THREE.DataUtils.toHalfFloat; i < G * G; i++) this.half[i * 2] = this.half[i * 2 + 1] = F(this.A[i]);
+    this.tex.needsUpdate = true; this.can = 0; this.k = U.uShadMix.value = 0; // can: canal de la textura donde está A; el otro es B
     this.apply();
   }
   setWeather(id, instant = false) {
@@ -121,7 +117,7 @@ export class Light {
   /** Cuánto sol directo llega a un punto (0..1). */
   sunAtPoint(x, z, above = 0) {
     const i = clamp(((x + HALF) / GC) | 0, 0, G - 1), j = clamp(((z + HALF) / GC) | 0, 0, G - 1), k = j * G + i;
-    return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], U.uShadMix.value) - above);
+    return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], this.k) - above);
   }
 
   /** Adapta la exposición según cuánta ladera al sol hay delante y cómo de frente le da. dt = 0 → al instante. */
@@ -147,13 +143,13 @@ export class Light {
       if (this.hour >= 24) { this.setHour(this.hour); return; }
       const STEP = 0.09;
       if (!this.job && !this.ready) this.job = this._begin(this.h1 + STEP);
-      if (this.job && this._lines(this.job, this.C, 24)) { this.next = this.job.hour; this.job = null; this.ready = true; }
+      if (this.job && this._lines(this.job, this.C, 24, this.can)) { this.next = this.job.hour; this.job = null; this.ready = true; }
       if (this.hour >= this.h1 && this.ready) {
         const a = this.A; this.A = this.B; this.B = this.C; this.C = a;
         this.h0 = this.h1; this.h1 = this.next; this.ready = false;
-        this._upload();
+        this.can ^= 1; this.tex.needsUpdate = true;
       }
-      U.uShadMix.value = this.h1 > this.h0 ? clamp((this.hour - this.h0) / (this.h1 - this.h0)) : 0;
+      this.k = this.h1 > this.h0 ? clamp((this.hour - this.h0) / (this.h1 - this.h0)) : 0; U.uShadMix.value = this.can ? 1 - this.k : this.k;
     }
     this.apply();
   }

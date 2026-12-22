@@ -5,10 +5,12 @@ export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, 
 //             rozamiento, gravedad, crece hasta ×, opacidad
 const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.13], [1.3, 8.0, 3.0, 0.70]];
 
+const BL = 128; // las partículas se reparten por bloques: cada bloque nuevo ocupa el primero que esté libre y solo se dibuja hasta el último con alguna viva
+
 export class Particles {
   constructor(max = 9000) {
     this.max = max; this.i = 0; this.lo = max; this.hi = 0; this.t = 0; this.k = 1; // k = densidad según calidad
-    this.a = new Float32Array(max * 12);
+    this.a = new Float32Array(max * 12); this.fin = new Float64Array(Math.ceil(max / BL)).fill(-1); // hora a la que muere la última de cada bloque
     this.buf = new THREE.InstancedInterleavedBuffer(this.a, 12); this.buf.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < max; i++) this.a[i * 12 + 3] = -1e3;
     const g = new THREE.InstancedBufferGeometry();
@@ -91,13 +93,14 @@ export class Particles {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 930;
   }
   emit(kind, x, y, z, vx, vy, vz, size, life, alpha = 1) {
-    const k = this.i, o = k * 12, a = this.a; this.i = (k + 1) % this.max;
+    const k = this.i, o = k * 12, a = this.a, b = (k / BL) | 0; this.fin[b] = Math.max(this.fin[b], this.t + life);
+    if ((this.i = k + 1) % BL === 0 || this.i >= this.max) { const n = this.fin.length; let j = 0; while (j < n && this.fin[j] >= this.t) j++; this.i = j < n ? j * BL : ((b + 1) % n) * BL; this.fin[(this.i / BL) | 0] = -1; }
     a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = this.t; a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = size; a[o + 9] = kind; a[o + 10] = Math.random(); a[o + 11] = alpha;
     if (k < this.lo) this.lo = k; if (k + 1 > this.hi) this.hi = k + 1;
   }
-  clear() { for (let i = 0; i < this.max; i++) this.a[i * 12 + 3] = -1e3; this.lo = 0; this.hi = this.max; }
+  clear() { for (let i = 0; i < this.max; i++) this.a[i * 12 + 3] = -1e3; this.lo = 0; this.hi = this.max; this.fin.fill(-1); }
   update(dt) {
-    this.t += dt; this.uNow.value = this.t;
+    this.t += dt; this.uNow.value = this.t; let n = this.fin.length; while (n && this.fin[n - 1] < this.t) n--; this.mesh.visible = n > 0; this.mesh.geometry.instanceCount = Math.min(this.max, n * BL);
     if (this.hi > this.lo) { this.buf.addUpdateRange(this.lo * 12, (this.hi - this.lo) * 12); this.buf.needsUpdate = true; this.lo = this.max; this.hi = 0; }
   }
 }
