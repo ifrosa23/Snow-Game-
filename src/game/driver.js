@@ -21,7 +21,7 @@ export class Driver {
     if (rider.mode === 'grind') { I.steer = 0; I.fwd = 0; return; }
     const look = clamp(6 + sp * 0.62, 7, 34);
     track.at(Math.min(track.length, this.s + look), a);
-    const off = clamp(this.lane + this.dodge + Math.sin(this.t * 0.5 + this.wob) * 1.2, -11, 11);
+    const off = clamp(this.lane + (this.line ? this.line(this.s + look) : 0) + this.dodge + Math.sin(this.t * 0.5 + this.wob) * 1.2, -13, 13);
     // Derecha de la marcha = (−dz, dx)
     const tx = a.x - a.dz * off, tz = a.z + a.dx * off, want = Math.atan2(tx - p.x, tz - p.z);
     let err = wrapPi(want - rider.yaw);

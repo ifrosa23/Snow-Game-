@@ -59,6 +59,19 @@ export class GeoB {
     this.cyl(r, opt.r1 ?? r, L, seg, 0, 0, 0, col, opt);
     return this.pop();
   }
+  /** Tubo a lo largo de una curva; r y col pueden ser funciones de t (0..1). */
+  tube(pts, r, seg, col, { em = 0, sn = 0, closed = false } = {}) {
+    const n = pts.length, k = this.p.length / 3, T = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3(), P = pts.map((q) => new THREE.Vector3(...q));
+    for (let i = 0; i < n; i++) {
+      const a = P[closed ? (i - 1 + n) % n : Math.max(0, i - 1)], b = P[closed ? (i + 1) % n : Math.min(n - 1, i + 1)]; T.subVectors(b, a).normalize();
+      if (i === 0) { U.set(0, 0, 1); if (Math.abs(T.z) > 0.9) U.set(1, 0, 0); } U.addScaledVector(T, -U.dot(T)).normalize(); W.crossVectors(T, U);
+      const t = i / (n - 1), R = typeof r === 'function' ? r(t) : r, c = typeof col === 'function' ? col(t, i) : col;
+      for (let j = 0; j <= seg; j++) { const g = (j / seg) * Math.PI * 2, x = Math.cos(g), y = Math.sin(g), nx = U.x * x + W.x * y, ny = U.y * x + W.y * y, nz = U.z * x + W.z * y; this.vert(P[i].x + nx * R, P[i].y + ny * R, P[i].z + nz * R, nx, ny, nz, c, em, sn); }
+    }
+    const S = seg + 1, m = closed ? n : n - 1;
+    for (let i = 0; i < m; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = k + ((i + 1) % n) * S + j; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this;
+  }
   /** Superficie de revolución; prof = [[r, y], ...]; col puede ser función(j, i). */
   lathe(prof, seg, col, { em = 0, sn = 0 } = {}) {
     const k = this.p.length / 3, R = prof.length;

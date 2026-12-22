@@ -1,0 +1,55 @@
+// Vida en la montaña: gente bajando por las pistas, público en las metas y cencerros escondidos.
+import { THREE } from '../gfx/shared.js';
+import { Track, rng, clamp } from '../core/util.js';
+import { Driver } from './driver.js';
+import { randomOutfit } from '../rider/outfits.js';
+import { kit, inst, HIDE, TINT } from '../world/course.js';
+
+const q = {}, R = Math.random, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+
+export class Ambient {
+  constructor(G) {
+    this.G = G; this.list = []; this.crowd = []; this.on = true; const w = G.hf.world;
+    this.lines = w.pistes.map((p) => ({ t: new Track(p.pts), w: p.w, id: p.id })); for (const k of ['circo', 'sendero']) this.lines.push({ t: new Track(w.routes[k]), w: 24, id: k });
+    this.lines.forEach((l) => { const a = l.t.at(l.t.length / 2, {}); l.x = a.x; l.z = a.z; }); this._bells();
+  }
+  _sport() { const r = R(); return r < 0.52 ? 'ski' : r < 0.84 ? 'board' : r < 0.93 ? 'sled' : 'bike'; }
+  /** Mantiene n paseantes cerca de la cámara, siempre aparecidos fuera de la vista. */
+  fill(n) { while (this.list.length > n) this.G.removeBot(this.list.pop()); while (this.list.length < n) { const b = this.G.spawnBot('', randomOutfit(R, 0.1), this._sport()); if (!b) break; b.amb = true; b.skill = 0.25 + R() * 0.55; this.list.push(b); this._put(b, true); } }
+  clear() { this.fill(0); }
+  _put(b, first = false) {
+    const c = this.G.player.r.p, L = this.lines.map((l) => { l.t.nearest(c.x, c.z, -1, 0, q); return [Math.abs(q.d), l, q.s]; }).sort((a, z) => a[0] - z[0]).slice(0, 3), [, l, s0] = L[(R() * R() * L.length) | 0];
+    let k = 0, S = 0; do { S = clamp(s0 + (R() - (first ? 0.5 : 0.62)) * 900, 4, l.t.length - 60); l.t.at(S, q); } while (Math.hypot(q.x - c.x, q.z - c.z) < (first ? 45 : 110) && ++k < 8);
+    b.r.mode = 'ground'; b.r.rag = null; this.G.forceSport(b.r, this._sport());
+    const o = (R() - 0.5) * l.w * 0.5; b.r.place(q.x - q.dz * o, q.z + q.dx * o, Math.atan2(q.dx, q.dz), 5 + R() * 6); b.drv = new Driver(l.t, { lane: o, skill: b.skill, seed: (R() * 1e4) | 0, tricks: 0.35 }); b.drv.reset(S); b.line = l; b.far = 0; b.rest = R() < 0.12 ? 6 + R() * 10 : 0;
+  }
+  drive(b, dt) {
+    const c = this.G.player.r.p, d = Math.hypot(b.r.p.x - c.x, b.r.p.z - c.z); b.d = d;
+    if (b.drv.s > b.line.t.length - 25 || d > 1100) { b.far += dt; if (b.far > 0.5 && (d > 120 || b.far > 14)) { this._put(b); return; } b.r.in.fwd = -1; b.r.in.steer = 0; return; }
+    if (b.rest > 0) { b.rest -= dt; b.r.in.fwd = -1; b.r.in.steer = b.r.speed > 1 ? 0.4 : 0; return; }
+    b.drv.drive(b.r, dt); if (b.r.speed > 9 + b.skill * 14) b.r.in.fwd = Math.min(b.r.in.fwd, 0);
+  }
+  /** Público a ambos lados del trazado alrededor de s. */
+  cheer(track, S, half, n, one = false) {
+    const G = this.G; n = Math.round(n * (G.quality.q?.crowd ?? 1));
+    for (let i = 0; i < n; i++) {
+      const sd = one ? 1 : i & 1 ? 1 : -1, sp = one ? (i - n / 2) * 1.5 : -((i >> 1) + R() * 0.5) * 1.9 - 1, b = G.spawnBot('', randomOutfit(R, 0.35), 'foot'); if (!b) return; track.at(clamp(S + sp, 0.1, track.length - 0.1), q);
+      const o = (half + R() * 1.6) * sd, x = q.x - q.dz * o, z = q.z + q.dx * o; b.static = true; b.r.place(x, z, Math.atan2(-(x - q.x) || q.dz, -(z - q.z) || -q.dx) + (R() - 0.5) * 0.5, 0); b.ph = R() * 3; this.crowd.push(b);
+    }
+  }
+  clearCrowd() { for (const b of this.crowd) this.G.removeBot(b); this.crowd = []; }
+
+  // ----- Cencerros
+  _bells() {
+    const { hf, save } = this.G, r = rng(77), P = []; for (const [k, l] of [...this.lines.map((x) => [x.id, x]), ...Object.entries(hf.world.routes).filter(([k]) => k !== 'circo' && k !== 'sendero').map(([k, p]) => [k, { t: new Track(p), w: 26 }])]) for (let i = 0; i < (l.t.length > 2000 ? 2 : 1); i++) { l.t.at(l.t.length * (0.2 + 0.6 * r()), q); const o = (l.w * 0.5 + 5 + r() * 12) * (r() < 0.5 ? 1 : -1), x = q.x - q.dz * o, z = q.z + q.dx * o; if (Math.max(Math.abs(x), Math.abs(z)) < 3900) P.push({ id: `${k}${i}`, x, z }); }
+    this.bells = P; P.forEach((b, i) => { b.i = i; b.y = hf.at(b.x, b.z) + 1.1; b.on = !save.d.bells.includes(b.id); }); const g = kit().bell.clone(); this.bm = inst(g, kit().mRing, P.length, true); P.forEach((b, i) => this.bm.tint.setXYZ(i, ...TINT.amarillo)); this.G.scene.add(this.bm);
+  }
+  update(dt, t) {
+    const G = this.G, p = G.player.r.p; for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); if (b.slot) b.slot.av.wave = d < 60 ? 1 : 0.0; }
+    for (const b of this.bells) {
+      const d = b.on ? Math.hypot(b.x - p.x, b.z - p.z) : 1e9; if (d > 700) { if (b.vis !== false) { this.bm.setMatrixAt(b.i, HIDE); b.vis = false; this.bm.instanceMatrix.needsUpdate = true; } continue; } b.vis = true;
+      if (d < 3 && Math.abs(p.y + 0.8 - b.y) < 3.2 && G.state !== 'map') { b.on = false; G.gotBell(b); continue; }
+      this.bm.setMatrixAt(b.i, m4.compose(v.set(b.x, b.y + Math.sin(t * 2 + b.i) * 0.12, b.z), q4.setFromAxisAngle(Y, t * 1.6 + b.i), s.setScalar(2.1))); this.bm.instanceMatrix.needsUpdate = true;
+    }
+  }
+}
