@@ -148,7 +148,16 @@ vec3 ambient(vec3 n, float ao){
 }
 // Luz artificial nocturna: farolas (horneadas) + linterna frontal del jugador.
 vec3 headlamp(vec3 wp, vec3 n){
-  vec3 lamp = vec3(1.0, 0.78, 0.54) * texture(uLampT, wp.xz / 8192.0 + 0.5).r * uNight * 1.5;
+  vec3 lamp = vec3(0.0);
+  if (uNight > 0.01) {
+    // La luz viene de donde crece en el mapa: así marca surcos, pliegues y espaldas en vez de aplanarlo todo.
+    vec2 uv = wp.xz / 8192.0 + 0.5; float l = textureLod(uLampT, uv, 0.0).r;
+    if (l > 0.002) {
+      const float e = 5.0 / 8192.0; vec2 g = vec2(textureLod(uLampT, uv + vec2(e, 0.0), 0.0).r - textureLod(uLampT, uv - vec2(e, 0.0), 0.0).r, textureLod(uLampT, uv + vec2(0.0, e), 0.0).r - textureLod(uLampT, uv - vec2(0.0, e), 0.0).r) / (l + 0.06);
+      float gl = length(g); g *= min(1.0, 1.5 / max(gl, 1e-3)) * 2.2; vec3 ld = normalize(vec3(g.x, 1.0, g.y));
+      lamp = vec3(1.0, 0.80, 0.58) * l * uNight * 1.5 * (0.16 + 1.02 * sat((dot(n, ld) + 0.08) / 1.08));
+    }
+  }
   if (uHead.w < 0.01) return lamp;
   vec3 v = wp - uHead.xyz;
   float d = length(v);

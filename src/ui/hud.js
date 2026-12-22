@@ -81,7 +81,7 @@ export class Hud {
       case 'speed': txt(r.s, Math.round(h.kmh)); this._goal(r.b, h.kmh, h.goals); txt(r.l, `Radar en ${dist(h.left)}`); break;
     }
     // Clasificación y recorrido, a menor ritmo
-    if (h.list && this.slow <= 0) {
+    if (h.list && (this.slow <= 0 || h.pos !== this.pos0)) { this.pos0 = h.pos;
       const L = h.list, me = L.findIndex((a) => a.me), n = L.length, rows = innerHeight < 480 || innerWidth < 620 ? 3 : 6, pick = new Set([0]); let a = me; pick.add(a); for (let d = 1; pick.size < Math.min(rows, n); d++) { if (me - d >= 0) pick.add(me - d); if (pick.size < rows && me + d < n) pick.add(me + d); }
       const P = L[me]; html(this.e.rank, [...pick].sort((x, y) => x - y).map((i) => { const b = L[i], g = b.prog - P.prog, t = i === me ? '' : b.done && P.done ? `${b.done > P.done ? '+' : '−'}${dec(Math.abs(b.done - P.done))} s` : b.done ? 'meta' : `${g > 0 ? '+' : '−'}${Math.abs(Math.round(g))} m`; return `<li class="${b.me ? 'yo' : ''}"><b>${i + 1}</b><span>${esc(b.name)}</span><i>${t}</i></li>`; }).join(''));
     }
