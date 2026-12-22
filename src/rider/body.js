@@ -3,6 +3,7 @@ import { THREE } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
 import { cone, ell, box, shape, nets } from './sdf.js';
 import { casco, correa, lente, marco, banda, gorro, vuelta, lana } from './casco.js';
+import { bota, volBota, suela, volSuela, plastico, volPlast, cuello, volCuello, ganchos, volGanchos, normal, volNormal } from './pies.js';
 
 // Huesos: 0 pelvis, 1 abdomen, 2 pecho, 3 cabeza, 4-6 brazo izq., 7-9 brazo der., 10-12 pierna izq., 13-15 pierna der.
 export const BONES = 16;
@@ -80,8 +81,8 @@ const GROUPS = () => [
     ell([0, 0.92, -0.006], [0.168, 0.105, 0.134]),
     ...both((s, m) => [cone(m([0.096, 0.9, 0]), m([0.13, 0.5, 0.03]), 0.108, 0.089), cone(m([0.13, 0.5, 0.03]), m([0.147, 0.27, 0.01]), 0.088, 0.09), cone(m([0.147, 0.27, 0.01]), m([0.15, 0.2, 0.008]), 0.09, 0.099), ell(m([0.13, 0.5, 0.04]), [0.09, 0.095, 0.086])]),
   ], 0.035, { warp: pantsFolds, clip: (x, y) => 0.158 - y }) },
-  { zone: 2, soft: 0.02, fine: true, bones: [11, 12, 14, 15], s: shape(both((s, m) => [box(m([0.15, 0.13, -0.013]), [0.056, 0.095, 0.063], 0.04), box(m([0.15, 0.07, 0.03]), [0.052, 0.044, 0.136], 0.036), ell(m([0.15, 0.068, 0.118]), [0.05, 0.04, 0.055])]), 0.03) },
-  { zone: 14, soft: 0.02, fine: true, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.020, 0.027]), [0.0535, 0.018, 0.143], 0.010)]), 0.01, { warp: (x, y, z) => (y < 0.014 ? 0.006 * (Math.sin(z * 190) > 0 ? 1 : 0) : 0) }) },
+  { zone: 2, soft: 0.02, bones: [11, 12, 14, 15], s: volBota(), mesh: bota },
+  { zone: 14, soft: 0.02, bones: [12, 15], s: volSuela(), mesh: suela },
   { zone: 9, soft: 0.03, bones: [2, 3], s: shape([cone([0, 1.47, 0], [0, 1.55, 0.01], 0.079, 0.074), ell([0, 1.557, 0.036], [0.071, 0.034, 0.066]), ell([0, 1.583, 0.045], [0.074, 0.034, 0.069])], 0.03, { warp: (x, y, z) => 0.0045 * rdg(y * 105 + Math.sin(Math.atan2(x, z) * 3) * 0.8) }) },
   { zone: 4, bones: [3], s: CASCO(), mesh: casco },
   { zone: 15, bones: [3], s: shape([cone([-0.05, 1.555, 0.038], [0.05, 1.555, 0.038], 0.004, 0.004)], 0.01), mesh: correa },
@@ -98,10 +99,8 @@ const above = (a, b) => ({ f: (x, y, z) => (a + b * z - y) / Math.hypot(1, b) })
 const COSTUMES = {
   // Bota de esquí: casco rígido, caña, ganchos y suela normalizada. Sustituye a la bota blanda al esquiar.
   botas: () => [
-    { zone: 16, fine: 0.8, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.064, 0.028]), [0.0505, 0.05, 0.139], 0.036), cone(m([0.15, 0.085, -0.02]), m([0.15, 0.165, 0.0]), 0.059, 0.06)]), 0.03, { cut: [above(0.138, -0.44)], cutK: 0.02 }) },
-    { zone: 17, fine: 0.8, soft: 0.022, bones: [11, 12, 14, 15], s: shape(both((s, m) => [cone(m([0.15, 0.15, -0.012]), m([0.149, 0.24, 0.006]), 0.0645, 0.064)]), 0.02, { clip: (x, y, z) => Math.max(0.112 - y + z * 0.25, y - 0.235) }) },
-    { zone: 18, fine: 0.6, bones: [12, 15], s: shape(both((s, m) => [[0.112, 0.052], [0.088, 0.098]].flatMap(([y, z]) => [box(m([0.153, y + 0.006, z]), [0.047, 0.0075, 0.011], 0.006, [0.41, 0, 0]), box(m([0.2, y - 0.018, z - 0.004]), [0.0085, 0.017, 0.013], 0.006)])), 0.008) },
-    { zone: 19, fine: 0.8, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.013, 0.137]), [0.036, 0.012, 0.047], 0.008), box(m([0.15, 0.013, -0.077]), [0.036, 0.012, 0.042], 0.008)]), 0.006) },
+    { zone: 16, bones: [12, 15], s: volPlast(), mesh: plastico }, { zone: 17, soft: 0.022, bones: [11, 12, 14, 15], s: volCuello(), mesh: cuello },
+    { zone: 18, bones: [12, 15], s: volGanchos(), mesh: ganchos }, { zone: 19, bones: [12, 15], s: volNormal(), mesh: normal },
   ],
   gorro: () => [
     { zone: 11, bones: [3], s: shape([ell([0, 1.69, 0.003], [0.092, 0.11, 0.118])], 0.02, { clip: (x, y, z) => 1.665 + z * 0.25 - y }), mesh: gorro },

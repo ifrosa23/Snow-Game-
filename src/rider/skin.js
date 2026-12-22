@@ -287,18 +287,25 @@ export class Skins {
             float re = al - 0.245 + 9.0 * in1 * in1, pa = 1.0 - edge(0.0, re); cost(re, ey, in1, 1.0); A = mix(A, A * 0.42 + 0.004, pa); rough = mix(rough, 0.85, pa); // refuerzo del bajo
             cost((1.0 - cu.y) * 0.9 - 0.026, ey, cu.x * 0.6, 1.0);
           }
-        } else if (z == 2) {
-          rough = 0.55; spec = 0.14; sheen = 0.0; vec2 q = vec2(b.y - 0.115, b.z - 0.06);
-          // Cordones y correas
-          if (g0.z > 0.05 && b.y > 0.09) { float s = abs(fract((b.y + ax * 0.0) * 34.0) - 0.5) * 2.0, w = (1.0 - edge(0.024, abs(ax - 0.15))); A = mix(A, vec3(0.30, 0.30, 0.31), w * clamp((s - 0.45) / max(px * 60.0, 0.1), 0.0, 1.0)); G += vec3(0, 1, 0) * w * (fract(b.y * 34.0) - 0.5) * 0.8; AO *= 1.0 - 0.3 * w * (1.0 - s); }
-          float st = abs(b.y - 0.155 - b.z * 0.25) - 0.014; A = mix(A, A * 0.5 + 0.012, 1.0 - edge(0.0, st)); seam(st, vec3(0, sign(b.y - 0.155), 0), 0.003, 1.0); seam(b.y - 0.052, vec3(0, 1, 0), 0.004, 1.0);
+        } else if (z == 2) { // bota de invierno: nobuk, puntera y talón reforzados, banda de goma y cordones cruzados
+          rough = 0.72; spec = 0.06; sheen = 0.25; float xl = ax - 0.149, su = 0.012 * smoothstep(0.085, 0.178, b.z), y = b.y - su, gr = texture(uClothT, vec2(b.x + b.z, b.y - b.z) * 11.0).a - 0.5; vec4 ar = texture(uClothT, vec2(b.z, b.y + xl * 0.5) * 4.6 + float(vI.y) * 0.13); A *= 0.90 + 0.16 * ar.b; A *= 1.0 + 0.30 * gr * (1.0 - smoothstep(1.4, 3.6, dc)); G -= vec3(0.0, ar.g * 2.0 - 1.0, ar.r * 2.0 - 1.0) * 0.16 * (0.4 + 0.6 * exp(-pow((b.z - 0.070) / 0.03, 2.0)));
+          vec3 osc = A * 0.62 + 0.004; float pu = b.z - 0.116 - 0.40 * (y - 0.05) + 7.0 * xl * xl, ta = -0.040 - 0.55 * max(0.0, y - 0.06) - b.z; A = mix(A, osc, max(edge(0.0, pu), edge(0.0, ta) * step(y, 0.12))); cost(pu, vec3(0, -0.35, 0.93), xl, 1.0); cost(pu + 0.0035, vec3(0, -0.35, 0.93), xl, 0.7); cost(ta, vec3(0, -0.4, -0.9), y, step(y, 0.12)); cost(y - 0.055 - 0.10 * abs(b.z), vec3(0, 1, 0), b.z, bar(-0.035, 0.085, b.z) * step(0.030, abs(xl)));
+          float v = ((0.092 - b.z) + (y - 0.078)) * 0.707, em = smoothstep(-0.004, 0.0, v) * step(0.15, g0.z + g0.y); // v: metros empeine arriba desde el primer ojal
+          if (em > 0.0) { float w = 0.0235 + 0.03 * max(v, 0.0) * 0.2, le = (1.0 - edge(w - 0.004, abs(xl))) * em; A = mix(A, osc * 0.8, le); cost(abs(xl) - w, vec3(sign(b.x * (ax - 0.149)), 0, 0), v, em);
+            float c = v / 0.0165, q = abs(fract(c) - 0.5) * 2.0, l1 = abs(abs(xl) - w * 0.86 * q) * 0.80, l = min(l1, abs(fract(c + 0.5) - 0.5) * 0.0165 + step(w * 0.8, abs(xl)) * 0.01), k = (1.0 - edge(0.0021, l1)) * em * step(abs(xl), w); A = mix(A, mix(ac, vec3(0.45), 0.35) * (0.8 + 0.3 * sin((xl + v) * 2600.0) * step(px, 0.0008)), k); AO *= 1.0 - 0.45 * exp(-l1 * l1 / 1.6e-5) * (1.0 - k) * em * step(abs(xl), w); G += vec3(0, 0.7, 0.7) * k * 0.15;
+            float oj = length(vec2(abs(xl) - w * 0.93, (fract(c + 0.5) - 0.5) * 0.0165)); float o = (1.0 - edge(0.0026, oj)) * em; A = mix(A, vec3(0.30, 0.30, 0.31), o); rough = mix(rough, 0.35, o); spec = mix(spec, 0.5, o); }
+          float ba = 1.0 - edge(0.0435, y); A = mix(A, vec3(0.020, 0.021, 0.022), ba); rough = mix(rough, 0.80, ba); cost(y - 0.0435, vec3(0, 1, 0), b.z, 1.0);
         } else if (z >= 16) { // bota de esquí: plástico en dos tonos, ganchos de metal y suela
-          sheen = 0.0; rough = 0.36; spec = 0.32; float xl = ax - 0.15; if (distance(ac, A) < 0.10) ac = lin(pal(0).rgb);
-          if (z == 16) { A = mix(A, ac, bar(0.036, 0.043, b.y)); A = mix(vec3(0.02), A, edge(0.028, b.y)); seam(b.y - 0.030, vec3(0, 1, 0), 0.0025, 1.0); seam(abs(xl) - 0.021, vec3(sign(xl), 0, 0), 0.0028, step(0.035, b.z) * step(0.4, g0.y)); }
-          else if (z == 17) { A = ac; float sc = length(vec2(b.y - 0.137, b.z + 0.012)); seam(sc - 0.010, vec3(0, 1, 0), 0.002, step(0.6, abs(g0.x))); A = mix(A, vec3(0.35), (1.0 - edge(0.0085, sc)) * step(0.6, abs(g0.x))); }
-          else if (z == 18) { A = vec3(0.42, 0.43, 0.45); rough = 0.3; spec = 0.55; }
-          else { A = vec3(0.018); rough = 0.8; spec = 0.06; }
-        } else if (z == 14) { A = vec3(0.018); rough = 0.7; spec = 0.08; sheen = 0.0; }
+          sheen = 0.0; rough = 0.34; spec = 0.26; float xl = ax - 0.15; if (distance(ac, A) < 0.10) ac = lin(pal(0).rgb);
+          if (z == 16) {
+            float so = xl * 0.9 + 0.006 + 0.10 * (b.z - 0.09), ar = step(0.35, g0.y + 0.4 * g0.z) * bar(-0.010, 0.150, b.z); A = mix(A, ac, bar(0.0365, 0.0405, b.y)); A = mix(vec3(0.020), A, edge(0.0305, b.y)); seam(b.y - 0.0325, vec3(0, 1, 0), 0.0022, 1.0);
+            seam(so, vec3(sd, 0, 0), 0.0026, ar); A = mix(A, A * 0.72, (1.0 - edge(0.0, abs(xl) - 0.030)) * ar * 0.6); // solapa del casco sobre el empeine
+            float ne = abs(b.y - 0.066 + 0.12 * (b.z - 0.02)) - 0.0035; seam(ne, vec3(0, sign(b.y - 0.066), 0), 0.0024, bar(-0.09, 0.055, b.z) * step(0.5, abs(g0.x))); }
+          else if (z == 17) { A = ac; float sc = length(vec2(b.y - 0.146, b.z + 0.014)); seam(sc - 0.012, vec3(0, 1, 0), 0.0022, step(0.6, abs(g0.x))); float m = (1.0 - edge(0.0095, sc)) * step(0.6, abs(g0.x)); A = mix(A, vec3(0.35), m); spec = mix(spec, 0.5, m); }
+          else if (z == 18) { A = vec3(0.40, 0.41, 0.43); rough = 0.28; spec = 0.60; }
+          else { A = vec3(0.022); rough = 0.8; spec = 0.06; }
+        } else if (z == 14) { // suela de goma, con el canto un poco más claro
+          A = mix(vec3(0.018, 0.018, 0.019), vec3(0.055, 0.055, 0.058), bar(0.023, 0.036, b.y - 0.012 * smoothstep(0.085, 0.178, b.z))); rough = 0.82; spec = 0.05; sheen = 0.0; }
         else if (z == 3) guante(b, ac, dc, rough, spec, sheen, Wn);
         else if (z == 15) { // correa del casco: cincha trenzada y hebilla de plástico
           rough = 0.85; spec = 0.05; sheen = 0.5; float hb = step(0.0050, dot(g0, g0) - 1.0 + step(0.012, abs(b.x - 0.0565)) * 0.0); A = vec3(0.022, 0.023, 0.026) * (0.8 + 0.4 * sin((b.y + b.z) * 2400.0) * (1.0 - smoothstep(0.0004, 0.0012, px)));
@@ -343,9 +350,12 @@ export class Skins {
         vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = ropa ? normalize(mat3(tx, ty, tz) * G) : normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
         AO *= 0.70 + 0.30 * smoothstep(-0.8, 0.5, n.y);
         // Nieve pegada tras caídas o polvo; siempre queda algo en botas y perneras.
-        bool boot = z == 2 || z == 14 || z >= 16; float base = boot || z == 1 ? 0.62 * smoothstep(0.40, 0.08, b.y) * (z == 1 ? 0.72 : 1.0) : 0.0, sa = max(vX.y, base), nl = texture(uNoiseT, b.xy * 1.9 + b.zz * 1.3).g, nh = texture(uNoiseT, b.xy * 9.0 + b.zz * 7.0).g;
-        float sn = sa * (boot ? smoothstep(0.50, 1.02, nl * 0.40 + nh * 0.30 + 0.46 * n.y + 0.25 * sa) * (z == 14 || z == 19 ? 0.35 : 1.0) : smoothstep(0.35, 0.66, mix(nl, nh, 0.35) + 0.25 * n.y * sa + 0.10 - 0.12 * (1.0 - AO))); // en las botas se posa por arriba, en granos
-        A = mix(A, vec3(0.62, 0.64, 0.68), sn); spec *= 1.0 - sn; rough = mix(rough, 1.0, sn); AO = mix(AO, 1.0, sn * 0.4);
+        bool boot = z == 2 || z == 14 || z >= 16; vec3 pe = b; if (z == 3) pe = b * 1.3 + 3.0;
+        float lat = clamp(abs(g0.x) * 1.6 - 0.3, 0.0, 1.0), nl = mix(texture(uNoiseT, pe.xy * 2.3).g, texture(uNoiseT, pe.zy * 2.3 + 0.37).g, lat), nh = mix(texture(uNoiseT, pe.xy * 12.0).g, texture(uNoiseT, pe.zy * 12.0 + 0.61).g, lat), nf = mix(texture(uNoiseT, pe.xy * 43.0).g, texture(uNoiseT, pe.zy * 43.0 + 0.11).g, lat);
+        float hb = boot ? 0.50 : z == 1 ? 0.60 * smoothstep(0.34, 0.09, b.y) : 0.0, sa = max(vX.y, hb), gn = nl * 0.42 + nh * 0.34 + nf * 0.24;
+        float sn = boot ? smoothstep(0.76, 0.90, gn * 0.62 + 0.40 * n.y + 0.30 * sa) * (z == 14 || z == 19 ? 0.25 : 1.0) : smoothstep(0.0, 0.10, gn + 0.16 * n.y * sa - 0.10 * (1.0 - AO) - (0.86 - 0.52 * sa)) * smoothstep(0.02, 0.12, sa); // se agarra en grumos: por arriba en las botas, en el bajo de las perneras
+        n = normalize(n + (vec3(nh, nf, nl) - 0.5) * 0.7 * sn);
+        A = mix(A, vec3(0.74, 0.77, 0.82), sn * 0.95); spec *= 1.0 - sn; rough = mix(rough, 1.0, sn); AO = mix(AO, 1.0, sn * 0.4);
         vec3 V = normalize(uCam - vW);
         vec3 c = lit(A, n, vW, vX.x + 1.0, AO, rough, spec, cloth ? 0.16 : 0.04);
         c *= mix(1.0, 0.55 + 0.45 * AO, 0.55); // los huecos también reciben menos sol

@@ -45,10 +45,10 @@ export const volSuela = () => { const s = shape([box([0.1495, 0.020, 0.033], [0.
 
 // ---------------------------------------------------------------- Bota de esquí
 const PLAST = shape([
-  box([0.1500, 0.0640, 0.1060], [0.0490, 0.0375, 0.0745], 0.0290), cone([0.1500, 0.0760, 0.0880], [0.1500, 0.1480, 0.0020], 0.0425, 0.0520), // caja de los dedos y empeine
-  box([0.1500, 0.0780, -0.0500], [0.0450, 0.0540, 0.0690], 0.0330), ell([0.1500, 0.1280, -0.0180], [0.0590, 0.0620, 0.0660]), // talón y tobillo
+  box([0.1500, 0.0640, 0.1060], [0.0490, 0.0375, 0.0745], 0.0290), cone([0.1500, 0.0760, 0.0880], [0.1500, 0.1480, 0.0020], 0.0425, 0.0480), // caja de los dedos y empeine
+  box([0.1500, 0.0600, 0.0200], [0.0460, 0.0330, 0.1000], 0.0260), box([0.1500, 0.0720, -0.0560], [0.0425, 0.0460, 0.0590], 0.0300), ell([0.1500, 0.1240, -0.0160], [0.0535, 0.0560, 0.0590]), // puente, talón y tobillo
 ], 0.018, { clip: (x, y) => 0.0265 - y });
-const CUELLO = shape([cone([0.1500, 0.1500, -0.0170], [0.1490, 0.2700, 0.0260], 0.0665, 0.0635)], 0.01, { clip: (x, y, z) => Math.max(0.124 - 0.30 * Math.max(0, z) + 0.10 * Math.max(0, -z - 0.02) - y, y - 0.248) });
+const CUELLO = shape([cone([0.1500, 0.1500, -0.0150], [0.1490, 0.2600, 0.0170], 0.0585, 0.0560)], 0.01, { clip: (x, y, z) => Math.max(0.124 - 0.30 * Math.max(0, z) + 0.10 * Math.max(0, -z - 0.02) - y, y - 0.236) });
 export const volPlast = () => doble(PLAST), volCuello = () => doble(CUELLO);
 export const plastico = (h) => par(nets(PLAST, h > 0.03 ? 0.022 : 0.0105)), cuello = (h) => par(nets(CUELLO, h > 0.03 ? 0.024 : 0.0125));
 /** Punto del casco en un corte inclinado: a = 0 arriba, positivo hacia fuera. */
