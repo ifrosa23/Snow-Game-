@@ -67,7 +67,7 @@ const q = {}, R = Math.random, v = new THREE.Vector3(), w = new THREE.Vector3(),
 export class Gente {
   constructor(G) {
     this.G = G; this.group = new THREE.Group(); const m = MAT_VIAJE(); this.vc = new Viajeros(26, ocupantes(true), m); this.vl = new Viajeros(150, ocupantes(false), m); this.group.add(this.vc.mesh, this.vl.mesh); G.scene.add(this.group); this.hola = 0; G.props.viaja = (M, l, i) => this._viaja(M, i + l.x0);
-    this.t = this.paz = 0; this.vec = []; this.crios = []; this.clase = []; this.bolas = []; this.gorros = []; this.trineo = null; this.rng = rng(515); this._pasos(); this._asientos(); this.loma = new Track(G.hf.world.pistes.find((p) => p.id === 'loma').pts); this.sc = 150; const mt = propMaterial({ instanced: true, rough: 0.9, spec: 0.03 });
+    this.t = this.paz = 0; this.vec = []; this.crios = []; this.clase = []; this.bolas = []; this.gorros = []; this.trineo = null; this.rng = rng(515); this._pasos(); this._asientos(); this.loma = new Track(G.hf.world.pistes.find((p) => p.id === 'loma').pts); this.sc = this.tc = 0; const mt = propMaterial({ instanced: true, rough: 0.9, spec: 0.03 });
     const b = new GeoB().ball(0.055, 0, 0, 0, [0.72, 0.74, 0.78], { seg: 7 }), g = new GeoB().lathe([[0.125, -0.06], [0.138, -0.05], [0.138, 0.0], [0.128, 0.01], [0.130, 0.06], [0.105, 0.125], [0.055, 0.165], [0.001, 0.175]], 14, (j, i) => (i < 3 ? [0.62, 0.62, 0.62] : i === 4 && j % 2 ? [0.62, 0.62, 0.62] : [0.62, 0.035, 0.03])).ball(0.045, 0, 0.19, 0, [0.66, 0.66, 0.66], { seg: 7 }), c = new GeoB().cyl(0.008, 0.008, 1, 5, 0, 0, 0, [0.35, 0.22, 0.08]);
     [this.mb, this.mg, this.mc] = [[b, NB], [g, 3], [c, 1]].map(([x, n]) => { const o = new THREE.InstancedMesh(x.build(), mt, n); o.frustumCulled = false; o.visible = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; });
   }
@@ -108,15 +108,15 @@ export class Gente {
     for (const b of L) {
       if (b === this.trineo || !this._enPie(b)) continue; const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz); let vt = 0, yw = b.yw; b.t -= dt;
       if (this._aparta(b, p, vp)) { yw = Math.atan2(-dx, -dz); b.t = 1.2; if (d < 6) b.slot.av.wave = 0.4; }
-      else if (d < 6.5 && vp < 5) { yw = Math.atan2(-dx, -dz); b.ho = (b.ho ?? 2.2) - dt; b.t = Math.max(b.t, 0.4); if (b.ho > 0) b.slot.av.wave = 0.3; }
-      else { if (d > 14) b.ho = undefined; if (b.t < 0) { const n = b.a, X = n.x - b.de.x, Z = n.z - b.de.z, D = Math.hypot(X, Z) || 1, x = n.x - (Z / D) * 0.5 - b.x, z = n.z + (X / D) * 0.5 - b.z; yw = Math.atan2(x, z); vt = b.vm; if (x * x + z * z < 0.4) { const o = n.v.filter((e) => e !== b.de); b.a = o[(R() * o.length) | 0] || b.de; b.de = n; if (R() < 0.3 && b !== L[0]) b.t = 2 + R() * 5; } } } // por su derecha, para no chocar con quien viene
-      for (const M of [L, this.crios, G.amb.folk]) for (const e of M) if (e !== b && e !== this.trineo) { const X = b.x - e.r.p.x, Z = b.z - e.r.p.z, D = Math.hypot(X, Z); if (D < 1 && D > 0.01) { w.x += (X / D) * (1 - D) * 4; w.z += (Z / D) * (1 - D) * 4; } }
-      if (b === L[0] && this.trineo) { const X = b.x - this.trineo.x, Z = b.z - this.trineo.z, D = Math.hypot(X, Z) || 1, k = Math.max(0, 1.6 - D) / D; w.x += (X * 1.5 - Z * 2.5) * k; w.z += (Z * 1.5 + X * 2.5) * k; } // al dar la vuelta rodea el trineo
+      else if (d < 6.5 && vp < 5 && (b.ho ??= 3) > 0) { yw = Math.atan2(-dx, -dz); b.ho -= dt; b.t = Math.max(b.t, 0.2); if (b.ho > 0.8) b.slot.av.wave = 0.3; } // se para, saluda y sigue su camino
+      else { if (d > 14) b.ho = null; if (b.t < 0) { const n = b.a, X = n.x - b.de.x, Z = n.z - b.de.z, D = Math.hypot(X, Z) || 1, x = n.x - (Z / D) * 0.5 - b.x, z = n.z + (X / D) * 0.5 - b.z; yw = Math.atan2(x, z); vt = b.vm; if (x * x + z * z < ((n.x - p.x) ** 2 + (n.z - p.z) ** 2 < 4 ? 6 : 0.4)) { const o = n.v.filter((e) => e !== b.de); b.a = o[(R() * o.length) | 0] || b.de; b.de = n; if (R() < 0.3 && b !== L[0]) b.t = 2 + R() * 5; } } } // por su derecha, para no chocar con quien viene
+      for (const M of [L, this.crios, G.amb.folk]) for (const e of M) if (e !== b && (e !== this.trineo || b !== L[0])) { const X = b.x - e.r.p.x, Z = b.z - e.r.p.z, D = Math.hypot(X, Z); if (D < 1 && D > 0.01) { w.x += (X / D) * (1 - D) * 4; w.z += (Z / D) * (1 - D) * 4; } }
+      for (const e of [p, b === L[0] && this.trineo]) if (e) { const X = b.x - e.x, Z = b.z - e.z, D = Math.hypot(X, Z) || 1, k = Math.max(0, 1.6 - D) / D; w.x += (X * 1.5 - Z * 2.5) * k; w.z += (Z * 1.5 + X * 2.5) * k; } // rodea a quien juega y, al dar la vuelta, su propio trineo
       const g = wrapPi(yw - b.yw); b.yw = wrapPi(b.yw + clamp(g, -3 * dt, 3 * dt)); b.v = damp(b.v, vt * clamp(1.4 - Math.abs(g)), 5, dt); const x = b.x + (Math.sin(b.yw) * b.v + w.x) * dt, z = b.z + (Math.cos(b.yw) * b.v + w.z) * dt;
       if (this._libre(x, z, 0.4)) { b.x = x; b.z = z; } else { b.v = 0; if (b.t < 0) { const n = [...this.red].sort((a, c) => Math.hypot(a.x - b.x, a.z - b.z) - Math.hypot(c.x - b.x, c.z - b.z)).find((n) => this._linea(b, n, 0.5)); if (n) { b.a = n; b.de = { x: b.x, z: b.z }; } b.t = 1 + R(); } }
       this._lleva(b, b.x, b.z, b.yw, b.v, dt);
     }
-    const c = this.trineo, a = L[0]; if (c && this._enPie(c) && a.static) { const x = a.x - c.x, z = a.z - c.z, l = Math.hypot(x, z) || 1, k = Math.max(0, l - 2.05); c.x += (x / l) * k; c.z += (z / l) * k; this._lleva(c, c.x, c.z, Math.atan2(x, z), Math.min(4, k / Math.max(dt, 1e-3)), dt); if (Math.hypot(c.x - p.x, c.z - p.z) < 8) c.slot.av.wave = 0.3; }
+    const c = this.trineo, a = L[0]; if (c && this._enPie(c) && a.static) { const x = a.x - c.x, z = a.z - c.z, l = Math.hypot(x, z) || 1, k = Math.max(0, l - 2.05); c.x += (x / l) * k; c.z += (z / l) * k; this._lleva(c, c.x, c.z, Math.atan2(x, z), Math.min(4, k / Math.max(dt, 1e-3)), dt); if (a.ho > 0.8 && a.ho < 3) c.slot.av.wave = 0.3; }
     this._bolazos(dt, p, vp);
   }
   /** La primera persona de paseo lleva a una criatura en trineo. */
@@ -138,10 +138,11 @@ export class Gente {
   }
 
   // ----- Pistas
-  /** Clase de esquí en la pista verde: la monitora delante y la fila detrás, en cuña y haciendo eses. Sale de arriba cuando alguien se acerca. */
+  /** Clase de esquí en la pista verde: la monitora delante y la fila detrás, en cuña y haciendo eses. Aparece lejos y por delante de quien baja. */
   _escuela(dt, p) {
-    const { G } = this, T = this.loma, C = this.clase, para = this.sc > T.length - 90, V = para ? 0 : 2.6; if (para && !C.length) this.sc = 150; else this.sc += dt * V; T.at(this.sc, q); const d = Math.hypot(q.x - p.x, q.z - p.z); if (d > 900) this.sc = 150; if (d > 230 || G.light.night > 0.4) { this._quita(C); return; }
-    if (!C.length) { if (d > 180 || d < 40) return; for (let i = 0; i < 5; i++) { const b = this._pers('ski', i ? 0.62 + ((i * 7) % 4) * 0.05 : 1, cuna, i ? undefined : OUTFITS.monitora); if (!b) break; b.i = i; b.gi = 0; C.push(b); } }
+    const { G } = this, T = this.loma, C = this.clase, fin = T.length - 90, V = this.sc > fin ? 0 : 2.6; this.sc += dt * V;
+    if (!C.length) { this.tc -= dt; if (this.tc > 0 || G.light.night > 0.4) return; this.tc = 1; T.nearest(p.x, p.z, -1, 0, q); this.sc = Math.max(150, q.s + 165); if (Math.abs(q.d) > 90 || this.sc > fin - 60) return; for (let i = 0; i < 5; i++) { const b = this._pers('ski', i ? 0.62 + ((i * 7) % 4) * 0.05 : 1, cuna, i ? undefined : OUTFITS.monitora); if (!b) break; b.i = i; b.gi = 0; C.push(b); } }
+    T.at(this.sc, q); if (Math.hypot(q.x - p.x, q.z - p.z) > 230) { this._quita(C); T.nearest(p.x, p.z, -1, 0, q); this.tc = Math.abs(q.d) > 300 ? 0 : 45; return; } // a quien sigue por la pista no le sale otra enseguida
     const en = (u, l, o) => { T.at(u, q); o.x = q.x - q.dz * l; o.z = q.z + q.dx * l; return o; }, lat = (u, s) => 2 + 5.2 * Math.sin(u / 9.5) + 0.35 * Math.sin(u * 0.7 + s);
     for (const b of C) { if (!this._enPie(b) || b.cayo) continue; const u = this.sc - b.i * 3.1, s = b.r.semilla, { x, z } = en(u, lat(u, s), b), c = en(u + 0.7, lat(u + 0.7, s), {}), yw = Math.atan2(c.x - x, c.z - z); b.gi = damp(b.gi, clamp(wrapPi(yw - (b.yw ?? yw)) / Math.max(dt, 1e-3), -1, 1), 4, dt); b.yw = yw; this._lleva(b, x, z, yw, V, dt, -b.gi * 0.06); if (b.i ? b.i % 2 && Math.hypot(x - p.x, z - p.z) < 14 : Math.sin(this.t * 0.5) > 0.86) b.slot.av.wave = 0.2; }
   }

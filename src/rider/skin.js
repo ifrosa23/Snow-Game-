@@ -271,7 +271,7 @@ export class Skins {
       vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(put(position), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
   }
   /** Registra una prenda (una geometría). */
-  add(key, geo, { membrane = false, shadow = true, main = true } = {}) {
+  add(key, geo, { membrane = false, shadow = true, main = true, capa = SHADOW_LAYER } = {}) {
     const g = new THREE.InstancedBufferGeometry();
     for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]);
     g.setIndex(geo.index);
@@ -279,7 +279,7 @@ export class Skins {
     g.setAttribute('aId', ids); g.instanceCount = 0;
     const m = new THREE.Mesh(g, membrane ? this.matW : this.mat); m.frustumCulled = false; m.renderOrder = 1; m.visible = false;
     let s = null;
-    if (shadow) { s = new THREE.Mesh(g, this.depth); s.frustumCulled = false; s.layers.set(SHADOW_LAYER); this.group.add(s); }
+    if (shadow) { s = new THREE.Mesh(g, this.depth); s.frustumCulled = false; s.layers.set(capa); this.group.add(s); }
     if (main) this.group.add(m);
     this.parts.set(key, { m, s, ids, n: 0, g });
     return this;

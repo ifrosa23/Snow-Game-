@@ -1,5 +1,6 @@
 // Reparto de personajes en pantalla: jugador, rivales y paseantes comparten piel, prendas y material.
 import { THREE, U } from '../gfx/shared.js';
+import { SHADOW_FAR } from '../gfx/shadows.js';
 import { clamp, smooth, lerp, damp, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
@@ -27,7 +28,7 @@ export class Riders {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
-    this.skins.add('b0', g0).add('b1', g1).add('fp', headless(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
+    this.skins.add('b0', g0).add('b1', g1).add('b2', bodyGeometry(0.078), { capa: SHADOW_FAR }).add('fp', headless(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
     registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
@@ -56,7 +57,7 @@ export class Riders {
 
   update(dt, t, cam) {
     const S = this.skins, R = this.rig; S.begin(); R.begin(); this.tick++;
-    cam.getWorldDirection(MIRA);
+    cam.getWorldDirection(MIRA); const tele = 2.1 / cam.projectionMatrix.elements[5]; // con teleobjetivo se ve de cerca lo que está lejos
     for (const s of this.slots) {
       if (s.hide) continue;
       const r = s.r, av = s.av;
@@ -70,8 +71,8 @@ export class Riders {
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.solid ? 0 : 1);
-      const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
-      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
+      const lejos = d * tele > 60, lo = d > this.near ? 1 : 0, hard = !lejos && (r.sport === 'ski' || r.sport === 'speed'); if (hard !== !!s.hard) { s.hard = hard; this._pal(s); } // de lejos bastan las botas del propio cuerpo
+      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push(lejos ? 'b2' : 'b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0;
       this._blob(s, d);
