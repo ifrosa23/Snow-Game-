@@ -1,9 +1,10 @@
 // Vida en la montaña: gente bajando por las pistas, público en las metas y cencerros escondidos.
 import { THREE } from '../gfx/shared.js';
-import { Track, rng, clamp } from '../core/util.js';
+import { Track, rng, clamp, damp } from '../core/util.js';
 import { Driver } from './driver.js';
 import { randomOutfit } from '../rider/outfits.js';
 import { kit, inst, HIDE, TINT } from '../world/course.js';
+import { GESTOS } from '../world/gente.js';
 
 const q = {}, R = Math.random, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
 
@@ -38,7 +39,7 @@ export class Ambient {
     const G = this.G; n = Math.round(n * (G.quality.q?.crowd ?? 1));
     for (let i = 0; i < n; i++) {
       const sd = one ? 1 : i & 1 ? 1 : -1, sp = one ? (i - n / 2) * 1.5 : -((i >> 1) + R() * 0.5) * 1.9 - 1, b = G.spawnBot('', randomOutfit(R, 0.35), 'foot'); if (!b) return; track.at(clamp(S + sp, 0.1, track.length - 0.1), q);
-      const o = (half + R() * 1.6) * sd, x = q.x - q.dz * o, z = q.z + q.dx * o; b.static = true; b.r.place(x, z, Math.atan2(-(x - q.x) || q.dz, -(z - q.z) || -q.dx) + (R() - 0.5) * 0.5, 0); b.ph = R() * 3; this.crowd.push(b);
+      const o = (half + R() * 1.6) * sd, x = q.x - q.dz * o, z = q.z + q.dx * o; b.static = true; b.r.place(x, z, Math.atan2(-(x - q.x) || q.dz, -(z - q.z) || -q.dx) + (R() - 0.5) * 0.5, 0); b.r.gesto = GESTOS.anima; b.r.semilla = R() * 10; this.crowd.push(b);
     }
   }
   /** Vecinos y visitantes en la plaza de Valdenieve. */
@@ -46,7 +47,8 @@ export class Ambient {
     if (!on) { for (const b of this.folk) this.G.removeBot(b); this.folk = []; return; } const G = this.G, n = Math.round(11 * (G.quality.q?.crowd ?? 1)), T = [-112, 2104];
     // Clientes de los puestos (miran hacia fuera), corrillo junto al árbol y gente en la fuente.
     const P = [[3.35, 8.3, 1], [4.05, 8.6, 1], [4.9, 8.4, 1], [2.45, 6.2, 0], [2.68, 6.9, 0], [5.55, 8.5, 1], [0.5, 6.4, 0], [0.75, 6.9, 0], [3.5, 8.1, 1], [1.6, 9.4, 0], [4.2, 8.4, 1]];
-    P.slice(0, n).forEach(([a, r, out], i) => { const b = G.spawnBot('', randomOutfit(R, 0.12), 'foot'); if (!b) return; const x = T[0] + Math.cos(a) * r, z = T[1] + Math.sin(a) * r; b.static = true; b.r.place(x, z, Math.atan2(Math.cos(a), Math.sin(a)) + (out ? 0 : i & 1 ? 1.7 : -1.5) + (R() - 0.5) * 0.4, 0); b.ph = R() * 3; this.folk.push(b); });
+    P.slice(0, n).forEach(([a, r, out], i) => { const b = G.spawnBot('', randomOutfit(R, 0.12), 'foot'); if (!b) return; const x = T[0] + Math.cos(a) * r, z = T[1] + Math.sin(a) * r; b.static = true; b.r.place(x, z, Math.atan2(Math.cos(a), Math.sin(a)) + (out ? 0 : i & 1 ? 1.7 : -1.5) + (R() - 0.5) * 0.4, 0); this.folk.push(b); });
+    for (const b of this.folk) { let d = 5; for (const e of this.folk) { const l = b === e ? 9 : b.r.p.distanceToSquared(e.r.p); if (l < d) { d = l; b.par = e.r.p; } } b.r.charla = !!b.par; } // quien tiene a alguien al lado, charla
   }
   clearCrowd() { for (const b of this.crowd) this.G.removeBot(b); this.crowd = []; }
 
@@ -59,8 +61,8 @@ export class Ambient {
   reset() { for (const b of this.bells) { b.on = !this.G.save.d.bells.includes(b.id); b.vis = undefined; } }
   update(dt, t) {
     const G = this.G, p = G.player.r.p, dp = Math.hypot(p.x + 112, p.z - 2104), free = G.state === 'free' || G.state === 'photo' || G.state === 'pause'; if (!this.folk.length && dp < 110 && free && !G.run) this._plaza(true); else if (this.folk.length && (dp > 160 || G.run)) this._plaza(false);
-    for (const b of this.folk) if (b.slot) b.slot.av.wave = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z) < 7 ? 1 : 0;
-    for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); if (b.slot) b.slot.av.wave = d < 60 ? 1 : 0.0; }
+    for (const b of this.folk) { const c = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z) < 7; b.slot.av.wave = c ? 1 : 0; b.r.ojo = c && b.slot.av.sc < 4 ? p : b.par; } // saludan y vuelven a lo suyo
+    for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); b.r.animo = damp(b.r.animo || 0, d < 60 ? 1 : 0, 2.5, dt); }
     for (const b of this.bells) {
       const d = b.on ? Math.hypot(b.x - p.x, b.z - p.z) : 1e9; if (d > 700) { if (b.vis !== false) { this.bm.setMatrixAt(b.i, HIDE); b.vis = false; this.bm.instanceMatrix.needsUpdate = true; } continue; } b.vis = true;
       if (d < 3 && Math.abs(p.y + 0.8 - b.y) < 3.2 && G.state !== 'map') { b.on = false; G.gotBell(b); continue; }
