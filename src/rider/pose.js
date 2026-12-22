@@ -46,7 +46,7 @@ export class Avatar {
     this.q = Array.from({ length: BONES }, Q); this.p = Array.from({ length: BONES }, () => V());
     this.O = V(); this.R = Q(); this.off = V(); this.mode = ''; this.joints = Array.from({ length: 15 }, () => V());
     this.endL = V(); this.endR = V(); this.footL = V(); this.footR = V(); this.kick = 0; this.wheel = 0; this.crank = 0; this.steer = 0; this.snow = 0; this.cq = Q(); this.can = 0;
-    this.seed = Math.random() * 10; this.wave = 0;
+    this.seed = Math.random() * 10; this.wave = 0; this.esc = 1; // esc: talla (la chiquillería va a menos de 1)
     this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false;
   }
   /** Inercia: brazos, tronco y caderas cuelgan de un muelle que recibe las aceleraciones de verdad (baches, recepciones, giros). */
@@ -257,6 +257,7 @@ export class Avatar {
     else if (fly) this._foot(r, t, r.S.canopy);
     else this['_' + sport] ? this['_' + sport](r, t) : this._foot(r, t);
     if (sport === 'sled') this.rie = damp(this.rie, this.wave > 0 ? 0 : this.rT, 11, dt);
+    r.gesto?.(T, t, rot);
     if (this.wave > 0) { this.wave -= dt; T.hR.set(-0.42 + Math.sin(t * 13) * 0.12, 1.85, 0.05); T.eR.set(-1, -0.2, 0); }
 
     // Amortiguación hacia el objetivo
@@ -322,12 +323,13 @@ export class Avatar {
   }
   /** Escribe las matrices de piel (3 filas por hueso) en la textura compartida. */
   write(out, o) {
+    const C = this.O;
     for (let b = 0; b < BONES; b++) {
-      const { x, y, z, w } = this.q[b], j = JV[b], P = this.p[b], xx = x * x, yy = y * y, zz = z * z;
-      const a00 = 1 - 2 * (yy + zz), a01 = 2 * (x * y - z * w), a02 = 2 * (x * z + y * w), a10 = 2 * (x * y + z * w), a11 = 1 - 2 * (xx + zz), a12 = 2 * (y * z - x * w), a20 = 2 * (x * z - y * w), a21 = 2 * (y * z + x * w), a22 = 1 - 2 * (xx + yy);
-      out[o++] = a00; out[o++] = a01; out[o++] = a02; out[o++] = P.x - (a00 * j.x + a01 * j.y + a02 * j.z);
-      out[o++] = a10; out[o++] = a11; out[o++] = a12; out[o++] = P.y - (a10 * j.x + a11 * j.y + a12 * j.z);
-      out[o++] = a20; out[o++] = a21; out[o++] = a22; out[o++] = P.z - (a20 * j.x + a21 * j.y + a22 * j.z);
+      const { x, y, z, w } = this.q[b], j = JV[b], P = this.p[b], e = this.esc, k = b === 3 && e < 1 ? e * 1.22 : e, X = C.x + (P.x - C.x) * e, Yy = C.y + (P.y - C.y) * e, Zz = C.z + (P.z - C.z) * e, xx = x * x, yy = y * y, zz = z * z;
+      const a00 = k * (1 - 2 * (yy + zz)), a01 = k * 2 * (x * y - z * w), a02 = k * 2 * (x * z + y * w), a10 = k * 2 * (x * y + z * w), a11 = k * (1 - 2 * (xx + zz)), a12 = k * 2 * (y * z - x * w), a20 = k * 2 * (x * z - y * w), a21 = k * 2 * (y * z + x * w), a22 = k * (1 - 2 * (xx + yy));
+      out[o++] = a00; out[o++] = a01; out[o++] = a02; out[o++] = X - (a00 * j.x + a01 * j.y + a02 * j.z);
+      out[o++] = a10; out[o++] = a11; out[o++] = a12; out[o++] = Yy - (a10 * j.x + a11 * j.y + a12 * j.z);
+      out[o++] = a20; out[o++] = a21; out[o++] = a22; out[o++] = Zz - (a20 * j.x + a21 * j.y + a22 * j.z);
     }
   }
 }

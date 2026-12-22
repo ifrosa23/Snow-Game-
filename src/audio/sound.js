@@ -1,6 +1,7 @@
 // Sonido procedural: todo se sintetiza al vuelo, sin archivos.
 import { clamp, lerp, smooth, damp } from '../core/util.js';
 import { Music } from './music.js';
+import { VOCES } from './vida.js';
 
 const R = Math.random;
 
@@ -25,7 +26,7 @@ export class Sound {
     const ir = c.createBuffer(2, Math.floor(sr * 2.6), sr); for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); let l = 0; for (let i = 0; i < d.length; i++) { const t = i / sr, e = Math.exp(-t * 2.6) + (t > 0.34 ? 0.5 * Math.exp(-(t - 0.34) * 7) : 0) + (t > 0.71 ? 0.32 * Math.exp(-(t - 0.71) * 7) : 0); l += ((R() * 2 - 1) - l) * lerp(0.55, 0.12, clamp(t / 1.6)); d[i] = l * e * 0.5; } } this.rev = c.createConvolver(); this.rev.buffer = ir; const rg = c.createGain(); rg.gain.value = 0.6; this.rev.connect(rg).connect(this.out);
     // Capas continuas: fuente → filtro → paneo → ganancia
     const layer = (n, buf, type, f, q = 0.7) => { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.value = 0; const p = c.createStereoPanner ? c.createStereoPanner() : null; s.connect(fl); if (p) fl.connect(p).connect(g); else fl.connect(g); g.connect(this.sfx); s.start(0, R() * 2); this.L[n] = { s, f: fl, g, p, v: 0 }; };
-    layer('wind', this.pink, 'bandpass', 500, 0.5); layer('wind2', this.pink, 'highpass', 2600, 0.4); layer('air', this.brown, 'lowpass', 260, 0.4); layer('glide', this.white, 'bandpass', 2400, 0.6); layer('carve', this.white, 'bandpass', 900, 1.3); layer('ice', this.white, 'bandpass', 3400, 3.2); layer('pow', this.pink, 'lowpass', 700, 0.4); layer('rail', this.white, 'bandpass', 2300, 9); layer('rail2', this.white, 'bandpass', 3900, 14); layer('rum', this.brown, 'lowpass', 120, 0.7); layer('roar', this.pink, 'bandpass', 420, 0.5); layer('jet', this.white, 'lowpass', 900, 0.6); layer('jet2', this.brown, 'lowpass', 220, 0.8); layer('flap', this.pink, 'bandpass', 340, 0.8); layer('crowd', this.pink, 'bandpass', 950, 0.8); layer('crowd2', this.pink, 'bandpass', 2100, 1.6); layer('wheel', this.brown, 'bandpass', 150, 0.9);
+    layer('wind', this.pink, 'bandpass', 500, 0.5); layer('wind2', this.pink, 'highpass', 2600, 0.4); layer('air', this.brown, 'lowpass', 260, 0.4); layer('glide', this.white, 'bandpass', 2400, 0.6); layer('carve', this.white, 'bandpass', 900, 1.3); layer('ice', this.white, 'bandpass', 3400, 3.2); layer('pow', this.pink, 'lowpass', 700, 0.4); layer('rail', this.white, 'bandpass', 2300, 9); layer('rail2', this.white, 'bandpass', 3900, 14); layer('rum', this.brown, 'lowpass', 120, 0.7); layer('roar', this.pink, 'bandpass', 420, 0.5); layer('jet', this.white, 'lowpass', 900, 0.6); layer('jet2', this.brown, 'lowpass', 220, 0.8); layer('flap', this.pink, 'bandpass', 340, 0.8); layer('crowd', this.pink, 'bandpass', 950, 0.8); layer('crowd2', this.pink, 'bandpass', 2100, 1.6); layer('wheel', this.brown, 'bandpass', 150, 0.9); this._vida(layer);
     // Motor de la moto: dos dientes de sierra que laten a la frecuencia de explosión
     const e = (this.eng = { a: c.createOscillator(), b: c.createOscillator(), f: c.createBiquadFilter(), g: c.createGain(), sh: c.createWaveShaper() }); e.a.type = 'sawtooth'; e.b.type = 'square'; e.b.detune.value = 9; const cur = new Float32Array(257); for (let i = 0; i < 257; i++) { const x = i / 128 - 1; cur[i] = Math.tanh(x * 3); } e.sh.curve = cur; e.f.type = 'lowpass'; e.f.Q.value = 1.4; e.g.gain.value = 0; e.a.connect(e.sh); e.b.connect(e.sh); e.sh.connect(e.f).connect(e.g).connect(this.sfx); e.a.start(); e.b.start(); this.rpm = 0;
     const m = (this.fl = c.createOscillator()); m.type = 'triangle'; m.frequency.value = 13; const mg = (this.flg = c.createGain()); mg.gain.value = 0; m.connect(mg).connect(this.L.flap.g.gain); m.start();
@@ -98,6 +99,7 @@ export class Sound {
     this.clap -= dt; if (cw > 0.06 && this.clap < 0) { this.clap = 0.03 + R() * 0.11 / cw; if (R() < 0.16) this.bell(cw * 0.7, 0.2, 480 + R() * 240); else this._n(this.t, 0.035, 'bandpass', 1100 + R() * 900, 900, 0.18 * cw, { q: 1.4, pan: R() * 1.6 - 0.8 }); }
     // Variómetro: pita al subir, gruñe si te caes
     if (fly && r.S.canopy === 1) { this.vario -= dt; if (this.vario < 0) { const vz = r.v.y; if (vz > 0.25) { this._o(this.t, 0.07 + 0.05 / (1 + vz), 'sine', 620 + vz * 95, 620 + vz * 95, 0.07); this.vario = clamp(0.5 - vz * 0.05, 0.12, 0.5); } else if (vz < -4.5) { this._o(this.t, 0.25, 'sine', 260, 230, 0.05); this.vario = 0.45; } else this.vario = 0.2; } }
+    this._vidaMezcla(G, live);
     // Chovas que revolotean cerca
     this.av = (this.av ?? 3) - dt; if (this.av < 0) { this.av = 1.8 + R() * 6; const d = live && G.aves && (L.wind || 0) < 0.6 && !G.light.night ? G.aves.near(r.p) : 1e9; if (d < 190) this.chova(1 - d / 190); }
     // Campana del pueblo a las horas en punto
@@ -107,3 +109,4 @@ export class Sound {
     const big = live && m === 'air' ? smooth(0.45, 1.1, r.airT) * smooth(0.7, 1.5, r.airT + (r.pred?.T || 0)) : 0; this.M.mix(dt, clamp(I), Math.max(big, G.rewOn ? 0.8 : 0, slow < 1 ? 0.5 : 0), S === 'pause' ? 0.45 : 0.9);
   }
 }
+Object.assign(Sound.prototype, VOCES);

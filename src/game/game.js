@@ -133,7 +133,7 @@ export class Game {
   flash() { this.ui.flash(); }
 
   startEvent(id) {
-    const e = EV[id]; if (!e || !this.unlocked(e)) return; if (this.run) this.quit(true); this.amb.clear(); this.amb.clearCrowd(); this.flash(); this.player.r.assist = this.save.d.cfg.assist; const R = (this.run = new RUNS[e.type](this, e)); this.ev = e; this.setState('event'); R.setup(); this.ui.event(e); if (e.from && this.spots[e.from]) this.discover(e.from); this.audio.music('carrera');
+    const e = EV[id]; if (!e || !this.unlocked(e)) return; if (this.run) this.quit(true); this.amb.clear(); this.amb.clearCrowd(); this.gente.fuera(); this.flash(); this.player.r.assist = this.save.d.cfg.assist; const R = (this.run = new RUNS[e.type](this, e)); this.ev = e; this.setState('event'); R.setup(); this.ui.event(e); if (e.from && this.spots[e.from]) this.discover(e.from); this.audio.music('carrera');
   }
   restart() { if (this.run) { this.flash(); this.setState('event'); this.run.restart(); } else { this.flash(); this.spawn(this.at || 'media'); } }
   /** Sale del evento y sigue libre donde esté. */
@@ -257,7 +257,7 @@ export class Game {
     if (S === 'replay') { const R = this.rep; if (I.hit('pause') || I.hit('photo') || I.hit('g2')) this.closeReplay(); else if (I.hit('jump') || I.hit('use')) { R.toggle(); this.ui.rep.pinta(); } else if (I.hit('left') || I.hit('rewind')) R.seek(R.now - 3); else if (I.hit('right') || I.hit('shout')) R.seek(Math.min(R.T1 - 0.1, R.now + 3)); else if (I.hit('camera')) this.ui.rep.otra(); else if (I.hit('boost') || I.hit('g3')) this.ui.rep.lenta(); return; }
     if (I.hit('pause')) { this.pause(); return; } if (I.hit('map')) { if (this.run) this.pause(); else this.openMap(); return; } if (I.hit('photo')) { this.photo(); return; }
     if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % 3; this.cam.cut(); this.ui.toast(['Cámara cercana', 'Cámara lejana', 'Primera persona'][this.cam.mode]); } if (I.hit('restart')) this.restart(); if (I.hit('use')) this._use(); if (I.hit('music')) this.ui.toast(this.audio.toggleMusic() ? 'Música encendida' : 'Música apagada');
-    if (I.hit('shout')) { this.player.slot.av.wave = 1.5; this.audio.shout(); for (const b of this.bots) if (b.slot.dist < 45) { b.slot.av.wave = 1.6; } }
+    if (I.hit('shout')) { this.player.slot.av.wave = 1.5; this.gente.hola = 4; this.audio.shout(); for (const b of this.bots) if (b.slot.dist < 45) { b.slot.av.wave = 1.6; } }
     this.ui.wheel(I.down('wheel') && !this.run); for (let i = 0; i < 10; i++) if (I.hit('s' + i)) this.setSport(WHEEL[i]);
     this.binoc = I.down('binoc') && this.state === 'free' && this.player.r.mode !== 'crash';
   }
@@ -265,12 +265,14 @@ export class Game {
   frame(now, fixed = 0) {
     const ms = this.last ? now - this.last : 16; this.last = now; let dt = fixed || clamp(ms / 1000, 0.001, 0.075); if (!fixed) this.quality.tick(ms); this.dtR = dt; this.t += dt; const S = this.state, I = this.input; I.poll(dt, this.player.r.mode === 'air'); this._keys();
     const live = this.state === 'free' || this.state === 'event' || this.state === 'results'; this.time = damp(this.time, this.ui.wheelOpen ? 0.12 : this.binoc ? 0.25 : 1, 14, dt); const st = dt * this.time;
-    if (live) { this.run?.update(st); this._sim(st); this._world(st); this._context(); } else if (this.state === 'title') this._sim0(dt); else if (this.state === 'map') this._mapCam(dt); else if (this.state === 'replay') this.rep.update(dt);
+    if (live) { this.run?.update(st); this._sim(st); this._world(st); this._context(); } else if (this.state === 'title') this._sim0(dt); else if (this.state === 'map') this._mapCam(dt); else if (this.state === 'replay') { this.rep.update(dt); if (this.rep.dt > 0) this._vida(this.rep.dt); }
     this._camera(dt, st, live); this._render(dt, live ? st : this.state === 'replay' ? this.rep.dt : this.state === 'title' || this.state === 'map' ? dt : 0); this.ui.update(dt); this.audio.update(dt, this); I.end(); void S;
   }
   _sim0(dt) { for (const b of this.bots) if (b.amb) { this.amb.drive(b, dt); b.r.step(dt / 2); b.r.step(dt / 2); this.fx.rider(b.slot, dt, false); } this.port.update(dt); }
+  /** Animales, gente y helicóptero: también se mueven durante la repetición. */
+  _vida(dt) { this.fauna.update(dt); this.gente.update(dt); this.heli.update(dt); }
   _world(dt) {
-    const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.maq.update(dt); this.fauna.update(dt); this.gente.update(dt); this.heli.update(dt); this.disc -= dt;
+    const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.maq.update(dt); this._vida(dt); this.disc -= dt;
     if (this.disc < 0) { this.disc = 0.3; if (!this.run) for (const id in this.spots) { const s = this.spots[id]; if (!this.save.d.places.includes(id) && Math.hypot(s.px - p.x, s.pz - p.z) < s.r && (!s.balloon || Math.abs(p.y - s.y) < 90)) this.discover(id); } if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 3880 && r.mode !== 'crash') this.safe = [p.x, p.z, r.yaw]; }
     if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast(this.run ? 'Aquí acaba el forfait: de vuelta al recorrido' : 'Aquí acaba el forfait: de vuelta al valle'); if (this.run?.back && this.run.state === 'go') this.run.back(); else if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, Math.max(p.y + 20, this.hf.base(s[0], s[1]) + 120)); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); if (this.run) this.player.hint = this.run.hint = -1; }
     // El tiempo cambia despacio en el modo libre.

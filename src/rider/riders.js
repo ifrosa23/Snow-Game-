@@ -8,7 +8,7 @@ import { Avatar } from './pose.js';
 import { OUTFITS } from './outfits.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const M = new THREE.Matrix4(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
+const M = new THREE.Matrix4(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0), P1 = V(), S1 = V(), MIRA = V();
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
 const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
 
@@ -56,11 +56,11 @@ export class Riders {
 
   update(dt, t, cam) {
     const S = this.skins, R = this.rig; S.begin(); R.begin(); this.tick++;
-    cam.getWorldDirection(c);
+    cam.getWorldDirection(MIRA);
     for (const s of this.slots) {
       if (s.hide) continue;
       const r = s.r, av = s.av;
-      a.copy(r.p).sub(cam.position); const d = (s.dist = a.length()), front = a.dot(c);
+      a.copy(r.p).sub(cam.position); const d = (s.dist = a.length()), front = a.dot(MIRA);
       s.seen = s.fp || (d < 1500 && front > -12); // en primera persona la cámara va en su cabeza: siempre se anima
       if (!s.seen) { s.acc += dt; continue; }
       // De lejos basta con animar en fotogramas alternos.
@@ -73,7 +73,7 @@ export class Riders {
       const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
       if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
-      this._gear(s, t, dt); r.p.y = y0;
+      this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0;
       this._blob(s, d);
     }
     for (let i = 0; i < 4; i++) { const b = this.blobs[i], u = U.uBlob.value[i]; if (b) u.set(b[1], b[2], b[3], b[4]); else u.w = 0; }
@@ -90,7 +90,7 @@ export class Riders {
     if (d > 80 || s.fp) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
     const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
-  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl, s.solid ? 0 : 1); }
+  _put(key, pos, rot, s, scale = one) { const k = s.av.esc; if (k !== 1) { pos = P1.copy(pos).sub(s.av.O).multiplyScalar(k).add(s.av.O); scale = S1.copy(scale).multiplyScalar(k); } this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl, s.solid ? 0 : 1); }
 
   _gear(s, t, dt) {
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
