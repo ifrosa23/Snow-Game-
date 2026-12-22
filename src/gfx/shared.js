@@ -50,6 +50,9 @@ export const U = {
   uAludC: { value: new THREE.Vector4(0, 0, 1, 0) }, // centro y eje del mapa
   uAludK: { value: new THREE.Vector4(0, 1, 0, 0) }, // fuerza de la sombra (0 = no hay alud), sol que le llega al deportista y dónde está
   uHeadDir: V3(0, 0, 1),
+  uFocos: { value: 0 }, // focos de las máquinas de noche: cuántos hay, dónde y con qué fuerza, hacia dónde y por dónde va el girofaro (-99 = no lleva)
+  uFocoP: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) },
+  uFocoD: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, -99)) },
 };
 
 /** Definiciones de calidad que afectan a los shaders. */
@@ -62,7 +65,7 @@ precision highp sampler2DShadow;
 uniform float uTime, uShadMix, uNight, uLuces, uWhite, uExposure, uLakeY;
 uniform vec3 uCam, uSunDir, uSunCol, uSkyK, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
 uniform vec4 uFog, uSMp, uTrailR, uHead, uCloudS;
-uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uDrift, uAludK;
+uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uDrift, uAludK; uniform float uFocos; uniform vec4 uFocoP[4], uFocoD[4];
 uniform sampler2D uSlopeT, uMaskT, uDetSlopeT, uSnowT, uRockT, uNoiseT, uShadT, uTrail0, uTrail1, uLampT;
 #if SHADOWS > 0
 uniform sampler2DShadow uSM0;
@@ -180,7 +183,20 @@ vec3 frontal(vec3 wp, vec3 n){
   float k = smoothstep(0.74, 0.985, c) * uHead.w * smoothstep(0.0, 9.0, d) * 0.85 / (1.0 + d * d / 620.0);
   return vec3(1.0, 0.93, 0.8) * k * (0.35 + 0.65 * sat(-dot(v / d, n)));
 }
-vec3 headlamp(vec3 wp, vec3 n){ return farolas(wp, n) + frontal(wp, n); }
+// Pisanieves y helicóptero: chorro ancho hacia delante, luz de trabajo corta hacia atrás y la ráfaga naranja que da vueltas.
+vec3 focos(vec3 wp, vec3 n){
+  vec3 s = vec3(0.0); int N = int(uFocos);
+  for (int i = 0; i < N; i++) {
+    vec3 v = wp - uFocoP[i].xyz; float d2 = dot(v, v); if (d2 > 14400.0) continue; float d = sqrt(d2); v /= d;
+    float c = dot(v, uFocoD[i].xyz), fin = 1.0 - smoothstep(70.0, 120.0, d), nl = 0.30 + 0.70 * sat(-dot(v, n));
+    if (uFocoD[i].w > -50.0) {
+      s += vec3(1.0, 0.94, 0.82) * uFocoP[i].w * nl * fin * (smoothstep(0.30, 0.98, c) * smoothstep(1.0, 7.0, d) * 1.5 / (1.0 + d2 / 420.0) + smoothstep(-0.25, -0.85, c) * 0.9 / (1.0 + d2 / 34.0));
+      vec2 g = vec2(sin(uFocoD[i].w), cos(uFocoD[i].w)); s += vec3(1.0, 0.36, 0.03) * uFocoP[i].w * nl * fin * pow(max(dot(normalize(v.xz + 1e-4), g), 0.0), 7.0) * 0.8 / (1.0 + d2 / 160.0);
+    } else s += vec3(0.86, 0.94, 1.0) * uFocoP[i].w * nl * smoothstep(0.93, 0.985, c) * 1.6 / (1.0 + d2 / 6000.0);
+  }
+  return s;
+}
+vec3 headlamp(vec3 wp, vec3 n){ return farolas(wp, n) + frontal(wp, n) + (uFocos > 0.5 ? focos(wp, n) : vec3(0.0)); }
 vec3 tonemap(vec3 x){
   // Curva por tramos: pie corto, zona lineal larga (el relieve de la nieve al sol no se aplasta) y hombro suave.
   x *= uExposure * 1.13;

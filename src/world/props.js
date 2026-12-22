@@ -344,6 +344,7 @@ export class Props {
       const T = l.L * 2, d = (((i / l.n) * T + time * (l.cab ? 7 : 3.2)) % T), up = d < l.L, sd = up ? 1 : -1, t = up ? d : T - d;
       const x = l.x0 + Math.sin(l.a) * t + Math.cos(l.a) * l.off * sd, z = l.z0 + Math.cos(l.a) * t - Math.sin(l.a) * l.off * sd;
       e.set(Math.sin(time * 1.1 + i) * 0.03, l.a + (up ? 0 : Math.PI), 0); m.compose(p.set(x, l.cable(t), z), q.setFromEuler(e), s);
+      if (up && !l.cab && this.viaja) this.viaja(m, l, i); // quien sube sentado: gente.js
       if (l.cab) this.cabins.setMatrixAt(ik++, m); else if (cam && ig < 48 && this.rockNear > 0 && Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) < 85) this.chairsN.setMatrixAt(ig++, m); else this.chairs.setMatrixAt(ic++, m);
     }
     this.chairs.userData.n(ic); this.chairsN.userData.n(ig); this.cabins.userData.n(ik);
