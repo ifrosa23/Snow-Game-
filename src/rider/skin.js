@@ -102,6 +102,8 @@ function digits() {
 /** Costuras y parches de la ropa. */
 const COSIDO = /* glsl */ `
 vec3 N0; // normal lisa de la prenda en reposo
+/** Normal con pliegues a partir de lo que se inclina respecto a la lisa n; mismo marco que atlas() en tools/lib/ropa-horno.mjs. */
+vec3 relieve(vec2 t, vec3 n){ vec2 d = t * 2.00787 - 1.00787; float a = -1.0 / max(1.0 + n.y, 0.02), c = n.x * n.z * a; return normalize(d.x * vec3(1.0 + n.x * n.x * a, -n.x, c) + d.y * vec3(c, -n.z, 1.0 + n.z * n.z * a) + sqrt(max(0.0, 1.0 - dot(d, d))) * n); }
 const vec4 CARTA[5] = vec4[](vec4(8, 8, 752, 470), vec4(776, 8, 240, 494), vec4(776, 522, 240, 494), vec4(8, 494, 368, 522), vec4(392, 494, 368, 522)); // sitio de cada pieza en el atlas, como en tools/lib/ropa-horno.mjs
 /** Costura: surco blando con la tela un poco fruncida a los lados. d = distancia con signo, g = hacia dónde crece, t = metros a lo largo. */
 void cost(float d, vec3 g, float t, float k){
@@ -194,7 +196,7 @@ export class Skins {
         float rough = 0.95, spec = 0.035, sheen = 1.0, ax = abs(b.x), sd = b.x < 0.0 ? -1.0 : 1.0, an = atan(b.x, b.z);
         vec3 lente = vec3(0.0); float le = 0.0;
         bool cloth = z <= 1 || z == 3 || z == 8 || z == 9 || z == 10, ropa = vT.w > 0.5, forro = ropa && vT.x < -0.5; int pz = int(vT.w + 0.5) - 1; vec2 cu = vec2(0.0); // pieza de la ropa simulada y sitio en ella: x alrededor, y a lo largo
-        N0 = g0; if (ropa && !forro) { vec4 t = mix(texture(uRopaT, vec2(vT.x, vT.y * 0.5)), texture(uRopaT, vec2(vT.x, vT.y * 0.5 + 0.5)), clamp(vT.z, 0.0, 1.0)); G = normalize(t.xyz * 2.0 - 1.004); AO *= t.a; cu = (vT.xy * 1024.0 - CARTA[pz].xy) / CARTA[pz].zw; }
+        N0 = g0; if (ropa && !forro) { vec4 t = mix(texture(uRopaT, vec2(vT.x, vT.y * 0.5)), texture(uRopaT, vec2(vT.x, vT.y * 0.5 + 0.5)), clamp(vT.z, 0.0, 1.0)); G = relieve(t.xy, g0); AO *= t.z; cu = (vT.xy * 1024.0 - CARTA[pz].xy) / CARTA[pz].zw; }
         if (cloth && !ropa) {
           // Pliegues: proyección frontal y lateral en la postura de reposo, girada a lo largo de las mangas.
           float th = z == 0 || z == 3 ? 0.85 * smoothstep(0.17, 0.25, ax) : 0.0, cs = cos(th), sn = sin(th) * sd;
@@ -212,14 +214,14 @@ export class Skins {
         ${membrane ? 'membrana(ac, side, Wn);' : ''}
         if (forro) { A = A * 0.10 + 0.008; sheen = 0.3; }
         else if (z == 0) {
-          rough = 0.80; spec = 0.030; sheen = 0.8;
+          rough = 0.86; spec = 0.016; sheen = 0.7;
           float t = (ax - 0.19) * 0.75 + (1.42 - b.y) * 0.66; bool mga = ropa ? pz > 0 : ax > 0.215; vec3 em = vec3(sd * 0.75, -0.66, 0.0);
           if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax); A = mix(A, ac, edge(y0, b.y) * (1.0 - edge(0.30, ax))); cost(b.y - y0, vec3(0, 1, 0), b.x, 1.0 - edge(0.30, ax)); }
           else if (pt == 1) { float s = b.y + b.x * 0.5; vec3 c2 = lin(pal(4).rgb), c3 = lin(pal(8).rgb); A = mix(A, ac, bar(1.20, 1.262, s)); A = mix(A, c2, bar(1.262, 1.312, s)); A = mix(A, c3, bar(1.312, 1.35, s)); }
           else if (pt == 4) A = mix(ac, A, smoothstep(0.92, 1.38, b.y + ax * 0.3));
           else estampa(pt, b, ac);
           vec3 tela = A; float lar = ropa ? (mga ? cu.y * 0.55 : b.y) : mga ? t : b.y, alr = ropa ? cu.x * (mga ? 0.42 : 1.18) : an * 0.2; // metros a lo largo y alrededor
-          if (pr.g > 0.5) { pluma(mga ? em : vec3(0, 1, 0), lar, alr); spec = 0.10; rough = 0.52; sheen = 0.5;
+          if (pr.g > 0.5) { pluma(mga ? em : vec3(0, 1, 0), lar, alr); spec = 0.060; rough = 0.56; sheen = 0.5;
           } else if (!mga) { // costados, hombros y canesú de la espalda
             cost(ropa ? (min(cu.x, 1.0 - cu.x) < 0.2 ? min(cu.x, 1.0 - cu.x) : cu.x - 0.5) * 1.18 : b.z + 0.012, vec3(0, 0, 1), b.y, step(b.y, 1.28)); if (g0.z < 0.0) cost(b.y - 1.325 + ax * 0.10, vec3(0, 1, 0), b.x, 1.0);
           }
@@ -252,7 +254,7 @@ export class Skins {
             if (g0.z > 0.2) { float cb = (1.0 - edge(0.007, abs(b.y - 1.285))) * (1.0 - edge(x0, ax)); A = mix(A, sc, cb); }
           }
         } else if (z == 1) {
-          rough = 0.82; spec = 0.028; sheen = 0.8; float lat = ropa ? abs(cu.x - 0.5) * 0.62 : (1.0 - smoothstep(0.72, 0.8, g0.x * sd)) * 0.1; vec3 ey = vec3(0, 1, 0), tela = A;
+          rough = 0.88; spec = 0.014; sheen = 0.7; float lat = ropa ? abs(cu.x - 0.5) * 0.62 : (1.0 - smoothstep(0.72, 0.8, g0.x * sd)) * 0.1; vec3 ey = vec3(0, 1, 0), tela = A;
           if (pt == 1) A = mix(A, ac, (1.0 - edge(0.030, lat)) * bar(0.10, 0.92, b.y));
           else if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; A = mix(A, ac * 0.7, smoothstep(0.52, 0.53, k)); }
           else if (pt == 3) A = mix(A, ac, smoothstep(0.10, 0.13, vor(vec2(b.x * 9.0 + b.z * 6.0, b.y * 7.5)).x));
@@ -267,9 +269,9 @@ export class Skins {
             cost((1.0 - cu.y) * 0.9 - 0.026, ey, cu.x * 0.6, 1.0);
           }
         } else if (z == 10) { // capucha: forro a la vista en el cuenco, ribete, paño central y trabilla de ajuste
-          rough = 0.80; spec = 0.030; sheen = 0.8; vec2 c = vec2((vT.x - 0.5) * 0.75, (vT.y - 0.5) * 0.34); vec3 cx = normalize(vec3(-b.z - 0.012, 0.0, b.x)), cy = cross(g0, cx); // metros desde la nuca y desde el ribete
+          rough = 0.86; spec = 0.016; sheen = 0.7; vec2 c = vec2((vT.x - 0.5) * 0.75, (vT.y - 0.5) * 0.34); vec3 cx = normalize(vec3(-b.z - 0.012, 0.0, b.x)), cy = cross(g0, cx); // metros desde la nuca y desde el ribete
           A = pt == 0 ? ac : lin(pal(0).rgb); estampa(pt, b, ac); vec3 tela = A;
-          if (c.y < 0.0) { A = lin(pal(0).rgb) * 0.28 + 0.008; sheen = 0.5; } else if (pr.g > 0.5) { pluma(cy, c.y, c.x); spec = 0.10; rough = 0.52; sheen = 0.5; } else cost(abs(c.x) - 0.050, cx * sign(c.x), c.y, step(0.018, c.y));
+          if (c.y < 0.0) { A = lin(pal(0).rgb) * 0.28 + 0.008; sheen = 0.5; } else if (pr.g > 0.5) { pluma(cy, c.y, c.x); spec = 0.060; rough = 0.56; sheen = 0.5; } else cost(abs(c.x) - 0.050, cx * sign(c.x), c.y, step(0.018, c.y));
           cost(abs(c.y) - 0.018, cy * sign(c.y), c.x, 1.0); parche(vec2(c.x, 0.044 - c.y), vec2(0.0085, 0.016), 0.003, cx, -cy, tela * 0.45 + 0.004, 1.0);
         } else if (z == 9) { // braga: punto elástico con dobladillo
           float k = 1.0 - smoothstep(0.0008, 0.0022, px), s = sin(an * 230.0); sheen = 1.2; G += normalize(cross(vec3(0, 1, 0), g0)) * s * 0.22 * k; A *= 0.95 + 0.07 * s * k; if (vT.y > 0.5) cost((vT.y - 0.86) * 0.12, vec3(0, 1, 0), an * 0.08, 1.0);

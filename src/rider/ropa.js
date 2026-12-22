@@ -1,21 +1,20 @@
 // Chaqueta y pantalón simulados fuera de línea (tools/gen-ropa.mjs): cuatro niveles de malla y un atlas de normales y oclusión en dos posturas, suelta y flexionada. Aquí se leen, se visten sobre el cuerpo y se mide cuánto dobla cada articulación.
 import { THREE } from '../gfx/shared.js';
-import { decodePNG } from '../core/png.js';
-import { tex } from '../gfx/textures.js';
 import { clamp } from '../core/util.js';
 import { J, oclusionAjena } from './body.js';
 
 export const ROPA = { ok: false, niv: [], flex: null, atlas: null };
 
-/** Lee `ropa.bin` (mallas) y `ropa0/1.png` (atlas). Si falta algo, los personajes salen con la ropa esculpida de siempre. */
+/** Lee `ropa.bin` (mallas) y `ropa.jpg` (atlas). Si falta algo, los personajes salen con la ropa esculpida de siempre. */
 export async function cargaRopa(base = '') {
   if (ROPA.ok) return ROPA;
   try {
-    const lee = async (f) => { const r = await fetch(base + 'assets/gente/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r.arrayBuffer(); };
-    const [bin, a, b] = await Promise.all([lee('ropa.bin'), lee('ropa0.png').then(decodePNG), lee('ropa1.png').then(decodePNG)]), n = new DataView(bin).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n))), o = 4 + n;
+    const lee = async (f) => { const r = await fetch(base + 'assets/gente/' + f); if (!r.ok) throw new Error(f + ' ' + r.status); return r; };
+    const img = async () => { const b = await (await lee('ropa.jpg')).blob(); if (typeof createImageBitmap === 'function') try { return await createImageBitmap(b, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); } catch { /* sin opciones: por el camino de siempre */ } const i = new Image(), u = URL.createObjectURL(b); i.src = u; await i.decode(); URL.revokeObjectURL(u); return i; };
+    const [bin, im] = await Promise.all([lee('ropa.bin').then((r) => r.arrayBuffer()), img()]), n = new DataView(bin).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(bin, 4, n))), o = 4 + n;
     ROPA.niv = H.niveles.map((m) => ({ n: m.n, pos: new Int16Array(bin, o + m.pos, m.n * 3), del: new Int16Array(bin, o + m.del, m.n * 3), tela: new Int16Array(bin, o + m.tela, m.n * 3), nor: new Int8Array(bin, o + m.nor, m.n * 3), uv: new Int16Array(bin, o + m.uv, m.n * 2), hue: new Uint8Array(bin, o + m.hue, m.n * 4), pes: new Uint8Array(bin, o + m.pes, m.n * 4), fle: new Uint8Array(bin, o + m.fle, m.n * 4), zon: new Uint8Array(bin, o + m.zon, m.n * 4), ind: new Uint16Array(bin, o + m.ind, m.i) }));
-    // Las dos posturas van una sobre otra en la misma textura: un solo muestreador
-    const d = new Uint8Array(a.data.length * 2); d.set(a.data); d.set(b.data, a.data.length); ROPA.atlas = tex(d, a.width, a.height * 2, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 }); ROPA.atlas.wrapS = ROPA.atlas.wrapT = THREE.ClampToEdgeWrapping;
+    // Las dos posturas van una sobre otra en la misma imagen: un solo muestreador
+    const t = (ROPA.atlas = new THREE.Texture(im)); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.needsUpdate = true;
     ROPA.pos = H.posiciones; ROPA.del = H.delta; ROPA.flex = H.flex; ROPA.ok = true;
   } catch (e) { console.warn('Sin ropa simulada:', e.message); }
   return ROPA;
