@@ -19,10 +19,12 @@ export class HeightField {
       onProgress && onProgress(f, b.byteLength);
       return b;
     };
-    const [a, b, c] = await Promise.all([get('height.png'), get('masks.png'), get('world.json')]);
+    const [a, b, c, s] = await Promise.all([get('height.png'), get('masks.png'), get('world.json'), get('sierra.png')]);
     const world = JSON.parse(new TextDecoder().decode(c));
-    const [hp, mp] = await Promise.all([decodePNG(a), decodePNG(b)]);
-    return new HeightField(world, hp.data, mp.data);
+    const [hp, mp, sp] = await Promise.all([decodePNG(a), decodePNG(b), decodePNG(s)]);
+    const hf = new HeightField(world, hp.data, mp.data);
+    hf.sierra = sp.data; // relieve de fuera del mapa: solo se ve, no se pisa
+    return hf;
   }
 
   constructor(world, planes, masks) {

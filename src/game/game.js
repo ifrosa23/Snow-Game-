@@ -40,7 +40,7 @@ export class Game {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(innerWidth, innerHeight);
     this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 30000); this.scene = new THREE.Scene();
     await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
-    await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag);
+    await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra);
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees); this.lines = new Lineas(hf); this.scene.add(this.props.group, this.lines.mesh); this.world = new World(hf, this.trees, this.props);

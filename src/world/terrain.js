@@ -39,6 +39,7 @@ const TRAIL_H = 'float trailH(vec2 uv){ vec2 c = textureLod(uTrail0, uv, 0.0).rg
 
 /** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
 export const GROUND_GLSL = TRAIL_H + /* glsl */ `
+float gFar = 0.0; // 1 = sierra exterior: allí el detalle inventado sobra
 float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
 uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuerza
 // Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
@@ -133,7 +134,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   sl += tr.yz;
   // Macrorrelieve lejano: canales, espolones y placas que el modelo de 4 m no distingue a kilómetros.
   float stp = length(S), wf = smoothstep(500.0, 2600.0, d);
-  if (wf > 0.0) { vec4 fr = texture(uRockT, wp.xz * 0.00173), fq = texture(uRockT, wp.zx * 0.0058); sl += ((fr.rg * 2.0 - 1.0) * 0.52 + (fq.gr * 2.0 - 1.0) * 0.26) * wf * smoothstep(0.12, 0.62, stp) * (1.0 - groom); }
+  if (wf > 0.0) { vec4 fr = texture(uRockT, wp.xz * 0.00173), fq = texture(uRockT, wp.zx * 0.0058); sl += ((fr.rg * 2.0 - 1.0) * 0.52 + (fq.gr * 2.0 - 1.0) * 0.26) * wf * smoothstep(0.12, 0.62, stp) * (1.0 - groom) * (1.0 - 0.72 * gFar); }
   vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
@@ -160,7 +161,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     float ledge = textureGrad(uNoiseT, wp.zy * wl + vec2(0.0, bend), dx.zy * wl, dy.zy * wl).r * q.x + textureGrad(uNoiseT, wp.xy * wl + vec2(0.31, bend), dx.xy * wl, dy.xy * wl).r * q.y;
     float chute = textureGrad(uNoiseT, wp.zy * wc + vec2(bend * 0.6, 0.0), dx.zy * wc, dy.zy * wc).r * q.x + textureGrad(uNoiseT, wp.xy * wc + vec2(bend * 0.6, 0.47), dx.xy * wc, dy.xy * wc).r * q.y;
     float wd = smoothstep(150.0, 2600.0, d), mid = smoothstep(60.0, 420.0, d); // de lejos los umbrales se ablandan para no motear
-    hgt = mix(hgt, 0.5 + (hgt - 0.5) * 0.42, mid) + (ledge - 0.5) * 0.42 - (chute - 0.5) * 0.34;
+    hgt = mix(hgt, 0.5 + (hgt - 0.5) * 0.42, mid) + ((ledge - 0.5) * 0.42 - (chute - 0.5) * 0.34) * (1.0 - 0.6 * gFar);
     rock = smoothstep(0.47 - 0.10 * wd, 0.60 + 0.10 * wd, mr * 1.05 + (hgt - 0.52) * 1.6);
     float v = r3.b * 0.40 + r2.b * 0.42 + mix(0.45, r1.b, n1) * 0.42;
     // Estratos horizontales, vetas ocres y chorretones oscuros de agua
@@ -170,12 +171,12 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     rc = mix(rc, rc * vec3(1.34, 1.02, 0.72), smoothstep(0.50, 0.72, strat) * 0.75);
     rc = mix(rc, rc * vec3(0.74, 0.84, 0.98), smoothstep(0.50, 0.25, strat) * 0.65);
     rc *= mix(1.0, 0.52, smoothstep(0.55, 0.74, run) * smoothstep(0.85, 0.45, nb.y));
-    vec2 rs = (r1.rg * 2.0 - 1.0) * 0.80 * n1 + (r2.rg * 2.0 - 1.0) * 1.0 * n2 + (r3.rg * 2.0 - 1.0) * 0.80;
+    vec2 rs = (r1.rg * 2.0 - 1.0) * 0.80 * n1 + (r2.rg * 2.0 - 1.0) * 1.0 * n2 + (r3.rg * 2.0 - 1.0) * 0.80 * (1.0 - 0.55 * gFar);
     vec3 tx = normalize(cross(vec3(0.0, 0.0, 1.0), nc)), tz = cross(nc, tx);
     vec3 nr = normalize(nc - tx * rs.x - tz * rs.y);
     // Nieve en repisas y restos helados pegados a la pared.
-    vec2 ds = (r2.rg * 2.0 - 1.0) * 0.55 * n2 * (1.0 - 0.6 * mid) + (r3.rg * 2.0 - 1.0) * (0.35 + 0.45 * n2) + (r1.rg * 2.0 - 1.0) * 0.30 * n1;
-    float dust = smoothstep(0.64 - 0.13 * wd, 0.74 + 0.10 * wd, normalize(nc - tx * ds.x - tz * ds.y).y + (0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30 + (nzB.r - 0.5) * 0.16 * (1.0 - mid));
+    vec2 ds = (r2.rg * 2.0 - 1.0) * 0.55 * n2 * (1.0 - 0.6 * mid) + (r3.rg * 2.0 - 1.0) * (0.35 + 0.45 * n2) * (1.0 - 0.6 * gFar) + (r1.rg * 2.0 - 1.0) * 0.30 * n1;
+    float dust = smoothstep(0.64 - 0.13 * wd, 0.74 + 0.10 * wd, normalize(nc - tx * ds.x - tz * ds.y).y + ((0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + (nzB.r - 0.5) * 0.16 * (1.0 - mid));
     rc = mix(rc, vec3(0.585, 0.605, 0.64), dust);
     alb = mix(alb, rc, rock);
     n = normalize(mix(n, normalize(mix(nr, vec3(0.0, 1.0, 0.0), dust * 0.35)), rock));
@@ -335,7 +336,7 @@ export class Terrain {
         vec4 m = texture(uMaskT, uv);
         vec2 e = abs(vW.xz);
         if (max(e.x, e.y) > 4096.0) { // sierra exterior: sin pistas, más roca en lo empinado y bosque solo abajo
-          vec4 f = farH(vW.xz, -1.0); S += f.yz; gAbove = f.x * 0.9; float w = smoothstep(0.0, 260.0, f.x), st = length(S);
+          vec4 f = farH(vW.xz, -1.0); S += f.yz; gAbove = f.x * 0.9; gFar = farW(vW.xz); float w = smoothstep(0.0, 260.0, f.x), st = length(S);
           m.g *= 1.0 - smoothstep(4096.0, 4160.0, max(e.x, e.y));
           m.r = mix(m.r, max(m.r * 0.5, smoothstep(0.50, 1.02, st + (0.5 - f.w) * 0.35 + (texture(uNoiseT, vW.xz * 0.0011).g - 0.5) * 0.55)), w);
           m.b *= 1.0 - smoothstep(1650.0, 2150.0, vW.y + (texture(uNoiseT, vW.xz * 0.0007).r - 0.5) * 500.0); m.a = mix(m.a, 0.62 + 0.38 * smoothstep(0.1, 0.6, f.w), w);

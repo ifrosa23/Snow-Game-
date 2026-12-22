@@ -139,7 +139,7 @@ float castShadow(vec3 wp, vec3 n){
 }
 vec3 ambient(vec3 n, float ao){
   // Con el sol bajo el horizonte se enciende, pero la cúpula que ilumina la nieve sigue siendo azul.
-  float hl = dot(uHor, vec3(0.3, 0.55, 0.15)), warm = sat((uHor.r - uHor.b * 0.72) * 2.4 / max(hl, 0.05));
+  float hl = dot(uHor, vec3(0.3, 0.55, 0.15)), warm = sat((uHor.r - uHor.b * 0.55) * 2.4 / max(hl, 0.05));
   vec3 hor = mix(uHor, hl * vec3(0.76, 0.98, 1.34), warm * 0.85);
   vec3 sky = mix(hor * 0.76, uZen, 0.38) * 1.38;
   // El cielo brilla más del lado del sol: da volumen dentro de las sombras.

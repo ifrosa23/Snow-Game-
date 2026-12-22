@@ -43,7 +43,7 @@ const DD = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
  * h: alturas NxN; cell: metros por celda; outlet(i): 1 si la celda es salida fija.
  * talus: Float32Array con la pendiente máxima (tan) por celda.
  */
-export function fluvial(h, N, cell, { iters, K, m = 0.5, dt = 1, outlet, talus, uplift = null, diffuse = 0, rnd, critA = 0, Kmap = null }) {
+export function fluvial(h, N, cell, { iters, K, m = 0.5, dt = 1, outlet, talus, uplift = null, diffuse = 0, rnd, critA = 0, Kmap = null, wrap = false }) {
   const M = N * N;
   const heap = new Heap(M);
   const order = new Int32Array(M);
@@ -62,8 +62,8 @@ export function fluvial(h, N, cell, { iters, K, m = 0.5, dt = 1, outlet, talus, 
       order[cnt++] = c;
       const x = c % N, y = (c / N) | 0, fc = fill[c];
       for (let d = 0; d < 8; d++) {
-        const nx = x + DX[d], ny = y + DY[d];
-        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        let nx = x + DX[d], ny = y + DY[d];
+        if (wrap) { nx = (nx + N) % N; ny = (ny + N) % N; } else if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
         const n = ny * N + nx;
         if (done[n]) continue;
         done[n] = 1;
@@ -79,8 +79,8 @@ export function fluvial(h, N, cell, { iters, K, m = 0.5, dt = 1, outlet, talus, 
       const x = i % N, y = (i / N) | 0;
       let best = 0;
       for (let d = 0; d < 8; d++) {
-        const nx = x + DX[d], ny = y + DY[d];
-        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        let nx = x + DX[d], ny = y + DY[d];
+        if (wrap) { nx = (nx + N) % N; ny = (ny + N) % N; } else if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
         const n = ny * N + nx;
         let s = (fill[i] - fill[n]) / DD[d];
         if (s <= 0) continue;
