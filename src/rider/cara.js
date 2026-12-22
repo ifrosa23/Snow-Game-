@@ -40,7 +40,8 @@ export function materialCara(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
     void main(){
       int id = int(aId + 0.5); vec4 e0 = texelFetch(uBones, ivec2(${dat + 1}, id), 0), e1 = texelFetch(uBones, ivec2(${dat + 2}, id), 0); int p = int(e1.w + 0.5);
       vec4 P = dato(p * 2), N = dato(p * 2 + 1), k = vec4(e0.zw, e1.xy); for (int i = 0; i < ${CARAS.gestos}; i++) if (k[i] > 0.004) { P += k[i] * dato(${n * 2} + i * 2); N.xyz += k[i] * dato(${n * 2 + 1} + i * 2).xyz; }
-      vec3 q = P.xyz + vec3(0.0, 1.65, 0.0), nn = normalize(N.xyz); skin(id); vW = put(q); vN = vec3(dot(R0.xyz, nn), dot(R1.xyz, nn), dot(R2.xyz, nn));
+      // La nuca y el trapecio se recogen hasta caber dentro del cuello de la chaqueta
+      vec3 q = P.xyz + vec3(0.0, 1.65, 0.0), nn = normalize(N.xyz); { vec2 h = q.xz + vec2(0.0, 0.012); q.xz = h * min(1.0, (0.057 + 0.10 * max(smoothstep(1.555, 1.66, q.y), smoothstep(-0.005, 0.07, q.z))) / length(h)) - vec2(0.0, 0.012); } skin(id); vW = put(q); vN = vec3(dot(R0.xyz, nn), dot(R1.xyz, nn), dot(R2.xyz, nn));
       vB = q; vG = nn; vU = aU; vA = vec2(P.w, N.w); vX = texelFetch(uBones, ivec2(${dat}, id), 0); vE = vec4(e0.xy, e1.z, e0.z); vI = ivec4(int(aZ.x + 0.5), id, p, int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5));
       gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); ${CERCA}
     }`,

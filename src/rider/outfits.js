@@ -2,6 +2,7 @@
 // chaqueta, pantalón, botas, guantes, casco, montura, lente, piel, mochila, braga, detalle, disfraz A, B, C.
 import { rgb } from '../gfx/geo.js';
 
+// `braga: 1` la lleva subida hasta la nariz; si no, arrugada dentro del cuello.
 const O = (name, cols, x = {}) => ({ name, cols, pattern: 0, quilt: 0, straps: 1, need: 1, ...x });
 // Estampados: 0 canesú, 1 franjas retro, 2 camuflaje, 3 manchas, 4 degradado, 5 damero, 6 cebra, 9 liso
 export const OUTFITS = {
@@ -10,8 +11,8 @@ export const OUTFITS = {
   monitora: O('Escuela de esquí', [0xc3162b, 0x16181d, 0xe9e9e9, 0x16181d, 0xc3162b, 0xf2f2f2, 0x7fb3d8, 0xd9a07c, 0x16181d, 0xc3162b, 0xf5f5f5], { need: 2, gear: [0xf5f5f5, 0xc3162b] }),
   plumas: O('Plumas butano', [0xf07a16, 0x2a2d33, 0x1b1b1e, 0xf07a16, 0x2a2d33, 0x111214, 0x3fc0d6, 0xb27850, 0x1d1f24, 0x2a2d33, 0xf07a16], { pattern: 9, quilt: 1, straps: 0, need: 3, gear: [0xf07a16, 0x1b1b1e] }),
   retro: O('Verano del 86', [0xf4f1ea, 0x6f3fa8, 0xf4f1ea, 0xff3f8e, 0x19b6b0, 0xffd23a, 0xff3f8e, 0xd09470, 0x19b6b0, 0xffd23a, 0xff3f8e], { pattern: 1, straps: 0, need: 4, gear: [0xff3f8e, 0x19b6b0] }),
-  camuflaje: O('Camuflaje nival', [0xe8ebee, 0xdfe3e7, 0x3a3f46, 0x3a3f46, 0xe8ebee, 0x202327, 0x9aa7b3, 0xc58c66, 0x565d66, 0x8d97a1, 0x8d97a1], { pattern: 2, need: 6, gear: [0xe8ebee, 0x565d66] }),
-  aurora: O('Aurora', [0x16243f, 0x101a30, 0x0d1220, 0x35e0a1, 0x101a30, 0x35e0a1, 0x7a4df0, 0x9a6a4a, 0x0d1220, 0x35e0a1, 0x35e0a1], { pattern: 4, need: 8, gear: [0x16243f, 0x35e0a1] }),
+  camuflaje: O('Camuflaje nival', [0xe8ebee, 0xdfe3e7, 0x3a3f46, 0x3a3f46, 0xe8ebee, 0x202327, 0x9aa7b3, 0xc58c66, 0x565d66, 0x8d97a1, 0x8d97a1], { pattern: 2, need: 6, braga: 1, gear: [0xe8ebee, 0x565d66] }),
+  aurora: O('Aurora', [0x16243f, 0x101a30, 0x0d1220, 0x35e0a1, 0x101a30, 0x35e0a1, 0x7a4df0, 0x9a6a4a, 0x0d1220, 0x35e0a1, 0x35e0a1], { pattern: 4, need: 8, braga: 1, gear: [0x16243f, 0x35e0a1] }),
   damero: O('Bandera a cuadros', [0xf2f2f2, 0x15161a, 0x15161a, 0xe2212f, 0x15161a, 0xf2f2f2, 0xe2212f, 0xc58c66, 0x15161a, 0xe2212f, 0x15161a], { pattern: 5, straps: 0, need: 10, gear: [0x15161a, 0xf2f2f2] }),
   cebra: O('Cebra suelta', [0xf4f4f1, 0xf4f4f1, 0x17181b, 0xe64a9b, 0x17181b, 0xe64a9b, 0xf6c945, 0xa9724c, 0x17181b, 0xe64a9b, 0x17181b], { pattern: 6, straps: 0, need: 12, gear: [0xe64a9b, 0xf4f4f1] }),
   oro: O('Leyenda del Alud', [0xd8a93a, 0x1a1713, 0x1a1713, 0xd8a93a, 0x1a1713, 0xd8a93a, 0xffd98a, 0xc08760, 0x1a1713, 0x1a1713, 0x1a1713], { pattern: 9, quilt: 1, straps: 0, need: 20, gear: [0xd8a93a, 0x1a1713] }),
@@ -40,7 +41,7 @@ export function randomOutfit(r, silly = 0.12) {
   const o = O('', [a, r() < 0.55 ? [0x22262e, 0x2a3140, 0x3a332c, 0x4a4f57][(r() * 4) | 0] : b, 0x1c1d21, r() < 0.5 ? 0x1d1f24 : c, r() < 0.6 ? b : 0x22252b, r() < 0.5 ? 0x15161a : 0xf0f0f0, [0xe08a1e, 0x3fa8d6, 0x6fd08a, 0xe85d9a, 0xb0b8c0][(r() * 5) | 0], SKIN[(r() * SKIN.length) | 0], c, d, b === a ? 0xf1ede4 : b], { pattern: [0, 0, 9, 9, 1, 2, 4, 5, 6][(r() * 9) | 0], quilt: r() < 0.25 ? 1 : 0, straps: r() < 0.4 ? 1 : 0, gear: [c, d] });
   // Mochila, gorro de lana y ocurrencias sobre el casco
   const k = r(), h = r(), add = (o.add = []); o.pack = r() < 0.45; if (!o.pack) o.straps = 0;
-  o.cols[11] = p(); o.cols[12] = p(); o.cols[13] = p(); o.cara = (r() * NOMBRES.length) | 0;
+  o.cols[11] = p(); o.cols[12] = p(); o.cols[13] = p(); o.cara = (r() * NOMBRES.length) | 0; o.braga = (h * 7) % 1 < 0.18;
   if (k < 0.24) { o.helmet = false; o.gafas = h < 0.6; add.push('gorro'); } else if (k < 0.30) add.push('cresta'); else if (k < 0.33) { add.push('vikingo'); o.cols[13] = 0xe8dcc0; } else if (k < 0.37) { add.push('astas'); o.cols[13] = 0x7a5230; }
   o.g1 = rgb(o.gear[0]); o.g2 = rgb(o.gear[1]);
   return o;

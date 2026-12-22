@@ -25,8 +25,7 @@ export async function cargaRopa(base = '') {
 export function viste(g, nivel) {
   if (!ROPA.ok) return g;
   const m = ROPA.niv[nivel], A = g.attributes, n0 = A.position.count, n = n0 + m.n, f = (k, w) => { const a = new Float32Array(n * w); if (A[k]) a.set(A[k].array); return a; };
-  const P = f('position', 3), N = f('normal', 3), W = f('aW', 4), Z = f('aZ', 3), D = new Float32Array(n * 3), B = f('position', 3), T = new Float32Array(n * 4), F = new Uint8Array(n * 4), K = new Uint8Array(n * 4), I = new Uint32Array(g.index.count + m.ind.length); K.set(A.aK.array);
-  for (let i = 0; i < n0; i++) { T[i * 4] = T[i * 4 + 1] = -1; T[i * 4 + 3] = 1; }
+  const P = f('position', 3), N = f('normal', 3), W = f('aW', 4), Z = f('aZ', 3), D = new Float32Array(n * 3), B = f('position', 3), T = f('aT', 4), F = new Uint8Array(n * 4), K = new Uint8Array(n * 4), I = new Uint32Array(g.index.count + m.ind.length); K.set(A.aK.array);
   for (let i = 0; i < m.n; i++) { const o = n0 + i; for (let e = 0; e < 3; e++) { P[o * 3 + e] = m.pos[i * 3 + e] * ROPA.pos; D[o * 3 + e] = m.del[i * 3 + e] * ROPA.del; B[o * 3 + e] = m.tela[i * 3 + e] * ROPA.pos; N[o * 3 + e] = m.nor[i * 3 + e] / 127; } for (let e = 0; e < 4; e++) { K[o * 4 + e] = m.hue[i * 4 + e]; W[o * 4 + e] = m.pes[i * 4 + e] / 255; F[o * 4 + e] = m.fle[i * 4 + e]; } T[o * 4] = m.uv[i * 2] / 32767; T[o * 4 + 1] = m.uv[i * 2 + 1] / 32767; T[o * 4 + 2] = m.zon[i * 4 + 1]; Z[o * 3] = m.zon[i * 4]; }
   oclusionAjena(B, N, n0, Z);
   I.set(g.index.array); for (let i = 0; i < m.ind.length; i++) I[g.index.count + i] = m.ind[i] + n0;

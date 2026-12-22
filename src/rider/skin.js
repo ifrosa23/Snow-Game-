@@ -31,8 +31,8 @@ vec3 forma(int id){
   dob = p == 0 ? dot(aF, vec4(a.y, b.y, a.w, b.w)) : dot(aF.xy, p == 1 ? a.xy : p == 2 ? b.xy : p == 3 ? a.zw : b.zw); return position + aD * dob;
 }
 vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(R2, vec4(q, 1.0))); }
-/** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas. */
-bool off(int z, int id){ if (z != 8 && z != 2 && z != 14 && z != 15 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 || z == 15 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : (k & 4) == 4; }
+/** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas, 16 con la braga subida. */
+bool off(int z, int id){ if (z != 2 && z != 8 && z != 9 && z != 14 && z != 15 && z != 30 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 || z == 15 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : z == 9 ? (k & 16) == 16 : z == 30 ? (k & 16) == 0 : (k & 4) == 4; }
 /** Gafas subidas al casco: giran por delante y la cinta las sigue. */
 vec3 gafas(vec3 q, int id){ if ((int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 2) == 2) { float w = smoothstep(0.088, 0.045, q.z); q.x *= 1.0 - 0.060 * w; q.z = 0.003 + (q.z - 0.003) * (1.0 - 0.085 * w); } float g = texelFetch(uBones, ivec2(DAT_ + 2, id), 0).z; if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x); return vec3(q.x * (1.0 + 0.05 * g * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z))); }
 `;
@@ -153,7 +153,7 @@ export class Skins {
         }`}
         ${membrane ? '' : 'if (z == 5 || z == 6) q = gafas(q, id);'}
         skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
-        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = ${membrane ? 'position' : 'aT.w > 0.5 ? position : aB'}; vT = ${membrane ? 'vec4(0.0)' : 'vec4(aT.xy, dob, aT.w > 0.5 ? 0.0 : 1.0 + aT.z)'}; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
+        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = ${membrane ? 'position' : 'aT.w > 0.5 ? position : aB'}; vT = ${membrane ? 'vec4(0.0)' : 'vec4(aT.xy, dob, aT.w > 0.5 ? 0.0 : 1.0 + aT.z)'}; vG = normal; vI = ivec2(z == 30 ? 9 : z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
         vX = texelFetch(uBones, ivec2(${DAT}, id), 0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); ${CERCA}
       }`,
@@ -258,6 +258,8 @@ export class Skins {
             float re = al - 0.245 + 9.0 * in1 * in1, pa = 1.0 - edge(0.0, re); cost(re, ey, in1, 1.0); A = mix(A, A * 0.42 + 0.004, pa); rough = mix(rough, 0.85, pa); // refuerzo del bajo
             cost((1.0 - cu.y) * 0.9 - 0.026, ey, cu.x * 0.6, 1.0);
           }
+        } else if (z == 9) { // braga: punto elástico con dobladillo
+          float k = 1.0 - smoothstep(0.0008, 0.0022, px), s = sin(an * 230.0); sheen = 1.2; G += normalize(cross(vec3(0, 1, 0), g0)) * s * 0.22 * k; A *= 0.95 + 0.07 * s * k; if (vT.y > 0.5) cost((vT.y - 0.86) * 0.12, vec3(0, 1, 0), an * 0.08, 1.0);
         } else if (z == 2) {
           rough = 0.55; spec = 0.14; sheen = 0.0; vec2 q = vec2(b.y - 0.115, b.z - 0.06);
           // Cordones y correas
