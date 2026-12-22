@@ -6,11 +6,12 @@ import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
 import { label, signMat } from './course.js';
 import { HeightField, HALF, SIZE } from './height.js';
-import { pueblo } from './pueblo.js';
+import { pueblo, CALLES, curva } from './pueblo.js';
+import { cojin, gorro, ventana, farol, esquis, banco, carambanos } from './casas.js';
 
 const COL = {
   stone: rgb(0x8d8781), stone2: rgb(0x9c9286), cream: rgb(0xd8c7a6), wood: rgb(0x7a4a2b), dark: rgb(0x3b2519), slate: rgb(0x2f343c),
-  snow: [0.60, 0.62, 0.66], glass: rgb(0x26313c), warm: [1.0, 0.56, 0.2], steel: rgb(0x9aa4ad), steelD: rgb(0x4a525a), red: rgb(0xd8232a), yellow: rgb(0xffc21a), blue: rgb(0x1f6fd6), green: rgb(0x2fa84f), black: rgb(0x17191c), white: rgb(0xf2f4f5), orange: rgb(0xff6a13),
+  snow: [0.60, 0.62, 0.66], glass: rgb(0x26313c), warm: [1.0, 0.56, 0.2], steel: rgb(0x9aa4ad), steelD: rgb(0x4a525a), red: rgb(0xd8232a), yellow: rgb(0xffc21a), blue: rgb(0x1f6fd6), green: rgb(0x2fa84f), black: rgb(0x17191c), white: rgb(0xf2f4f5), orange: rgb(0xff6a13), concrete: rgb(0xa3a5a4), rubber: rgb(0x121315),
 };
 export { COL };
 const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan el mundo sin rótulos
@@ -62,29 +63,34 @@ export class Props {
   _block(x, z, a, w, d, y0, y1) { this.boxes.push({ x, z, s: Math.sin(a), c: Math.cos(a), w: w / 2, d: d / 2, y0, y1, r: Math.hypot(w, d) / 2 }); }
 
   _lifts() {
-    const { hf } = this, b = new GeoB();
+    const { hf } = this, b = new GeoB(), tramos = new Map(), tramo = (x, z) => { const k = `${Math.floor(x / 220)},${Math.floor(z / 220)}`; if (!tramos.has(k)) tramos.set(k, { g: new GeoB(), x: (Math.floor(x / 220) + 0.5) * 220, z: (Math.floor(z / 220) + 0.5) * 220 }); return tramos.get(k).g; };
+    // Las piezas menudas van aparte, por estación o por tramo de línea, y solo se dibujan de cerca.
+    const add = this._add.bind(this), menudo = (g, x, z, lejos, baja) => { const o = add(g.build(), this.solid); Object.assign(o.userData, { x, z, lejos, baja }); this.pueblo.push(o); };
     this.lifts = [];
     // Estación moderna: carcasa redondeada sobre pilares, polea a la vista, caseta, vallas, esquíes apoyados y plano de pistas.
     const station = (x, z, a, big, name, r) => {
-      const y = hf.at(x, z), w = big ? 10.5 : 7.4, d = big ? 19 : 15.5, h = big ? 5.2 : 3.5, yc = big ? 6.4 : 5.5;
-      b.push(x, y, z, a);
-      b.box(w * 0.9, 1.6, d * 0.98, 0, -0.62, 0, COL.steelD, { sn: 1 });
+      const y = hf.at(x, z), w = big ? 10.5 : 7.4, d = big ? 19 : 15.5, h = big ? 5.2 : 3.5, yc = big ? 6.4 : 5.5, f = new GeoB();
+      b.push(x, y, z, a); f.push(x, y, z, a);
+      b.mat(K.HORMIGON).box(w * 0.9, 1.6, d * 0.98, 0, -0.62, 0, COL.concrete, { sn: 0.75 }).mat(0); for (const q of [0.30, -0.34]) f.box(w * 0.82, 0.02, 0.16, 0, 0.185, d * q, COL.yellow);
       b.mat(K.LIBREA).hull(w, h, d, 0, yc, 0, COL.red, { rows: 30, seg: 48, e: 0.5, em: big ? 0.16 : 0.05 }).mat(K.NIEVE).hullSnow(w, h, d, 0, yc, 0, COL.snow, { e: 0.5, half: 0.86, thick: big ? 0.46 : 0.34, seed: x * 0.01 + z * 0.03 }).mat(0);
-      for (const sz of [-1, 1]) { b.box(1.5, yc - h * 0.3, 1.1, 0, (yc - h * 0.3) / 2, sz * d * 0.26, COL.steel, { taper: 0.72 }); b.box(2.6, 0.5, 1.9, 0, 0.35, sz * d * 0.26, COL.steelD, { sn: 1 }); }
-      const wr = big ? 3.4 : 2.7, wy = yc - h * 0.5 - 0.32; b.cyl(wr, wr, 0.2, 28, 0, wy, -d * 0.2, COL.yellow, { cap: false }); b.cyl(wr - 0.22, wr - 0.22, 0.12, 24, 0, wy + 0.04, -d * 0.2, COL.steelD); b.cyl(0.5, 0.5, 0.7, 12, 0, wy, -d * 0.2, COL.steel);
-      if (big) { for (const sx of [-1, 1]) { b.box(0.22, yc - h * 0.42, d * 0.7, sx * w * 0.43, (yc - h * 0.42) / 2, 0, COL.wood); b.box(0.3, 1.5, d * 0.62, sx * w * 0.43, 2.2, 0, COL.glass, { em: 0.3 }); } }
-      // Caseta de control
-      const cx = -(w * 0.5 + 2.1), cz = d * 0.12; b.mat(K.TABLA).box(3, 2.8, 3.6, cx, 1.25, cz, COL.wood).mat(0); b.box(3.6, 0.2, 4.3, cx, 2.76, cz, COL.dark); b.mat(K.NIEVE).box(3.5, 0.42, 4.2, cx, 3.0, cz, COL.snow, { taper: 0.92 }).mat(0); b.box(3.06, 1, 2.6, cx, 1.65, cz, COL.warm, { em: 0.7 }); for (const q of [-0.45, 0.45]) b.box(3.1, 1.04, 0.09, cx, 1.65, cz + q * 1.1, COL.dark); b.box(0.95, 2, 0.1, cx, 1, cz + 1.83, COL.dark);
-      // Pasillos de espera: vallas de tubo con redes de colores
-      for (let i = 0; i < 4; i++) { const px = (i - 1.5) * 1.9, zz = d * 0.5; for (let k = 0; k < 4; k++) b.cyl(0.035, 0.035, 1.15, 5, px, 0, zz + 0.4 + k * 1.7, COL.steel, { cap: false }); b.box(0.05, 0.07, 5.2, px, 1.12, zz + 2.95, COL.steel); b.box(0.03, 0.62, 5.1, px, 0.68, zz + 2.95, i & 1 ? COL.blue : COL.orange); }
-      // Esquíes y tablas apoyados
-      const rx = w * 0.5 + 1.7, rz = -d * 0.05; b.bar([rx, 0.86, rz - 2.4], [rx, 0.86, rz + 2.4], 0.045, COL.steel, 6); for (const q of [-2.3, 2.3]) for (const e of [-0.42, 0.42]) b.bar([rx + e, -0.1, rz + q], [rx, 0.9, rz + q], 0.035, COL.steel, 5);
-      const pal = [COL.red, COL.blue, COL.yellow, COL.white, COL.green, COL.orange, COL.black]; for (let i = 0; i < 9; i++) { const zz = rz - 2 + i * 0.5, c = pal[(r() * 7) | 0], sd = i & 1 ? 1 : -1; if (r() < 0.3) b.box(0.07, 1.56, 0.29, rx + sd * 0.2, 0.74, zz, c, { rz: sd * 0.22 }); else for (const e of [-0.06, 0.06]) b.box(0.05, 1.72, 0.095, rx + sd * 0.22, 0.82, zz + e, c, { rz: sd * 0.22 }); }
-      b.pop();
+      for (const sz of [-1, 1]) { b.mat(K.HORMIGON).box(1.5, yc - h * 0.3, 1.1, 0, (yc - h * 0.3) / 2, sz * d * 0.26, COL.concrete, { taper: 0.72 }).box(2.6, 0.5, 1.9, 0, 0.35, sz * d * 0.26, COL.concrete, { sn: 0.6 }).mat(0); for (const sx of [-1, 1]) for (const q of [-0.7, 0.7]) f.cyl(0.05, 0.05, 0.09, 6, sx * 1.12, 0.6, sz * d * 0.26 + q, COL.steelD); f.box(0.62, 1.5, 0.06, 0, 1.75, sz * d * 0.26 + 0.55, COL.steel); f.box(0.10, 0.06, 0.05, 0.2, 1.75, sz * d * 0.26 + 0.60, COL.black); }
+      // Mecánica a la vista: polea con radios, cable, carriles y tren de neumáticos.
+      const wr = big ? 3.4 : 2.7, wy = yc - h * 0.5 - 0.32, zc = -d * 0.2; b.cyl(wr, wr, 0.2, 32, 0, wy, zc, COL.yellow, { cap: false }); b.cyl(wr - 0.24, wr - 0.24, 0.2, 32, 0, wy, zc, COL.steelD, { cap: false }); b.cyl(0.5, 0.5, 0.7, 14, 0, wy - 0.1, zc, COL.steel); for (let i = 0; i < 8; i++) { const c = Math.cos(i * 0.785), q = Math.sin(i * 0.785); b.bar([c * 0.4, wy + 0.1, zc + q * 0.4], [c * (wr - 0.1), wy + 0.1, zc + q * (wr - 0.1)], 0.075, COL.steelD, 5); }
+      b.push(0, wy, zc, 0, -Math.PI / 2).arco(wr - 0.24, wr, 0.0, 0, 0, 0.2, COL.yellow, { a1: TAU, seg: 32 }).pop().push(0, wy, zc, 0, Math.PI / 2).arco(wr - 0.24, wr, 0.0, 0, 0, 0, COL.yellow, { a1: TAU, seg: 32 }).pop();
+      for (const s of [-1, 1]) { b.box(0.14, 0.18, d * 0.80, s * wr, wy + 0.30, 0.2, COL.steel); for (let i = 0; i < 16; i++) { const q = lerp(-d * 0.36, d * 0.39, i / 15); f.cyl(0.18, 0.18, 0.11, 10, s * (wr - 0.10) + 0.055, wy + 0.06, q, COL.rubber, { rz: Math.PI / 2 }); f.cyl(0.08, 0.08, 0.125, 7, s * (wr - 0.10) + 0.062, wy + 0.06, q, COL.steel, { rz: Math.PI / 2 }); } }
+      if (big) for (const sx of [-1, 1]) { b.mat(K.PIE).box(0.22, yc - h * 0.42, d * 0.7, sx * w * 0.43, (yc - h * 0.42) / 2, 0, COL.wood).mat(0); for (let i = 0; i < 5; i++) ventana(b, f, f, r, sx * (w * 0.43 + 0.11), 2.0, (i - 2) * 2.35, (sx * Math.PI) / 2, { marco: COL.white, on: true, mad: COL.dark }); }
+      // Caseta de control: zócalo, tablas, ventanas con marco, puerta, alero y nieve encima.
+      const cx = -(w * 0.5 + 2.1), cz = d * 0.12; b.push(cx, 0, cz); f.push(cx, 0, cz); b.mat(K.PIEDRA).box(3.2, 1.2, 3.8, 0, -0.18, 0, COL.stone2).mat(K.TABLA).box(3, 2.35, 3.6, 0, 1.55, 0, COL.wood).mat(0); for (const [q, e] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) b.box(0.17, 2.4, 0.17, q * 1.5, 1.55, e * 1.8, COL.dark); b.mat(K.LAJA).box(4.0, 0.16, 4.7, 0, 2.80, 0.05, COL.slate, { rx: 0.05 }).mat(0); for (let i = 0; i < 6; i++) f.box(0.10, 0.12, 4.5, -1.6 + i * 0.64, 2.69, 0.05, COL.dark, { rx: 0.05 }); b.push(0, 2.87, 0.05, 0, 0.05); cojin(b, 4.05, 0.46, 4.75, 0, 0, 0, 0, 9); b.pop(); carambanos(f, r, 2.0, 2.76, -2.1, 2.1, 0.5);
+      for (const q of [-0.85, 0.85]) ventana(b, f, f, r, 1.5, 1.72, q, Math.PI / 2, { marco: COL.white, on: true, mad: COL.dark }); ventana(b, f, f, r, 0.72, 1.72, 1.8, 0, { marco: COL.white, on: true, mad: COL.dark, nieve: true }); ventana(b, f, f, r, 0, 1.72, -1.8, Math.PI, { marco: COL.white, on: true, mad: COL.dark, nieve: false }); b.mat(K.PIE).box(0.88, 1.98, 0.08, -0.72, 1.30, 1.83, COL.red).mat(0); for (const s of [-1, 1]) f.box(0.12, 2.08, 0.16, -0.72 + s * 0.50, 1.32, 1.86, COL.dark); f.box(1.2, 0.14, 0.18, -0.72, 2.38, 1.86, COL.dark); f.ball(0.035, -0.42, 1.28, 1.90, COL.yellow, { seg: 6 }); b.mat(K.PIEDRA).box(1.3, 0.3, 0.8, -0.72, 0.18, 2.2, COL.stone).mat(0); farol(f, 0.02, 2.05, 2.14); b.cyl(0.09, 0.09, 0.9, 8, -0.9, 2.8, -1.1, COL.steelD); b.cyl(0.17, 0.05, 0.12, 8, -0.9, 3.72, -1.1, COL.steelD); gorro(b, 0.15, 0.10, -0.9, 3.80, -1.1, 7); banco(f, -2.0, 0, 0.0, -Math.PI / 2, 1.5); b.pop(); f.pop();
+      // Pasillos de espera: tubos con nieve encima y redes de colores.
+      for (let i = 0; i < 4; i++) { const px = (i - 1.5) * 1.9, zz = d * 0.5, q = i & 1 ? COL.blue : COL.orange; for (let k = 0; k < 4; k++) { b.cyl(0.035, 0.035, 1.18, 6, px, 0, zz + 0.4 + k * 1.7, COL.steel, { cap: false }); f.box(0.24, 0.05, 0.24, px, 0.06, zz + 0.4 + k * 1.7, COL.steelD); gorro(f, 0.075, 0.08, px, 1.18, zz + 0.4 + k * 1.7, 6); } b.bar([px, 1.12, zz + 0.35], [px, 1.12, zz + 5.55], 0.03, COL.steel, 6); b.mat(K.MALLA).quad([px + 0.012, 0.36, zz + 5.5], [px + 0.012, 0.36, zz + 0.4], [px + 0.012, 0.98, zz + 0.4], [px + 0.012, 0.98, zz + 5.5], q).quad([px - 0.012, 0.36, zz + 0.4], [px - 0.012, 0.36, zz + 5.5], [px - 0.012, 0.98, zz + 5.5], [px - 0.012, 0.98, zz + 0.4], q).mat(0); }
+      // Esquíes y tablas apoyados en su barra.
+      const rx = w * 0.5 + 1.7, rz = -d * 0.05; b.bar([rx, 0.92, rz - 2.4], [rx, 0.92, rz + 2.4], 0.04, COL.steel, 7); for (const q of [-2.3, 2.3]) for (const e of [-0.42, 0.42]) b.bar([rx + e, -0.1, rz + q], [rx, 0.94, rz + q], 0.032, COL.steel, 6); for (let i = 0; i < 9; i++) { const zz = rz - 2 + i * 0.5, sd = i & 1 ? 1 : -1; f.push(rx + sd * 0.22, 0, zz, (sd * Math.PI) / 2); esquis(f, r, 0, 0, 0.02); f.pop(); }
+      b.pop(); f.pop(); menudo(f, x, z, 280, 150);
       const S = Math.sin(a), C = Math.cos(a), put = (g, m, lx, ly, lz, ry) => { const o = this._add(g, m); o.position.set(x + lx * C + lz * S, y + ly, z - lx * S + lz * C); o.rotation.y = a + ry; return o; };
       if (name && DOM) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
       // Plano de pistas
-      const bx = w * 0.5 + 4.4, bz = d * 0.36; if (DOM) { this.planoMat ||= signMat(this._plano()); put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); } const fr = new GeoB(); fr.box(4.9, 3.3, 0.14, 0, 0, -0.1, COL.wood); fr.box(5.2, 0.24, 0.5, 0, 1.78, -0.1, COL.snow, { taper: 0.9 }); for (const q of [-2.1, 2.1]) fr.box(0.2, 3.6, 0.2, q, -1.3, -0.14, COL.dark); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
+      const bx = w * 0.5 + 4.4, bz = d * 0.36; if (DOM) { this.planoMat ||= signMat(this._plano()); put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); } const fr = new GeoB(); fr.mat(K.TABLA).box(4.9, 3.3, 0.10, 0, 0, -0.1, COL.wood).mat(0); for (const s of [-1, 1]) { fr.box(5.0, 0.13, 0.17, 0, s * 1.58, -0.06, COL.dark); fr.box(0.13, 3.2, 0.17, s * 2.38, 0, -0.06, COL.dark); fr.box(0.22, 4.4, 0.22, s * 2.12, -0.9, -0.24, COL.dark); fr.bar([s * 2.12, 1.05, -0.2], [s * 2.12, 1.72, 0.42], 0.05, COL.dark, 5); fr.push(0, 1.93, s * 0.24 + 0.02, 0, s * 0.42).mat(K.LAJA).box(5.5, 0.07, 0.86, 0, 0, 0, COL.slate).mat(0).pop(); gorro(fr, 0.5, 0.32, s * 2.12, -2.38, -0.2, 9); } fr.push(0, 1.98, 0.02); cojin(fr, 5.5, 0.34, 1.5, 0, -0.10, 0, 0, 9); fr.pop(); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
       this.lamps.push([x, z, 0.9, 22]);
       this._block(x, z, a, w * 0.72, d * 0.86, y - 2, y + yc - h * 0.4); this._block(x + cx * C + cz * S, z - cx * S + cz * C, a, 3.2, 3.8, y - 2, y + 3.2); this._block(x + bx * C + bz * S, z - bx * S + bz * C, a + 0.5, 5, 0.5, y - 2, y + 4);
       return y;
@@ -99,9 +105,13 @@ export class Props {
         const s = (i / n) * L, x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n, y = hf.at(x, z);
         pts.push([s, y + hp]);
         b.push(x, y, z, a);
-        b.cyl(cab ? 0.85 : 0.42, cab ? 0.5 : 0.3, hp + 2.6, 10, 0, -2, 0, COL.steel); b.box(off * 2 + 1, 0.4, 0.5, 0, hp + 0.55, 0, COL.steelD, { sn: 1 });
-        for (const s2 of [-1, 1]) b.box(0.3, 0.45, 2.6, s2 * off, hp + 0.15, 0, COL.yellow);
+        b.cyl(cab ? 0.85 : 0.42, cab ? 0.5 : 0.3, hp + 2.6, 12, 0, -2, 0, COL.steel); b.box(off + 0.6, 0.42, 0.5, off / 2 + 0.2, hp + 0.55, 0, COL.steel, { sn: 1 }); b.box(off + 0.6, 0.42, 0.5, -off / 2 - 0.2, hp + 0.55, 0, COL.steel, { sn: 1 });
+        for (const s2 of [-1, 1]) b.box(0.12, 0.26, 3.0, s2 * (off + 0.16), hp + 0.16, 0, COL.yellow);
         b.pop();
+        // De cerca: zapata, bridas, escalera con aros, pasarela y poleas.
+        const f = tramo(x, z), R0 = cab ? 0.78 : 0.42; f.push(x, y, z, a); f.mat(K.HORMIGON).cyl(R0 * 2.1, R0 * 1.9, 1.3, 10, 0, -0.9, 0, COL.concrete).mat(0); gorro(f, R0 * 2.0, 0.26, 0, 0.36, 0, 12); f.cyl(R0 * 1.42, R0 * 1.42, 0.09, 12, 0, 0.62, 0, COL.steelD); for (let k = 0; k < 8; k++) f.cyl(0.035, 0.035, 0.10, 5, Math.cos(k * 0.785) * R0 * 1.22, 0.70, Math.sin(k * 0.785) * R0 * 1.22, COL.steelD); f.cyl(R0 * 1.12, R0 * 1.12, 0.10, 12, 0, hp * 0.5, 0, COL.steelD);
+        { const rr = R0 + 0.20; for (const e of [-0.2, 0.2]) f.bar([e, 1.8, rr], [e, hp + 0.7, rr - 0.12], 0.02, COL.steelD, 4); for (let q = 2.0; q < hp + 0.6; q += 0.42) f.box(0.40, 0.03, 0.03, 0, q, rr - 0.12 * (q / hp), COL.steelD); f.box(0.42, 0.42, 0.03, 0, 1.55, R0 + 0.03, COL.white); f.box(0.34, 0.13, 0.035, 0, 1.63, R0 + 0.035, i & 1 ? COL.red : COL.blue); }
+        for (const s2 of [-1, 1]) { for (let k = 0; k < 8; k++) { const q = -1.36 + k * 0.389; f.cyl(0.17, 0.17, 0.11, 10, s2 * off + 0.055, hp - 0.03, q, COL.rubber, { rz: Math.PI / 2 }); f.cyl(0.10, 0.10, 0.13, 7, s2 * off + 0.065, hp - 0.03, q, COL.steel, { rz: Math.PI / 2 }); } f.box(0.05, 0.05, 3.1, s2 * (off + 0.85), hp + 1.30, 0, COL.steelD); f.box(0.55, 0.04, 3.1, s2 * (off + 0.58), hp + 0.34, 0, COL.steelD, { sn: 0.8 }); for (const q of [-1.5, 0, 1.5]) f.box(0.05, 0.98, 0.05, s2 * (off + 0.85), hp + 0.82, q, COL.steelD); } cojin(f, off * 2 + 1.2, 0.20, 0.52, 0, hp + 0.75, 0, 0, 8); f.pop();
         this.trees.add(x, y, z, cab ? 0.8 : 0.42, hp);
       }
       pts.push([L, yb + 5.6]);
@@ -117,16 +127,21 @@ export class Props {
       }
       this.lifts.push({ ...l, x0, z0, a, L, cable, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
     }
-    this._add(b.build(), this.solid);
-    // Sillas y cabinas en movimiento.
+    this._add(b.build(), this.solid); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 330, 200);
+    // Sillas y cabinas en movimiento: las sillas cercanas usan un modelo con cojines, barra y reposapiés.
     const c = new GeoB();
     c.box(0.09, 2.5, 0.09, 0, -1.2, 0, COL.steelD); c.box(2.1, 0.1, 0.55, 0, -2.5, 0.12, COL.black, { sn: 0.6 }); c.box(2.1, 0.62, 0.08, 0, -2.12, -0.17, COL.red, { rx: 0.16 }); c.box(2.2, 0.06, 0.06, 0, -2.0, 0.5, COL.steel); c.box(0.06, 0.06, 0.7, 1.05, -2.0, 0.15, COL.steel); c.box(0.06, 0.06, 0.7, -1.05, -2.0, 0.15, COL.steel);
-    const k = new GeoB();
-    k.box(0.16, 2.2, 0.16, 0, -1.1, 0, COL.steelD); k.box(2.5, 2.4, 3.2, 0, -3.3, 0, COL.red, { taper: 0.92 }); k.box(2.56, 1.05, 3.26, 0, -3.0, 0, COL.glass, { em: 0.0 }); k.box(1.9, 0.12, 2.5, 0, -2.05, 0, COL.snow); k.box(1.4, 0.12, 1.8, 0, -2.2, 0, COL.warm, { em: 1.2 });
+    const g = new GeoB(); // silla de cuatro plazas
+    g.box(0.18, 0.24, 0.46, 0, 0.0, 0, COL.steelD); g.tube([[0, -0.05, 0], [0, -0.9, -0.02], [0, -1.35, -0.14], [0, -1.62, -0.34]], 0.045, 8, COL.steel); g.tube([[-1.02, -2.52, -0.20], [-1.02, -1.86, -0.36], [-0.90, -1.66, -0.40], [0.90, -1.66, -0.40], [1.02, -1.86, -0.36], [1.02, -2.52, -0.20]], 0.036, 7, COL.steel); g.box(2.06, 0.05, 0.08, 0, -2.56, -0.16, COL.steelD); g.box(2.06, 0.05, 0.06, 0, -2.56, 0.26, COL.steelD);
+    for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.505, cj = (w, h, d, y, z, rx, c) => { const q = (v) => Math.sign(v) * (1 - Math.pow(1 - Math.abs(v), 1.9)); g.push(x, y, z, 0, rx).grid(6, 6, (u, v) => { const X = q(u * 2 - 1), Z = q(v * 2 - 1); return [X * w / 2, h * Math.pow(Math.max(0, (1 - X ** 6) * (1 - Z ** 6)), 0.4), Z * d / 2]; }, c); g.quad([-w / 2, 0, -d / 2], [w / 2, 0, -d / 2], [w / 2, 0, d / 2], [-w / 2, 0, d / 2], COL.black).pop(); }; cj(0.48, 0.10, 0.50, -2.54, 0.05, 0.06, COL.black); cj(0.48, 0.09, 0.62, -2.16, -0.27, Math.PI / 2 - 0.22, COL.red); g.push(x, -2.16, -0.275, 0, -0.22).quad([0.24, -0.31, -0.005], [-0.24, -0.31, -0.005], [-0.24, 0.31, -0.005], [0.24, 0.31, -0.005], COL.steelD).pop(); if (i) g.bar([x - 0.2525, -2.42, -0.16], [x - 0.2525, -2.24, 0.16], 0.022, COL.steelD, 5); }
+    g.tube([[-1.0, -1.92, -0.34], [-1.0, -1.98, 0.10], [-0.94, -2.06, 0.44], [0.94, -2.06, 0.44], [1.0, -1.98, 0.10], [1.0, -1.92, -0.34]], 0.028, 7, COL.yellow); for (const x of [-0.5, 0.5]) { g.tube([[x, -2.06, 0.44], [x, -2.5, 0.60], [x, -2.98, 0.52]], 0.018, 6, COL.steel); g.box(0.62, 0.035, 0.07, x, -2.99, 0.52, COL.steel); } g.mat(K.NIEVE); cojin(g, 1.96, 0.05, 0.10, 0, -1.63, -0.40, 0, 5);
+    const k = new GeoB(); // cabina acristalada con la librea de las estaciones
+    k.tube([[0, 0.05, 0], [0, -0.7, 0], [0.0, -1.5, -0.06], [0, -2.1, 0]], 0.075, 8, COL.steelD); k.box(0.34, 0.34, 0.9, 0, 0.02, 0, COL.steelD); k.box(1.1, 0.10, 1.5, 0, -2.08, 0, COL.steelD); k.mat(K.LIBREA).hull(2.55, 2.55, 3.3, 0, -3.35, 0, COL.red, { rows: 18, seg: 32, e: 0.42, nose: 5, em: 0.10 }).mat(0); cojin(k, 1.9, 0.22, 2.6, 0, -2.16, 0, 0, 7); for (const s of [-1, 1]) { k.box(0.10, 0.55, 1.5, s * 1.32, -3.98, 0, COL.steelD); k.box(0.02, 2.0, 0.03, s * 1.275, -3.35, 0, COL.black); for (let i = 0; i < 4; i++) k.box(0.06, 1.55, 0.09, s * 1.38, -3.45, -0.55 + i * 0.36, [COL.blue, COL.yellow, COL.white, COL.green][i]); }
     const total = (cab) => this.lifts.filter((l) => l.cab === cab).reduce((s, l) => s + l.n, 0);
-    const im = propMaterial({ instanced: true, rough: 0.5, spec: 0.3, above: 9 }), dm = instDepth();
-    const make = (g, n) => { const m = new THREE.InstancedMesh(g, im, n), s = new THREE.InstancedMesh(g, dm, n); s.instanceMatrix = m.instanceMatrix; m.frustumCulled = s.frustumCulled = false; s.layers.set(SHADOW_LAYER); this.group.add(m, s); return m; };
-    this.chairs = make(c.build(), total(false)); this.cabins = make(k.build(), total(true));
+    const im = propMaterial({ instanced: true, rough: 0.5, spec: 0.3, above: 9, surf: true }), dm = instDepth();
+    const make = (g, n) => { const m = new THREE.InstancedMesh(g, im, n), s = new THREE.InstancedMesh(g, dm, n); s.instanceMatrix = m.instanceMatrix; m.frustumCulled = s.frustumCulled = false; s.layers.set(SHADOW_LAYER); this.group.add(m, s); m.userData.n = (c) => { m.count = s.count = c; m.visible = s.visible = c > 0; m.instanceMatrix.needsUpdate = true; }; return m; };
+    c.mat(0); for (const q of [c, g, k]) q.any = true;
+    this.chairs = make(c.build(), total(false)); this.chairsN = make(g.build(), 48); this.cabins = make(k.build(), total(true));
   }
 
   /** Plano de pistas dibujado a partir de la propia montaña. */
@@ -247,10 +262,11 @@ export class Props {
     return this._rg.has(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
   }
 
-  /** Donde no crecen matas: casas, estaciones, plaza y trazado de las rutas. */
+  /** Donde no crecen matas: casas, calles, estaciones, plaza y trazado de las rutas. */
   ocupado(x, z) {
     if (!this._oc) { const o = (this._oc = new Set()), W = this.hf.world, put = (a, b, r) => { for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) o.add((Math.floor(a / 9) + i) * 4096 + Math.floor(b / 9) + j); }; for (const h of W.houses) put(h.x ?? h[0], h.z ?? h[1], 1); for (const l of W.lifts) { put(...l.from, 2); put(...l.to, 2); } }
-    return Math.hypot(x + 112, z - 2104) < 74 || this._nearRoute(x, z) || this._oc.has(Math.floor(x / 9) * 4096 + Math.floor(z / 9));
+    if (!this._ca) { const o = (this._ca = new Set()); for (const c of CALLES) for (const [a, b] of curva(c, 2)) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) o.add((Math.floor(a / 3.5) + i) * 8192 + Math.floor(b / 3.5) + j); }
+    return Math.hypot(x + 112, z - 2104) < 74 || this._ca.has(Math.floor(x / 3.5) * 8192 + Math.floor(z / 3.5)) || this._nearRoute(x, z) || this._oc.has(Math.floor(x / 9) * 4096 + Math.floor(z / 9));
   }
 
   _balloons() {
@@ -322,16 +338,16 @@ export class Props {
 
   update(time, cam) {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), e = new THREE.Euler();
-    let ic = 0, ik = 0;
+    let ic = 0, ik = 0, ig = 0;
     for (const l of this.lifts) for (let i = 0; i < l.n; i++) {
       const T = l.L * 2, d = (((i / l.n) * T + time * (l.cab ? 7 : 3.2)) % T), up = d < l.L, sd = up ? 1 : -1, t = up ? d : T - d;
       const x = l.x0 + Math.sin(l.a) * t + Math.cos(l.a) * l.off * sd, z = l.z0 + Math.cos(l.a) * t - Math.sin(l.a) * l.off * sd;
       e.set(Math.sin(time * 1.1 + i) * 0.03, l.a + (up ? 0 : Math.PI), 0); m.compose(p.set(x, l.cable(t), z), q.setFromEuler(e), s);
-      l.cab ? this.cabins.setMatrixAt(ik++, m) : this.chairs.setMatrixAt(ic++, m);
+      if (l.cab) this.cabins.setMatrixAt(ik++, m); else if (cam && ig < 48 && this.rockNear > 0 && Math.hypot(p.x - cam.x, p.y - cam.y, p.z - cam.z) < 85) this.chairsN.setMatrixAt(ig++, m); else this.chairs.setMatrixAt(ic++, m);
     }
-    this.chairs.instanceMatrix.needsUpdate = this.cabins.instanceMatrix.needsUpdate = true;
+    this.chairs.userData.n(ic); this.chairsN.userData.n(ig); this.cabins.userData.n(ik);
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.mesh.position.y = b.y + Math.sin(w) * 1.6; b.mesh.rotation.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015); }
-    if (cam) this.villageFine.visible = Math.hypot(cam.x + 150, cam.z - 2110) < 640;
+    if (cam) for (const m of this.pueblo) { const u = m.userData; m.visible = Math.hypot(cam.x - u.x, cam.z - u.z) < (this.rockNear > 0 ? u.lejos : u.baja); }
     if (cam) for (const [a, b, hi, lo] of this.rockMeshes) { const d = Math.hypot(a.userData.c.x - cam.x, a.userData.c.z - cam.z), g = d < this.rockNear ? hi : lo; a.visible = d < 1150; b.visible = d < 620; if (a.geometry !== g) a.geometry = b.geometry = g; }
     void depthMaterial;
   }
