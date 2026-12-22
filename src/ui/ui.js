@@ -60,7 +60,7 @@ export class UI {
   crash(why) { this.toast({ árbol: 'Contra un árbol', roca: 'Demasiada roca', casa: 'Contra una casa', impacto: 'Demasiado fuerte', alud: 'Sepultado', choque: 'Choque' }[why] || 'Caída', 'warn'); const k = this.G.save.d; if (k.falls < 4 && this.G.input.device !== 'touch') setTimeout(() => this.tip(`${key('rewind', this.G.input.device)} Mantén para rebobinar y evitar la caída.`, 5), 500); }
   trick(t, d) { this.hud.trick(t, d); }
   sportBig(id) { this.e.dep.innerHTML = `${icon(id)}<b>${SPORTS[id].name}</b>`; pulse(this.e.dep, 'on'); }
-  sport(id, auto) { if (!auto && !this.G.run) this.sportBig(id); if (!this.seen) this.seen = {}; if (!this.seen[id] && TIPS[id]) { this.seen[id] = 1; const u = this.G.save.d.tut; if ((u[id] || 0) < 2) { u[id] = (u[id] || 0) + 1; const D = this.G.input.device; setTimeout(() => this.tip(TIPS[id](D), 7), 900); } } }
+  sport(id, auto) { if (!auto && !this.G.run) this.sportBig(id); if (!this.seen) this.seen = {}; if (!this.seen[id] && TIPS[id]) { this.seen[id] = 1; const u = this.G.save.d.tut; if ((u[id] || 0) < 2) { u[id] = (u[id] || 0) + 1; const D = this.G.input.device; const r = this.G.player.r; setTimeout(() => { if (r.sport === id) this.tips.unshift({ h: TIPS[id](D), t: 7, done: () => r.sport !== id }); }, 900); } } }
 
   // ----- Rueda de deportes
   _wheel() {
@@ -101,6 +101,6 @@ export class UI {
   }
 }
 const TIPS = {
-  wing: (d) => `${key('brake', d)} levanta el morro, ${key('fwd', d)} pica para ganar velocidad. ${key('use', d)} abre el parapente.`, rocket: (d) => `${key('boost', d)} enciende los motores. El combustible vuelve solo si sueltas.`, para: (d) => `${key('brake', d)} frena. Tira a fondo justo antes de tocar la nieve.`, speed: (d) => `${key('brake', d)} despega de la nieve, ${key('fwd', d)} te vuelve a pegar a ella.`,
+  wing: (d) => `${key('brake', d)} levanta el morro, ${key('fwd', d)} pica para ganar velocidad. ${d === 'touch' ? 'Para frenar, toca «Abrir el parapente».' : `${key('use', d)} abre el parapente.`}`, rocket: (d) => `${d === 'touch' ? '<kbd>Gas</kbd>' : key('boost', d)} enciende los motores. El combustible vuelve solo si sueltas.`, para: (d) => `${key('brake', d)} frena. Tira a fondo justo antes de tocar la nieve.`, speed: (d) => `${key('brake', d)} despega de la nieve, ${key('fwd', d)} te vuelve a pegar a ella.`,
   sled: () => 'El trineo pesa: entra pronto en las curvas y usa todo el ancho.', moto: (d) => `${key('fwd', d)} es el gas. Puede subir casi cualquier cuesta.`, bike: () => 'Pedalea en llano y no frenes de golpe en el hielo.', board: (d) => `${key('jump', d)} con carga llega más alto que con esquís.`,
 };

@@ -224,7 +224,9 @@ export class Game {
 
   /** Acción contextual de la tecla Usar. */
   _context() {
-    const r = this.player.r, p = r.p; this.ctx = null; if (this.state !== 'free' || r.mode === 'crash') return;
+    const r = this.player.r, p = r.p, R = this.run; this.ctx = null; if (r.mode === 'crash') return;
+    if (R?.state === 'go' && this.state === 'event' && ['prox', 'land'].includes(R.ev.type) && r.mode === 'fly' && r.sport === 'wing') this.ctx = { k: 'para', text: 'Abrir el parapente' }; // en los vuelos de evento también hace falta el botón: con el dedo no hay otra manera
+    if (this.state !== 'free') return;
     if (r.mode !== 'fly') {
       let best = 30, ev = null; for (const e of EVENTS) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < best && Math.abs(p.y - e.y) < 40) { best = d; ev = e; } }
       if (ev && !this.unlocked(ev)) { if (this.lockEv !== ev) { this.lockEv = ev; this.lockT = this.t; } if (best > 14 || this.t - this.lockT > 4) ev = null; } else this.lockEv = null;
@@ -234,8 +236,7 @@ export class Game {
     if (r.mode === 'air' && r.S.kind === 'snow' && r.pred.T > 1.7 && r.airT > 0.25) this.ctx = { k: 'wing', text: 'Abrir el traje aéreo' }; else if (r.mode === 'fly' && (r.sport === 'wing' || r.sport === 'rocket')) this.ctx = { k: 'para', text: 'Abrir el parapente', soft: r.agl > 160 }; else if (r.mode === 'fly' && r.sport === 'para') this.ctx = { k: 'cut', text: 'Soltar la vela', soft: true }; else if (r.sport === 'foot') this.ctx = { k: 'gear', text: `Ponerse ${SPORTS[SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'].name.toLowerCase()}`, soft: true };
   }
   _use() {
-    const c = this.ctx, r = this.player.r; if (this.run) { // en los vuelos de evento también se puede abrir el parapente
-      if (r.mode === 'fly' && r.sport === 'wing' && ['prox', 'land'].includes(this.ev.type)) r.setSport('para'); return; }
+    const c = this.ctx, r = this.player.r; if (this.run) { if (c?.k === 'para') r.setSport('para'); return; }
     if (!c) return; if (c.k === 'ev') this.startEvent(c.ev.id); else if (c.k === 'wing') r.setSport('wing'); else if (c.k === 'para') r.setSport('para'); else if (c.k === 'cut') r.setSport('wing'); else if (c.k === 'gear') r.setSport(SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); else if (c.k === 'lift') { this.flash(); const [x, z] = c.to, gx = this.hf.base(x + 8, z) - this.hf.base(x - 8, z), gz = this.hf.base(x, z + 8) - this.hf.base(x, z - 8); let bx = x, bz = z; const a = Math.atan2(-gx, -gz); bx += Math.sin(a) * 12; bz += Math.cos(a) * 12; r.place(bx, bz, a, 0); this.clearRewind(); this.settle(); this.cam.cut(); this.zoomIn(60); this.audio.sting('sitio'); }
   }
 
@@ -260,7 +261,7 @@ export class Game {
   _world(dt) {
     const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.disc -= dt;
     if (this.disc < 0) { this.disc = 0.3; if (!this.run) for (const id in this.spots) { const s = this.spots[id]; if (!this.save.d.places.includes(id) && Math.hypot(s.px - p.x, s.pz - p.z) < s.r && (!s.balloon || Math.abs(p.y - s.y) < 90)) this.discover(id); } if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 3880 && r.mode !== 'crash') this.safe = [p.x, p.z, r.yaw]; }
-    if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast('Aquí acaba el forfait: de vuelta al valle'); if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, p.y + 20); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); if (this.run) this.player.hint = this.run.hint = -1; }
+    if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast(this.run ? 'Aquí acaba el forfait: de vuelta al recorrido' : 'Aquí acaba el forfait: de vuelta al valle'); if (this.run?.back && this.run.state === 'go') this.run.back(); else if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, Math.max(p.y + 20, this.hf.base(s[0], s[1]) + 120)); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); if (this.run) this.player.hint = this.run.hint = -1; }
     // El tiempo cambia despacio en el modo libre.
     if (!this.run) { this.wx -= dt; if (this.wx < 0) { this.wx = 150 + Math.random() * 170; const k = Math.random(); this.light.setWeather(k < 0.5 ? 'despejado' : k < 0.7 ? 'nubes' : k < 0.85 ? 'mar' : k < 0.96 ? 'nevada' : 'ventisca'); } }
     // Noche corta: de madrugada el reloj corre más.

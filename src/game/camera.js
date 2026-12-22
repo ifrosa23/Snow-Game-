@@ -11,7 +11,7 @@ export class Camera {
   constructor(cam, world) {
     this.c = cam; this.W = world; this.pos = V(); this.look = V(); this.yaw = 0; this.pitch = 0; this.dist = 5; this.fov = 62; this.roll = 0;
     this.mode = 0; // 0 cerca, 1 lejos, 2 primera persona
-    this.az = 0; this.el = 0; this.idle = 9; this.zoomK = 1; this.shake = 0; this.kick = 0; this.t = 0; this.back = false; this.ready = false; this.lag = V(); this.shakeK = 1; this.orbit = null; this.up = 1.5; this.slowT = 0;
+    this.az = 0; this.el = 0; this.idle = 9; this.zoomK = 1; this.shake = 0; this.kick = 0; this.t = 0; this.back = false; this.ready = false; this.lag = V(); this.shakeK = 1; this.orbit = null; this.up = 1.5; this.slowT = 0; this.lift = 0; this.pull = 1;
   }
   cut() { this.ready = false; this.az = this.el = 0; }
   bump(k) { this.shake = Math.min(1.4, this.shake + k); this.kick = Math.min(1, this.kick + k * 0.6); }
@@ -93,7 +93,9 @@ export class Camera {
     this.accel = damp(this.accel || 0, clamp(r.accel * 0.05, -0.7, 0.9), 3, dt);
     const pos = u.copy(t).add(d).addScaledVector(a.copy(v).multiplyScalar(1 / Math.max(sp, 6)), -this.accel);
     if (back && !fly) pos.y = Math.min(pos.y, Math.max(pos.y - 5, this.W.hf.base(pos.x, pos.z) + 1.5)); // mirada atrás desde abajo: se ve lo que viene por la ladera
-    const up = this._clear(pos, t, fly ? 1.2 : 0.75);
+    // Al pie de un cortado la cámara cae dentro de la pared: se acerca al jugador en vez de subirse a lo alto.
+    const mn = fly ? 1.2 : 0.75; let f = 1, up = this._clear(pos, t, mn); if (up > 1 + this.dist * 1.7) { a.copy(pos).sub(t); for (const k of [0.75, 0.55, 0.4, 0.28]) { f = k; up = this._clear(u.copy(t).addScaledVector(a, k), t, mn); if (up < 1 + this.dist * 1.7 * k) break; } } else a.copy(pos).sub(t);
+    this.pull = this.ready && f > this.pull ? damp(this.pull, f, 2.5, dt) : f; if (this.pull < 0.995) { pos.copy(t).addScaledVector(a, this.pull); up = this._clear(pos, t, mn); }
     this.lift = this.ready ? damp(this.lift, up, up > this.lift ? 16 : 3, dt) : up; pos.y += this.lift;
     const g = this._floor(pos.x, pos.z, 0.6); if (pos.y < g) pos.y = g;
     this.pos.copy(pos); this.look.copy(b);
