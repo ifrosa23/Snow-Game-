@@ -29,6 +29,8 @@ export class Ambient {
     const c = this.G.player.r.p, d = Math.hypot(b.r.p.x - c.x, b.r.p.z - c.z); b.d = d;
     if (b.drv.s > b.line.t.length - 25 || d > 1100) { b.far += dt; if (b.far > 0.5 && (d > 120 || b.far > 14)) { this._put(b); return; } b.r.in.fwd = -1; b.r.in.steer = 0; return; }
     if (b.rest > 0) { b.rest -= dt; b.r.in.fwd = -1; b.r.in.steer = b.r.speed > 1 ? 0.4 : 0; return; }
+    // Rodea al jugador con holgura en vez de rozarlo.
+    if (d < 70) { const e = b.r, x = c.x - e.p.x, z = c.z - e.p.z, sy = Math.sin(e.yaw), cy = Math.cos(e.yaw), side = z * sy - x * cy; if (x * sy + z * cy > -3 && Math.abs(side) < 7) b.drv.dodge = clamp(b.drv.dodge + (side >= 0 ? -16 : 16) * dt, -9, 9); }
     b.drv.drive(b.r, dt); if (b.r.speed > 9 + b.skill * 14) b.r.in.fwd = Math.min(b.r.in.fwd, 0);
   }
   /** Público a ambos lados del trazado alrededor de s. */

@@ -114,7 +114,7 @@ export class Hud {
     if (G.binoc) { const s = G.spy; show(E.spy, true); txt(E.spy.firstElementChild, s ? `${s[1].name} · ${dist(s[2])}` : 'Busca sitios nuevos con el ratón'); cls(E.spy, 'on', !!s); } else show(E.spy, false);
     if (this.slow <= 0) {
       this.slow = 0.24; const s = G.save, L = Save.levelOf(s.d.xp); if (!R) {
-        let near = null, bd = 520; for (const id in G.spots) { const o = G.spots[id], d = Math.hypot(o.px - r.p.x, o.pz - r.p.z); if (d < bd && !o.balloon) { bd = d; near = o; } } txt(E.sitio, near ? near.name : 'Valle de Valdenieve'); const h = G.light.hour; txt(E.hora, `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`); txt(E.tiempo, WEATHER[G.light.weather] || ''); txt(E.est, s.stars); txt(E.niv, L.n); sty(E.xp, '--k', L.k.toFixed(3));
+        let near = null, bd = 520; for (const id in G.spots) { const o = G.spots[id], d = Math.min(Math.hypot(o.px - r.p.x, o.pz - r.p.z), Math.hypot(o.x - r.p.x, o.z - r.p.z)); if (d < bd && !o.balloon) { bd = d; near = o; } } txt(E.sitio, near ? near.name : 'Valle de Valdenieve'); const h = G.light.hour; txt(E.hora, `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`); txt(E.tiempo, WEATHER[G.light.weather] || ''); txt(E.est, s.stars); txt(E.niv, L.n); sty(E.xp, '--k', L.k.toFixed(3));
       }
     }
   }

@@ -261,7 +261,8 @@ export class Forest {
         float e = clamp(normalize(f).y, -0.9, 0.9);
         vec3 up = normalize(vec3(-h.x * e * 0.75, 1.0, -h.z * e * 0.75));
         float fl = aR.x > 0.5 ? -1.0 : 1.0;
-        vec3 p = b + (r * position.x * fl + up * position.y) * aP.w;
+        ${shadow ? 'const float en = 0.0;' : 'float en = smoothstep(260.0, 1300.0, vD);'} // de lejos engordan un poco: la copa pierde ramas finas al encoger
+        vec3 p = b + (r * position.x * fl * (1.0 + 0.62 * en) + up * position.y * (1.0 + 0.22 * en)) * aP.w;
         vW = p; vF = h; vN = r * (position.x * fl * 3.2); vH = position.y * aP.w; vT = fract(aR.x * 7.31);
         vUv = vec2((aR.y + position.x / 0.54 + 0.5) / 3.0, (position.y + 0.04) / 1.08);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);

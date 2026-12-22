@@ -154,11 +154,14 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float glit = 1.0 - groom * 0.35, spec = 0.05;
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve
-  float rock = 0.0, mr = m.r * (1.0 - groom); mr = sat(mr + wf * 0.42 * smoothstep(0.62, 1.05, stp + (nzA.b - 0.5) * 0.5) * (1.0 - groom));
+  // A kilómetros la decisión roca o nieve se toma a escala de pared, no de repisa: caras enteras y corredores en vez de motas.
+  float rock = 0.0, mr = m.r * (1.0 - groom), lf = smoothstep(450.0, 1900.0, d) * (1.0 - gFar); vec2 SL = S;
+  if (lf > 0.0) { vec2 uvL = wp.xz / 8192.0 + 0.5; mr = mix(mr, sat(textureLod(uMaskT, uvL, 3.0).r * 1.15) * (1.0 - groom), lf); SL = mix(S, textureLod(uSlopeT, uvL, 3.0).rg, lf); }
+  mr = sat(mr + wf * 0.42 * smoothstep(0.62, 1.05, stp + (nzA.b - 0.5) * 0.5) * (1.0 - groom));
   if (mr > 0.04) {
     // La cara de los bloques cambia la orientación de base.
     vec2 cs = (t1.ba * 2.0 - 1.0) * 4.0 * mr * (1.0 - smoothstep(500.0, 1400.0, d));
-    vec3 nc = normalize(vec3(-S.x - cs.x, 1.0, -S.y - cs.y));
+    vec3 nc = normalize(vec3(-S.x - cs.x, 1.0, -S.y - cs.y)), nl = lf > 0.0 ? normalize(vec3(-SL.x - cs.x, 1.0, -SL.y - cs.y)) : nc;
     vec3 w = pow(abs(nb), vec3(5.0)); w /= w.x + w.y + w.z;
     vec4 r2 = rockTri(wp, w, dx, dy, 0.027), r3 = rockTri(wp.zxy * vec3(1.0, 0.8, 1.0) + 31.0, w, dx.zxy, dy.zxy, 0.0071);
     float n1 = 1.0 - smoothstep(60.0, 260.0, d), n2 = 1.0 - smoothstep(250.0, 2400.0, d);
@@ -175,6 +178,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec2 wl = vec2(0.0065, 0.034), wc = vec2(0.0140, 0.0030); float bend = nzA.g * 0.55 + r3.a * 0.10;
     float ledge = textureGrad(uNoiseT, wp.zy * wl + vec2(0.0, bend), dx.zy * wl, dy.zy * wl).r * q.x + textureGrad(uNoiseT, wp.xy * wl + vec2(0.31, bend), dx.xy * wl, dy.xy * wl).r * q.y;
     float chute = textureGrad(uNoiseT, wp.zy * wc + vec2(bend * 0.6, 0.0), dx.zy * wc, dy.zy * wc).r * q.x + textureGrad(uNoiseT, wp.xy * wc + vec2(bend * 0.6, 0.47), dx.xy * wc, dy.xy * wc).r * q.y;
+    if (lf > 0.0) { vec2 wg = vec2(0.0046, 0.0011); float cl = textureGrad(uNoiseT, wp.zy * wg + vec2(bend * 0.5, 0.21), dx.zy * wg, dy.zy * wg).r * q.x + textureGrad(uNoiseT, wp.xy * wg + vec2(bend * 0.5, 0.73), dx.xy * wg, dy.xy * wg).r * q.y; chute = mix(chute, 0.5 + (cl - 0.5) * 2.1 + (chute - 0.5) * 0.35, lf); ledge = mix(ledge, 0.5 + (ledge - 0.5) * 0.30, lf); }
     float wd = smoothstep(150.0, 2600.0, d), mid = smoothstep(60.0, 420.0, d); // de lejos los umbrales se ablandan para no motear
     hgt = mix(hgt, 0.5 + (hgt - 0.5) * 0.42, mid) + ((ledge - 0.5) * 0.42 - (chute - 0.5) * 0.34) * (1.0 - 0.6 * gFar);
     rock = smoothstep(0.47 - 0.10 * wd, 0.60 + 0.10 * wd, mr * 1.05 + (hgt - 0.52) * 1.6);
@@ -193,7 +197,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec3 nr = normalize(nc - tx * rs.x - tz * rs.y);
     // Nieve en repisas y restos helados pegados a la pared.
     vec2 ds = (r2.rg * 2.0 - 1.0) * 0.55 * n2 * (1.0 - 0.6 * mid) + (r3.rg * 2.0 - 1.0) * (0.35 + 0.45 * n2) * (1.0 - 0.6 * gFar) + (r1.rg * 2.0 - 1.0) * 0.30 * n1;
-    float dust = smoothstep(0.64 - 0.13 * wd, 0.74 + 0.10 * wd, normalize(nc - tx * ds.x - tz * ds.y).y + ((0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + (nzB.r - 0.5) * 0.16 * (1.0 - mid));
+    float dust = smoothstep(0.64 - 0.13 * wd, 0.74 + 0.10 * wd, normalize(nl - tx * ds.x - tz * ds.y).y + ((0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + (nzB.r - 0.5) * 0.16 * (1.0 - mid));
     rc = mix(rc, vec3(0.585, 0.605, 0.64), dust);
     alb = mix(alb, rc, rock);
     n = normalize(mix(n, normalize(mix(nr, vec3(0.0, 1.0, 0.0), dust * 0.35)), rock));
@@ -222,8 +226,8 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   if (far > 0.0) {
     vec2 q = wp.xz; // copas sueltas: grano de ~9 m que se funde al alejarse
     float a1 = texture(uNoiseT, q * 0.0071).b, a2 = texture(uNoiseT, q.yx * 0.0193).b, a3 = texture(uNoiseT, q * 0.0013).g;
-    float ft = 1.0 - 0.75 * smoothstep(2200.0, 7000.0, d), g = 0.5 + (a1 * 0.5 + a2 * 0.5 - 0.5) * ft, cov = smoothstep(0.30, 0.56, m.b * 1.5 - (g - 0.5) * 1.5 - (a3 - 0.5) * 0.5);
-    vec3 fc = mix(vec3(0.024, 0.036, 0.036), vec3(0.135, 0.155, 0.170), smoothstep(0.42, 0.80, g + (a3 - 0.5) * 0.35));
+    float ft = 1.0 - 0.60 * smoothstep(2200.0, 7000.0, d), g = 0.5 + (a1 * 0.5 + a2 * 0.5 - 0.5) * ft, a4 = texture(uNoiseT, q.yx * 0.0034 + 0.2).b, edge = 1.0 - smoothstep(0.45, 0.95, m.b), cov = smoothstep(0.36, 0.56, m.b * 1.45 - (g - 0.5) * mix(1.5, 2.6, edge) - (a3 - 0.5) * 0.7 - (a4 - 0.5) * 1.5 * edge);
+    vec3 fc = mix(vec3(0.034, 0.048, 0.044), vec3(0.200, 0.222, 0.228), smoothstep(0.40, 0.82, g + (a3 - 0.5) * 0.35));
     alb = mix(alb, fc, far * cov);
     n = normalize(mix(n, normalize(n + vec3((a1 - 0.5) * 1.6, 0.0, (a2 - 0.5) * 1.6) * ft), far * cov));
     ao *= 1.0 - 0.30 * far * cov * smoothstep(0.62, 0.36, g);
@@ -234,6 +238,8 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float sun = mountainSun(wp.xz, gAbove);
   float ndl = dot(n, uSunDir), nbl = dot(nb, uSunDir);
   if (sun > 0.001 && d < 420.0) sun *= castShadow(wp, nb);
+  // Más allá de las sombras dibujadas, el suelo del bosque queda en la penumbra media que darían los árboles.
+  if (m.b > 0.02) { float fz = smoothstep(260.0, 640.0, d) * (1.0 - far); sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
   sun *= smoothstep(-0.08, 0.10, nbl);
   float dif = sat((ndl + 0.10) / 1.10);
   dif = mix(dif * mix(0.66, 1.0, dif), sat(ndl), rock);
@@ -245,21 +251,27 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   c += uSunCol * sun * back * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.24 * glit;
   if (spec > 0.06) {
     vec3 R = reflect(-V, n);
+    R.xz += (nzB.gb - 0.5) * 0.045 + (nzA.rb - 0.5) * 0.03; // el hielo ondula un poco: no es un espejo
     float fr = 0.04 + 0.96 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
     vec3 rf = skyBase(normalize(vec3(R.x, abs(R.y), R.z)));
 #if HQ
-    // Reflejo de verdad: el rayo rebotado avanza sobre el mapa de alturas hasta dar con la montaña.
+    // Reflejo de verdad: el rayo rebotado avanza sobre el mapa de alturas hasta dar con la montaña. Si solo la roza, el borde se difumina.
     if (spec * fr > 0.02) {
-      vec3 rd = normalize(vec3(R.x, max(R.y, 0.012), R.z)); float t = 12.0, tp = 0.0, gp = 1.0;
+      vec3 rd = normalize(vec3(R.x, max(R.y, 0.012), R.z)); float t = 12.0, tp = 0.0, gp = 1.0, roz = 1.0, tq = 0.0;
       for (int i = 0; i < 15; i++) {
-        vec3 q = wp + rd * t; if (max(abs(q.x), abs(q.z)) > 4080.0) break; float gh = q.y - altT(q.xz);
+        vec3 q = wp + rd * t; if (max(abs(q.x), abs(q.z)) > 4080.0) break; float ah = altT(q.xz), gh = q.y - ah;
         if (gh < 0.0) {
           for (int k = 0; k < 5; k++) { float tm = mix(tp, t, 0.5), gm = wp.y + rd.y * tm - altT(wp.xz + rd.xz * tm); if (gm < 0.0) { t = tm; gh = gm; } else { tp = tm; gp = gm; } } // afina el choque por mitades
-          t = mix(tp, t, gp / (gp - gh)); q = wp + rd * t; vec2 uv = q.xz / 8192.0 + 0.5; vec2 sq = textureLod(uSlopeT, uv, 1.0).rg; vec4 mq = textureLod(uMaskT, uv, 1.0); vec3 nq = normalize(vec3(-sq.x, 1.0, -sq.y));
-          vec3 aq = mix(mix(vec3(0.60, 0.63, 0.68), vec3(0.12, 0.115, 0.11), smoothstep(0.35, 0.75, mq.r)), vec3(0.030, 0.045, 0.045), sat(mq.b * 1.4) * 0.85);
-          rf = applyFog(aq * (uSunCol * sat(dot(nq, uSunDir)) * mountainSun(q.xz, 2.0) + ambient(nq, 0.9)), wp + rd * t * 0.8); break;
+          tq = mix(tp, t, gp / (gp - gh)); roz = 0.0; break;
         }
+        if (ah > wp.y + 3.0 && gh / t < roz) { roz = gh / t; tq = t; }
         tp = t; gp = gh; t *= 1.46;
+      }
+      float kr = 1.0 - smoothstep(0.0, 0.075, roz);
+      if (kr > 0.0) {
+        vec3 q = wp + rd * tq; vec2 uv = q.xz / 8192.0 + 0.5; vec2 sq = textureLod(uSlopeT, uv, 1.0).rg; vec4 mq = textureLod(uMaskT, uv, 1.0); vec3 nq = normalize(vec3(-sq.x, 1.0, -sq.y));
+        vec3 aq = mix(mix(vec3(0.60, 0.63, 0.68), vec3(0.12, 0.115, 0.11), smoothstep(0.35, 0.75, mq.r)), vec3(0.030, 0.045, 0.045), sat(mq.b * 1.4) * 0.85);
+        rf = mix(rf, applyFog(aq * (uSunCol * sat(dot(nq, uSunDir)) * mountainSun(q.xz, 2.0) + ambient(nq, 0.9)), wp + rd * tq * 0.8), kr);
       }
     }
 #endif
@@ -270,7 +282,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   }
   // Nieve que el viento arrastra a ras de suelo, en hilos largos que serpentean.
   if (d < 260.0) {
-    float kw = max(uDrift.z, 0.30 * smoothstep(2350.0, 3000.0, wp.y) * step(0.001, uDrift.z)) * (1.0 - smoothstep(110.0, 260.0, d)) * smoothstep(1.5, 9.0, d);
+    float kw = max(uDrift.z, 0.30 * smoothstep(2350.0, 3000.0, wp.y) * step(0.001, uDrift.z)) * (1.0 - smoothstep(110.0, 260.0, d)) * smoothstep(1.5, 9.0, d) * smoothstep(0.66, 0.86, nb.y);
     if (kw > 0.01) {
       vec2 q = vec2(dot(wp.xz, uDrift.xy), wp.z * uDrift.x - wp.x * uDrift.y); q.y += (texture(uNoiseT, vec2(q.x - uDrift.w * 0.7, q.y) * vec2(0.0034, 0.0075)).b - 0.5) * 8.0;
       float a = texture(uNoiseT, vec2((q.x - uDrift.w * 1.5) * 0.0105, q.y * 0.082)).g, b = texture(uNoiseT, vec2((q.x - uDrift.w * 1.15) * 0.0041, q.y * 0.019 + 0.4)).r, h = smoothstep(0.50, 0.80, a * 0.62 + b * 0.46) * kw;

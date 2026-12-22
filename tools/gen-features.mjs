@@ -170,10 +170,11 @@ const rock = new Float32Array(M), trees = new Float32Array(M);
 // Los taludes de las pistas guardan nieve: sin esto quedan ribeteados de piedra.
 const calm = new Float32Array(M).fill(1);
 for (const p of pistes) { const { cells, D } = near(p.pts, p.w / 2 + 64); for (const k of cells) calm[k] = Math.min(calm[k], 0.06 + 0.94 * smooth(p.w / 2 + 26, p.w / 2 + 64, D[k])); }
+for (const r of ROUTES) { const w = (r.w || 26) / 2, { cells, D } = near(routes[r.id], w + 78); for (const k of cells) calm[k] = Math.min(calm[k], lerp(1, 0.08 + 0.92 * smooth(w + 40, w + 78, D[k]), 1 - smooth(1880, 2180, h[k]))); }
 const clear = new Float32Array(M).fill(1);
-const carve = (line, r0, r1) => { const { cells, D } = near(line, r1); for (const k of cells) clear[k] = Math.min(clear[k], smooth(r0, r1, D[k])); };
-for (const p of pistes) carve(p.pts, p.w / 2 + 3, p.w / 2 + 12);
-for (const id in routes) carve(routes[id], 11, 22);
+const carve = (line, r0, r1, irr = 0) => { const { cells, D } = near(line, r1 + irr); for (const k of cells) clear[k] = Math.min(clear[k], smooth(r0, r1, D[k] + (irr ? irr * Math.min(0, n1.fbm(toWorld(k % N) / 34, toWorld((k / N) | 0) / 34, 3) * 2) : 0))); };
+for (const p of pistes) carve(p.pts, p.w / 2 + 5, p.w / 2 + 14, 9);
+for (const id in routes) carve(routes[id], 16, 27, 11); // margen de sobra y orilla irregular
 for (const l of LIFTS) carve(resample([l.from, l.to], 10), 9, 15);
 carve(parkLine, PARK.width / 2 + 6, PARK.width / 2 + 20);
 for (const s of SITES) {
@@ -181,16 +182,41 @@ for (const s of SITES) {
   for (let j = Math.floor(toCell(s.z - R)); j < toCell(s.z + R); j++) for (let i = Math.floor(toCell(s.x - R)); i < toCell(s.x + R); i++)
     clear[j * N + i] = Math.min(clear[j * N + i], smooth(s.r * 0.98, R, Math.hypot(toWorld(i) - s.x, toWorld(j) - s.z) + s.r * 0.35 * n1.fbm(toWorld(i) / 110, toWorld(j) / 110, 3)));
 }
+// Canales de alud: bajan de las palas altas por las vaguadas y dejan calles abiertas en el bosque.
+{
+  const B = blur(h, N, 5), W = blur(h, N, 15), BH = sampler(B), WH = sampler(W), R = rng(4242), heads = [], q = 10;
+  const grad = (x, z) => [(BH(x + q, z) - BH(x - q, z)) / (2 * q), (BH(x, z + q) - BH(x, z - q)) / (2 * q)];
+  for (let a = 0; a < 60000 && heads.length < 130; a++) {
+    let x = (R() - 0.5) * 7900, z = (R() - 0.5) * 7900, y = BH(x, z); if (y < 1930 || y > 2230 || WH(x, z) - y < 1.6) continue;
+    let [gx, gz] = grad(x, z), g = Math.hypot(gx, gz); if (g < 0.5 || g > 1.15 || heads.some((p) => Math.hypot(p[0] - x, p[1] - z) < 190)) continue;
+    const line = [[x, z]]; let dx = -gx / g, dz = -gz / g, flat = 0;
+    while (line.length < 170 && flat < 9) {
+      [gx, gz] = grad(x, z); g = Math.hypot(gx, gz) || 1; dx = dx * 0.45 - (gx / g) * 0.55; dz = dz * 0.45 - (gz / g) * 0.55; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; x += dx * 8; z += dz * 8; y = BH(x, z);
+      if (Math.abs(x) > 4040 || Math.abs(z) > 4040 || y < 1090) break; flat = g < 0.24 ? flat + 1 : 0; line.push([x, z]);
+    }
+    if (line.length < 34) continue; heads.push(line[0]); const w0 = 7 + R() * 9, nn = near(line, 62), L = line.length - 1;
+    for (const k of nn.cells) { const X = toWorld(k % N), Z = toWorld((k / N) | 0), t = nn.S[k] / L, w = w0 * (0.7 + 0.5 * n1.fbm(X / 90, Z / 90, 2)) + 12 * smooth(0.72, 0.95, t); clear[k] = Math.min(clear[k], smooth(w, w + 10, nn.D[k] + 9 * n2.fbm(X / 24, Z / 24, 3))); }
+  }
+  log('canales de alud', heads.length);
+}
+const SB = blur(h, N, 1.8), slB = (k) => Math.hypot(SB[k + 1] - SB[k - 1], SB[k + N] - SB[k - N]) / (2 * CELL);
 for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
-  const k = j * N + i, x = toWorld(i), z = toWorld(j), sl = slopeAt(k), y = h[k];
+  const k = j * N + i, x = toWorld(i), z = toWorld(j), sl = slopeAt(k), y = h[k], high = smooth(1900, 2350, y);
   const jag = 0.35 * n2.fbm(x / 28, z / 28, 3) + 0.18 * n3.n(x / 9, z / 9);
-  rock[k] = clamp(Math.max(1 - smooth(0.25, 1.5, depth[k] + jag), smooth(0.80, 1.18, sl + jag * 0.5) * (1 - routeW[k]) * calm[k]), 0, 1) * (1 - groomed[k]) * lerp(smooth(0.26, 0.48, sl), 1, smooth(2050, 2500, y)); // en lo llano y bajo la nieve lo tapa todo
-  // Bosque: hasta ~2050 m, a claros, se abre con la altura.
-  const line = 1990 + 110 * n1.fbm(x / 420, z / 420, 3);
-  const hi = 1 - smooth(line - 330, line, y);
-  const patch = smooth(-0.32, 0.12, n2.fbm(x / 260 + 11, z / 260, 4) + 0.25 * hi);
-  const glade = smooth(-0.55, -0.3, n3.fbm(x / 95, z / 95, 3));
-  let t = hi * patch * glade * (1 - smooth(0.72, 0.95, sl)) * clear[k] * (1 - rock[k]);
+  rock[k] = clamp(Math.max(1 - smooth(0.25, 1.5, depth[k] + jag), smooth(0.80, 1.18, sl + jag * 0.5) * (1 - routeW[k])) * calm[k], 0, 1) * (1 - groomed[k]) * lerp(smooth(0.62, 0.98, slB(k) + jag * 0.3), 1, high); // en lo llano y bajo la nieve lo tapa todo
+}
+// La piedra se agrupa en paredes enteras y los neveros quedan limpios: sin esto, de lejos la montaña parece moteada.
+{
+  const R = blur(rock, N, 8);
+  for (let k = 0; k < M; k++) { if (!(R[k] > 0.001)) continue; const x = toWorld(k % N), z = toWorld((k / N) | 0), m = smooth(0.20, 0.46, R[k] + 0.20 * n1.fbm(x / 460 + 5, z / 460, 3)); rock[k] = clamp(rock[k] * lerp(0.10, 1.12, m), 0, 1); }
+}
+for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+  const k = j * N + i, x = toWorld(i), z = toWorld(j), y = h[k];
+  // Bosque: hasta ~2050 m, trepa por laderas empinadas y se abre con la altura.
+  const line = 1990 + 110 * n1.fbm(x / 420, z / 420, 3), hi = 1 - smooth(line - 330, line, y);
+  const wx = x + 46 * n2.fbm(x / 80, z / 80, 2), wz = z + 46 * n1.fbm(x / 80 + 9, z / 80, 2);
+  const patch = smooth(-0.44, -0.04, n2.fbm(x / 260 + 11, z / 260, 4) + 0.25 * hi), glade = smooth(-0.60, -0.42, n3.fbm(wx / 130, wz / 130, 3));
+  let t = hi * patch * glade * (1 - smooth(0.98, 1.34, slB(k))) * clear[k] * (1 - 0.85 * smooth(0.45, 0.95, rock[k]));
   if (Math.abs(y - LAKE.y) < 0.6 && Math.hypot(x - LAKE.x, z - LAKE.z) < 420) t = 0;
   trees[k] = t;
 }
