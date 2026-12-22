@@ -38,7 +38,7 @@ export class Penachos {
         float a = smoothstep(1.0, 0.1, r + (n - 0.5) * 1.5) * smoothstep(1.0, 0.75, r) * vI.y; if (a < 0.003) discard;
         vec3 V = normalize(uCam - vW); float bk = pow(max(dot(-V, uSunDir), 0.0), 6.0);
         vec3 c = 0.86 * (vL * (0.62 + bk * 1.5) + ambient(vec3(0.0, 1.0, 0.0), 1.0));
-        outColor = vec4(finish(applyFog(c, vW), 1.0).rgb * a, a);
+        outColor = vec4(finish(sinQuemar(applyFog(c, vW)), 1.0).rgb * a, a);
       }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 905;

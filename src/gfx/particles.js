@@ -81,7 +81,7 @@ export class Particles {
           c = alb * vec3(0.97, 0.985, 1.0) * (vL.rgb * vec3(0.92, 0.98, 1.08) * (0.40 + 0.64 * wr * wr + bk * 0.9 * (1.0 - a)) + amS + headlamp(vW, V) * 0.8);
           if (k == 6) { float f = 1.0 - vI.z, h = pow(f, 11.0); c += mix(vec3(1.6, 0.35, 0.05), vec3(2.4, 1.6, 0.8), h) * h * 7.0; add = h * 0.9; } // llama al salir de la tobera y, enseguida, vapor blanco
         }
-        vec3 o3 = finish(applyFog(c, vW), 1.0).rgb;
+        vec3 o3 = finish(add > 0.0 ? applyFog(c, vW) : sinQuemar(applyFog(c, vW)), 1.0).rgb;
         outColor = vec4(o3 * a, a * (1.0 - add));
       }`,
     }));

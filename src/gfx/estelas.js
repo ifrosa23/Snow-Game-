@@ -54,7 +54,7 @@ export class Estelas {
         vec3 V = normalize(uCam - vW), n = normalize((vA1 * (q.x + (n2 - 0.5) * 2.0) + vA2 * (q.y + (n1 - 0.5) * 2.0)) * 0.55 + V * sqrt(max(0.05, 1.0 - r2 * 0.25)));
         float wr = sat((dot(n, uSunDir) + 0.7) / 1.7), bk = pow(max(dot(-V, uSunDir), 0.0), 5.0);
         vec3 c = vC * (uSunCol * mountainSun(vW.xz, vK.w) * (0.34 + 0.68 * wr * wr + bk * 0.8 * (1.0 - a)) + ambient(normalize(n + vec3(0.0, 0.4, 0.0)), 0.7 + 0.45 * nz) + headlamp(vW, V) * 0.6);
-        outColor = vec4(finish(applyFog(c, vW), 1.0).rgb * a, a);
+        outColor = vec4(finish(sinQuemar(applyFog(c, vW)), 1.0).rgb * a, a);
       }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 925; this.mesh.visible = false;

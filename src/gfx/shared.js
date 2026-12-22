@@ -173,6 +173,8 @@ vec3 tonemap(vec3 x){
   vec3 t = 0.20 * pow(x / 0.20, vec3(1.16)), h = 1.0 - 0.352 * exp(-2.841 * (x - 0.648));
   return mix(mix(t, x, step(0.20, x)), h, step(0.648, x));
 }
+// Polvo y nubes de nieve: por mucho sol que les dé nunca se queman a blanco liso; conservan los pliegues aunque la vista esté hecha a la sombra.
+vec3 sinQuemar(vec3 c){ float m = max(c.r, max(c.g, c.b)), L = m * uExposure * 1.13, e = max(L - 0.88, 0.0); return c * (L > 0.88 ? (0.88 + e / (1.0 + e / 0.44)) / L : 1.0); }
 vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 vec4 finish(vec3 c, float a){
 #if TONEMAP_INLINE

@@ -41,7 +41,7 @@ export class Avalanche {
         if (a < 0.02) discard;
         float ao = clamp(0.50 + 0.50 * vB + (s1.b - 0.5) * 0.45 + (s2.b - 0.5) * 0.3, 0.42, 1.15), sun = mountainSun(vW.xz, 2.0 + vH.x) * castShadow(vW, n), nl = sat((dot(n, uSunDir) + 0.45) / 1.45);
         vec3 c = vec3(0.80, 0.84, 0.90) * (uSunCol * sun * nl * nl * mix(0.75, 1.0, ao) + ambient(normalize(n + vec3(0.0, 0.8, 0.0)), ao) + headlamp(vW, n));
-        outColor = finish(applyFog(c, vW), a);
+        outColor = finish(sinQuemar(applyFog(c, vW)), a);
       }`,
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 60; this.group.add(this.mesh);
