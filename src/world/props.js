@@ -121,8 +121,8 @@ export class Props {
       const y = hf.at(x, z), w = big ? 10.5 : 7.4, d = big ? 19 : 15.5, h = big ? 5.2 : 3.5, yc = big ? 6.4 : 5.5;
       b.push(x, y, z, a);
       b.box(w * 0.9, 1.6, d * 0.98, 0, -0.62, 0, COL.steelD, { sn: 1 });
-      const skin = (ny) => (ny < -0.62 ? [COL.steelD, 0, 0] : ny < -0.42 ? [COL.white, 0.05, 0] : ny < 0.16 ? [COL.glass, big ? 0.16 : 0.05, 0] : ny < 0.24 ? [COL.white, 0, 0.6] : [COL.red, 0, 1]);
-      b.hull(w, h, d, 0, yc, 0, skin, { rows: 16, seg: 40, e: 0.5 });
+      const skin = (ny, u) => (Math.abs(u) > 0.985 ? [COL.glass, big ? 0.1 : 0.03, 0] : Math.abs(u) > 0.955 ? [COL.white, 0, 0.3] : ny < -0.62 ? [COL.steelD, 0, 0] : ny < -0.42 ? [COL.white, 0.05, 0] : ny < 0.16 ? [COL.glass, big ? 0.16 : 0.05, 0] : ny < 0.24 ? [COL.white, 0, 0.6] : [COL.red, 0, 1]);
+      b.hull(w, h, d, 0, yc, 0, skin, { rows: 26, seg: 44, e: 0.5 });
       for (const sz of [-1, 1]) { b.box(1.5, yc - h * 0.3, 1.1, 0, (yc - h * 0.3) / 2, sz * d * 0.26, COL.steel, { taper: 0.72 }); b.box(2.6, 0.5, 1.9, 0, 0.35, sz * d * 0.26, COL.steelD, { sn: 1 }); }
       const wr = big ? 3.4 : 2.7, wy = yc - h * 0.5 - 0.32; b.cyl(wr, wr, 0.2, 28, 0, wy, -d * 0.2, COL.yellow, { cap: false }); b.cyl(wr - 0.22, wr - 0.22, 0.12, 24, 0, wy + 0.04, -d * 0.2, COL.steelD); b.cyl(0.5, 0.5, 0.7, 12, 0, wy, -d * 0.2, COL.steel);
       if (big) { for (const sx of [-1, 1]) { b.box(0.22, yc - h * 0.42, d * 0.7, sx * w * 0.43, (yc - h * 0.42) / 2, 0, COL.wood); b.box(0.3, 1.5, d * 0.62, sx * w * 0.43, 2.2, 0, COL.glass, { em: 0.3 }); } }

@@ -134,6 +134,9 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
 
 // ---------- Máscaras
 const rock = new Float32Array(M), trees = new Float32Array(M);
+// Los taludes de las pistas guardan nieve: sin esto quedan ribeteados de piedra.
+const calm = new Float32Array(M).fill(1);
+for (const p of pistes) { const { cells, D } = near(p.pts, p.w / 2 + 64); for (const k of cells) calm[k] = Math.min(calm[k], 0.06 + 0.94 * smooth(p.w / 2 + 26, p.w / 2 + 64, D[k])); }
 const clear = new Float32Array(M).fill(1);
 const carve = (line, r0, r1) => { const { cells, D } = near(line, r1); for (const k of cells) clear[k] = Math.min(clear[k], smooth(r0, r1, D[k])); };
 for (const p of pistes) carve(p.pts, p.w / 2 + 3, p.w / 2 + 12);
@@ -148,7 +151,7 @@ for (const s of SITES) {
 for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
   const k = j * N + i, x = toWorld(i), z = toWorld(j), sl = slopeAt(k), y = h[k];
   const jag = 0.35 * n2.fbm(x / 28, z / 28, 3) + 0.18 * n3.n(x / 9, z / 9);
-  rock[k] = clamp(Math.max(1 - smooth(0.25, 1.5, depth[k] + jag), smooth(0.80, 1.18, sl + jag * 0.5) * (1 - routeW[k])), 0, 1) * (1 - groomed[k]);
+  rock[k] = clamp(Math.max(1 - smooth(0.25, 1.5, depth[k] + jag), smooth(0.80, 1.18, sl + jag * 0.5) * (1 - routeW[k]) * calm[k]), 0, 1) * (1 - groomed[k]);
   // Bosque: hasta ~2050 m, a claros, se abre con la altura.
   const line = 1990 + 110 * n1.fbm(x / 420, z / 420, 3);
   const hi = 1 - smooth(line - 330, line, y);

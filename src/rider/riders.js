@@ -67,7 +67,7 @@ export class Riders {
       const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y;
-      if (d < 60) { const g = gr ? clamp(r.W.hf.at(r.p.x, r.p.z) - y0, -0.16, 0.2) - r.sf.pow * 0.03 - (1 - r.sf.ice) * (1 - r.sf.rock) * 0.004 : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
+      if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) - r.sf.pow * 0.03 - (1 - r.sf.ice) * (1 - r.sf.rock) * 0.004 : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
       const lo = d > this.near ? 1 : 0;
@@ -79,6 +79,11 @@ export class Riders {
     for (let i = 0; i < 4; i++) { const b = this.blobs[i], u = U.uBlob.value[i]; if (b) u.set(b[1], b[2], b[3], b[4]); else u.w = 0; }
     this.blobs.length = 0;
     S.end(); R.end();
+  }
+  /** Altura a la que descansan las tablas: el punto más alto bajo ellas, para que ningún bulto se las trague. */
+  _rest(r, fine) {
+    const H = r.W.hf, x = r.p.x, z = r.p.z, h = H.at(x, z); if (!fine || r.mode !== 'ground' || r.S.wheels) return h;
+    const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), n = r.n, k = -(n.x * fx + n.z * fz) / Math.max(0.3, n.y); let m = h; for (const o of [-0.6, -0.3, 0.3, 0.6]) m = Math.max(m, H.at(x + fx * o, z + fz * o) - k * o); return h + (m - h) * 0.8;
   }
   /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */
   _blob(s, d) {

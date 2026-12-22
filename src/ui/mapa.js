@@ -75,14 +75,14 @@ export class Mapa {
   use() { const b = this.sel && $('#f-ir', this.ficha); if (b) { b.click(); return; } const o = this.near; if (o) this.pick(o, true); }
   update(dt) {
     const G = this.G, c = G.camera, W = innerWidth, H = innerHeight, L = [], far = G.map.d; let best = null, bd = 90; const I = G.input; if (I.hit('use') || I.hit('jump')) this.use(); if (I.hit('g2') || I.hit('back')) { if (this.sel) this.back(); else G.closeMap(); }
-    const cx = W / 2, cy = H / 2, wide = W > 900 ? 380 : 0;
+    const cx = W / 2, cy = H / 2, R = (this.box ||= []); if (!((this.fr = (this.fr || 0) + 1) % 12) || !R.length) { R.length = 0; for (const n of [this.side, $('.m-top', this.root), $('.m-pie', this.root)]) { const r = n.getBoundingClientRect(); if (r.width) R.push([r.left - 26, r.top - 26, r.right + 26, r.bottom + 34]); } } // nada de marcas bajo los paneles
     for (const o of this.items) {
-      v.set(o.x, o.y, o.z).project(c); const vis = v.z < 1 && Math.abs(v.x) < 1.08 && Math.abs(v.y) < 1.08 && !o.off && (o.t === 'ev' || far > 0); if (!vis) { show(o.b, false); continue; } o.px = (v.x * 0.5 + 0.5) * W; o.py = (0.5 - v.y * 0.5) * H - 14; o.z1 = v.z; L.push(o);
+      v.set(o.x, o.y, o.z).project(c); const vis = v.z < 1 && Math.abs(v.x) < 1.08 && Math.abs(v.y) < 1.08 && !o.off && (o.t === 'ev' || far > 0); if (!vis) { show(o.b, false); continue; } o.px = (v.x * 0.5 + 0.5) * W; o.py = (0.5 - v.y * 0.5) * H - 14; o.z1 = v.z; if (o !== this.sel && R.some((r) => o.px > r[0] && o.px < r[2] && o.py > r[1] && o.py < r[3])) { show(o.b, false); continue; } L.push(o);
     }
     // Se apartan unos de otros para que siempre se puedan pulsar.
     const D = W < 620 ? 40 : 46; for (const o of L) { o.x1 = o.px; o.y1 = o.py; } for (let k = 0; k < 4; k++) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; let dx = b.x1 - a.x1, dy = b.y1 - a.y1; const d = Math.hypot(dx, dy); if (d >= D) continue; if (d < 0.5) { dx = Math.cos(i * 2.4); dy = Math.sin(i * 2.4); } else { dx /= d; dy /= d; } const m = (D - d) * 0.5; a.x1 -= dx * m; a.y1 -= dy * m; b.x1 += dx * m; b.y1 += dy * m; }
     const q = Math.min(1, dt * 14); for (const o of L) { const ox = o.x1 - o.px, oy = o.y1 - o.py; o.sx += (ox - o.sx) * q; o.sy += (oy - o.sy) * q; const x = o.px + o.sx, y = o.py + o.sy; show(o.b, true); o.b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; o.b.style.zIndex = String(1000 - Math.round(o.z1 * 900) + (o.t === 'ev' ? 50 : 0)); const d = Math.hypot(x - cx + (I.device === 'pad' ? 0 : 0), y - cy); if (d < bd) { bd = d; best = o; } }
-    if (this.near !== best) { if (this.near) cls(this.near.b, 'cerca', false); this.near = best; if (best) cls(best.b, 'cerca', true); } void wide;
+    if (this.sel) best = null; if (this.near !== best) { if (this.near) cls(this.near.b, 'cerca', false); this.near = best; if (best) cls(best.b, 'cerca', true); }
     const p = G.player.r; v.copy(p.p).y += 6; v.project(c); if (v.z < 1) { this.me.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((0.5 - v.y * 0.5) * H).toFixed(1)}px) rotate(${(-(p.yaw - G.map.yaw)).toFixed(2)}rad)`; show(this.me, true); } else show(this.me, false);
   }
 }

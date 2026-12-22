@@ -96,7 +96,7 @@ export class GeoB {
   }
   /** Carcasa redondeada (superelipse) alargada en Z; col puede ser función(ny, u) con ny = −1..1 de abajo arriba. */
   hull(w, h, d, x, y, z, col, { em = 0, sn = 0, e = 0.45, rows = 12, seg = 24, nose = 4 } = {}) {
-    const k = this.p.length / 3, sg = (v, q) => Math.sign(v) * Math.pow(Math.abs(v), q), P = (i, j) => { const t = (i / rows) * 2 - 1, u = Math.sign(t) * (1 - Math.pow(1 - Math.abs(t), 2)), s = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), nose)), 1 / nose), a = (j / seg) * Math.PI * 2; return [x + (w / 2) * s * sg(Math.cos(a), e), y + (h / 2) * s * sg(Math.sin(a), e), z + (d / 2) * u]; };
+    const k = this.p.length / 3, sg = (v, q) => Math.sign(v) * Math.pow(Math.abs(v), q), P = (i, j) => { const t = (i / rows) * 2 - 1, s = Math.pow(Math.max(0, Math.cos((t * Math.PI) / 2)), 0.7), u = Math.sign(t) * Math.pow(Math.max(0, 1 - Math.pow(s, nose)), 1 / nose), a = (j / seg) * Math.PI * 2; return [x + (w / 2) * s * sg(Math.cos(a), e), y + (h / 2) * s * sg(Math.sin(a), e), z + (d / 2) * u]; };
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= seg; j++) {
       const p = P(i, j), a = P(i, j + 0.35), b = P(i, j - 0.35), c = P(Math.min(rows, i + 0.35), j), q = P(Math.max(0, i - 0.35), j), ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - q[0], vy = c[1] - q[1], vz = c[2] - q[2]; let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; if (Math.hypot(...n) < 1e-9) n = [0, 0, i ? 1 : -1];
       const f = typeof col === 'function' ? col((p[1] - y) / (h / 2), (p[2] - z) / (d / 2)) : col, o = Array.isArray(f[0]) ? f : [f, em, sn]; this.vert(...p, ...n, o[0], o[1] ?? em, o[2] ?? sn);

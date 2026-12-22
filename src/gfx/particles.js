@@ -73,7 +73,7 @@ export class Particles {
           vec3 S = vec3(vSd.xy, vSz);
           float wr = sat((dot(n, S) + 0.7) / 1.7), bk = pow(max(dot(-V, uSunDir), 0.0), 5.0);
           float alb = k == 2 ? 0.16 : 0.88;
-          c = alb * (vL.rgb * (0.30 + 0.62 * wr * wr + bk * 0.9 * (1.0 - a)) + amb * (0.72 + 0.28 * n.y) + headlamp(vW, V) * 0.8);
+          c = alb * vec3(0.955, 0.985, 1.03) * (vL.rgb * (0.30 + 0.62 * wr * wr + bk * 0.9 * (1.0 - a)) + amb * (0.72 + 0.28 * n.y) + headlamp(vW, V) * 0.8);
           if (k == 6) { float f = 1.0 - vI.z; vec3 hot = mix(vec3(1.6, 0.35, 0.05), vec3(2.4, 1.6, 0.8), f * f) * f * f * 5.0; c = c * 0.5 + hot; add = f * 0.9; }
         }
         vec3 o3 = finish(applyFog(c, vW), 1.0).rgb;

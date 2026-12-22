@@ -17,23 +17,23 @@ export class Avalanche {
     this.mesh = new THREE.Mesh(g, mat({
       side: THREE.DoubleSide, transparent: true, uniforms: { uF: this.uF },
       vs: /* glsl */ `
-      in vec2 aH; uniform vec4 uF; out vec3 vW; out vec2 vH; out float vN;
+      in vec2 aH; uniform vec4 uF; out vec3 vW; out vec3 vH; out float vN;
       void main(){
         vec2 q = position.xz - uF.xy * uTime * 9.0;
         float n = textureLod(uNoiseT, q * 0.0085, 0.0).g * 0.6 + textureLod(uNoiseT, q * 0.031 + uTime * 0.05, 0.0).b * 0.4;
-        vN = n; vH = aH; vW = position + vec3(0.0, aH.x * (0.35 + n * 1.35), 0.0);
+        vN = n; vH = vec3(aH, aH.x * (0.35 + n * 1.35)); vW = position + vec3(0.0, vH.z, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + /* glsl */ `
-      uniform vec4 uF; in vec3 vW; in vec2 vH; in float vN;
+      uniform vec4 uF; in vec3 vW; in vec3 vH; in float vN;
       void main(){
         vec2 q = vW.xz - uF.xy * uTime * 9.0; vec3 g = normalize(cross(dFdx(vW), dFdy(vW))); if (g.y < 0.0) g = -g;
-        q += vec2(vW.y, -vW.y) * 0.8 * (1.0 - g.y); // en las paredes el dibujo sube con la altura en vez de estirarse
+        q += vec2(vH.z, -vH.z) * 0.9; // en las paredes el dibujo sube con la altura en vez de estirarse
         vec2 b = texture(uNoiseT, q * 0.06).gb - 0.5, b2 = texture(uNoiseT, q.yx * 0.19 + uTime * 0.12).gb - 0.5, b3 = texture(uNoiseT, q * 0.53 - uTime * 0.2).gb - 0.5;
         vec3 n = normalize(g + vec3(b.x + b2.x * 0.8 + b3.x * 0.5, 0.45, b.y + b2.y * 0.8 + b3.y * 0.5) * 1.25);
         float a = smoothstep(0.02, 0.45, vH.y + (vN - 0.5) * 0.55 + b2.x * 0.5);
         if (a < 0.02) discard;
-        vec3 c = lit(vec3(0.62, 0.64, 0.68) * (0.72 + 0.5 * vN), n, vW, 3.0, 0.55 + 0.6 * vN, 1.0, 0.0, 0.5);
+        vec3 c = lit(vec3(0.63, 0.66, 0.71) * (0.72 + 0.5 * vN), n, vW, 3.0, 0.55 + 0.6 * vN, 1.0, 0.0, 0.5);
         outColor = finish(applyFog(c, vW), a);
       }`,
     }));
