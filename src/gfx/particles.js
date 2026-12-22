@@ -3,7 +3,7 @@ import { THREE, U, mat, ALUD_GLSL } from './shared.js';
 
 export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, FUEGO: 6, VAHO: 7, CORTINA: 8 };
 //             rozamiento, gravedad, crece hasta ×, opacidad
-const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.13], [1.3, 8.0, 3.0, 0.70]];
+const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.085], [1.3, 8.0, 3.0, 0.70]];
 
 const BL = 128; // las partículas se reparten por bloques: cada bloque nuevo ocupa el primero que esté libre y solo se dibuja hasta el último con alguna viva
 

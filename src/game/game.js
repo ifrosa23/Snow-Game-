@@ -163,10 +163,12 @@ export class Game {
   }
   nextEvent(id) { const i = EVENTS.findIndex((e) => e.id === id), L = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i)]; return L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3 && !this.save.d.stars[e.id]) || L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3) || L[0]; }
 
-  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.cam.setOrbit({ who: this.player.slot, az: this.player.r.yaw + 0.5, el: 0.1, dist: 4.1, up: 0.95, fov: 36, spin: 0, k: 5, t: 0 }); this._encuadre(); this.player.slot.fp = false; }
+  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.fx.sinVaho = true; const yw = this.player.r.yaw, so = this.light.sun; this.cam.setOrbit({ who: this.player.slot, az: yw + clamp(wrapPi(Math.atan2(so.x, so.z) - yw), -0.7, 0.7), el: 0.08, dist: 3.55, up: 0.95, fov: 36, spin: 0, k: 5, t: 0, z: 0, q: 0, ret: 0 }); this._encuadre(); this.player.slot.fp = false; }
+  /** Acerca la cámara a la cara un momento: al cambiar de persona o de gorro en el vestuario. */
+  retrato() { const O = this.cam.orbit; if (O && this.state === 'wardrobe') O.ret = 3.2; }
   /** Deja al deportista en el hueco libre junto al panel; se recalcula si se gira el móvil con la pantalla abierta. */
-  _encuadre() { const O = this.cam.orbit, S = this.state, tall = VP.h > VP.w, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; }
-  closeWardrobe() { this.cam.setOrbit(null); this.resume(); }
+  _encuadre() { const O = this.cam.orbit, S = this.state, tall = VP.h > VP.w, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; O.lejos = O.dist; }
+  closeWardrobe() { this.fx.sinVaho = false; this.cam.setOrbit(null); this.player.r.ojo = null; this.resume(); }
   photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
 
   endPhoto() { this.cam.setOrbit(null); this.resume(); }
@@ -308,7 +310,8 @@ export class Game {
   _camera(dt, st, live) {
     const r = this.player.r, s = this.player.slot; if (this.state === 'title' || this.state === 'map') { s.fp = false; return; }
     if (this.state === 'replay') { this.rep.camera(dt, this.input); return; }
-    if (this.state === 'wardrobe' || this.state === 'photo') { const O = this.cam.orbit; if (O) { O.az += this.input.camX * 1.2; O.el = clamp(O.el + this.input.camY, -0.35, 1.2); if (this.state === 'photo') { O.dist = clamp(O.dist * (1 + this.input.zoom * 0.1) - this.input.vy * dt * 6, 1.4, 60); } } this.cam.update(dt, r, s, this.input); return; }
+    if (this.state === 'wardrobe' || this.state === 'photo') { const O = this.cam.orbit; if (O) { O.az += this.input.camX * 1.2; O.el = clamp(O.el + this.input.camY, -0.35, 1.2); if (this.state === 'photo') { O.dist = clamp(O.dist * (1 + this.input.zoom * 0.1) - this.input.vy * dt * 6, 1.4, 60); }
+      else { O.z = clamp(O.z - this.input.zoom * 0.14, 0, 1); if (this.input.zoom) O.ret = 0; O.ret -= dt; O.q = damp(O.q, O.ret > 0 ? 1 : O.z, 3.5, dt); O.dist = lerp(O.lejos, 1.75, O.q); O.up = lerp(0.95, 1.47, O.q); r.ojo = this.camera.position; /* pinza o rueda: de cuerpo entero a la cara */ } } this.cam.update(dt, r, s, this.input); return; }
     if (this.binoc && !this.run) { // prismáticos
       if (!this.bi) { this.bi = { yaw: this.cam.yaw + this.cam.az, el: 0, fov: 24 }; } const b = this.bi, I = this.input; b.yaw += I.camX * 0.35 + (I.vx ? -I.vx * dt * 0.35 : 0); b.el = clamp(b.el - I.camY * 0.35 + I.vy * dt * 0.25, -0.8, 0.8); b.fov = clamp(b.fov * (1 + I.zoom * 0.12), 7, 34); const c = this.camera; c.position.copy(s.av.p[3]).y += 0.35; c.fov = b.fov; c.up.set(0, 1, 0); c.lookAt(v.set(Math.sin(b.yaw) * Math.cos(b.el), Math.sin(b.el), Math.cos(b.yaw) * Math.cos(b.el)).add(c.position)); c.updateProjectionMatrix(); c.updateMatrixWorld(true); s.fp = true; this._spy(dt); return;
     }
