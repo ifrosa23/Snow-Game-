@@ -66,6 +66,14 @@ function clothTexture() {
   }
   return tex(d, N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
 }
+/** Rótulo de las velas. */
+function logotipo() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+  const draw = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 256); g.fillStyle = '#fff'; g.font = 'italic 800 292px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ALUD', 512, 142); for (const s of [0, 1]) for (let i = 0; i < 3; i++) { const x = s ? 770 + i * 74 : 84 + i * 74; g.beginPath(); g.moveTo(x + 42, 26); g.lineTo(x + 82, 26); g.lineTo(x + 40, 230); g.lineTo(x, 230); g.fill(); } t.needsUpdate = true; };
+  draw(); document.fonts?.load('italic 800 40px "Barlow Condensed"').then(draw, () => {});
+  return t;
+}
 /** Cifras para los dorsales, dibujadas una vez. */
 function digits() {
   if (typeof document === 'undefined') return null;
@@ -272,6 +280,29 @@ export class Skins {
   offset(id) { return id * W * 4; }
 }
 
+/** Vela: paños de color con el borde limpio, cajones hinchados, costuras, bocas de entrada de aire, rótulo por debajo y la luz que atraviesa la tela. */
+const VELA = /* glsl */ `
+in vec3 vT1, vT2; uniform sampler2D uLogoT;
+vec3 grad(float f, vec3 n){ vec3 a = dFdx(vW), b = dFdy(vW), p = cross(b, n), q = cross(n, a); float d = dot(a, p); return (dFdx(f) * p + dFdy(f) * q) * sign(d) / max(abs(d), 1e-9); }
+vec3 vela(vec3 n){
+  float u = vM.x, lo = step(1.5, vM.y), c = vM.y - 2.0 * lo, N = vC.r * 100.0, x = (u * 0.5 + 0.5) * N, f = fract(x) - 0.5, px = fwidth(x), au = abs(u);
+  vec3 g = grad(u, n); float d = 0.5 - abs(f), w = max(0.035, px * 0.8), s = exp(-d * d / (w * w)) * min(1.0, 0.05 / w) * (1.0 - smoothstep(0.35, 0.9, px));
+  n = normalize(n + g * f * 4.0 * N * 0.034 * (1.0 - smoothstep(0.4, 1.0, px)) * (1.0 - 0.6 * c));
+  float k = au - (0.5 - c) * 0.17, pk = max(fwidth(k), 1e-4);
+  #define ES(e, v) clamp(((v) - (e)) / pk + 0.5, 0.0, 1.0)
+  vec3 W = vec3(0.80, 0.82, 0.84), A = vT1; float l1 = dot(vT1, vec3(0.33)), l2 = dot(vT2, vec3(0.33)); vec3 V3 = max(l1, l2) > 0.6 ? vec3(0.02, 0.03, 0.06) : W; // tercer color que contraste con los dos
+  A = mix(A, V3, ES(0.46, k) * (1.0 - ES(0.505, k))); A = mix(A, vT2, ES(0.53, k)); A = mix(A, V3, ES(0.86, k) * (1.0 - ES(0.885, k)));
+  float pc = max(fwidth(c), 1e-4), te = clamp((c - 0.968) / pc + 0.5, 0.0, 1.0), le = 1.0 - clamp((c - 0.055) / pc + 0.5, 0.0, 1.0); A = mix(A, vT2 * 0.45, te); A = mix(A, vT2, le);
+  if (lo > 0.5) {
+    vec2 q = vec2(0.5 - u / 0.80, (c - 0.24) / 0.46); if (q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0) A = mix(A, l2 > 0.55 && l1 > 0.4 ? V3 : vT2, textureGrad(uLogoT, q, dFdx(vec2(-u / 0.80, c / 0.46)), dFdy(vec2(-u / 0.80, c / 0.46))).r);
+    float m = (1.0 - smoothstep(0.0, 0.07 + px, abs(f) - 0.30)) * (1.0 - smoothstep(0.0, 0.012 + pc, abs(c - 0.022) - 0.016)); A = mix(A, vec3(0.012), m); // bocas
+  }
+  float ao = (0.80 + 0.20 * n.y) * (1.0 - 0.25 * s); vec3 col = A * (1.0 - 0.35 * s), L = uSunCol * mountainSun(vW.xz, vM.z + 4.0);
+  vec3 r = lit(col, n, vW, vM.z + 4.0, ao, 0.7, 0.10, 0.25);
+  float rib = (1.0 - 0.45 * smoothstep(0.16, 0.0, d) * (1.0 - smoothstep(0.4, 1.0, px))) * (0.72 + 0.28 * c); // costillas a contraluz
+  return r + col * mix(vec3(1.0), A, 0.35) * L * 0.62 * max(0.0, -dot(n, uSunDir)) * rib;
+}
+`;
 /** Llama de los cohetes: se apaga hacia los bordes y la punta, con los nudos brillantes de un escape supersónico. vM.y: 0 núcleo, 1 envoltura, 2 resplandor. */
 const LLAMA = /* glsl */ `
   vec3 V = normalize(uCam - vW); float ca = dot(vE, V), e = abs(dot(n, V)), I;
@@ -289,29 +320,29 @@ export class Rigids {
     if (this.mats[kind]) return this.mats[kind];
     const cloth = kind === 'cloth', glow = kind === 'glow';
     return (this.mats[kind] = mat({
-      side: cloth ? THREE.DoubleSide : THREE.FrontSide, ...(glow ? { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } : {}),
+      ...(cloth ? { uniforms: { uLogoT: { value: logotipo() } } } : {}), side: cloth ? THREE.DoubleSide : THREE.FrontSide, ...(glow ? { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } : {}),
       vs: /* glsl */ `
       in vec3 aCol; in vec2 aMat; in vec4 aT1, aT2;
-      out vec3 vC, vN, vW; out vec4 vM; ${glow ? 'out vec3 vE; out float vY;' : ''}
+      out vec3 vC, vN, vW; out vec4 vM; ${glow ? 'out vec3 vE; out float vY;' : ''}${cloth ? 'out vec3 vT1, vT2;' : ''}
       void main(){
         vec3 q = position;
-        ${cloth ? 'float fl = sin(uTime * 9.0 + q.x * 2.2 + q.z * 3.0) * 0.5 + sin(uTime * 14.0 - q.x * 3.7) * 0.3; q.y += fl * 0.035 * smoothstep(0.2, -1.4, q.z) * step(2.0, q.y);' : ''}
+        ${cloth ? 'float fl = sin(uTime * 9.0 + q.x * 2.2 + q.z * 3.0) * 0.5 + sin(uTime * 14.0 - q.x * 3.7) * 0.3; q.y += fl * 0.035 * smoothstep(0.2, -1.4, q.z) * step(2.0, q.y); if (aMat.x > 5.0) q += normal * max(0.0, distance((instanceMatrix * vec4(q, 1.0)).xyz, uCam) * 0.00042 - 0.003);' : ''} ${cloth ? '// los suspentes nunca bajan de un píxel' : ''}
         ${glow ? 'q.xz *= 0.93 + 0.12 * sin(uTime * 71.0 + q.y * 9.0) + 0.06 * sin(uTime * 113.0 - q.y * 17.0); vY = q.y; vE = normalize(mat3(instanceMatrix) * vec3(0.0, 1.0, 0.0));' : ''}
         vec4 w = instanceMatrix * vec4(q, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * normal;
-        vC = aCol.r < 0.0 ? aT1.rgb * -aCol.r : aCol.g < 0.0 ? aT2.rgb * -aCol.g : aCol; vM = vec4(aMat, aT1.w, aT2.w);
+        vC = aCol.r < 0.0 ? aT1.rgb * -aCol.r : aCol.g < 0.0 ? aT2.rgb * -aCol.g : aCol; vM = vec4(aMat, aT1.w, aT2.w); ${cloth ? 'vT1 = aT1.rgb; vT2 = aT2.rgb;' : ''}
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
       fs: LIT + /* glsl */ `
-      in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}
+      in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}${cloth ? VELA : ''}
       void main(){
         if (vM.w > 0.5) { float dc = distance(vW, uCam), k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
         vec3 n = normalize(vN);
         ${glow ? LLAMA : ''}
         ${cloth ? 'if (!gl_FrontFacing) n = -n;' : ''}
+        ${cloth ? 'if (vM.x < 5.0) { outColor = finish(applyFog(vela(n), vW), 1.0); return; }' : ''}
         float dk = smoothstep(0.012, 0.07, max(vC.r, max(vC.g, vC.b))); // lo oscuro es goma y plástico mate
         vec3 c = lit(vC, n, vW, vM.z + 1.0, 0.74 + 0.26 * n.y, ${cloth ? '0.8, 0.08, 0.25' : 'mix(0.62, 0.34, dk), mix(0.12, 0.34, dk), 0.0'});
-        ${cloth ? 'c += vC * uSunCol * 0.55 * max(0.0, -dot(n, uSunDir)) * mountainSun(vW.xz, vM.z + 1.0);' : ''}
-        c += vC * vM.x * 3.0;
+        ${cloth ? '' : 'c += vC * vM.x * 3.0;'}
         outColor = finish(applyFog(c, vW), 1.0);
       }`,
     }));

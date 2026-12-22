@@ -205,31 +205,34 @@ function flame() { // núcleo azulado, envoltura naranja y resplandor en la tobe
   return b.build();
 }
 
-/** Vela con cajones y suspentes. Origen: mosquetones del arnés; la vela queda a `up` metros. */
+/** Vela con cajones y suspentes. Origen: mosquetones del arnés; la vela queda a `up` metros.
+ *  aMat lleva aquí la posición en la vela (u a lo ancho, c de borde de ataque a fuga, +2 en el intradós); los dibujos y costuras los pone el material. */
 function canopy(span, chord, up, arc, cells) {
   const b = new GeoB(), R = up, half = span / 2, P = (u, c, side) => {
     // u −1..1 a lo ancho; c 0 borde de ataque .. 1 borde de fuga; side 1 extradós, −1 intradós
-    const a = u * arc, w = chord * Math.sqrt(Math.max(0.06, 1 - Math.pow(Math.abs(u), 2.6) * 0.86)), x = Math.sin(a) * (half / Math.sin(arc)), y = R - (1 - Math.cos(a)) * (half / Math.sin(arc)) * 0.92;
-    const th = 0.15 * chord * Math.sqrt(c) * (1 - c) * 2.3, bump = side > 0 ? 1 : 0.35;
+    const a = u * arc, w = chord * Math.sqrt(Math.max(0.05, 1 - Math.pow(Math.abs(u), 2.6) * 0.88)), x = Math.sin(a) * (half / Math.sin(arc)), y = R - (1 - Math.cos(a)) * (half / Math.sin(arc)) * 0.92;
+    const th = 0.17 * w * Math.sqrt(c) * (1 - c) * 2.3 + 0.012 * chord * (1 - c), bump = side > 0 ? 1 : 0.3;
     return { x, y, z: chord * 0.32 - c * w - (1 - w / chord) * chord * 0.18, th: th * bump * side, nx: Math.sin(a), ny: Math.cos(a) };
   };
-  const C = 9, sub = 3;
+  const C = 12, sub = 4, U = cells * sub, CW = span / cells;
   for (const side of [1, -1]) {
-    const o = b.p.length / 3, U = cells * sub;
+    const o = b.p.length / 3;
     for (let i = 0; i <= U; i++) for (let j = 0; j <= C; j++) {
-      const u = (i / U) * 2 - 1, c = Math.pow(j / C, 1.35), q = P(u, c, side), k = Math.abs(((i / sub) % 1) - 0.5) * 2, puff = (1 - k * k) * 0.045 * side * Math.sin(Math.min(1, c * 5) * 1.57) * (1 - c * 0.6);
-      const d = q.th + puff, col = Math.abs(u) > 0.72 || (c > 0.42 && c < 0.55) ? T2 : (Math.floor(i / sub) % 6 === 5 ? WHITE : T1), dk = Math.abs((i % sub) - (sub - 1) / 2) > 5 ? 0.6 : 1;
-      const sl = (0.5 - c) * 0.9;
-      b.vert(q.x + q.nx * d, q.y + q.ny * d, q.z, (q.nx + ((i % sub) - 1) * 0.0) * side, q.ny * side, sl * 0.6, col.map((v) => v * dk));
+      const u = (i / U) * 2 - 1, c = Math.pow(j / C, 1.6), q = P(u, c, side), q2 = P(u, Math.min(1, c + 0.02), side), q1 = P(u, Math.max(0, c - 0.02), side), k = ((i / sub) % 1) * 2 - 1, puff = (1 - k * k) * CW * 0.13 * side * Math.min(1, c * 7 + 0.35) * (1 - c * 0.75), d = q.th + puff, sl = ((q2.th - q1.th) * side) / Math.max(1e-4, q1.z - q2.z);
+      b.vert(q.x + q.nx * d, q.y + q.ny * d, q.z, q.nx * side, q.ny * side, sl, [cells / 100, 0, 0], u, c + (side < 0 ? 2 : 0));
     }
     for (let i = 0; i < U; i++) for (let j = 0; j < C; j++) { const a = o + i * (C + 1) + j, c = a + C + 1; side > 0 ? b.i.push(a, a + 1, c, c, a + 1, c + 1) : b.i.push(a, c, a + 1, a + 1, c, c + 1); }
   }
+  // Suspentes en cascada: de cada banda salen cuatro líneas por fila y cada una se abre en tres
+  const L = { em: 9, cap: false };
   for (const s of [1, -1]) {
-    const hx = s * 0.2, knots = [];
-    for (const [u, c] of [[0.12, 0.12], [0.34, 0.12], [0.56, 0.14], [0.78, 0.18], [0.12, 0.5], [0.34, 0.5], [0.56, 0.5], [0.78, 0.5]]) { const q = P(u * s, c, -1); knots.push([q.x, q.y + q.th, q.z, c]); }
-    for (const [i, k] of knots.entries()) { const mid = [lerp(hx, k[0], 0.45), k[1] * 0.45, lerp(i < 4 ? 0.06 : -0.06, k[2], 0.45)]; b.bar([hx, 0.35, i < 4 ? 0.04 : -0.04], mid, 0.006, GREY, 3, { cap: false }); b.bar(mid, [k[0], k[1], k[2]], 0.0045, GREY, 3, { cap: false }); }
-    b.bar([hx, -0.02, 0], [hx, 0.36, 0.04], 0.013, DARK, 4); b.bar([hx, -0.02, 0], [hx, 0.36, -0.04], 0.013, DARK, 4);
-    for (const u of [0.5, 0.85]) { const q = P(u * s, 0.98, -1); b.bar([s * 0.28, 0.45, -0.1], [q.x, q.y, q.z], 0.004, RED, 3, { cap: false }); }
+    const hx = s * 0.2;
+    for (const [r, c] of [[0, 0.09], [1, 0.36], [2, 0.64]]) for (const g of [0.16, 0.42, 0.67, 0.88]) {
+      const col = r === 0 ? [0.34, 0.05, 0.04] : r === 1 ? [0.05, 0.10, 0.22] : [0.10, 0.10, 0.11], q = P(g * s, c, -1), z0 = 0.05 - r * 0.05, m = [lerp(hx, q.x, 0.66), lerp(0.36, q.y + q.th, 0.66), lerp(z0, q.z, 0.66)]; b.bar([hx, 0.36, z0], m, 0.0036, col, 3, L);
+      for (const e of [-0.085, 0, 0.085]) { const t = P((g + e) * s, c, -1); b.bar(m, [t.x, t.y + t.th * 0.8, t.z], 0.0026, col, 3, L); }
+    }
+    b.bar([hx, -0.02, 0], [hx, 0.36, 0.05], 0.013, DARK, 4, { em: 9 }); b.bar([hx, -0.02, 0], [hx, 0.36, -0.05], 0.013, DARK, 4, { em: 9 });
+    for (const u of [0.35, 0.6, 0.85]) { const q = P(u * s, 0.985, -1), t = [s * 0.27, 0.46, -0.1], m = [lerp(t[0], q.x, 0.6), lerp(t[1], q.y, 0.6), lerp(t[2], q.z, 0.6)]; b.bar(t, m, 0.0032, RED, 3, L); for (const e of [-0.1, 0.06]) { const w = P((u + e) * s, 0.985, -1); b.bar(m, [w.x, w.y, w.z], 0.0025, RED, 3, L); } } // frenos
   }
   return b.build();
 }
@@ -238,6 +241,6 @@ function harness() { const b = new GeoB(); sculpt(b, shape([box([0, -0.13, -0.02
 export function registerGear(R) {
   R.add('ski', ski(), { max: 120 }).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
     .add('moto', moto()).add('motoBar', motoBar()).add('motoSki', motoSki(), { max: 120 }).add('jet', jet()).add('flame', flame(), { kind: 'glow', max: 120 })
-    .add('para', canopy(8.6, 2.05, 5.6, 0.86, 16), { kind: 'cloth' }).add('speed', canopy(5.6, 1.75, 4.1, 0.72, 12), { kind: 'cloth' }).add('harness', harness());
+    .add('para', canopy(8.6, 2.05, 5.6, 0.86, 34), { kind: 'cloth' }).add('speed', canopy(5.6, 1.75, 4.1, 0.72, 22), { kind: 'cloth' }).add('harness', harness());
 }
 void THREE;
