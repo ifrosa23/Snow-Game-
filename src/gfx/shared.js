@@ -223,7 +223,7 @@ export function mat({ vs, fs, uniforms = {}, defines = {}, ...rest }) {
     ...rest,
   });
   m.userData.own = defines;
-  materials.add(m);
+  materials.add(m); m.addEventListener('dispose', () => materials.delete(m));
   return m;
 }
 export function setDefines(d) {
@@ -232,6 +232,13 @@ export function setDefines(d) {
     Object.assign(m.defines, DEF, m.userData.own);
     m.needsUpdate = true;
   }
+}
+
+/** Prepara los programas de todo lo que hay en la escena y de cualquier otro material, para que nada dé un tirón la primera vez que sale. Con `d`, los de esas otras definiciones, sin dejar de dibujar con las de ahora. */
+export async function compila({ renderer: R, scene, camera }, d = null) {
+  const antes = { ...DEF }; if (d) setDefines(d); const S = R.compile(scene, camera), g = new THREE.Group(), q = new THREE.BufferGeometry(); for (const m of materials) if (!S.has(m)) { g.add(new THREE.Mesh(q, m)); S.add(m); }
+  R.compile(g, camera); const P = [...S].map((m) => R.properties.get(m).currentProgram).filter(Boolean); if (d) setDefines(antes);
+  for (let i = 0; i < 1500 && !P.every((p) => p.isReady()); i++) await new Promise((ok) => setTimeout(ok, 12)); // se compilan a la vez, en segundo plano
 }
 
 // Iluminación estándar para objetos opacos (personas, árboles, casas).
