@@ -36,6 +36,34 @@ function inst(geo, material, n, shadow = true) {
 }
 const T_ = (k = 1) => [-k, 0, 0]; // color que se sustituye por el tinte de la instancia
 
+/** Tela de las puertas: color por instancia, franja blanca con el nombre, dobladillos y pespuntes; se hincha y ondea con el viento. */
+function panoMat() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 400; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
+  const draw = () => { // rojo: estampado blanco; verde: costuras
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = '#000'; g.fillRect(0, 0, 512, 400); g.fillStyle = '#f00'; g.fillRect(0, 118, 512, 164); g.fillRect(0, 96, 512, 9); g.fillRect(0, 295, 512, 9);
+    g.fillStyle = '#000'; g.font = 'italic 800 158px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('ALUD', 262, 208); g.beginPath(); g.moveTo(52, 262); g.lineTo(102, 140); g.lineTo(152, 262); g.fill(); g.fillStyle = '#f00'; g.beginPath(); g.moveTo(84, 184); g.lineTo(102, 140); g.lineTo(120, 184); g.lineTo(108, 174); g.lineTo(101, 190); g.lineTo(93, 174); g.fill(); g.fillStyle = '#000'; g.fillRect(376, 146, 74, 13); g.fillRect(376, 174, 98, 13); g.fillRect(376, 202, 74, 13); g.fillRect(376, 230, 98, 13);
+    g.globalCompositeOperation = 'lighter'; g.strokeStyle = '#0f0'; g.lineWidth = 3; g.setLineDash([9, 5]); g.strokeRect(17, 15, 478, 370); g.setLineDash([]); g.lineWidth = 2; g.strokeRect(26, 24, 460, 352); t.needsUpdate = true;
+  };
+  draw(); document.fonts?.load('italic 800 40px "Barlow Condensed"').then(draw, () => {});
+  return mat({
+    side: THREE.DoubleSide, uniforms: { uTex: { value: t } },
+    vs: /* glsl */ `in vec3 aTint; out vec2 vUv; out vec3 vW, vN, vC;
+      void main(){
+        vec3 p = position; float u = uv.x, v = uv.y, k = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z, e = sin(3.1416 * u), t = uTime * 5.5 + k;
+        float z = e * (0.075 + 0.035 * sin(t - u * 5.0) + 0.018 * sin(t * 2.3 + v * 5.0 - u * 9.0)), dz = 3.1416 * cos(3.1416 * u) * 0.075 - e * (0.175 * cos(t - u * 5.0) + 0.16 * cos(t * 2.3 + v * 5.0 - u * 9.0));
+        p.z += z; p.y -= 0.02 * e * (1.0 - 2.0 * v) * 0.5; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = w.xyz; vUv = uv; vC = aTint; vN = mat3(instanceMatrix) * normalize(vec3(-dz / 1.24, 0.09 * e * cos(t * 2.3 + v * 5.0 - u * 9.0), 1.0));
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fs: LIT + /* glsl */ `uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN, vC;
+      void main(){
+        vec3 n = normalize(vN); vec2 u = vUv; if (!gl_FrontFacing) { n = -n; u.x = 1.0 - u.x; } vec4 t = texture(uTex, u);
+        vec3 a = mix(vC, vec3(0.84, 0.86, 0.88), t.r); vec2 q = min(u, 1.0 - u) * vec2(1.24, 0.98); float bd = smoothstep(0.045, 0.036, min(q.x, q.y));
+        a *= (1.0 - 0.16 * bd) * (1.0 - 0.45 * t.g); float w = texture(uNoiseT, vec2(u.x * 0.55, u.y * 0.16)).g; n = normalize(n + vec3(w - 0.5, 0.0, 0.0) * 0.3);
+        vec3 c = lit(a, n, vW, 2.6, 0.86 + 0.14 * w, 0.75, 0.08, 0.25) + a * uSunCol * mountainSun(vW.xz, 2.6) * (0.42 * max(0.0, -dot(n, uSunDir)) * (1.0 - 0.5 * bd) + 0.08) + a * uNight * 0.3;
+        outColor = finish(applyFog(c, vW), 1.0);
+      }`,
+  });
+}
 /** Aro hinchable de radio 1: doce gajos con la costura hundida y un ribete blanco a cada lado. */
 function aro() {
   const b = new GeoB(), G = 12, SEG = 14, k = 0.054, rt = (f) => { const d = Math.min(f, 1 - f) / 0.055; return k * (1 - 0.2 * Math.exp(-d * d) + 0.05 * Math.sin(f * Math.PI)); };
@@ -55,11 +83,12 @@ function aro() {
 let K = null;
 function kit() {
   if (K) return K; K = {};
-  { const b = new GeoB(); // palo de puerta con paño: el origen es la base; el paño mira a ±z
-    b.cyl(0.045, 0.035, 2.5, 6, -0.62, -0.5, 0, T_(0.9)); b.cyl(0.045, 0.035, 2.5, 6, 0.62, -0.5, 0, T_(0.9));
-    for (const s of [1, -1]) b.quad([-0.6 * s, 0.75, 0.02 * s], [0.6 * s, 0.75, 0.02 * s], [0.6 * s, 1.75, 0.02 * s], [-0.6 * s, 1.75, 0.02 * s], T_(), 0.1, 0);
-    for (const s of [1, -1]) b.quad([-0.6 * s, 1.18, 0.03 * s], [0.6 * s, 1.18, 0.03 * s], [0.6 * s, 1.36, 0.03 * s], [-0.6 * s, 1.36, 0.03 * s], C.white, 0.1, 0);
-    K.gate = b.build(); }
+{ const b = new GeoB(); // palos de puerta con bisagra de goma; el paño es otra malla. El origen es la base; el paño mira a ±z
+    for (const x of [-0.62, 0.62]) {
+      b.cyl(0.05, 0.05, 0.62, 10, x, -0.5, 0, C.black).cyl(0.05, 0.034, 0.05, 10, x, 0.12, 0, C.black).cyl(0.032, 0.03, 1.86, 10, x, 0.16, 0, T_(0.95)).cyl(0.034, 0.034, 0.05, 10, x, 0.52, 0, C.white).cyl(0.034, 0.034, 0.05, 10, x, 1.86, 0, C.white).ball(0.031, x, 2.02, 0, C.white, { seg: 10, sy: 0.7 });
+      b.lathe([[0.52, -0.26], [0.34, -0.06], [0.2, 0.03], [0.11, 0.075], [0.05, 0.09]], 16, [0.68, 0.71, 0.76]); const n = b.p.length - 17 * 5 * 3; for (let k = n; k < b.p.length; k += 3) b.p[k] += x; // nieve apretada alrededor del palo
+    }
+    K.gate = b.build(); K.pano = new THREE.PlaneGeometry(1.24, 0.98, 12, 6).translate(0, 1.29, 0); }
   K.ring = aro();
   { const b = new GeoB(); b.ball(0.62, 0, 0.5, 0, C.snow, { sy: 0.92, seg: 14 }).ball(0.44, 0, 1.28, 0, C.snow, { seg: 14 }).ball(0.31, 0, 1.86, 0, C.snow, { seg: 14 });
     b.cyl(0.05, 0.005, 0.34, 7, 0, 1.86, 0.27, C.orange, { rx: Math.PI / 2 }); for (const x of [-0.11, 0.11]) b.ball(0.035, x, 1.95, 0.275, C.black, { seg: 6 }); for (const y of [1.15, 1.32, 1.48]) b.ball(0.032, 0, y, 0.43 - Math.abs(y - 1.3) * 0.2, C.black, { seg: 6 });
@@ -71,7 +100,7 @@ function kit() {
   { const b = new GeoB(); b.cyl(0.055, 0.005, 0.4, 7, 0, -0.2, 0, C.orange); K.carrot = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 });
+  K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 });
   return K;
 }
 export { kit, inst, HIDE };
@@ -81,25 +110,42 @@ export class Course {
   constructor(hf) { this.hf = hf; this.group = new THREE.Group(); this.k = kit(); this.gates = null; this.rings = null; this.texs = []; this.own = []; this.t = 0; }
   _mesh(g, m, shadow = true) { const o = new THREE.Mesh(g, m); if (shadow) castShadow(o); this.group.add(o); this.own.push(g); return o; }
 
-  /** Arco hinchable de lado a lado con rótulo. */
+  /** Arco hinchable de lado a lado: gajos con costuras, vientos anclados a la nieve, ventilador y rótulo impreso por las dos caras. */
   arch(x, z, yaw, w, text, col = 'red', bg = null) {
-    const { hf } = this, rx = -Math.cos(yaw), rz = Math.sin(yaw), h = clamp(w * 0.34, 5.6, 8), A = C[col] || C.red, b = new GeoB(), yl = hf.at(x - rx * w / 2, z - rz * w / 2), yr = hf.at(x + rx * w / 2, z + rz * w / 2), y0 = hf.at(x, z), pts = [], base = Math.min(yl, yr);
-    const top = Math.max(y0, (yl + yr) / 2) + h; void base;
-    for (let i = 0; i <= 28; i++) { const t = i / 28, a = t * Math.PI, cx = -Math.cos(a), sx = Math.sign(cx) * Math.pow(Math.abs(cx), 0.42), sy = Math.pow(Math.sin(a), 0.5), g = t < 0.5 ? yl : yr; pts.push([x + rx * sx * w / 2, g - 0.5 + (top - g + 0.5) * sy, z + rz * sx * w / 2]); }
-    b.tube(pts, 0.72, 14, (t) => { const k = Math.abs(t - 0.5); return k > 0.40 ? C.black : k > 0.27 ? C.white : A; }, { sn: 0.25 });
+    const { hf } = this, rx = -Math.cos(yaw), rz = Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw), h = clamp(w * 0.34, 5.6, 8), A = C[col] || C.red, b = new GeoB(), R = 0.74, SEG = 18;
+    const yl = hf.at(x - rx * w / 2, z - rz * w / 2), yr = hf.at(x + rx * w / 2, z + rz * w / 2), top = Math.max(hf.at(x, z), (yl + yr) / 2) + h, P = [], S = [0];
+    for (let i = 0; i <= 160; i++) { const t = i / 160, a = t * Math.PI, cx = -Math.cos(a), sx = Math.sign(cx) * Math.pow(Math.abs(cx), 0.42), sy = Math.pow(Math.sin(a), 0.5), g = t < 0.5 ? yl : yr; P.push([x + rx * sx * w / 2, g - 0.6 + (top - g + 0.6) * sy, z + rz * sx * w / 2]); if (i) S.push(S[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2])); }
+    const L = S[160], at = (s) => { let i = 1; while (i < 160 && S[i] < s) i++; const k = clamp((s - S[i - 1]) / Math.max(1e-6, S[i] - S[i - 1]), -0.2, 1.2), a = P[i - 1], e = P[i], m = P[Math.max(0, i - 3)], q = P[Math.min(160, i + 2)], T = [q[0] - m[0], q[1] - m[1], q[2] - m[2]], l = Math.hypot(...T); T.forEach((v, j) => { T[j] = v / l; }); return { p: a.map((v, j) => v + (e[j] - v) * k), T, B: [T[1] * fz, T[2] * fx - T[0] * fz, -T[1] * fx] }; };
+    const G = Math.max(9, Math.round(L / 1.75)) | 1, rt = (f) => { const d = Math.min(f, 1 - f) / 0.05; return R * (1 - 0.075 * Math.exp(-d * d) + 0.02 * Math.sin(f * Math.PI)); }, cut = [0, 0.014, 0.06, 0.13, 0.35, 0.65, 0.87, 0.94, 0.986, 1];
+    for (let g = 0; g < G; g++) {
+      const k = Math.abs((g + 0.5) / G - 0.5), c = k > 0.40 ? C.black : k > 0.29 ? C.white : A, seam = c.map((v) => v * 0.3 + 0.004);
+      for (let i = 0; i + 1 < cut.length; i++) { const o = b.p.length / 3; for (const f of [cut[i], cut[i + 1]]) { const q = at(((g + f) / G) * L), r = rt(f), dr = ((rt(Math.min(1, f + 0.004)) - rt(Math.max(0, f - 0.004))) / 0.008) / (L / G); for (let j = 0; j <= SEG; j++) { const a = (j / SEG) * TAU, cs = Math.cos(a), sn = Math.sin(a), n = [q.B[0] * cs + fx * sn, q.B[1] * cs, q.B[2] * cs + fz * sn]; b.vert(q.p[0] + n[0] * r, q.p[1] + n[1] * r, q.p[2] + n[2] * r, n[0] - q.T[0] * dr, n[1] - q.T[1] * dr, n[2] - q.T[2] * dr, i === 0 || i === cut.length - 2 ? seam : c, 0, 0.2); } } for (let j = 0; j < SEG; j++) { const q = o + j, e = q + SEG + 1; b.i.push(q, e, q + 1, q + 1, e, e + 1); } }
+    }
+    // Vientos con su piqueta, a los cuatro lados
+    for (const t of [0.24, 0.76]) for (const d of [-1, 1]) { const q = at(t * L), out = t < 0.5 ? -1 : 1, ex = q.p[0] + rx * out * 2.6 + fx * d * 5, ez = q.p[2] + rz * out * 2.6 + fz * d * 5, ey = hf.at(ex, ez); b.bar([q.p[0] + fx * d * R * 0.9, q.p[1] + R * 0.35, q.p[2] + fz * d * R * 0.9], [ex, ey + 0.12, ez], 0.013, C.orange, 5); b.bar([ex, ey - 0.2, ez], [ex + rx * out * 0.08, ey + 0.26, ez + rz * out * 0.08], 0.022, C.steel, 6); }
+    { const e = 1.5, vx = x - rx * (w / 2 + e) + fx * 0.3, vz = z - rz * (w / 2 + e) + fz * 0.3, vy = hf.at(vx, vz); b.push(vx, vy, vz, yaw + Math.PI / 2); b.cyl(0.3, 0.3, 0.34, 16, 0, 0.42, -0.17, C.yellow, { rx: Math.PI / 2 }).cyl(0.22, 0.22, 0.02, 16, 0, 0.42, 0.18, C.black, { rx: Math.PI / 2 }).box(0.5, 0.05, 0.42, 0, 0.06, 0, C.steel).box(0.05, 0.3, 0.3, 0.2, 0.2, 0, C.steel).box(0.05, 0.3, 0.3, -0.2, 0.2, 0, C.steel); b.pop(); b.bar([vx + rx * 0.1, vy + 0.4, vz + rz * 0.1], [vx + rx * (e - 0.5), vy + 0.42, vz + rz * (e - 0.5)], 0.17, C.black, 10); } // ventilador
     this._mesh(b.build(), this.k.mSolid);
-    const tx = label(text, { bg: bg || { red: '#d8232a', blue: '#1f6fd6', green: '#2fa84f', orange: '#ff6a13', black: '#17191c', yellow: '#ffc21a' }[col] || '#d8232a', fg: col === 'yellow' ? '#17191c' : '#fff', stripe: '#ffffff' }); this.texs.push(tx);
-    const bw = Math.min(w * 0.72, 13), bh = bw / 8, pg = new THREE.PlaneGeometry(bw, bh), p = this._mesh(pg, signMat(tx), true); p.position.set(x, top - 1.05 - bh / 2, z); p.rotation.y = yaw + Math.PI; this.own.push(p.material);
+    // Rótulo impreso sobre el tubo, legible al llegar y al salir
+    const bw = Math.min(w * 0.6, 12.5), F = 0.72, hh = 2 * F * R, tx = label(text, { w: 1024, h: Math.round((1024 * hh) / bw), k: 0.92, bg: bg || { red: '#d8232a', blue: '#1f6fd6', green: '#2fa84f', orange: '#ff6a13', black: '#17191c', yellow: '#ffc21a' }[col] || '#d8232a', fg: col === 'yellow' ? '#17191c' : '#fff', stripe: '#ffffff' }); this.texs.push(tx);
+    const p = [], n = [], u = [], ix = [], NU = 36, NV = 6;
+    for (const sd of [-1, 1]) { const o = p.length / 3; for (let i = 0; i <= NU; i++) { const q = at(L / 2 + (i / NU - 0.5) * bw * -sd); for (let j = 0; j <= NV; j++) { const a = (j / NV - 0.5) * 2 * F, cs = Math.cos(a) * sd, sn = Math.sin(a), m = [fx * cs + q.B[0] * sn, q.B[1] * sn, fz * cs + q.B[2] * sn], r = R * 1.022 + 0.012; p.push(q.p[0] + m[0] * r, q.p[1] + m[1] * r, q.p[2] + m[2] * r); n.push(...m); u.push(i / NU, j / NV); } } for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = o + i * (NV + 1) + j, e = a + NV + 1; ix.push(a, e, a + 1, a + 1, e, e + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); this.own.push(this._mesh(g, signMat(tx), false).material);
     return top;
   }
   /** Vallas publicitarias a ambos lados entre s0 y s1 de un trazado. */
   boards(track, s0, s1, half, seed = 1) {
-    const r = rng(seed), q = {}, by = new Map();
-    for (let s = s0; s < s1; s += 6.2) for (const sd of [-1, 1]) { const i = (r() * SPONSORS.length) | 0; (by.get(i) || by.set(i, []).get(i)).push([s, sd]); }
+    const r = rng(seed), q = {}, by = new Map(), b = new GeoB(), at = (s, sd) => { track.at(clamp(s, 0, track.length), q); const x = q.x - q.dz * half * sd, z = q.z + q.dx * half * sd; return [x, this.hf.at(x, z), z, q.dz * sd, -q.dx * sd]; };
+    // Se avanza midiendo sobre la propia fila: en las curvas no se montan unas encima de otras.
+    for (const sd of [-1, 1]) for (let s = s0; s < s1;) {
+      const a = at(s, sd); let e = s + 1, c = at(e, sd); while (Math.hypot(c[0] - a[0], c[2] - a[2]) < 5.8 && e < s + 24) { e += 0.25; c = at(e, sd); } const i = (r() * SPONSORS.length) | 0; (by.get(i) || by.set(i, []).get(i)).push([a, c, sd]); s = e + 0.45;
+      for (const k of [0.03, 0.5, 0.97]) { const x = a[0] + (c[0] - a[0]) * k, y = a[1] + (c[1] - a[1]) * k, z = a[2] + (c[2] - a[2]) * k, nx = a[3], nz = a[4]; b.bar([x - nx * 0.03, y - 0.3, z - nz * 0.03], [x - nx * 0.03, y + 1.14, z - nz * 0.03], 0.024, C.steel, 6); b.bar([x - nx * 0.03, y + 0.95, z - nz * 0.03], [x - nx * 0.6, y - 0.1, z - nz * 0.6], 0.018, C.steel, 5); }
+      b.bar([a[0], a[1] + 1.12, a[2]], [c[0], c[1] + 1.12, c[2]], 0.035, C.white, 6);
+    }
+    this._mesh(b.build(), this.k.mSolid);
     for (const [i, list] of by) {
       const [t, bg, fg] = SPONSORS[i], tx = label(t, { w: 768, h: 128, bg, fg, k: 0.62 }), P = [], N = [], U = [], I = []; this.texs.push(tx);
-      for (const [s, sd] of list) {
-        const p = [s - 2.9, s + 2.9].map((e) => { track.at(clamp(e, 0, track.length), q); const x = q.x - q.dz * half * sd, z = q.z + q.dx * half * sd; return [x, this.hf.at(x, z), z, q.dz * sd, -q.dx * sd]; }), k = P.length / 3, fl = sd > 0 ? 1 : 0;
+      for (const [p0, p1, sd] of list) {
+        const p = [p0, p1], k = P.length / 3, fl = sd > 0 ? 1 : 0;
         for (const [j, a] of p.entries()) for (const h of [0.12, 1.1]) { P.push(a[0], a[1] + h, a[2]); N.push(a[3], 0.05, a[4]); U.push(j ? fl : 1 - fl, h > 1 ? 1 : 0); }
         if (sd > 0) I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); else I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
       }
@@ -109,7 +155,8 @@ export class Course {
   }
   /** list: [{ x, z, yaw, w }] — dos paños por puerta. */
   setGates(list) {
-    const g = this.k.gate.clone(); this.own.push(g); this.gates = inst(g, this.k.mGate, list.length * 2); this.gl = list; this.group.add(this.gates);
+    const g = this.k.gate.clone(), h = this.k.pano.clone(); this.own.push(g, h); this.gates = inst(g, this.k.mGate, list.length * 2); this.gl = list; this.group.add(this.gates);
+    const p = inst(h, this.k.mPano, list.length * 2); p.instanceMatrix = p.children[0].instanceMatrix = this.gates.instanceMatrix; h.setAttribute('aTint', this.gates.tint); this.group.add(p);
     list.forEach((o, i) => { for (const [j, sd] of [[0, -1], [1, 1]]) { const x = o.x - Math.cos(o.yaw) * sd * o.w / 2, z = o.z + Math.sin(o.yaw) * sd * o.w / 2; this.gates.setMatrixAt(i * 2 + j, m4.compose(v3.set(x, this.hf.at(x, z), z), q4.setFromAxisAngle(Y, o.yaw), s3.set(1.15, 1.15, 1.15))); } this.gate(i, i & 1 ? 'azul' : 'rojo'); });
     this.gates.instanceMatrix.needsUpdate = true;
   }
