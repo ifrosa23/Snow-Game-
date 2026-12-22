@@ -26,5 +26,6 @@ window.extend = async (V) => {
     V.cam.fov = fov; V.cam.aspect = innerWidth / innerHeight; V.cam.updateProjectionMatrix(); V.cam.lookAt(x, y, z); V.cam.updateMatrixWorld(true);
     V.focus = new V.THREE.Vector3(x, y, z); V.frame();
   };
-  V.hooks.push((cam, f) => { if (V.focus) f.copy(V.focus); for (const s of R.slots) s.can = s.r.canopy; R.update(1e-5, V.t ?? 3, cam); });
+  V.hooks.push((cam, f) => { if (V.focus) f.copy(V.focus); for (const s of R.slots) s.can = s.r.canopy; });
+  V.luego.push((cam) => R.update(1e-5, V.t ?? 3, cam, innerHeight));
 };

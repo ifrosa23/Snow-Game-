@@ -283,7 +283,8 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec3 nr = normalize(nc - G + nc * dot(G, nc)), gL = g3 * k3 + g2 * k2 * n2 * 0.6; nL = normalize(nb - gL + nb * dot(gL, nb));
     // Nieve en repisas y restos helados pegados a la pared.
     vec3 ds = mix(g2 * 0.55 * n2 * (1.0 - 0.6 * mid) + g3 * (0.35 + 0.45 * n2) * (1.0 - 0.6 * gFar), g2 * k2 * n2 * (1.0 - 0.35 * mid) + g3 * k3, muro) + g1 * 0.30 * n1 + g0 * 0.34 * n0;
-    float xd = normalize(nl - ds + nl * dot(ds, nl)).y + ((0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + (nzB.r - 0.5) * 0.16 * (1.0 - mid) - mix(0.69, 0.79 + 0.05 * nb.z, muro), bd = mix(0.05 + 0.05 * wd, clamp(fwidth(xd) * 0.9, 0.02, 0.18), cq), dust = smoothstep(-bd - 0.080 * wd, bd, xd);
+    // De cerca la nieve se queda donde lo pide la piedra (caras altas y huecos); las repisas dibujadas son para lo que ya no se distingue: en ladera media salían rayas de cebra.
+    float le = smoothstep(250.0, 1000.0, d), xd = normalize(nl - ds + nl * dot(ds, nl)).y + ((0.5 - ledge) * 0.62 * mix(0.2, 1.0, le) + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + ((0.5 - r3.a) * 0.30 + (0.5 - r2.a) * 0.25 * n2) * (1.0 - le) + (nzB.r - 0.5) * 0.16 * (1.0 - mid) - mix(0.69, 0.79 + 0.05 * nb.z, muro) - 0.16 * smoothstep(0.55, 0.78, nb.y) * (1.0 - le), bd = mix(0.05 + 0.05 * wd, clamp(fwidth(xd) * 0.9, 0.02, 0.18), cq), dust = smoothstep(-bd - 0.080 * wd, bd, xd);
     rc = mix(rc, vec3(0.585, 0.605, 0.64), dust);
 #if HQ
     if (cq > 0.0) { // la nieve se acaba con un canto que coge luz por un lado y da sombra por el otro
