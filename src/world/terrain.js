@@ -268,6 +268,15 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec3 Rs = normalize(R + vec3((nzB.b - 0.5) * 0.05, 0.0, (nzB.g - 0.5) * 0.05)), Dl = Rs - uSunDir; Dl.y *= 0.42; float sd = dot(Dl, Dl);
     c += uSunCol * sun * spec * (0.03 + fr) * (exp(-sd * 5200.0) * 26.0 + exp(-sd * 260.0) * 1.1 + exp(-sd * 26.0) * 0.10);
   }
+  // Nieve que el viento arrastra a ras de suelo, en hilos largos que serpentean.
+  if (d < 260.0) {
+    float kw = max(uDrift.z, 0.30 * smoothstep(2350.0, 3000.0, wp.y) * step(0.001, uDrift.z)) * (1.0 - smoothstep(110.0, 260.0, d)) * smoothstep(1.5, 9.0, d);
+    if (kw > 0.01) {
+      vec2 q = vec2(dot(wp.xz, uDrift.xy), wp.z * uDrift.x - wp.x * uDrift.y); q.y += (texture(uNoiseT, vec2(q.x - uDrift.w * 0.7, q.y) * vec2(0.0034, 0.0075)).b - 0.5) * 8.0;
+      float a = texture(uNoiseT, vec2((q.x - uDrift.w * 1.5) * 0.0105, q.y * 0.082)).g, b = texture(uNoiseT, vec2((q.x - uDrift.w * 1.15) * 0.0041, q.y * 0.019 + 0.4)).r, h = smoothstep(0.50, 0.80, a * 0.62 + b * 0.46) * kw;
+      c = mix(c, 0.86 * (uSunCol * sun * (0.50 + 0.9 * back) + ambient(vec3(0.0, 1.0, 0.0), 1.0)), h * 0.72); glit *= 1.0 - h;
+    }
+  }
 #if HQ
   if (d < 160.0) c += uSunCol * sun * sparkle(wp, n, V, d) * 11.0 * glit * (1.0 - smoothstep(60.0, 160.0, d));
 #endif

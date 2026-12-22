@@ -3,6 +3,16 @@ import { THREE, U, mat } from './shared.js';
 
 const VS = 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
+// Pase final: mide una sola vez (por vértice) cuánto sol asoma, para el destello de la lente.
+const VSF = `out vec2 vUv; flat out float vFl; uniform sampler2D uSrc; uniform vec3 uSun; uniform vec2 uPx;
+  void main(){
+    vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); vFl = 0.0; vec2 e = min(uSun.xy, 1.0 - uSun.xy);
+    if (uSun.z > 0.001 && min(e.x, e.y) > 0.0) {
+      for (int i = 0; i < 9; i++) { vec3 q = textureLod(uSrc, uSun.xy + vec2(float(i % 3 - 1) * uPx.x / uPx.y, float(i / 3 - 1)) * 0.0035, 0.0).rgb; vFl += smoothstep(5.0, 16.0, max(q.r, max(q.g, q.b)) * uExposure) / 9.0; }
+      vFl *= smoothstep(0.0, 0.05, min(e.x, e.y));
+    }
+  }`;
+
 export class Post {
   constructor(renderer) {
     this.renderer = renderer;
@@ -49,7 +59,8 @@ export class Post {
         for (int i = 0; i < 26; i++) { s += texture(uSrc, p).rgb * w; w *= 0.95; p += d; }
         outColor = vec4(s / 15.0, 1.0);
       }`, { uSrc: this.uSrc, uSun: this.uSun });
-    this.final = M(`uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost;
+    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost;
+      vec3 ghost(vec2 p, float r, vec3 c){ float e = length(p); return c * smoothstep(r, r * 0.88, e) * (0.35 + 0.65 * smoothstep(r * 0.45, r, e)); }
       void main(){
         vec2 c = vUv - 0.5; float r = dot(c, c);
         vec3 s;
@@ -69,6 +80,13 @@ export class Post {
         }
         s += texture(uBloom, vUv).rgb * 0.17;
         s += texture(uRays, vUv).rgb * uSun.z;
+        if (vFl > 0.01) { // estrella del diafragma y reflejos entre lentes
+          vec2 as = vec2(uPx.y / uPx.x, 1.0), q = (vUv - uSun.xy) * as, ax = (0.5 - uSun.xy) * as, p = c * as; float d = length(q), an = atan(q.y, q.x);
+          float st = pow(abs(cos(an * 3.0 + 0.42)), 110.0) * exp(-d * 6.2) + pow(abs(cos(an * 4.0 + 1.15)), 170.0) * exp(-d * 9.5) * 0.7;
+          vec3 f = vec3(1.0, 0.87, 0.68) * (st * 0.45 * smoothstep(0.0, 0.03, d) + exp(-d * 6.0) * 0.10);
+          f += ghost(p + ax * 0.42, 0.020, vec3(0.050, 0.030, 0.012)) + ghost(p - ax * 0.22, 0.034, vec3(0.030, 0.026, 0.012)) + ghost(p - ax * 0.62, 0.075, vec3(0.008, 0.022, 0.018)) + ghost(p - ax * 1.18, 0.150, vec3(0.008, 0.014, 0.026));
+          s += f * vFl / uExposure;
+        }
         s *= 1.0 - r * uP.z;
         s = tonemap(s);
         float l = dot(s, vec3(0.25, 0.62, 0.13));
@@ -85,7 +103,7 @@ export class Post {
         s = toSRGB(clamp(s, 0.0, 1.0));
         s += (hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5) / 140.0;
         outColor = vec4(s, 1.0);
-      }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost });
+      }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost }, { vs: VSF });
     this.w = this.h = 0;
   }
   resize(w, h) {

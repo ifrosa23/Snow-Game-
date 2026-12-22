@@ -139,6 +139,7 @@ export class Light {
   }
 
   update(dt) {
+    this.dt = dt;
     const w = this.w, t = this.target;
     for (const k in t) if (typeof t[k] === 'number') w[k] = damp(w[k], t[k], 0.35, dt);
     if (this.rate > 0) {
@@ -183,6 +184,9 @@ export class Light {
     const wa = this.hour * 0.35 + 0.8;
     this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14;
     U.uWind.value.set(this.windX, this.windZ);
+    // El rumbo de la nieve arrastrada va a saltos y entre uno y otro amaina: así el dibujo nunca gira sobre el suelo.
+    const wk = wa / 0.35, wq = Math.round(wk), ws = w.wind * 14; this.drift = ((this.drift || 0) + (this.dt || 0) * ws * (0.9 + 0.35 * Math.sin((this.drift || 0) * 0.013))) % 4e4;
+    U.uDrift.value.set(Math.cos(wq * 0.35), Math.sin(wq * 0.35), smooth(2.4, 11, ws) * (1 - smooth(0.36, 0.5, Math.abs(wk - wq))), this.drift);
     // Las sombras de nubes derivan con el viento y se corren según la altura del sol.
     this.cx = (this.cx || 0) + this.windX * 0.0000022; this.cz = (this.cz || 0) + this.windZ * 0.0000022;
     U.uCloudS.value.set(this.cx, this.cz, lerp(0.66, 0.30, w.cloud), (el > 0 ? 0.72 : 0.3) * (1 - clamp((w.cloud - 0.75) / 0.2)));

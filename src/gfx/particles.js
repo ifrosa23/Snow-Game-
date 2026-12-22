@@ -116,10 +116,10 @@ export class Snowfall {
         vec3 q = mod(aS.xyz * B + d - uCam, B) - B * 0.5, p = uCam + q;
         vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         vec2 v = vec2(dot(uV, R), dot(uV, Y)); float L = length(v); v = L > 0.01 ? v / L : vec2(0, 1);
-        float s = mix(0.008, 0.017, aS.w) * (1.0 + uK * 0.6), dist = length(q);
-        vW = p + (R * v.x + Y * v.y) * position.y * (s + L * 0.0065) + (R * -v.y + Y * v.x) * position.x * s; vQ = position.xy;
+        float nv = smoothstep(0.05, 0.35, uK), s = mix(0.008, 0.017, aS.w) * mix(0.62, 1.0 + uK * 0.6, nv), dist = length(q); // con buen tiempo son cristales de hielo, no copos
+        vW = p + (R * v.x + Y * v.y) * position.y * (s + L * mix(0.0012, 0.0065, nv)) + (R * -v.y + Y * v.x) * position.x * s; vQ = position.xy;
         float tw = mix(pow(0.5 + 0.5 * sin(uTime * 7.0 + aS.w * 90.0), 6.0) * 1.3, 1.0, smoothstep(0.1, 0.3, uK));
-        float al = smoothstep(0.7, 3.0, dist) * (1.0 - smoothstep(14.0, 22.0, max(abs(q.x), abs(q.z)))) * tw / (1.0 + L * 0.02);
+        float al = smoothstep(mix(2.2, 0.7, nv), mix(7.5, 3.0, nv), dist) * (1.0 - smoothstep(14.0, 22.0, max(abs(q.x), abs(q.z)))) * tw / (1.0 + L * 0.02);
         vC = vec4((uSunCol * mountainSun(p.xz, 3.0) * 0.8 + mix(uBounce, uHor, 0.6)) * 0.95 + headlamp(p, normalize(uCam - p)), al * 0.85);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,

@@ -149,6 +149,11 @@ export class Avatar {
     const [hx, hy, hz] = BIKE.bar, bw = 0.31;
     T.hL.set(hx + bw * fr[1], hy + 0.015, hz - bw * fr[0]); T.hR.set(hx - bw * fr[1], hy + 0.015, hz + bw * fr[0]); T.eL.set(0.95, 0.1, -0.45); T.eR.set(-0.95, 0.1, -0.45); T.kL.set(0.3, 0.2, 1); T.kR.set(-0.3, 0.2, 1);
     if (!air && Math.abs(r.lean) > 0.35 && sp > 5) { if (r.lean > 0) { T.fR.set(-0.4, 0.2, 0.3); T.kR.set(-0.9, 0, 1); } else { T.fL.set(0.4, 0.2, 0.3); T.kL.set(0.9, 0, 1); } } // saca el pie en las curvas
+    const rest = air || ped ? 0 : 1 - smooth(0.35, 1.1, sp);
+    if (rest > 0) { // parado: bici tumbada hacia la derecha y pie en el suelo
+      const f = 0.2 * rest; T.rr = lerp(T.rr, f, rest); T.pel.lerp(_f.set(-0.13, 0.95, -0.08), rest); rot(T.pq, lerp(0.55, 0.3, rest), 0, 0); rot(T.cq, lerp(0.85, 0.42, rest), -0.12 * rest, 0); rot(T.hq, 0.1, -0.35 * rest, 0);
+      T.fR.lerp(_f.set(-0.37, 0.165, 0.05), rest); rot(T.fqR, 0, -0.3 * rest, -f); T.kR.set(-0.5, 0.1, 1);
+    }
     this._gripTricks(r, T, 1.02); void lvl;
   }
   _gripTricks(r, T, y) {

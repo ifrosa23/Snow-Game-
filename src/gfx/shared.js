@@ -39,6 +39,7 @@ export const U = {
   uFocus: V3(0, 0, 0),
   uExposure: { value: 1 },
   uWind: { value: new THREE.Vector2(1, 0) },
+  uDrift: { value: new THREE.Vector4(1, 0, 0, 0) }, // nieve a ras de suelo: rumbo, fuerza y metros recorridos
   uLakeY: { value: 1046 },
   uLakeC: { value: new THREE.Vector3(0, 0, 400) },
   uLampT: { value: null }, // luz de farolas horneada sobre el suelo
@@ -56,7 +57,7 @@ precision highp sampler2DShadow;
 uniform float uTime, uShadMix, uNight, uWhite, uExposure, uLakeY;
 uniform vec3 uCam, uSunDir, uSunCol, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
 uniform vec4 uFog, uSMp, uTrailR, uHead, uCloudS;
-uniform vec2 uWind;
+uniform vec2 uWind; uniform vec4 uDrift;
 uniform sampler2D uSlopeT, uMaskT, uDetSlopeT, uSnowT, uRockT, uNoiseT, uShadT, uTrail0, uTrail1, uLampT;
 #if SHADOWS > 0
 uniform sampler2DShadow uSM0;
