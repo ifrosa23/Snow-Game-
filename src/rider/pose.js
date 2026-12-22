@@ -84,7 +84,7 @@ export class Avatar {
     this.O = V(); this.R = Q(); this.RU = Q(); this.OU = V(); this.vq = Q(); this.vk = 0; this.N = V(0, 1, 0); this.off = V(); this.mode = ''; this.mT = 9; this.joints = Array.from({ length: 15 }, () => V());
     this.h = 0; this.wheel = 0; this.crank = 0; this.steer = 0; this.snow = 0; this.fase = 0;
     this.seed = AZ() * 10; this.wave = 0; this.sk = this.sc = this.alto = 0; this.esc = 1; // esc: talla (la chiquillería va a menos de 1)
-    this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false;
+    this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false; this.ci = [0.2, 0.2]; // ci: cuánto cierra cada mano
     this.es = { i: -1, a: -1, t: 0, d: 0, ta: 0, s: 1, sa: 1, n: 0, l: AZ() < 0.5 ? 1 : -1, l0: 0, lT: 1, lt: 0, mt: 0, mx: 0, my: 0, x: 0, y: 0, vx: 0, vy: 0, c: 0, oj: 1 };
   }
   /** Inercia: brazos, tronco y caderas cuelgan de un muelle que recibe las aceleraciones de verdad (baches, recepciones, giros). */
@@ -406,8 +406,13 @@ export class Avatar {
     // Lo que cuelga del muelle, en el marco del cuerpo.
     this.sl.copy(this.s).applyQuaternion(_q2.copy(R).invert()); const agarra = sport === 'bike' || sport === 'moto' || sport === 'sled' || r.S.canopy, suelta = r.mode === 'fly' ? 0 : 1;
     this.kh = (agarra ? 0 : r.grab ? 0.3 : 1 - 0.65 * r.tuck) * suelta * (1 - 0.8 * this.idl); this.kb = suelta * (sport === 'sled' ? 0.25 : agarra ? 0.6 : 0.45); this.kc = suelta;
-    this._solve(P, R, O);
+    this._solve(P, R, O); this._cierra(r, dt);
     return this;
+  }
+  /** Dedos: puño sobre lo que se agarra, media mano sobre el pomo y sueltos lo demás. */
+  _cierra(r, dt) {
+    const v = Math.hypot(r.v.x, r.v.z), a = r.mode === 'fly' && (r.sport === 'wing' || r.sport === 'rocket') ? 0.85 : r.mode === 'foot' ? 0.12 + 0.6 * smooth(2.2, 4, v) : 0.14, k = 1 - Math.exp(-11 * dt);
+    for (let i = 0; i < 2; i++) { const B = i ? this.P.R : this.P.L, g = B.w * Math.max(B.ag, 1 - B.n), c = Math.max(lerp(a, a * 0.4, B.n * B.w * (a < 0.8 ? 1 : 0)), g * (1 - B.pm), 0.70 * B.pm) * (1 - 0.8 * B.dr); this.ci[i] += (c - this.ci[i]) * k; }
   }
   /** Del pecho a los pies: los pies van en el marco de la ladera y el cuerpo en el suyo, que parado busca la vertical. */
   _solve(P, R, O) {
@@ -459,7 +464,7 @@ export class Avatar {
     };
     seg(3, 4, 5, RE.aL, 4, V2.set(-0.62, -0.79, 0).applyQuaternion(q[2])); seg(6, 7, 8, RE.aR, 7, V2.set(-0.62, 0.79, 0).applyQuaternion(q[2]));
     seg(9, 10, 11, RE.lL, 10, V2.set(1, 0, 0).applyQuaternion(q[0])); seg(12, 13, 14, RE.lR, 13, V2.set(1, 0, 0).applyQuaternion(q[0]));
-    this.O.copy(x[0]); this.R.copy(q[0]);
+    this.O.copy(x[0]); this.R.copy(q[0]); this.ci[0] = this.ci[1] = 0.25;
     // La postura de pie arranca de cero al levantarse.
     this.first = true;
   }

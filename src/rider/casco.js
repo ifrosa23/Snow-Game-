@@ -1,16 +1,16 @@
 // Casco, correa, gafas y gorro de lana: superficies trazadas a medida de las cabezas de `cara.js`, con los bordes limpios.
 const PI = Math.PI, clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), st = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 /** Interpola una lista [[x, y], …] con curva suave. */
-const curva = (L) => (x) => { let i = 0; while (i < L.length - 2 && x > L[i + 1][0]) i++; const [a, b] = [L[i], L[i + 1]], p = L[i - 1] || a, q = L[i + 2] || b, h = b[0] - a[0], t = clamp((x - a[0]) / h), m0 = ((b[1] - p[1]) / (b[0] - p[0] || 1)) * h, m1 = ((q[1] - a[1]) / (q[0] - a[0] || 1)) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[1] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[1] + (t3 - t2) * m1; };
+export const curva = (L) => (x) => { let i = 0; while (i < L.length - 2 && x > L[i + 1][0]) i++; const [a, b] = [L[i], L[i + 1]], p = L[i - 1] || a, q = L[i + 2] || b, h = b[0] - a[0], t = clamp((x - a[0]) / h), m0 = ((b[1] - p[1]) / (b[0] - p[0] || 1)) * h, m1 = ((q[1] - a[1]) / (q[0] - a[0] || 1)) * h, t2 = t * t, t3 = t2 * t; return (2 * t3 - 3 * t2 + 1) * a[1] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[1] + (t3 - t2) * m1; };
 /** Malla en rejilla con normales promediadas; `cierra` une la primera columna con la última. */
-function rejilla(F, m, cierra) { // F: filas de puntos
+export function rejilla(F, m, cierra) { // F: filas de puntos
   const P = [], N = [], I = [], n = F.length, at = (j, i) => j * m + (cierra ? (i + m) % m : clamp(i, 0, m - 1)); for (const f of F) for (const p of f) P.push(...p);
   const A = new Float64Array(P.length), suma = (a, b, c) => { const u = [0, 1, 2].map((e) => P[b * 3 + e] - P[a * 3 + e]), w = [0, 1, 2].map((e) => P[c * 3 + e] - P[a * 3 + e]), k = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; for (const v of [a, b, c]) for (let e = 0; e < 3; e++) A[v * 3 + e] += k[e]; };
   for (let j = 0; j + 1 < n; j++) for (let i = 0; i < (cierra ? m : m - 1); i++) { const a = at(j, i), b = at(j, i + 1), c = at(j + 1, i), d = at(j + 1, i + 1); for (const t of [[a, c, b], [b, c, d]]) { const q = t.map((v) => P[v * 3] + ',' + P[v * 3 + 1] + ',' + P[v * 3 + 2]); if (q[0] === q[1] || q[1] === q[2] || q[0] === q[2]) continue; I.push(...t); suma(...t); } }
   for (let i = 0; i < P.length; i += 3) { const l = Math.hypot(A[i], A[i + 1], A[i + 2]) || 1; N.push(A[i] / l, A[i + 1] / l, A[i + 2] / l); }
   return { P, N, I };
 }
-const junta = (...M) => { const o = { P: [], N: [], I: [] }; for (const m of M) { const b = o.P.length / 3; o.P.push(...m.P); o.N.push(...m.N); for (const i of m.I) o.I.push(i + b); } return o; };
+export const junta = (...M) => { const o = { P: [], N: [], I: [] }; for (const m of M) { const b = o.P.length / 3; o.P.push(...m.P); o.N.push(...m.N); for (const i of m.I) o.I.push(i + b); } return o; };
 /** Vuelve del revés una malla que mira hacia dentro. */
 const fuera = (m, c) => { let s = 0; for (let i = 0; i < m.P.length; i += 3) s += m.N[i] * (m.P[i] - c[0]) + m.N[i + 1] * (m.P[i + 1] - c[1]) + m.N[i + 2] * (m.P[i + 2] - c[2]); if (s < 0) { for (let i = 0; i < m.N.length; i++) m.N[i] = -m.N[i]; for (let i = 0; i < m.I.length; i += 3) [m.I[i + 1], m.I[i + 2]] = [m.I[i + 2], m.I[i + 1]]; } return m; };
 
@@ -30,7 +30,7 @@ export function casco(res) {
   const m = res > 0.03 ? 24 : 72, n = res > 0.03 ? 9 : 26, F = []; for (let j = 0; j <= n + 3; j++) { const f = []; for (let i = 0; i < m; i++) { const az = (i / m) * 2 * PI, e = cota(cuerpo, az, bordeCasco(az)), k = Math.min(1, j / n), el = PI / 2 + (e - PI / 2) * Math.pow(k, 0.92), r = cuerpo(az, el); const d = j <= n ? 0 : [0.0042, 0.0125, 0.021][j - n - 1], q = punto(az, el - (j === n + 1 ? 0.028 : j === n + 2 ? 0.022 : 0), r - d); f.push(q); } F.push(f); } return fuera(rejilla(F, m, true), C);
 }
 /** Cinta plana que sigue una línea, con el canto algo levantado. L: puntos; w: ancho; fuera de `cen`. */
-function cinta(L, w, g, cen, arriba) {
+export function cinta(L, w, g, cen, arriba) {
   const F = [[], [], [], []]; L.forEach((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], t = b.map((v, e) => v - a[e]); let o = arriba ? arriba(p, i) : p.map((v, e) => v - cen[e]); const l0 = Math.hypot(...o); o = o.map((v) => v / l0); const s = [t[1] * o[2] - t[2] * o[1], t[2] * o[0] - t[0] * o[2], t[0] * o[1] - t[1] * o[0]], l = Math.hypot(...s) || 1; const W = typeof w === 'function' ? w(i / (L.length - 1)) : w; [[-1, 0], [-0.86, 1], [0.86, 1], [1, 0]].forEach(([u, k], j) => F[j].push(p.map((v, e) => v + (s[e] / l) * u * W * 0.5 + o[e] * k * g))); }); return fuera(rejilla(F, L.length, false), cen);
 }
 const barra = (c, h, m) => { const P = [], N = [], I = []; for (let e = 0; e < 3; e++) for (const s of [-1, 1]) { const u = (e + 1) % 3, v = (e + 2) % 3, b = P.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = [0, 0, 0]; p[e] = s * h[e]; p[u] = i * h[u]; p[v] = j * h[v]; const n = [0, 0, 0]; n[e] = s; const g = (q) => [0, 1, 2].map((k) => m[0][k] * q[0] + m[1][k] * q[1] + m[2][k] * q[2]); P.push(...g(p).map((x, k) => x + c[k])); N.push(...g(n)); } if (s > 0) I.push(b, b + 1, b + 2, b, b + 2, b + 3); else I.push(b, b + 2, b + 1, b, b + 3, b + 2); } return { P, N, I }; };

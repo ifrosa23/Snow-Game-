@@ -29,7 +29,7 @@ const lin = (h) => [16, 8, 0].map((s) => Math.pow(((h >> s) & 255) / 255, 2.2).t
 /** Desplazamiento del pelo suelto (columna `dat + 5`) y aplastado bajo lo que se lleve en la cabeza. */
 export const PELO_VS = (dat) => /* glsl */ `
 vec4 peloMov; vec3 pelo(vec3 q, int id){
-  peloMov = texelFetch(uBones, ivec2(${dat + 5}, id), 0);
+  peloMov = texelFetch(uBones, ivec2(${dat + 5}, id), 0); peloMov.w = float(int(peloMov.w + 0.5) & 3);
   if (peloMov.w > 0.5) { vec3 e = peloMov.w > 1.5 ? vec3(0.0865, 0.104, 0.112) : vec3(0.0925, 0.104, 0.115), d = q - vec3(0.0, 1.69, 0.003); float a = abs(atan(d.x, d.z)), b = mix(1.717, 1.614, smoothstep(0.8, 1.45, a)), k = length(d / vec3(e.x, d.y > 0.0 ? e.y : 0.30, e.z)); if (k > 1.0) q = mix(q, vec3(0.0, 1.69, 0.003) + d / k, smoothstep(b - 0.022, b + 0.004, q.y)); }
   return q;
 }

@@ -3,6 +3,7 @@ import { THREE } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
 import { cone, ell, box, shape, nets } from './sdf.js';
 import { casco, correa, lente, marco, banda, gorro, vuelta, lana } from './casco.js';
+import { bota, volBota, suela, volSuela, plastico, volPlast, cuello, volCuello, ganchos, volGanchos, normal, volNormal } from './pies.js';
 import { braga, bragaSubida, capucha, mochila } from './complementos.js';
 
 // Huesos: 0 pelvis, 1 abdomen, 2 pecho, 3 cabeza, 4-6 brazo izq., 7-9 brazo der., 10-12 pierna izq., 13-15 pierna der.
@@ -71,9 +72,8 @@ function pantsFolds(x, y, z) {
   const r = Math.hypot(ax, y - 0.83); h += 0.0055 * win(r, 0.12, 0.05) * rdg(Math.atan2(y - 0.83, ax) * 6);
   return -h;
 }
-const GA = [0.545, 1.1185, 0.0365], GD = [0.708, -0.673, 0.2125]; // boca del guantelete y su eje
 /** La braga se queda con el pecho por abajo y dentro del cuello de la chaqueta, y sigue a la cabeza por arriba y por delante. */
-const cuello = (p) => { const k = st(1.455, 1.54, p[1]) * (1 - 0.85 * st(0.02, -0.03, p[2]) * st(1.60, 1.56, p[1])); return [[2, 1 - k], [3, k]]; };
+const pesaCuello = (p) => { const k = st(1.455, 1.54, p[1]) * (1 - 0.85 * st(0.02, -0.03, p[2]) * st(1.60, 1.56, p[1])); return [[2, 1 - k], [3, k]]; };
 /** Prendas del cuerpo. `s`: volumen (da la oclusión y, si no hay `mesh`, la malla); `sin`: zonas que no le hacen sombra; `pesos`: reparto propio entre huesos. */
 const GROUPS = () => [
   { zone: 0, soft: 0.036, bones: [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 13], s: shape([
@@ -85,11 +85,10 @@ const GROUPS = () => [
     ell([0, 0.92, -0.006], [0.168, 0.105, 0.134]),
     ...both((s, m) => [cone(m([0.096, 0.9, 0]), m([0.13, 0.5, 0.03]), 0.108, 0.089), cone(m([0.13, 0.5, 0.03]), m([0.147, 0.27, 0.01]), 0.088, 0.09), cone(m([0.147, 0.27, 0.01]), m([0.15, 0.2, 0.008]), 0.09, 0.099), ell(m([0.13, 0.5, 0.04]), [0.09, 0.095, 0.086])]),
   ], 0.035, { warp: pantsFolds, clip: (x, y) => 0.158 - y }) },
-  { zone: 2, soft: 0.02, fine: true, bones: [11, 12, 14, 15], s: shape(both((s, m) => [box(m([0.15, 0.13, -0.013]), [0.056, 0.095, 0.063], 0.04), box(m([0.15, 0.07, 0.03]), [0.052, 0.044, 0.136], 0.036), ell(m([0.15, 0.068, 0.118]), [0.05, 0.04, 0.055])]), 0.03) },
-  { zone: 14, soft: 0.02, fine: true, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.020, 0.027]), [0.0535, 0.018, 0.143], 0.010)]), 0.01, { warp: (x, y, z) => (y < 0.014 ? 0.006 * (Math.sin(z * 190) > 0 ? 1 : 0) : 0) }) },
-  { zone: 3, soft: 0.022, bones: [5, 6, 8, 9], s: shape(both((s, m) => [cone(m(GA), m([0.594, 1.072, 0.051]), 0.0705, 0.049), torus(m(GA), m(GD), 0.067, 0.0062), ell(m([0.645, 1.026, 0.066]), [0.047, 0.053, 0.05]), ell(m([0.664, 0.988, 0.094]), [0.039, 0.035, 0.046]), cone(m([0.62, 1.035, 0.1]), m([0.644, 0.995, 0.122]), 0.019, 0.016)]), 0.014, { clip: (x, y, z) => -0.0062 - ((Math.abs(x) - GA[0]) * GD[0] + (y - GA[1]) * GD[1] + (z - GA[2]) * GD[2]) }) },
-  { zone: 9, bones: [2, 3], s: shape([cone([0, 1.44, -0.010], [0, 1.49, -0.008], 0.076, 0.066)], 0.02), mesh: braga, sin: [0, 9, 10], pesos: cuello },
-  { zone: 30, bones: [2, 3], mesh: bragaSubida, sin: [0, 9, 10], pesos: cuello }, // la misma, subida hasta la nariz: solo en algunos trajes
+  { zone: 2, soft: 0.02, bones: [11, 12, 14, 15], s: volBota(), mesh: bota },
+  { zone: 14, soft: 0.02, bones: [12, 15], s: volSuela(), mesh: suela },
+  { zone: 9, bones: [2, 3], s: shape([cone([0, 1.44, -0.010], [0, 1.49, -0.008], 0.076, 0.066)], 0.02), mesh: braga, sin: [0, 9, 10], pesos: pesaCuello },
+  { zone: 30, bones: [2, 3], mesh: bragaSubida, sin: [0, 9, 10], pesos: pesaCuello }, // la misma, subida hasta la nariz: solo en algunos trajes
   { zone: 4, bones: [3], s: CASCO(), mesh: casco },
   { zone: 15, bones: [3], s: shape([cone([-0.05, 1.555, 0.038], [0.05, 1.555, 0.038], 0.004, 0.004)], 0.01), mesh: correa },
   { zone: 5, bones: [3], s: shape([band([0, 1.693, 0.003], [0.107, 0.114, 0.13], 1.674, 0.018)], 0.012), mesh: banda },
@@ -105,10 +104,8 @@ const above = (a, b) => ({ f: (x, y, z) => (a + b * z - y) / Math.hypot(1, b) })
 const COSTUMES = {
   // Bota de esquí: casco rígido, caña, ganchos y suela normalizada. Sustituye a la bota blanda al esquiar.
   botas: () => [
-    { zone: 16, fine: 0.8, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.064, 0.028]), [0.0505, 0.05, 0.139], 0.036), cone(m([0.15, 0.085, -0.02]), m([0.15, 0.165, 0.0]), 0.059, 0.06)]), 0.03, { cut: [above(0.138, -0.44)], cutK: 0.02 }) },
-    { zone: 17, fine: 0.8, soft: 0.022, bones: [11, 12, 14, 15], s: shape(both((s, m) => [cone(m([0.15, 0.15, -0.012]), m([0.149, 0.24, 0.006]), 0.0645, 0.064)]), 0.02, { clip: (x, y, z) => Math.max(0.112 - y + z * 0.25, y - 0.235) }) },
-    { zone: 18, fine: 0.6, bones: [12, 15], s: shape(both((s, m) => [[0.112, 0.052], [0.088, 0.098]].flatMap(([y, z]) => [box(m([0.153, y + 0.006, z]), [0.047, 0.0075, 0.011], 0.006, [0.41, 0, 0]), box(m([0.2, y - 0.018, z - 0.004]), [0.0085, 0.017, 0.013], 0.006)])), 0.008) },
-    { zone: 19, fine: 0.8, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.013, 0.137]), [0.036, 0.012, 0.047], 0.008), box(m([0.15, 0.013, -0.077]), [0.036, 0.012, 0.042], 0.008)]), 0.006) },
+    { zone: 16, bones: [12, 15], s: volPlast(), mesh: plastico }, { zone: 17, soft: 0.022, bones: [11, 12, 14, 15], s: volCuello(), mesh: cuello },
+    { zone: 18, bones: [12, 15], s: volGanchos(), mesh: ganchos }, { zone: 19, bones: [12, 15], s: volNormal(), mesh: normal },
   ],
   gorro: () => [
     { zone: 11, bones: [3], s: shape([ell([0, 1.69, 0.003], [0.092, 0.11, 0.118])], 0.02, { clip: (x, y, z) => 1.665 + z * 0.25 - y }), mesh: gorro },
@@ -169,7 +166,7 @@ function occlusion(F, x, y, z, nx, ny, nz, skip = null) {
 function build(groups, h, around = []) {
   const P = [], N = [], K = [], W = [], Z = [], T = [], I = [], L = [...groups, ...around].filter((g) => g.s), F = L.map((g) => g.s), pk = groups.find((g) => g.zone === 8)?.s, near = (p) => pk && p.every((v, i) => v > pk.lo[i] - 0.15 && v < pk.hi[i] + 0.15);
   for (const g of groups) {
-    const m = g.mesh ? g.mesh(h) : nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.zone === 3 || g.fine ? Math.min(h, (h > 0.03 ? 0.026 : h > 0.025 ? 0.0165 : 0.0125) * (+g.fine < 1 ? g.fine : 1)) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3], Fg = g.sin ? L.filter((q) => !g.sin.includes(q.zone)).map((q) => q.s) : F;
+    const m = g.mesh ? g.mesh(h) : nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.fine ? Math.min(h, (h > 0.03 ? 0.026 : h > 0.025 ? 0.0165 : 0.0125) * (+g.fine < 1 ? g.fine : 1)) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3], Fg = g.sin ? L.filter((q) => !g.sin.includes(q.zone)).map((q) => q.s) : F;
     for (let i = 0; i < m.P.length; i += 3) {
       const p = [m.P[i], m.P[i + 1], m.P[i + 2]];
       const d = g.pesos ? g.pesos(p).sort((a, b) => b[1] - a[1]) : bones.map((b) => [b, segD(p, SEG[b])]).sort((a, b) => a[1] - b[1]).slice(0, 4), w = d.map((q) => (g.pesos ? q[1] : Math.exp(-(q[1] - d[0][1]) / soft))), s = w.reduce((a, b) => a + b, 0);

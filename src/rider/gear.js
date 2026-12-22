@@ -21,6 +21,12 @@ function plank(b, z0, z1, n, wid, rise, th, top, bot, us = [-1, 1], zig = [0, 0]
   }
   b.quad(P(0, -1, 0, 0), P(0, -1, 0, th), P(0, 1, 0, th), P(0, 1, 0, 0), STEEL); b.quad(P(1, 1, 0, 0), P(1, 1, 0, th), P(1, -1, 0, th), P(1, -1, 0, 0), STEEL);
 }
+/** Bloque con los cantos biselados: coge brillos en las aristas, como una pieza moldeada. tx, tz: cuánto se estrecha arriba; k: cuánto se corre la cara de arriba. */
+function bloque(b, w, h, d, x, y, z, col, { r = 0.004, tx = 1, tz = 1, k = 0, rx = 0, ry = 0, rz = 0 } = {}) {
+  const V = (s, e) => { const u = s[1] > 0; return [s[0] * ((w / 2) * (u ? tx : 1) - (e === 0 ? 0 : r)), s[1] * (h / 2 - (e === 1 ? 0 : r)), s[2] * ((d / 2) * (u ? tz : 1) - (e === 2 ? 0 : r)) + (u ? k : 0)]; }, S = [-1, 1], fuera = (Q) => { const [a, q, c] = Q, u = q.map((v, i) => v - a[i]), t = c.map((v, i) => v - a[i]), n = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; return n[0] * a[0] + n[1] * a[1] + n[2] * (a[2] - (a[1] > 0 ? k : 0) * 0.5) < 0 ? Q.reverse() : Q; };
+  b.push(x, y, z, ry, rx, rz); for (let e = 0; e < 3; e++) { const f = (e + 1) % 3, g = (e + 2) % 3, P = (i, j, l) => { const s = []; s[e] = i; s[f] = j; s[g] = l; return s; }; for (const i of S) b.quad(...fuera([P(i, -1, -1), P(i, 1, -1), P(i, 1, 1), P(i, -1, 1)].map((s) => V(s, e))), col); for (const j of S) for (const l of S) b.quad(...fuera([V(P(-1, j, l), f), V(P(1, j, l), f), V(P(1, j, l), g), V(P(-1, j, l), g)]), col); }
+  for (const i of S) for (const j of S) for (const l of S) b.tri(...fuera([0, 1, 2].map((e) => V([i, j, l], e))), col); b.pop();
+}
 /** Añade una pieza esculpida con distancia a un constructor de mallas. */
 function sculpt(b, s, h, col, em = 0) { const m = nets(s, h), o = b.p.length / 3, v = new THREE.Vector3(); for (let i = 0; i < m.P.length; i += 3) { v.set(m.P[i], m.P[i + 1], m.P[i + 2]).applyMatrix4(b.M); b.p.push(v.x, v.y, v.z); v.set(m.N[i], m.N[i + 1], m.N[i + 2]).transformDirection(b.M); b.n.push(v.x, v.y, v.z); b.c.push(...col); b.m.push(em, 0); } for (const i of m.I) b.i.push(i + o); }
 
@@ -31,16 +37,18 @@ function ski(far) { // origen: suela de la bota; far: versión sencilla para los
   plank(b, -0.8, 0.98, 44, (t) => (t < 0.04 ? 0.062 + t * 1.2 : t > 0.93 ? lerp(0.124, 0.03, smooth(0.93, 1, t)) : 0.088 + 0.033 * Math.pow(Math.abs(t - 0.44) / 0.5, 2)), (t) => -0.055 + 0.13 * Math.pow(smooth(0.8, 1.0, t), 1.4) + 0.025 * smooth(0.05, 0, t), 0.013, top, DARK, [-1, -0.5, 0, 0.5, 1], [0, 0.05, 0.012, 0.065, 0]);
   if (far) { b.box(0.075, 0.03, 0.13, 0, -0.028, 0.17, DARK); b.box(0.06, 0.045, 0.06, 0, -0.012, 0.19, T2D); b.box(0.075, 0.03, 0.14, 0, -0.028, -0.13, DARK); b.box(0.058, 0.065, 0.055, 0, 0.0, -0.165, T2D); return b.build(); }
   // Fijación: alzas, puntera con sus alas, talonera con palanca y frenos
-  sculpt(b, shape([box([0, -0.031, 0.15], [0.034, 0.013, 0.078], 0.008), box([0, -0.031, -0.125], [0.036, 0.013, 0.08], 0.008)], 0.004), 0.013, DARK);
-  sculpt(b, shape([box([0, -0.012, 0.192], [0.030, 0.021, 0.034], 0.014), ...[1, -1].map((s) => box([s * 0.019, 0.010, 0.165], [0.0145, 0.0115, 0.017], 0.008))], 0.012), 0.0095, T2D);
-  sculpt(b, shape([box([0, -0.004, -0.166], [0.028, 0.029, 0.026], 0.014), box([0, 0.013, -0.138], [0.026, 0.010, 0.017], 0.008)], 0.012), 0.0095, T2D); sculpt(b, shape([box([0, 0.026, -0.193], [0.017, 0.0085, 0.032], 0.007, [0.45, 0, 0])], 0.004), 0.0095, GREY);
-  for (const s of [1, -1]) b.bar([s * 0.047, -0.03, -0.085], [s * 0.056, -0.046, -0.205], 0.0045, STEEL, 5);
+  bloque(b, 0.064, 0.011, 0.150, 0, -0.0365, 0.155, DARK, { r: 0.0025, tx: 0.94 }); bloque(b, 0.050, 0.010, 0.060, 0, -0.0265, 0.128, GREY, { r: 0.002 }); // carril y placa bajo la puntera
+  bloque(b, 0.054, 0.038, 0.058, 0, -0.0085, 0.208, T2D, { r: 0.0055, tx: 0.76, tz: 0.66, k: -0.007 }); bloque(b, 0.022, 0.006, 0.030, 0, 0.0115, 0.200, DARK, { r: 0.002, rx: 0.10 }); bloque(b, 0.034, 0.012, 0.020, 0, -0.017, 0.236, DARK, { r: 0.004, tz: 0.6, k: -0.004 });
+  for (const s of [1, -1]) bloque(b, 0.0135, 0.0235, 0.036, s * 0.0265, -0.0035, 0.176, DARK, { r: 0.004, ry: s * -0.38, tx: 0.8 }); // alas que abrazan la puntera
+  bloque(b, 0.058, 0.011, 0.150, 0, -0.0365, -0.132, DARK, { r: 0.0025, tx: 0.94 }); bloque(b, 0.050, 0.052, 0.048, 0, -0.0055, -0.176, T2D, { r: 0.0055, tx: 0.80, tz: 0.72, k: 0.006 }); bloque(b, 0.048, 0.0135, 0.034, 0, 0.0185, -0.147, DARK, { r: 0.004, tz: 0.8 }); // talonera y su copa
+  bloque(b, 0.030, 0.0085, 0.066, 0, 0.0285, -0.203, GREY, { r: 0.0028, rx: 0.52, tz: 0.94 }); bloque(b, 0.044, 0.006, 0.050, 0, -0.0275, -0.100, GREY, { r: 0.002 }); // palanca y pedal del freno
+  for (const s of [1, -1]) { b.bar([s * 0.034, -0.030, -0.085], [s * 0.058, -0.047, -0.196], 0.0028, STEEL, 5); bloque(b, 0.010, 0.013, 0.040, s * 0.0585, -0.0475, -0.206, DARK, { r: 0.003, rx: 0.12 }); }
   return b.build();
 }
 function pole() { // origen: empuñadura; apunta a −y
   const b = new GeoB();
-  b.cyl(0.0055, 0.0085, 1.12, 6, 0, -1.1, 0, T1); b.cyl(0.015, 0.018, 0.13, 8, 0, -0.07, 0, DARK); b.cyl(0.022, 0.016, 0.02, 8, 0, 0.058, 0, DARK);
-  b.cyl(0.038, 0.03, 0.012, 10, 0, -1.02, 0, T2); b.cyl(0.001, 0.0055, 0.03, 5, 0, -1.13, 0, STEEL);
+  b.cyl(0.0055, 0.0085, 1.12, 6, 0, -1.1, 0, T1); b.lathe([[0.0105, -0.078], [0.0165, -0.072], [0.0170, -0.064], [0.0145, -0.054], [0.0158, -0.038], [0.0142, -0.024], [0.0156, -0.008], [0.0142, 0.008], [0.0155, 0.024], [0.0145, 0.040], [0.0165, 0.052], [0.0215, 0.062], [0.0225, 0.070], [0.0190, 0.078], [0.0001, 0.082]], 12, (j, i) => (i > 10 ? T2D : DARK)); // puño con sus dedos y el pomo de color
+  b.lathe([[0.0085, -1.030], [0.016, -1.024], [0.0400, -1.012], [0.0415, -1.006], [0.0380, -1.004], [0.015, -1.012], [0.0075, -0.996]], 14, (j, i) => (i > 1 && i < 5 ? T2 : DARK)); b.cyl(0.001, 0.0055, 0.03, 5, 0, -1.13, 0, STEEL);
   return b.build();
 }
 function board(far) { // origen: centro de la tabla, a la altura de las suelas
