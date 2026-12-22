@@ -23,7 +23,7 @@ export class Mapa {
         <div class="m-lista" id="m-lista"><div class="chips" role="group" aria-label="Filtrar pruebas">${[['todo', 'Todo'], ['carrera', 'Carreras'], ['truco', 'Trucos'], ['vuelo', 'Vuelo'], ['locura', 'Locuras']].map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === 'todo'}">${t}</button>`).join('')}</div><ul id="m-evs"></ul></div>
         <div class="m-ficha" id="m-ficha" hidden></div>
       </aside>
-      <footer class="m-pie"><button type="button" class="bt" id="m-cerrar">${icon('back')} Volver a la nieve</button><p class="m-ayuda" id="m-ayuda"></p></footer>
+      <footer class="m-pie"><button type="button" class="bt" id="m-cerrar">${icon('back')} Volver<span class="mas"> a la nieve</span></button><p class="m-ayuda" id="m-ayuda"></p></footer>
     </section>`);
     ui.root.append(this.root); const q = (i) => $('#' + i, this.root); this.mk = q('m-mks'); this.lista = q('m-lista'); this.evs = q('m-evs'); this.ficha = q('m-ficha'); this.res = q('m-res'); this.ayuda = q('m-ayuda'); this.side = $('.m-lado', this.root);
     q('m-cerrar').addEventListener('click', () => G.closeMap());

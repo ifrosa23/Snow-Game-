@@ -23,7 +23,7 @@ export class UI {
     const q = (i) => $('#' + i, this.root); this.e = { cine: q('u-cine'), flash: q('u-flash'), cuenta: q('u-cuenta'), intro: q('u-intro'), dep: q('u-dep'), avisos: q('u-avisos'), rueda: q('u-rueda') }; this._wheel();
     addEventListener('pointermove', (e) => { if (!this.wheelOpen || this.sticky) return; const x = e.clientX - innerWidth / 2, y = e.clientY - innerHeight / 2; if (Math.hypot(x, y) > 40) this._pick(Math.atan2(x, -y)); });
   }
-  _lazy() { if (this.scr) return; this.scr = new Pantallas(this); this.map = new Mapa(this); this.touch = new Tactil(this); this.G.input.onDevice = () => { this.tipK = null; }; }
+  _lazy() { if (this.scr) return; this.scr = new Pantallas(this); this.map = new Mapa(this); this.touch = new Tactil(this); const dev = (this.G.input.onDevice = () => { this.tipK = null; document.documentElement.dataset.mando = this.G.input.device; }); dev(); }
 
   // ----- Pantallas
   state(s, prev) {

@@ -47,7 +47,8 @@ export class Clouds {
         return clamp((e - 1.0 + b * 0.92) * 3.2, 0.0, 1.0); // el volumen manda en la forma: bultos redondos, no columnas
       }
       void main(){
-        float ph = (vUv.x - 0.5) * 6.2831853, y = vUv.y * vUv.y, r = sqrt(max(0.0, 1.0 - y * y)); vec3 d = vec3(sin(ph) * r, y, cos(ph) * r);
+        float ph = (vUv.x - 0.5) * 6.2831853, y = vUv.y * vUv.y, r = sqrt(max(0.0, 1.0 - y * y)) * smoothstep(0.999, 0.965, y); vec3 d = normalize(vec3(sin(ph) * r, y, cos(ph) * r)); // junto al cénit las columnas se juntan: todas miran al mismo punto
+       
         float t0 = along(y, H0), t1 = min(along(y, H1), t0 + 24000.0), n = floor(mix(uSteps, uSteps * 0.5, sat(y * 2.0))), ds = (t1 - t0) / n, t = t0 + ds * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         float T = 1.0, sun = 0.0, amb = 0.0, far = 0.0, A = 0.0; const float S = 0.0062;
         for (float i = 0.0; i < n; i++) {
@@ -65,7 +66,7 @@ export class Clouds {
         }
         // Cirros: velo alto y deshilachado
         float tc = along(y, 7000.0); vec2 q = d.xz * tc / 52000.0 + uOff * 0.7; vec2 wv = vec2(textureLod(uNoiseT, q * 0.9, 0.0).g, textureLod(uNoiseT, q * 0.9 + 0.4, 0.0).r) - 0.5;
-        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.22); float s1 = textureLod(uNoiseT, q * vec2(0.9, 2.6), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(3.1, 11.0) + wv * 1.4, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(9.0, 27.0) + wv * 3.0, 0.0).b;
+        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.085); float s1 = textureLod(uNoiseT, q * vec2(0.9, 2.0), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.5, 7.0) + wv * 0.30, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(2.6, 23.0) + wv * 0.4, 0.0).b;
         float ci = smoothstep(0.50, 0.95, s1 * 0.60 + s2 * 0.30 + s3 * 0.16) * 0.55 * (0.5 + 0.8 * s3) * smoothstep(0.0, 0.16, y);
         sun += T * ci * 0.80; amb += T * ci * 0.55; far += T * ci * tc * 0.35; A += T * ci; T *= 1.0 - ci;
         outColor = vec4(sun, amb, sat(far / max(A, 1e-3) / 60000.0) , 1.0 - T);

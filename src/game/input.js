@@ -94,5 +94,5 @@ export class Input {
 export const LABEL = {
   kb: { jump: 'Espacio', boost: 'Mayús', g: 'J K L I', rewind: 'R', restart: 'T', map: 'M', wheel: 'Q', camera: 'V', back: 'C', use: 'E', binoc: 'B', shout: 'H', pause: 'Esc', photo: 'F', steer: 'A D', fwd: 'W', brake: 'S', move: 'W A S D', cam: 'Ratón' },
   pad: { jump: 'A', boost: 'RT', g: 'X B Y RB', rewind: '◄', restart: '▼', map: 'Select', wheel: 'LB', camera: 'R3', back: 'L3', use: '▲', binoc: '—', shout: '►', pause: 'Start', photo: '—', steer: 'Palanca', fwd: 'RT', brake: 'LT', move: 'Palanca', cam: 'Palanca der.' },
-  touch: { jump: 'SALTO', boost: 'GAS', g: 'AGARRE', rewind: '⟲', restart: '↻', map: 'Mapa', wheel: 'Deporte', camera: 'Cámara', back: '—', use: 'Usar', binoc: '—', shout: '—', pause: 'II', photo: '—', steer: 'Palanca', fwd: 'Palanca arriba', brake: 'Palanca abajo', move: 'Palanca', cam: 'Arrastrar' },
+  touch: { jump: 'Salto', boost: 'Impulso', g: 'Botones de agarre', rewind: '⟲', restart: '↻', map: 'Mapa', wheel: 'Deporte', camera: 'Cámara', back: '—', use: 'Usar', binoc: '—', shout: '—', pause: 'II', photo: '—', steer: 'Palanca', fwd: 'Palanca arriba', brake: 'Palanca abajo', move: 'Palanca', cam: 'Arrastrar' },
 };

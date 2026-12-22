@@ -234,11 +234,11 @@ export class ProxRun extends Run {
   go() { const r = this.r; r.v.set(Math.sin(r.yaw) * 13, 0, Math.cos(r.yaw) * 13); r.setSport('ski'); r.mode = 'ground'; r.speed = 14; r.setSport(this.ev.sport); }
   event(type, d) {
     super.event(type, d); if (this.state !== 'go') return;
-    if (type === 'crash') { this.T.reset(); this.finish({ ended: false, score: 0, fail: 'Te has estrellado: los puntos solo cuentan si aterrizas.' }); } else if ((type === 'land' && d.fly) || (type === 'sport' && d.auto && this.time > 6)) this.finish();
+    if (type === 'crash') { this.T.reset(); this.finish({ ended: false, score: 0, fail: 'Te has estrellado: los puntos solo cuentan si abres el parapente a tiempo.' }); } else if ((type === 'land' && d.fly) || (type === 'sport' && d.auto && this.time > 6)) this.finish();
   }
-  tick(dt) { this.left -= dt; if (this.r.mode === 'fly' && this.r.sport === 'wing' && (this.left < 0 || (this.r.agl > 0 && this.r.p.y < 1330))) { if (!this.warn) { this.warn = true; this.G.ui.toast(`Abre el parapente para aterrizar y asegurar los puntos`, 'warn'); } } if (this.r.sport === 'para' && this.r.mode === 'fly') this.warn = true; }
-  begin(f) { this.warn = false; super.begin(f); }
-  hud() { return { kind: 'prox', score: this.G.tricks.total + this.G.tricks.pot * this.G.tricks.mult + this.G.tricks.prox, goals: this.ev.goals.map((g) => g.v), prox: this.r.prox, tip: this.warn }; }
+  tick(dt) { this.left -= dt; if (this.r.mode === 'fly' && this.r.sport === 'wing' && (this.left < 0 || (this.r.agl > 0 && this.r.p.y < 1330))) { if (!this.warn) { this.warn = true; this.G.ui.toast('Abre el parapente para asegurar los puntos', 'warn'); } } if (this.r.sport === 'para' && this.r.mode === 'fly') { this.warn = true; this.open += dt; if (this.open > 2.4) this.finish(); } }
+  begin(f) { this.warn = false; this.open = 0; super.begin(f); }
+  hud() { return { kind: 'prox', score: this.G.tricks.total + this.G.tricks.pot * this.G.tricks.mult + this.G.tricks.prox, goals: this.ev.goals.map((g) => g.v), prox: this.r.prox, tip: this.warn, safe: this.open > 0 }; }
 }
 export class LandRun extends Run {
   build() { const [x, z] = this.ev.at; this.c.target(x, z, 24); this.tx = x; this.tz = z; this.G.crowd(new Track([[x - 30, z - 34], [x + 30, z - 34]]), 30, 0.1, 10, true); }

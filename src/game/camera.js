@@ -101,13 +101,13 @@ export class Camera {
   /** Órbita de presentación: { at, dist, el, az, spin, fov, up, side }. */
   _orbit(dt, r) {
     const O = this.orbit, c = this.c; O.az += (O.spin || 0) * dt; const k = O.t === undefined ? 1 : 1 - Math.exp(-(O.k || 3.2) * dt);
-    if (O.at) t.copy(O.at); else t.copy(r.p); t.y += O.up ?? 1;
+    if (O.who) { const P = O.who.av.p; t.copy(P[0]).lerp(P[3], 0.35); t.y += (O.up ?? 1) - 1; } else { if (O.at) t.copy(O.at); else t.copy(r.p); t.y += O.up ?? 1; }
     a.set(Math.sin(O.az) * Math.cos(O.el), Math.sin(O.el), Math.cos(O.az) * Math.cos(O.el)).multiplyScalar(O.dist).add(t);
     a.y = Math.max(a.y, this.W.hf.base(a.x, a.z) + 0.7);
     this.pos.lerp(a, k); this.look.lerp(t, k); O.t = (O.t || 0) + dt; this.roll = damp(this.roll, 0, 4, dt);
     // Desplaza el encuadre para dejar sitio a la interfaz.
     this._place(this.pos, this.look, O.fov || 45, 0, dt);
-    if (O.side) c.setViewOffset(innerWidth, innerHeight, O.side * innerWidth, (O.sideY || 0) * innerHeight, innerWidth, innerHeight); else if (c.view && c.view.enabled) c.clearViewOffset();
+    if (O.side || O.sideY) c.setViewOffset(innerWidth, innerHeight, (O.side || 0) * innerWidth, (O.sideY || 0) * innerHeight, innerWidth, innerHeight); else if (c.view && c.view.enabled) c.clearViewOffset();
   }
   setOrbit(o, cut = false) { this.orbit = o; if (!o && this.c.view && this.c.view.enabled) this.c.clearViewOffset(); if (cut && o) o.t = undefined; if (!o) this.ready = false; }
 }

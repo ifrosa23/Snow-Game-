@@ -137,7 +137,7 @@ export class Game {
   }
   nextEvent(id) { const i = EVENTS.findIndex((e) => e.id === id), L = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i)]; return L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3 && !this.save.d.stars[e.id]) || L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3) || L[0]; }
 
-  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); const r = this.player.r; this.cam.setOrbit({ az: r.yaw + 0.5, el: 0.1, dist: 4.1, up: 0.95, fov: 36, side: innerWidth > 820 ? 0.17 : 0, sideY: innerWidth > 820 ? 0 : 0.2, spin: 0, k: 5, t: 0 }); this.player.slot.fp = false; }
+  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); const r = this.player.r, tall = innerHeight > innerWidth; this.cam.setOrbit({ who: this.player.slot, az: r.yaw + 0.5, el: 0.1, dist: tall ? 6.6 : 4.1, up: 0.95, fov: 36, side: tall ? 0 : 0.17, sideY: tall ? 0.23 : 0, spin: 0, k: 5, t: 0 }); this.player.slot.fp = false; }
   closeWardrobe() { this.cam.setOrbit(null); this.resume(); }
   photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
 
