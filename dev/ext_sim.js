@@ -20,6 +20,7 @@ window.extend = async (V) => {
   const W = (V.W = new World(V.hf, V.trees || null, V.props || null)), R = (V.R = new Riders(48));
   const tr = (V.tr = new Trails()), pt = (V.pt = new Particles()), sn = (V.sn = new Snowfall()), cs = (V.cs = new CloudSea()), fx = (V.fx = new Fx(tr, pt));
   V.scene.add(R.group, pt.mesh, sn.mesh, cs.mesh); V.OUTFITS = OUTFITS;
+  if (V.trees) tr.occ = (x, z, R, put) => V.trees.around(x, z, R, put);
   const pistes = Object.fromEntries(V.hf.world.pistes.map((p) => [p.id, p.pts]));
   { const w = V.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.55 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 1 }); let q = 7; tr.seed(L, () => ((q = (q * 16807) % 2147483647) / 2147483647)); }
   /** Simula `sport` por `route` hasta el segundo `sec` y deja la cámara detrás. */
@@ -45,7 +46,7 @@ window.extend = async (V) => {
     return `${r.mode} ${(r.speed * 3.6) | 0} km/h t=${(i * dt).toFixed(1)} s=${d.s | 0} pow ${r.sf.pow.toFixed(2)} [${[...new Set(ev)]}]`;
   };
   V.hooks.push((cam, f) => {
-    if (V.focus) f.copy(V.focus);
+    if (V.focus) f.copy(V.focus); V.light.adapt(cam, 0);
     R.update(1e-5, V.t ?? 3, cam); pt.update(0); sn.update(0, V.light, cam); cs.update(V.light);
     const g = new T.Vector3(); cam.getWorldDirection(g); tr.dirty = 1; tr.update(V.renderer, 0, cam.position.x + g.x * 14, cam.position.z + g.z * 14);
   });

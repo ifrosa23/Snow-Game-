@@ -22,7 +22,9 @@ export class Particles {
       vs: /* glsl */ `
       in vec4 aP, aV, aS; uniform float uNow;
       const vec4 KI[8] = vec4[8](${KIND.map((k) => `vec4(${k.map((v) => v.toFixed(2)).join(',')})`).join(',')});
-      out vec2 vQ; out vec3 vW; out vec4 vL; flat out vec4 vI; flat out vec3 vSd;
+      out vec2 vQ; out vec3 vW; out vec4 vL; flat out vec4 vI; flat out vec3 vSd; out float vG; flat out float vSz;
+      uniform highp sampler2D uHeightT;
+      int mi(int i){ i &= 4095; return i < 2048 ? i : 4095 - i; }
       void main(){
         float t = uNow - aP.w, u = t / aV.w;
         if (u < 0.0 || u >= 1.0) { gl_Position = vec4(3.0); return; }
@@ -38,32 +40,37 @@ export class Particles {
         vec2 q = position.xy; vec3 off;
         if (k == 1 || k == 3) { // estelas cortas en el sentido del movimiento
           vec3 vv = vel - (k == 1 ? vec3(0.0) : vec3(0.0)); vec2 d = vec2(dot(vv, R), dot(vv, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1);
-          float len = sz + L * (k == 3 ? 0.022 : 0.007); off = (R * d.x + Uu * d.y) * q.y * len + (R * -d.y + Uu * d.x) * q.x * sz;
+          float len = sz + L * (k == 3 ? 0.022 : 0.0045); off = (R * d.x + Uu * d.y) * q.y * len + (R * -d.y + Uu * d.x) * q.x * sz;
         } else { q = vec2(q.x * c - q.y * s, q.x * s + q.y * c); if (k == 4) q.x *= cos(t * 9.0 + aS.z * 20.0); off = (R * q.x + Uu * q.y) * sz; }
         vW = p + off; vQ = position.xy;
+        // Plano del suelo bajo la partícula: evita el corte recto al atravesarlo.
+        { vec2 g = (p.xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(g)); vec2 f = g - floor(g);
+          float ha = texelFetch(uHeightT, ivec2(mi(i.x), mi(i.y)), 0).r, hb = texelFetch(uHeightT, ivec2(mi(i.x + 1), mi(i.y)), 0).r, hc = texelFetch(uHeightT, ivec2(mi(i.x), mi(i.y + 1)), 0).r, hd = texelFetch(uHeightT, ivec2(mi(i.x + 1), mi(i.y + 1)), 0).r;
+          vec2 sl = vec2(mix(hb - ha, hd - hc, f.y), mix(hc - ha, hd - hb, f.x)) / 4.0;
+          vG = (vW.y - mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y) - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); }
         float d = distance(p, uCam);
-        float al = K.w * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(0.5, 2.6, d - sz * 0.4) * aS.w;
+        float al = K.w * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : 3.2, d - sz * 0.4) * aS.w;
         vL = vec4(uSunCol * mountainSun(p.xz, 2.0), al);
-        vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a));
+        vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a)); vSz = dot(uSunDir, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: /* glsl */ `
-      in vec2 vQ; in vec3 vW; in vec4 vL; flat in vec4 vI; flat in vec3 vSd;
+      in vec2 vQ; in vec3 vW; in vec4 vL; flat in vec4 vI; flat in vec3 vSd; in float vG; flat in float vSz;
       void main(){
         int k = int(vI.x + 0.5); float r = length(vQ), a, add = 0.0; vec3 c;
         vec3 V = normalize(uCam - vW), amb = mix(uBounce, uHor, 0.6);
-        if (k == 1) { a = vL.a * smoothstep(1.0, 0.5, r); c = 0.9 * (vL.rgb * 0.75 + amb) + headlamp(vW, V) * 0.7; }
+        if (k == 1) { a = vL.a * pow(max(0.0, 1.0 - r * r), 1.6); c = 0.9 * (vL.rgb * 0.75 + amb) + headlamp(vW, V) * 0.7; }
         else if (k == 3) { a = vL.a * smoothstep(1.0, 0.0, abs(vQ.x)) * smoothstep(1.0, 0.2, abs(vQ.y)); c = vec3(2.6, 1.1, 0.25) * 5.0 * (1.0 - vI.z); add = 1.0; }
         else if (k == 4) { a = vL.a * step(abs(vQ.y), 0.55); float h = fract(vI.y * 7.0); vec3 t = h < 0.25 ? vec3(0.75, 0.05, 0.03) : h < 0.5 ? vec3(0.9, 0.6, 0.03) : h < 0.75 ? vec3(0.03, 0.3, 0.65) : vec3(0.9); c = t * (vL.rgb * 0.8 + amb) + t * uNight * 0.6; }
         else {
           vec2 o = vec2(vI.y * 13.7, vI.y * 7.3);
           float nz = texture(uNoiseT, vQ * 0.17 + o).g * 0.62 + texture(uNoiseT, vQ * 0.43 + o.yx).r * 0.38;
           a = smoothstep(1.0, 0.0, r + (nz - 0.5) * 1.35) * smoothstep(1.0, 0.8, r);
-          a = pow(a, k == 5 ? 0.65 : 1.0) * vL.a;
+          a = pow(a, k == 5 ? 0.65 : 1.0) * vL.a * smoothstep(-0.12, 0.62, vG);
           if (a < 0.004) discard;
           // Volumen: normal de esfera en el espacio de la cámara, girada con la partícula
           vec3 n = vec3(vQ.x * vI.w - vQ.y * vSd.z, vQ.x * vSd.z + vQ.y * vI.w, sqrt(max(0.0, 1.0 - r * r)));
-          vec3 S = vec3(vSd.xy, sqrt(max(0.0, 1.0 - dot(vSd.xy, vSd.xy))) * sign(dot(uSunDir, V)));
+          vec3 S = vec3(vSd.xy, vSz);
           float wr = sat((dot(n, S) + 0.7) / 1.7), bk = pow(max(dot(-V, uSunDir), 0.0), 5.0);
           float alb = k == 2 ? 0.16 : 0.88;
           c = alb * (vL.rgb * (0.30 + 0.62 * wr * wr + bk * 0.9 * (1.0 - a)) + amb * (0.72 + 0.28 * n.y) + headlamp(vW, V) * 0.8);

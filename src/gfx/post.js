@@ -58,7 +58,14 @@ export class Post {
           float k = uP.x * smoothstep(0.02, 0.45, r);
           for (int i = 0; i < 8; i++) { float t = (float(i) + j) / 8.0; vec2 q = 0.5 + c * (1.0 - k * t); s += texture(uSrc, q).rgb; W += 1.0; }
           s /= W;
-        } else s = texture(uSrc, vUv).rgb;
+        } else {
+          s = texture(uSrc, vUv).rgb;
+          // Nitidez adaptada al contraste (no crea halos en bordes fuertes).
+          vec3 n1 = texture(uSrc, vUv + vec2(uPx.x, 0.0)).rgb, n2 = texture(uSrc, vUv - vec2(uPx.x, 0.0)).rgb, n3 = texture(uSrc, vUv + vec2(0.0, uPx.y)).rgb, n4 = texture(uSrc, vUv - vec2(0.0, uPx.y)).rgb;
+          vec3 mn = min(s, min(min(n1, n2), min(n3, n4))), mx = max(s, max(max(n1, n2), max(n3, n4)));
+          vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * -0.095;
+          s = max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
+        }
         if (uP.y > 0.0005) { vec2 o = c * r * uP.y; s.r = texture(uSrc, vUv + o).r; s.b = texture(uSrc, vUv - o).b; }
         s += texture(uBloom, vUv).rgb * 0.17;
         s += texture(uRays, vUv).rgb * uSun.z;

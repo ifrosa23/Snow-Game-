@@ -372,6 +372,14 @@ export class TreeIndex {
     if (!c) this.g.set(k, (c = []));
     c.push({ x, y, z, r, h, kind });
   }
+  /** Recorre lo que hay a menos de R metros (lo usa la oclusión del suelo). */
+  around(x, z, R, put) {
+    const i0 = Math.floor((x - R) / 16), i1 = Math.floor((x + R) / 16), j0 = Math.floor((z - R) / 16), j1 = Math.floor((z + R) / 16);
+    // De cerca a lejos para que, si no caben todos, falten los del borde.
+    const L = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = this.g.get(i * 65536 + j); if (c) L.push([(i * 16 + 8 - x) ** 2 + (j * 16 + 8 - z) ** 2, c]); }
+    L.sort((a, b) => a[0] - b[0]);
+    for (const [, c] of L) for (const t of c) put(t.x, t.z, t.kind === 1 ? t.r * 2.6 + 0.35 : 1.1 + t.h * 0.17, t.kind === 1 ? 1 : 0);
+  }
   hit(x, y, z, rad) {
     const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
     for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {

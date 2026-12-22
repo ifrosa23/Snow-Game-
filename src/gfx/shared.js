@@ -34,6 +34,7 @@ export const U = {
   uTrailR: { value: new THREE.Vector4(0, 0, 1 / 96, 1 / 720) },
   uPisteT: { value: null }, // distancia lateral al eje de pista y avance
   uCloudS: { value: new THREE.Vector4(0, 0, 0.3, 0.6) }, // sombras de nubes: desplazamiento, cobertura, fuerza
+  uBlob: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, -1e5, 0, 0)) },
   uFocus: V3(0, 0, 0),
   uExposure: { value: 1 },
   uWind: { value: new THREE.Vector2(1, 0) },

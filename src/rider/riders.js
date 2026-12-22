@@ -1,6 +1,6 @@
 // Reparto de personajes en pantalla: jugador, rivales y paseantes comparten piel, prendas y material.
-import { THREE } from '../gfx/shared.js';
-import { clamp, smooth, lerp, TAU } from '../core/util.js';
+import { THREE, U } from '../gfx/shared.js';
+import { clamp, smooth, lerp, damp, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
 import { registerGear, BIKE, JETS } from './gear.js';
@@ -30,7 +30,7 @@ export class Riders {
     registerGear(this.rig);
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
-    this.near = 15; this.tick = 0;
+    this.near = 15; this.tick = 0; this.blobs = [];
   }
   add(rider, outfit = OUTFITS.valle) {
     if (!this.free.length) return null;
@@ -60,14 +60,25 @@ export class Riders {
       if (!s.seen) { s.acc += dt; continue; }
       // De lejos basta con animar en fotogramas alternos.
       const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
+      // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
+      const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y;
+      if (d < 60) { const g = gr ? clamp(r.W.hf.at(r.p.x, r.p.z) - y0, -0.16, 0.2) - r.sf.pow * 0.085 - (1 - r.sf.ice) * (1 - r.sf.rock) * 0.012 : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0);
       const lo = d > this.near ? 1 : 0;
       if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
-      this._gear(s, t, dt);
+      this._gear(s, t, dt); r.p.y = y0;
+      this._blob(s, d);
     }
+    for (let i = 0; i < 4; i++) { const b = this.blobs[i], u = U.uBlob.value[i]; if (b) u.set(b[1], b[2], b[3], b[4]); else u.w = 0; }
+    this.blobs.length = 0;
     S.end(); R.end();
+  }
+  /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */
+  _blob(s, d) {
+    if (d > 80 || s.fp) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
+    const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
   _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl); }
 

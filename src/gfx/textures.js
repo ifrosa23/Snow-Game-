@@ -71,9 +71,9 @@ export function makeTextures(detail, crag) {
   {
     const N = 512, F = facets(N, [[4, 1], [9, 0.55], [19, 0.3], [41, 0.17]], 77, 0.22), H = F.H, V = new Float32Array(N * N), X = new Float32Array(N * N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const u = x / N, v = y / N, i = y * N + x, g = fbm(n2, u * 24, v * 24, 24, 4, 0.62), w = fbm(n1, u * 3, v * 3, 3, 4), st = Math.sin((v * 9 + w * 0.9) * 6.28318);
+      const u = x / N, v = y / N, i = y * N + x, g = fbm(n2, u * 24, v * 24, 24, 4, 0.62), w = fbm(n1, u * 3, v * 3, 3, 4), st = Math.sin((v * 9 + w * 1.5) * 6.28318) * (0.5 + w);
       V[i] = clamp01(0.47 + 0.17 * F.T[i] + 0.30 * H[i] + 0.20 * g + 0.055 * st) * (0.30 + 0.70 * F.C[i]);
-      H[i] = H[i] * 1.55 + g * 0.17 + st * 0.045; X[i] = clamp01(0.5 + H[i] * 0.42);
+      H[i] = H[i] * 1.55 + g * 0.17 + st * 0.03; X[i] = clamp01(0.5 + H[i] * 0.42);
     }
     out.rock = tex(pack(N, H, V, X, 4.2), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }

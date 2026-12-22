@@ -60,11 +60,11 @@ export class Fx {
       pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.8 + sp * (0.07 + sk * 0.1 + carve * 0.07 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.13 + R() * 0.16 + pow * 0.12 + sk * 0.1, 0.55 + R() * (0.6 + pow * 0.8), 0.35 + 0.5 * Math.min(1, k));
     }
     // Granos y terrones
-    o.ac2 += dt * snow * (carve * 1.2 + sk * 2.4 + eng * 1.6 + pow * smooth(10, 25, sp) * 0.5) * (18 + sp * 3.2) * d * pt.k * (me ? 1 : 0.4);
+    o.ac2 += dt * snow * (carve * 1.2 + sk * 2.4 + eng * 1.6 + pow * smooth(10, 25, sp) * 0.5) * (34 + sp * 6) * d * pt.k * (me ? 1 : 0.4);
     while (o.ac2 > 1) {
       o.ac2--;
       const p = C[R() < 0.5 ? 0 : 1], side = out * (0.18 + R() * 0.4) * sp * (0.5 + carve), fw = sp * (0.45 + R() * 0.4) * (r.S.engine ? -0.1 : 1);
-      pt.emit(P.GRANO, p.x + S() * 0.25, p.y + 0.05, p.z + S() * 0.25, sx * fw + cx * side + S() * 1.5, 0.8 + R() * (1.2 + sp * (0.11 + sk * 0.12)), cx * fw - sx * side + S() * 1.5, 0.009 + R() * R() * 0.03, 0.35 + R() * 0.6);
+      pt.emit(P.GRANO, p.x + S() * 0.25, p.y + 0.05, p.z + S() * 0.25, sx * fw + cx * side + S() * 1.5, 0.8 + R() * (1.2 + sp * (0.11 + sk * 0.12)), cx * fw - sx * side + S() * 1.5, 0.0035 + R() * R() * R() * 0.011, 0.35 + R() * 0.6, 0.55 + R() * 0.45);
     }
     void n;
   }
@@ -89,7 +89,7 @@ export class Fx {
   burst(x, y, z, vx, vz, k, pow = 0.6, wide = 0.7) {
     const pt = this.pt, n = Math.round(clamp(k, 0.1, 2.5) * 26 * pt.k), up = 1 + k * 2.2, sp = Math.hypot(vx, vz);
     for (let i = 0; i < n; i++) { const a = R() * 6.283, q = (0.4 + R()) * (1.2 + k * 2), r = wide * R(); pt.emit(P.POLVO, x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, Math.cos(a) * q + vx * (0.35 + R() * 0.3), 0.4 + R() * up, Math.sin(a) * q + vz * (0.35 + R() * 0.3), 0.2 + R() * 0.25 * (0.6 + pow), 0.7 + R() * (0.7 + pow), 0.85); }
-    for (let i = 0; i < n * 0.9; i++) { const a = R() * 6.283, q = R() * (2 + k * 3); pt.emit(P.GRANO, x + Math.cos(a) * wide * 0.5, y + 0.05, z + Math.sin(a) * wide * 0.5, Math.cos(a) * q + vx * 0.6, 1 + R() * (up * 1.3), Math.sin(a) * q + vz * 0.6, 0.01 + R() * 0.03, 0.6 + R() * 0.5); }
+    for (let i = 0; i < n * 0.9; i++) { const a = R() * 6.283, q = R() * (2 + k * 3); pt.emit(P.GRANO, x + Math.cos(a) * wide * 0.5, y + 0.05, z + Math.sin(a) * wide * 0.5, Math.cos(a) * q + vx * 0.6, 1 + R() * (up * 1.3), Math.sin(a) * q + vz * 0.6, 0.004 + R() * R() * 0.014, 0.6 + R() * 0.5, 0.6 + R() * 0.4); }
     void sp;
   }
   land(s, d, me) {

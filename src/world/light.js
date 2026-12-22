@@ -35,6 +35,7 @@ export class Light {
     this.target = WEATHERS.despejado;
     this.weather = 'despejado';
     this.under = 0; // bajo el mar de nubes
+    this.eye = 1; this.eyeT = 1; // exposición adaptada a lo que se ve
     const h = hf.h, e = (this.e = new Float32Array(G * G));
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * 2 * N + i * 2; e[j * G + i] = (h[k] + h[k + 1] + h[k + N] + h[k + N + 1]) * 0.25; }
     this.A = new Float32Array(G * G); this.B = new Float32Array(G * G); this.C = new Float32Array(G * G);
@@ -122,6 +123,15 @@ export class Light {
     return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], U.uShadMix.value) - above);
   }
 
+  /** Adapta la exposición según cuánta ladera al sol hay delante de la cámara. dt = 0 → al instante. */
+  adapt(cam, dt) {
+    const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, X = fx / l, Z = fz / l, p = cam.position; let s = 0, n = 0;
+    for (const d of [4, 9, 18, 40, 90, 200]) for (const o of [-0.35, 0, 0.35]) { const k = d < 30 ? 2 : 1; s += k * this.sunAtPoint(p.x + (X - Z * o) * d, p.z + (Z + X * o) * d, 1); n += k; }
+    this.eyeT = this.elev > -3 ? lerp(1.62, 1, smooth(0.02, 0.6, s / n) * clamp(this.w.sun)) : 1;
+    this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
+    U.uExposure.value = this.ex * this.eye;
+  }
+
   update(dt) {
     const w = this.w, t = this.target;
     for (const k in t) if (typeof t[k] === 'number') w[k] = damp(w[k], t[k], 0.35, dt);
@@ -159,7 +169,7 @@ export class Light {
     U.uZen.value.lerp(new THREE.Vector3(L * 0.62, L * 0.70, L * 0.82), g);
     U.uHor.value.lerp(new THREE.Vector3(L * 0.98, L * 1.02, L * 1.08), g);
     U.uBounce.value.lerp(new THREE.Vector3(L * 0.62, L * 0.66, L * 0.72), g);
-    U.uExposure.value = lerp(a.ex, b.ex, t);
+    this.ex = lerp(a.ex, b.ex, t); U.uExposure.value = this.ex * this.eye;
     U.uFog.value.set(w.fog, w.fogK, w.fogY, w.haze);
     U.uWhite.value = w.white;
     U.uNight.value = 1 - smooth(-9, -1, el);

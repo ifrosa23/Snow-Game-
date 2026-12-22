@@ -24,24 +24,28 @@ vec2 detH(vec2 xz){
 }
 `;
 
-/** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
-export const GROUND_GLSL = /* glsl */ `
 // Altura (m) que añade la huella: surco menos cordón; dentro del surco no hay cordón.
-float trailH(vec2 uv){ vec2 c = texture(uTrail0, uv).rg; return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }
+const TRAIL_H = 'float trailH(vec2 uv){ vec2 c = textureLod(uTrail0, uv, 0.0).rg; return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }\n';
+
+/** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
+export const GROUND_GLSL = TRAIL_H + /* glsl */ `
+uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuerza
 // Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
-vec4 trail(vec2 xz){
+vec4 trail(vec2 xz, out float occ){
+  occ = 0.0;
   vec2 a = (xz - uTrailR.xy) * uTrailR.z;
   vec2 e = abs(a);
   if (max(e.x, e.y) < 0.49) {
     float t = 1.0 / float(textureSize(uTrail0, 0).x);
-    vec2 uv = a + 0.5, c = texture(uTrail0, uv).rg;
+    vec2 uv = a + 0.5; vec3 c = texture(uTrail0, uv).rgb;
     float f = 1.0 - smoothstep(0.42, 0.49, max(e.x, e.y)), k = uTrailR.z * 0.5 / t;
     vec2 H = vec2(trailH(uv + vec2(t, 0)) - trailH(uv - vec2(t, 0)), trailH(uv + vec2(0, t)) - trailH(uv - vec2(0, t)));
+    occ = mix(texture(uTrail1, (xz - uTrailR.xy) * uTrailR.w + 0.5).b, c.b, f);
     return vec4(c.r * f, clamp(H * k, -1.5, 1.5) * f, c.g * (1.0 - sat(c.r * 5.0)) * f);
   }
   vec2 b = (xz - uTrailR.xy) * uTrailR.w;
   e = abs(b);
-  if (max(e.x, e.y) < 0.49) return vec4(texture(uTrail1, b + 0.5).r * 0.7 * (1.0 - smoothstep(0.40, 0.49, max(e.x, e.y))), 0.0, 0.0, 0.0);
+  if (max(e.x, e.y) < 0.49) { vec3 c = texture(uTrail1, b + 0.5).rgb; float f = 1.0 - smoothstep(0.40, 0.49, max(e.x, e.y)); occ = c.b * f; return vec4(c.r * 0.7 * f, 0.0, 0.0, 0.0); }
   return vec4(0.0);
 }
 // Cristales: pocos, muy brillantes y agrupados hacia el reflejo del sol.
@@ -97,7 +101,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
   if (d < 16.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7); float f4 = 1.0 - smoothstep(4.0, 16.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.20 * f4 * rgh; cav += (t4.b - 0.45) * 0.4 * f4; }
 #endif
-  vec4 tr = trail(wp.xz);
+  float occ; vec4 tr = trail(wp.xz, occ);
   float band = 0.0;
   // Pisada de la máquina: surcos finos, cordón entre pasadas y zonas ya machacadas.
   if (groom > 0.25 && groomExtra < 0.5 && d < 420.0) {
@@ -117,7 +121,8 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
   alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.16 + band) * (0.94 + 0.10 * nzA.b);
-  float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.55);
+  float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.55) * (1.0 - occ * 0.62);
+  if (d < 90.0) for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; ao *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); }
   float glit = 1.0 - groom * 0.35, spec = 0.05;
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve
@@ -129,12 +134,13 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec3 w = pow(abs(nb), vec3(5.0)); w /= w.x + w.y + w.z;
     vec4 r2 = rockTri(wp, w, dx, dy, 0.027), r3 = rockTri(wp.zxy * vec3(1.0, 0.8, 1.0) + 31.0, w, dx.zxy, dy.zxy, 0.0071);
     vec4 r1 = d < 260.0 ? rockTri(wp + 7.0, w, dx, dy, 0.118) : vec4(0.5);
-    float n1 = 1.0 - smoothstep(60.0, 260.0, d), n2 = 1.0 - 0.75 * smoothstep(250.0, 1100.0, d);
-    float hgt = 0.5 + (r2.a - 0.5) * 0.55 * n2 + (r3.a - 0.5) * 0.65 + (r1.a - 0.5) * 0.24 * n1;
-    rock = smoothstep(0.47, 0.60, mr * 1.05 + (hgt - 0.52) * 1.6);
+    float n1 = 1.0 - smoothstep(60.0, 260.0, d), n2 = 1.0 - smoothstep(250.0, 2400.0, d);
+    float hgt = 0.5 + (nzA.b - 0.5) * 0.7 * (1.0 - n2) + (r2.a - 0.5) * 0.55 * n2 + (r3.a - 0.5) * (0.25 + 0.40 * n2) + (r1.a - 0.5) * 0.24 * n1;
+    float wd = smoothstep(150.0, 2600.0, d); // de lejos los umbrales se ablandan para no motear
+    rock = smoothstep(0.47 - 0.10 * wd, 0.60 + 0.10 * wd, mr * 1.05 + (hgt - 0.52) * 1.6);
     float v = r3.b * 0.40 + r2.b * 0.42 + mix(0.45, r1.b, n1) * 0.42;
     // Estratos horizontales, vetas ocres y chorretones oscuros de agua
-    float strat = texture(uNoiseT, vec2(wp.y * 0.0105 + nzA.r * 0.16 + r3.a * 0.02, 0.37)).g;
+    float strat = texture(uNoiseT, vec2(wp.y * 0.0105 + nzA.r * 0.22 + r3.a * 0.05, 0.37)).g;
     float run = texture(uNoiseT, vec2((wp.x + wp.z) * 0.031, wp.y * 0.0036)).g;
     vec3 rc = mix(vec3(0.026, 0.027, 0.032), vec3(0.235, 0.218, 0.205), sat(v * 1.75 - 0.36));
     rc = mix(rc, rc * vec3(1.34, 1.02, 0.72), smoothstep(0.50, 0.72, strat) * 0.75);
@@ -144,13 +150,13 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec3 tx = normalize(cross(vec3(0.0, 0.0, 1.0), nc)), tz = cross(nc, tx);
     vec3 nr = normalize(nc - tx * rs.x - tz * rs.y);
     // Nieve en repisas y restos helados pegados a la pared.
-    vec2 ds = (r2.rg * 2.0 - 1.0) * 0.55 * n2 + (r3.rg * 2.0 - 1.0) * 0.95 + (r1.rg * 2.0 - 1.0) * 0.30 * n1;
-    float dust = smoothstep(0.62, 0.72, normalize(nc - tx * ds.x - tz * ds.y).y + (nzB.r - 0.5) * 0.30 + (nzA.b - 0.5) * 0.12);
+    vec2 ds = (r2.rg * 2.0 - 1.0) * 0.55 * n2 + (r3.rg * 2.0 - 1.0) * (0.35 + 0.60 * n2) + (r1.rg * 2.0 - 1.0) * 0.30 * n1;
+    float dust = smoothstep(0.62 - 0.13 * wd, 0.72 + 0.10 * wd, normalize(nc - tx * ds.x - tz * ds.y).y + (nzB.r - 0.5) * 0.30 + (nzA.b - 0.5) * 0.12);
     dust = max(dust, smoothstep(0.66, 0.80, nzB.g * 0.6 + nzA.g * 0.5 + (0.5 - r2.a) * 0.4) * 0.55 * smoothstep(0.15, 0.45, nb.y));
     rc = mix(rc, vec3(0.585, 0.605, 0.64), dust);
     alb = mix(alb, rc, rock);
     n = normalize(mix(n, normalize(mix(nr, vec3(0.0, 1.0, 0.0), dust * 0.35)), rock));
-    ao *= mix(1.0, 0.42 + 0.85 * hgt, rock * (1.0 - dust * 0.6));
+    ao *= mix(1.0, 0.42 + 0.85 * hgt, rock * (1.0 - dust * 0.6) * (1.0 - 0.75 * wd));
     glit *= 1.0 - rock * (1.0 - dust);
     spec = mix(spec, 0.03, rock);
     tr *= 1.0 - rock;
@@ -170,10 +176,13 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float far = smoothstep(uFocus.y, uFocus.z, d) * sat(m.b * 1.35);
   ao *= 1.0 - 0.30 * m.b;
   if (far > 0.0) {
-    float a1 = texture(uNoiseT, wp.xz * 0.071).b, a2 = texture(uNoiseT, wp.zx * 0.019).g;
-    float cov = smoothstep(0.24, 0.62, m.b * 1.55 - (a2 - 0.5) * 0.9 - (a1 - 0.5) * 0.7);
-    alb = mix(alb, mix(vec3(0.012, 0.024, 0.021), vec3(0.150, 0.175, 0.185), smoothstep(0.42, 0.72, a1 * 0.75 + a2 * 0.3)), far * cov);
-    ao *= 1.0 - 0.35 * far * cov;
+    vec2 q = wp.xz; // copas sueltas: grano de ~9 m que se funde al alejarse
+    float a1 = texture(uNoiseT, q * 0.0071).b, a2 = texture(uNoiseT, q.yx * 0.0193).b, a3 = texture(uNoiseT, q * 0.0013).g;
+    float ft = 1.0 - 0.75 * smoothstep(2200.0, 7000.0, d), g = 0.5 + (a1 * 0.5 + a2 * 0.5 - 0.5) * ft, cov = smoothstep(0.30, 0.56, m.b * 1.5 - (g - 0.5) * 1.5 - (a3 - 0.5) * 0.5);
+    vec3 fc = mix(vec3(0.024, 0.036, 0.036), vec3(0.135, 0.155, 0.170), smoothstep(0.42, 0.80, g + (a3 - 0.5) * 0.35));
+    alb = mix(alb, fc, far * cov);
+    n = normalize(mix(n, normalize(n + vec3((a1 - 0.5) * 1.6, 0.0, (a2 - 0.5) * 1.6) * ft), far * cov));
+    ao *= 1.0 - 0.30 * far * cov * smoothstep(0.62, 0.36, g);
     glit *= 1.0 - far;
   }
 
@@ -203,7 +212,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 }
 `;
 
-const LEVELS = 10, ROOT = 8192, Q = 16;
+const FINE = 3, LEVELS = 10 + FINE, ROOT = 8192, Q = 16; // FINE = niveles por debajo de 1 m por celda
 
 export class Terrain {
   constructor(hf, textures, maxAniso) {
@@ -260,8 +269,8 @@ export class Terrain {
     this.uRange = { value: new Float32Array(LEVELS) };
     this.setDetail(120);
     this.material = mat({
-      uniforms: { uRange: this.uRange },
-      vs: HEIGHT_GLSL + /* glsl */ `
+      uniforms: { uRange: this.uRange, uBlob: U.uBlob },
+      vs: HEIGHT_GLSL + TRAIL_H + /* glsl */ `
       in vec4 aI; // x, z, tamaño de celda, nivel
       uniform float uRange[${LEVELS}];
       out vec3 vW;
@@ -284,6 +293,12 @@ export class Terrain {
           float ice = step(abs(hc - uLakeY), 0.35) * step(distance(p, uLakeC.xy), uLakeC.z);
           vec2 dt = detH(p);
           y += ((mix(0.17, 0.025, m.g) + m.r * 0.2) * dt.x + m.r * ${CRAG.toFixed(2)} * dt.y) * (1.0 - ice) * (1.0 - smoothstep(170.0, 260.0, dc));
+          // Las huellas hunden la malla de verdad junto a la cámara.
+          vec2 tu = (p - uTrailR.xy) * uTrailR.z;
+          if (dc < 30.0 && max(abs(tu.x), abs(tu.y)) < 0.46) {
+            float o = aI.z * uTrailR.z * 0.3; tu += 0.5;
+            y += (trailH(tu + vec2(o, o)) + trailH(tu + vec2(-o, o)) + trailH(tu + vec2(o, -o)) + trailH(tu - vec2(o, o))) * 0.25 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
+          }
         }
         vW = vec3(p.x, y, p.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -309,9 +324,9 @@ export class Terrain {
   }
 
   /** r0 = radio (m) del nivel más fino; más grande = más detalle. */
-  setDetail(r0) {
-    this.r0 = r0;
-    for (let l = 0; l < LEVELS; l++) this.uRange.value[l] = r0 * 2 ** l;
+  setDetail(r0, fine = FINE) {
+    this.r0 = r0; this.first = FINE - fine;
+    for (let l = 0; l < LEVELS; l++) this.uRange.value[l] = r0 * 2 ** (l - FINE);
   }
 
   _minmax() {
@@ -329,7 +344,7 @@ export class Terrain {
   }
   _bounds(x, z, size, box) {
     const lv = Math.max(0, Math.round(Math.log2(size / 16))), { n, lo, hi } = this.mm[Math.min(lv, this.mm.length - 1)];
-    let i = Math.floor((x + HALF) / size), j = Math.floor((z + HALF) / size);
+    const bs = Math.max(16, size); let i = Math.floor((x + HALF) / bs), j = Math.floor((z + HALF) / bs);
     const p = 2 * n;
     i = ((i % p) + p) % p; j = ((j % p) + p) % p;
     if (i >= n) i = p - 1 - i;
@@ -346,7 +361,7 @@ export class Terrain {
     if (d > this.uRange.value[lv] && lv < LEVELS - 1) return false;
     if (!this.frustum.intersectsBox(b)) return true;
     const h = size / 2;
-    if (lv === 0 || d > this.uRange.value[lv - 1]) {
+    if (lv === this.first || d > this.uRange.value[lv - 1]) {
       for (let q = 0; q < 4; q++) this._emit(x + (q & 1) * h, z + (q >> 1) * h, h, lv, d);
       return true;
     }
@@ -367,7 +382,7 @@ export class Terrain {
     const cam = camera.position, R = 2;
     this.list.length = 0;
     const ci = Math.floor((cam.x + HALF) / ROOT), cj = Math.floor((cam.z + HALF) / ROOT);
-    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) this._select(-HALF + i * ROOT, -HALF + j * ROOT, ROOT, 8, cam);
+    for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) this._select(-HALF + i * ROOT, -HALF + j * ROOT, ROOT, 8 + FINE, cam);
     this.list.sort((a, b) => a[4] - b[4]);
     const n = Math.min(this.list.length, this.max), a = this.inst.array;
     for (let i = 0; i < n; i++) { const l = this.list[i]; a[i * 4] = l[0]; a[i * 4 + 1] = l[1]; a[i * 4 + 2] = l[2]; a[i * 4 + 3] = l[3]; }

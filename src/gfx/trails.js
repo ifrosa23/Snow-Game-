@@ -59,7 +59,24 @@ export class Trails {
       }));
       m.frustumCulled = false; this.scene.add(m); return m;
     });
+    // Oclusión y hoyo alrededor de troncos y piedras: canal B y algo de cordón.
+    this.occ = null; this.on = 6000; this.oa = new Float32Array(this.on * 4); this.ob = new THREE.InstancedBufferAttribute(this.oa, 4); this.ob.setUsage(THREE.DynamicDrawUsage);
+    const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('aO', this.ob); g.instanceCount = 0;
+    this.om = new THREE.Mesh(g, mat({
+      uniforms: { uRect: this.uRect }, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 }, depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      vs: 'in vec4 aO; uniform vec4 uRect; out vec2 vP; flat out vec2 vK; void main(){ vP = position.xy; vK = aO.zw; gl_Position = vec4((aO.xy + position.xy * aO.z - uRect.xy) * uRect.z * 2.0, 0.0, 1.0); }',
+      fs: 'in vec2 vP; flat in vec2 vK; void main(){ float r = length(vP), nz = texture(uNoiseT, vP * 0.21 + vK).b - 0.5, q = r + nz * 0.25; float o = pow(max(0.0, 1.0 - r), 1.6); if (vK.y < 0.5) outColor = vec4(0.45 * smoothstep(0.36, 0.10, q), 0.55 * smoothstep(0.24, 0.40, q) * smoothstep(0.62, 0.44, q), o, 1.0); else outColor = vec4(0.0, 0.5 * smoothstep(1.0, 0.7, q) * smoothstep(0.45, 0.65, q), min(1.0, o * 1.5), 1.0); }',
+    }));
+    this.om.frustumCulled = false; this.scene.add(this.om);
     this.setSize(size);
+  }
+  /** list(x, z, R, put) debe llamar put(x, z, radio, tipo) por cada obstáculo cercano (0 = árbol, 1 = piedra). */
+  _occ(cx, cz) {
+    if (!this.occ || Math.abs(cx - (this.ox ?? 1e9)) + Math.abs(cz - this.oz) < 24) return;
+    this.ox = cx; this.oz = cz; let n = 0; const a = this.oa, m = this.on;
+    this.occ(cx, cz, 235, (x, z, r, k) => { if (n < m) { const o = n++ * 4; a[o] = x; a[o + 1] = z; a[o + 2] = r; a[o + 3] = k; } });
+    this.om.geometry.instanceCount = n; this.ob.clearUpdateRanges(); this.ob.addUpdateRange(0, n * 4); this.ob.needsUpdate = true;
   }
   setSize(size) {
     if (this.rt) this.rt.forEach((r) => r.dispose());
@@ -111,7 +128,7 @@ export class Trails {
     const cx = Math.round(x / SNAP) * SNAP, cz = Math.round(z / SNAP) * SNAP, moved = cx !== this.cx || cz !== this.cz;
     let fresh = false; for (const r of this.rings) fresh = r.flush() || fresh;
     if (!moved && !fresh && !this.dirty && this.frame % 30) return;
-    this.cx = cx; this.cz = cz; this._old(cx, cz);
+    this.cx = cx; this.cz = cz; this._old(cx, cz); this._occ(cx, cz);
     const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 1);
     for (let i = 0; i < 2; i++) {
