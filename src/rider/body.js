@@ -3,7 +3,7 @@ import { THREE } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
 import { cone, ell, box, shape, nets } from './sdf.js';
 import { casco, correa, lente, marco, banda, gorro, vuelta, lana } from './casco.js';
-import { braga, bragaSubida } from './complementos.js';
+import { braga, bragaSubida, capucha } from './complementos.js';
 
 // Huesos: 0 pelvis, 1 abdomen, 2 pecho, 3 cabeza, 4-6 brazo izq., 7-9 brazo der., 10-12 pierna izq., 13-15 pierna der.
 export const BONES = 16;
@@ -96,7 +96,7 @@ const GROUPS = () => [
   { zone: 5, bones: [3], s: shape([ell([0, 1.668, 0.075], [0.084, 0.046, 0.056])], 0.01), mesh: marco },
   { zone: 6, bones: [3], s: shape([ell([0, 1.668, 0.08], [0.079, 0.042, 0.054])], 0.01), mesh: lente }, // gafas: el sombreador separa lente y marco
   { zone: 8, soft: 0.02, fine: true, bones: [2], s: shape([box([0, 1.27, -0.178], [0.122, 0.185, 0.064], 0.05), box([0, 1.2, -0.238], [0.09, 0.095, 0.032], 0.028), box([0, 1.435, -0.178], [0.112, 0.036, 0.07], 0.034), ...both((s, m) => [box(m([0.127, 1.2, -0.17]), [0.022, 0.08, 0.04], 0.02)])], 0.012) },
-  { zone: 10, soft: 0.02, bones: [2, 3], s: shape([ell([0, 1.468, -0.098], [0.128, 0.072, 0.074]), ell([0, 1.425, -0.092], [0.105, 0.075, 0.06])], 0.03, { cut: [ell([0, 1.535, -0.075], [0.092, 0.06, 0.062])], cutK: 0.02, warp: (x, y, z) => 0.004 * rdg(Math.atan2(x, z + 0.05) * 7 + y * 30) }) },
+  { zone: 10, bones: [2], s: shape([ell([0, 1.44, -0.115], [0.118, 0.080, 0.062]), ell([0.105, 1.475, -0.02], [0.034, 0.030, 0.075]), ell([-0.105, 1.475, -0.02], [0.034, 0.030, 0.075])], 0.02, { cut: [ell([0, 1.53, -0.05], [0.108, 0.055, 0.080])], cutK: 0.02 }), mesh: capucha, sin: [0, 9, 10] },
 ];
 
 /** Semiespacio que se resta: quita lo que queda por encima de y = a + b·z. */

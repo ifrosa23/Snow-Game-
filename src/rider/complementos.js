@@ -30,3 +30,25 @@ const CARA = [[1.48, [[0, 0.075], [40, 0.075], [90, 0.076], [180, 0.0605]]], [1.
 /** Subida: la misma tela estirada sobre la barbilla, la boca y la nariz, metida bajo las gafas y el casco. */
 export const bragaSubida = (res) => tubo(res, 20, (f) => tabla([[0, 1.641], [16, 1.634], [34, 1.622], [60, 1.619], [85, 1.612], [120, 1.585], [180, 1.560]], f), (f, y) => { let i = 0; while (i < CARA.length - 2 && y > CARA[i + 1][0]) i++; return mez(tabla(CARA[i][1], f), tabla(CARA[i + 1][1], f), clamp((y - CARA[i][0]) / (CARA[i + 1][0] - CARA[i][0]))); },
   (a, y, s, f) => (0.0052 * pliegue(y * 112 + Math.cos(a) * 3.2, a * 2.2) * st(1.60, 1.52, y) * st(120, 80, f) + 0.0030 * pliegue(y * 95 - f * 0.06, a * 3 + 2) * st(28, 60, f) * st(110, 80, f)) * st(1.0, 0.86, s) + 0.002, HONDO);
+
+// --- Capucha --- caída sobre los hombros: nace por fuera del cuello, hace un cuenco que enseña el forro, vuelve en el ribete y cuelga por la espalda.
+// Perfil [radio, altura] del cuello a la espalda para cinco acimuts, en grados desde la nuca; en los extremos se queda en nada contra el pie del cuello.
+const CAPU = [
+  [0, [0.0755, 0.0940, 0.1120, 0.1310, 0.1460, 0.1640, 0.1740, 0.1610, 0.1180], [1.500, 1.480, 1.474, 1.496, 1.521, 1.494, 1.432, 1.370, 1.334]],
+  [55, [0.0770, 0.0935, 0.1080, 0.1235, 0.1370, 0.1520, 0.1610, 0.1540, 0.1270], [1.504, 1.493, 1.490, 1.507, 1.522, 1.502, 1.460, 1.424, 1.408]],
+  [94, [0.0800, 0.0925, 0.1030, 0.1140, 0.1245, 0.1365, 0.1440, 0.1440, 0.1370], [1.502, 1.499, 1.503, 1.513, 1.519, 1.508, 1.488, 1.470, 1.452]],
+  [120, [0.0835, 0.0910, 0.0975, 0.1040, 0.1105, 0.1175, 0.1220, 0.1220, 0.1170], [1.492, 1.493, 1.497, 1.502, 1.504, 1.497, 1.483, 1.468, 1.448]],
+  [143, [0.0860, 0.0880, 0.0890, 0.0900, 0.0910, 0.0915, 0.0915, 0.0905, 0.0890], [1.480, 1.481, 1.482, 1.483, 1.483, 1.480, 1.474, 1.466, 1.456]],
+];
+export function capucha(res) {
+  const lejos = res > 0.03, m = lejos ? 15 : 49, n = lejos ? 6 : 22, F = [];
+  for (let j = 0; j <= n; j++) F.push(Array.from({ length: m }, (_, i) => {
+    const s = j / n, g = (i / (m - 1) - 0.5) * 2 * 143, a = g * G, f = Math.abs(g), q = CAPU.map((c) => [hilo(c[1], s), hilo(c[2], s)]); let k = 0; while (k < CAPU.length - 2 && f > CAPU[k + 1][0]) k++;
+    const t = clamp((f - CAPU[k][0]) / (CAPU[k + 1][0] - CAPU[k][0])), en = (e) => { const x = [q[Math.max(0, k - 1)][e], q[k][e], q[k + 1][e], q[Math.min(4, k + 2)][e]]; if (!k) x[0] = q[1][e]; return hilo([x[0], x[1], x[2], x[3]], (1 + t) / 3); };
+    let r = en(0), y = en(1); const cae = st(0.50, 0.66, s) * st(1.0, 0.93, s), pun = st(143, 112, f); // cuánto cuelga la tela, y cuánto hay de ella
+    // Ondas en U que cuelgan de los dos hombros, frunces que salen del cuello y ribete algo desigual
+    const u = (y + 0.075 * Math.cos(a * 0.95 + 0.06) + 0.012 * Math.sin(a * 2.3 + 0.8)) * 150, h = lejos ? 0 : cae * pun * (0.0135 * pliegue(u * 0.60, a * 1.3 + 0.7) + 0.0050 * pliegue(a * 5.2 + s * 3, s * 5)) + pun * st(0.04, 0.2, s) * st(0.52, 0.36, s) * 0.0050 * pliegue(a * 7 + 1.2, s * 6), bo = Math.exp(-(((s - 0.5) / 0.10) ** 2)) * pun;
+    r += h; y += h * 0.4 + bo * (0.0050 * Math.sin(a * 3.1 + 0.9) + 0.0028 * Math.sin(a * 7.3) - 0.003 * a); const o = s < 0.5 ? mez(1, 0.34, st(0.46, 0.22, s) * pun) : clamp(0.9 + h * 45, 0.45, 1);
+    return [Math.sin(a) * r, y, EJE - Math.cos(a) * r, o * clamp(0.95 + h * 30, 0.6, 1)];
+  })); return rejilla(F, false);
+}

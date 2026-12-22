@@ -112,6 +112,19 @@ void cost(float d, vec3 g, float t, float k){
 void parche(vec2 p, vec2 h, float r, vec3 ex, vec3 ey, vec3 col, float k){
   vec2 q = abs(p) - h + r, s = sign(p); float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; if (d > 0.03) return; vec2 g = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y); vec3 gd = ex * g.x + ey * g.y;
   float den = 1.0 - edge(0.0, d), w = max(0.0022, px), e = exp(-d * d / (w * w)) * 0.0022 / w; A = mix(A, col, den); AO *= 1.0 - k * 0.42 * exp(-max(d, 0.0) / 0.006) * (1.0 - den) * smoothstep(0.5, -1.0, p.y / h.y); G += gd * e * 0.55 * k - ey * den * 0.10 * k * smoothstep(0.2, -1.0, p.y / h.y); A *= 1.0 - 0.12 * e; cost(d + 0.005, gd, abs(g.x) > 0.5 ? p.y : p.x, 0.5);
+}
+/** Estampados que van por toda la tela: 2 camuflaje, 3 manchas, 5 damero, 6 cebra. */
+void estampa(int pt, vec3 b, vec3 ac){
+  float an = atan(b.x, b.z), ax = abs(b.x);
+  if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; A = mix(A, ac, smoothstep(0.515, 0.525, k)); A *= mix(1.0, 0.35, smoothstep(0.40, 0.39, k)); }
+  else if (pt == 3) A = mix(A, ac, smoothstep(0.10, 0.13, vor(vec2(an * 1.7 + b.x * 5.0, b.y * 7.5)).x));
+  else if (pt == 5) { vec2 q = vec2(an * 0.17 + b.x, b.y) * 11.0, f = abs(fract(q * 0.5) - 0.5) * 2.0, k = clamp((f - 0.5) / max(px * 11.0, 0.02) + 0.5, 0.0, 1.0); A = mix(A, ac, k.x + k.y - 2.0 * k.x * k.y); }
+  else if (pt == 6) { float f = abs(fract((b.y + ax * 0.35 + 0.02 * sin(an * 5.0 + b.y * 31.0)) * 7.5) - 0.5) * 2.0; A = mix(A, ac, clamp((f - 0.5) / max(px * 15.0, 0.03) + 0.5, 0.0, 1.0)); }
+}
+/** Plumas: tubos inflados entre costuras, con la tela fruncida en cada una. e = hacia dónde se suceden los tubos; metros a lo largo y alrededor. */
+void pluma(vec3 e, float lar, float alr){
+  float q = lar * 15.5, s = fract(q) - 0.5, d = (0.5 - abs(s)) / 15.5, fru = exp(-d / 0.010) * (1.0 - smoothstep(0.0015, 0.005, px));
+  G += e * (s * 1.15 + sign(s) * 0.45 * exp(-d / 0.006)) + cross(e, N0) * (sin(alr * 330.0 + 2.4 * sin(alr * 91.0 + floor(q) * 2.1)) + 0.7 * sin(alr * 143.0 + floor(q) * 4.7)) * 0.26 * fru; AO *= 0.62 + 0.38 * smoothstep(0.0, 0.014, d);
 }`;
 const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.999, projectionMatrix[3][2] * 2.0 - projectionMatrix[2][2], max(gl_Position.w, 0.0) * 2.0);';
 
@@ -203,15 +216,10 @@ export class Skins {
           float t = (ax - 0.19) * 0.75 + (1.42 - b.y) * 0.66; bool mga = ropa ? pz > 0 : ax > 0.215; vec3 em = vec3(sd * 0.75, -0.66, 0.0);
           if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax); A = mix(A, ac, edge(y0, b.y) * (1.0 - edge(0.30, ax))); cost(b.y - y0, vec3(0, 1, 0), b.x, 1.0 - edge(0.30, ax)); }
           else if (pt == 1) { float s = b.y + b.x * 0.5; vec3 c2 = lin(pal(4).rgb), c3 = lin(pal(8).rgb); A = mix(A, ac, bar(1.20, 1.262, s)); A = mix(A, c2, bar(1.262, 1.312, s)); A = mix(A, c3, bar(1.312, 1.35, s)); }
-          else if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; A = mix(A, ac, smoothstep(0.515, 0.525, k)); A *= mix(1.0, 0.35, smoothstep(0.40, 0.39, k)); }
-          else if (pt == 3) A = mix(A, ac, smoothstep(0.10, 0.13, vor(vec2(an * 1.7 + b.x * 5.0, b.y * 7.5)).x));
           else if (pt == 4) A = mix(ac, A, smoothstep(0.92, 1.38, b.y + ax * 0.3));
-          else if (pt == 5) { vec2 q = vec2(an * 0.17 + b.x, b.y) * 11.0; vec2 f = abs(fract(q * 0.5) - 0.5) * 2.0, k = clamp((f - 0.5) / max(px * 11.0, 0.02) + 0.5, 0.0, 1.0); A = mix(A, ac, k.x + k.y - 2.0 * k.x * k.y); }
-          else if (pt == 6) { float f = abs(fract((b.y + ax * 0.35 + 0.02 * sin(an * 5.0 + b.y * 31.0)) * 7.5) - 0.5) * 2.0; A = mix(A, ac, clamp((f - 0.5) / max(px * 15.0, 0.03) + 0.5, 0.0, 1.0)); }
+          else estampa(pt, b, ac);
           vec3 tela = A; float lar = ropa ? (mga ? cu.y * 0.55 : b.y) : mga ? t : b.y, alr = ropa ? cu.x * (mga ? 0.42 : 1.18) : an * 0.2; // metros a lo largo y alrededor
-          if (pr.g > 0.5) { // plumas: tubos inflados entre costuras, con la tela fruncida en cada una
-            vec3 e = mga ? em : vec3(0, 1, 0); float q = lar * 15.5, s = fract(q) - 0.5, d = (0.5 - abs(s)) / 15.5, fru = exp(-d / 0.010) * (1.0 - smoothstep(0.0015, 0.005, px)); G += e * (s * 1.15 + sign(s) * 0.45 * exp(-d / 0.006)) + cross(e, g0) * (sin(alr * 330.0 + 2.4 * sin(alr * 91.0 + floor(q) * 2.1)) + 0.7 * sin(alr * 143.0 + floor(q) * 4.7)) * 0.26 * fru;
-            AO *= 0.62 + 0.38 * smoothstep(0.0, 0.014, d); spec = 0.10; rough = 0.52; sheen = 0.5;
+          if (pr.g > 0.5) { pluma(mga ? em : vec3(0, 1, 0), lar, alr); spec = 0.10; rough = 0.52; sheen = 0.5;
           } else if (!mga) { // costados, hombros y canesú de la espalda
             cost(ropa ? (min(cu.x, 1.0 - cu.x) < 0.2 ? min(cu.x, 1.0 - cu.x) : cu.x - 0.5) * 1.18 : b.z + 0.012, vec3(0, 0, 1), b.y, step(b.y, 1.28)); if (g0.z < 0.0) cost(b.y - 1.325 + ax * 0.10, vec3(0, 1, 0), b.x, 1.0);
           }
@@ -258,6 +266,11 @@ export class Skins {
             float re = al - 0.245 + 9.0 * in1 * in1, pa = 1.0 - edge(0.0, re); cost(re, ey, in1, 1.0); A = mix(A, A * 0.42 + 0.004, pa); rough = mix(rough, 0.85, pa); // refuerzo del bajo
             cost((1.0 - cu.y) * 0.9 - 0.026, ey, cu.x * 0.6, 1.0);
           }
+        } else if (z == 10) { // capucha: forro a la vista en el cuenco, ribete, paño central y trabilla de ajuste
+          rough = 0.80; spec = 0.030; sheen = 0.8; vec2 c = vec2((vT.x - 0.5) * 0.75, (vT.y - 0.5) * 0.34); vec3 cx = normalize(vec3(-b.z - 0.012, 0.0, b.x)), cy = cross(g0, cx); // metros desde la nuca y desde el ribete
+          A = pt == 0 ? ac : lin(pal(0).rgb); estampa(pt, b, ac); vec3 tela = A;
+          if (c.y < 0.0) { A = lin(pal(0).rgb) * 0.28 + 0.008; sheen = 0.5; } else if (pr.g > 0.5) { pluma(cy, c.y, c.x); spec = 0.10; rough = 0.52; sheen = 0.5; } else cost(abs(c.x) - 0.050, cx * sign(c.x), c.y, step(0.018, c.y));
+          cost(abs(c.y) - 0.018, cy * sign(c.y), c.x, 1.0); parche(vec2(c.x, 0.044 - c.y), vec2(0.0085, 0.016), 0.003, cx, -cy, tela * 0.45 + 0.004, 1.0);
         } else if (z == 9) { // braga: punto elástico con dobladillo
           float k = 1.0 - smoothstep(0.0008, 0.0022, px), s = sin(an * 230.0); sheen = 1.2; G += normalize(cross(vec3(0, 1, 0), g0)) * s * 0.22 * k; A *= 0.95 + 0.07 * s * k; if (vT.y > 0.5) cost((vT.y - 0.86) * 0.12, vec3(0, 1, 0), an * 0.08, 1.0);
         } else if (z == 2) {
