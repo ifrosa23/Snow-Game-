@@ -127,7 +127,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float amp = mix(0.17, 0.025, groom), rgh = 1.0 - ice;
   vec2 sl = S;
   vec4 t1 = texture(uDetSlopeT, wp.xz / 64.0);
-  sl += (t1.rg * 2.0 - 1.0) * 3.0 * amp * rgh;
+  sl += (t1.rg * 2.0 - 1.0) * 3.0 * amp * rgh * mix(0.22, 0.9, smoothstep(0.42, 0.70, nzA.g * 0.7 + nzB.g * 0.3)) * (1.0 - 0.55 * smoothstep(40.0, 240.0, d)); // bultos de unos metros, por corros: en toda la ladera parecían piel de reptil
   float f2 = 1.0 - smoothstep(90.0, 320.0, d), f3 = 1.0 - smoothstep(14.0, 60.0, d);
   float wind = smoothstep(0.38, 0.66, nzA.g); // hay laderas venteadas y otras lisas
   vec4 t2 = texture(uSnowT, wp.xz * 0.105);

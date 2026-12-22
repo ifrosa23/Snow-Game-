@@ -1,5 +1,6 @@
 // Huellas en la nieve: cintas y pisadas pintadas en tres mapas: uno nítido junto al jugador y, juntos en otra textura, el de media distancia y el amplio.
 import { THREE, U, mat } from './shared.js';
+import { smooth } from '../core/util.js';
 
 const NEAR = 64, MID = 180, FAR = 720, SNAP = 2.8125, MIN = [0.045, 0.12, 0.45]; // SNAP es múltiplo de texel en todos los mapas y tamaños; MIN = medio ancho mínimo que se distingue en cada uno
 
@@ -28,31 +29,31 @@ export class Trails {
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
     this.uRect = { value: new THREE.Vector4() }; this.uNow = { value: 0 };
     this.old = new Ring(26000, 1e9); this.old.cells = new Map(); this.oc = ''; // huellas de otros días, por celdas
-    this.meshes = [...this.rings, this.old].map((r) => {
+    this.meshes = [...this.rings, this.old].map((r) => { // en las huellas viejas el último dato no es la hora: es el ancho al final del tramo
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
       g.setAttribute('aA', new THREE.InterleavedBufferAttribute(r.buf, 4, 0)); g.setAttribute('aB', new THREE.InterleavedBufferAttribute(r.buf, 4, 4)); g.instanceCount = r.n;
       const m = new THREE.Mesh(g, mat({
-        uniforms: { uRect: this.uRect, uNow: this.uNow, uLife: { value: r.life } }, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 },
+        uniforms: { uRect: this.uRect, uNow: this.uNow, uLife: { value: r.life }, uOld: { value: r === this.old ? 1 : 0 } }, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 },
         depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
         vs: /* glsl */ `
-        in vec4 aA, aB; uniform vec4 uRect; uniform float uNow, uLife;
-        out vec2 vP; flat out vec4 vS; flat out vec3 vK;
+        in vec4 aA, aB; uniform vec4 uRect; uniform float uNow, uLife, uOld;
+        out vec2 vP; flat out vec4 vS, vK;
         void main(){
-          float age = (uNow - aB.w) / uLife;
+          float age = uOld > 0.5 ? 0.0 : (uNow - aB.w) / uLife;
           if (age > 1.0 || age < 0.0) { gl_Position = vec4(3.0); return; }
           vec2 d = aA.zw - aA.xy; float L = length(d); vec2 t = L > 1e-4 ? d / L : vec2(0.0, 1.0), n = vec2(-t.y, t.x);
-          float hw = max(aB.x * 0.5, uRect.w), e = hw * 1.7;
+          float hw = max(aB.x * 0.5, uRect.w), hf = uOld > 0.5 ? max(aB.w * 0.5, uRect.w) : hw, e = max(hw, hf) * 1.7;
           vP = (position.y < 0.0 ? aA.xy : aA.zw) + t * e * position.y + n * e * position.x;
           float f = 1.0 - smoothstep(0.7, 1.0, age);
-          vS = aA; vK = vec3(hw, aB.y * f * min(1.0, aB.x * 0.5 / uRect.w + 0.25), aB.z * f);
+          vS = aA; vK = vec4(hw, aB.y * f * min(1.0, aB.x * 0.5 / uRect.w + 0.25), aB.z * f, hf);
           gl_Position = vec4((vP - uRect.xy) * uRect.z * 2.0, 0.0, 1.0);
         }`,
         fs: /* glsl */ `
-        in vec2 vP; flat in vec4 vS; flat in vec3 vK;
+        in vec2 vP; flat in vec4 vS, vK;
         void main(){
-          vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float h = clamp(dot(a, b) / max(dot(b, b), 1e-6), 0.0, 1.0), d = length(a - b * h) / vK.x;
+          vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float h = clamp(dot(a, b) / max(dot(b, b), 1e-6), 0.0, 1.0), d = length(a - b * h) / mix(vK.x, vK.w, h);
           float nz = texture(uNoiseT, vP * 0.9).b - 0.5, q = d + nz * 0.35;
           outColor = vec4(vK.y * (1.0 - smoothstep(0.45, 1.02, q)) * (0.9 + nz * 0.5), vK.z * smoothstep(0.75, 1.1, q) * (1.0 - smoothstep(1.15, 1.6, q)), 0.0, 1.0);
         }`,
@@ -88,20 +89,21 @@ export class Trails {
 
   /** Siembra bajadas ya hechas: eses de esquí y tabla por pistas y rutas. list = [{ pts: Track, w, n, deep }] */
   seed(list, rnd) {
-    const C = this.old.cells, put = (x0, z0, x1, z1, w, d, b) => { const k = Math.floor(x0 / 128) * 4096 + Math.floor(z0 / 128); let a = C.get(k); if (!a) C.set(k, (a = [])); a.push(x0, z0, x1, z1, w, d, b); };
+    const C = this.old.cells, put = (x0, z0, x1, z1, w, d, b, e) => { const k = Math.floor(x0 / 128) * 4096 + Math.floor(z0 / 128); let a = C.get(k); if (!a) C.set(k, (a = [])); a.push(x0, z0, x1, z1, w, d, b, e); };
     const q = {}, q1 = {}, q2 = {};
     for (const { track, w, n, deep } of list) for (let i = 0; i < n; i++) {
       const L = track.length, s0 = rnd() * L * 0.75, s1 = Math.min(L - 4, s0 + (0.15 + rnd() * 0.6) * L), base = (rnd() - 0.5) * w * 0.62, lam = 30 + rnd() * 52, A = Math.min(1.2 + rnd() * Math.min(9, w * 0.22), lam * 0.115), ph = rnd() * 6.283, two = rnd() < 0.62, dp = deep * (0.55 + rnd() * 0.45);
-      let px = 0, pz = 0, on = false;
+      let px = 0, pz = 0, pw = 0, on = false;
       for (let s = s0; s < s1; s += 1.25) {
         const e = s + Math.sin(s * 0.021 + ph) * 9, o = base + A * Math.sin((e / lam) * 6.283 + ph) + Math.sin(s * 0.013 + ph * 2) * w * 0.1; track.at(s, q); track.at(Math.max(0, s - 7), q1); track.at(Math.min(L, s + 7), q2); // rumbo medio de 14 m: sin quiebros en los vértices del trazado
         const ax = q2.x - q1.x, az = q2.z - q1.z, al = Math.hypot(ax, az) || 1, x = (q.x * 2 + q1.x + q2.x) / 4 - (az / al) * o, z = (q.z * 2 + q1.z + q2.z) / 4 + (ax / al) * o;
+        const cv = 0.5 - 0.5 * Math.cos(((e / lam) * 6.283 + ph) * 2), wd = (two ? 0.12 : 0.2) + smooth(0.35, 1, cv) * (two ? 0.13 : 0.36); // en plena curva la huella se ensancha
         if (on) {
-          const cv = Math.abs(Math.sin((e / lam) * 6.283 + ph)), dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, sk = cv > 0.6 ? (cv - 0.6) * (two ? 0.35 : 1.1) : 0;
+          const dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
           const dq = dp * Math.min(1, (s - s0) / 16, (s1 - s) / 16); // empieza y acaba sin corte
-          if (two) for (const k of [-0.17, 0.17]) put(px + nx * k, pz + nz * k, x + nx * k, z + nz * k, 0.12 + sk, dq * (0.5 + 0.4 * cv), dq * (0.25 + 0.4 * cv)); else put(px, pz, x, z, 0.2 + sk, dq * (0.55 + 0.4 * cv), dq * (0.3 + 0.4 * cv));
+          if (two) for (const k of [-0.17, 0.17]) put(px + nx * k, pz + nz * k, x + nx * k, z + nz * k, pw, dq * (0.5 + 0.4 * cv), dq * (0.25 + 0.4 * cv), wd); else put(px, pz, x, z, pw, dq * (0.55 + 0.4 * cv), dq * (0.3 + 0.4 * cv), wd);
         }
-        px = x; pz = z; on = true;
+        px = x; pz = z; pw = wd; on = true;
       }
     }
   }
@@ -109,7 +111,7 @@ export class Trails {
     const i0 = Math.floor((cx - 350) / 128), i1 = Math.floor((cx + 350) / 128), j0 = Math.floor((cz - 350) / 128), j1 = Math.floor((cz + 350) / 128), id = `${i0},${j0},${i1},${j1}`, O = this.old;
     if (id === this.oc) return; this.oc = id;
     const a = O.a, m = O.n; let n = 0;
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = O.cells.get(i * 4096 + j); if (!c) continue; for (let k = 0; k < c.length && n < m; k += 7, n++) { const o = n * 8; for (let q = 0; q < 7; q++) a[o + q] = c[k + q]; a[o + 7] = 0; } }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = O.cells.get(i * 4096 + j); if (!c) continue; for (let k = 0; k < c.length && n < m; k += 8, n++) { const o = n * 8; for (let q = 0; q < 8; q++) a[o + q] = c[k + q]; } }
     this.meshes[2].geometry.instanceCount = n; this.meshes[2].visible = n > 0; O.lo = 0; O.hi = Math.max(1, n); O.flush();
   }
 
