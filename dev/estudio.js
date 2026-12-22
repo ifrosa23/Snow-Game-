@@ -9,6 +9,7 @@ import { Riders } from '../src/rider/riders.js';
 import { OUTFITS, randomOutfit } from '../src/rider/outfits.js';
 import { World } from '../src/game/world.js';
 import { Rider } from '../src/game/physics.js';
+import { cargaCaras, CARAS } from '../src/rider/cara.js';
 
 const Q = new URLSearchParams(location.search), calidad = +(Q.get('hq') ?? 2);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true });
@@ -26,18 +27,19 @@ const LUZ = {
 LUZ.contra = { ...LUZ.dia, uSunDir: [-0.45, 0.32, -0.83] }; LUZ.sombra = { ...LUZ.dia, uSunCol: [0.02, 0.02, 0.02], uExposure: 0.62 };
 U.uFog.value.set(1e-6, 0.0016, 1050, 1e-6); U.uCloudS.value.set(0, 0, 2, 0);
 
+await cargaCaras('../');
 const plano = { ride: () => 0, at: () => 0, base: () => 0, deck: () => -1e9, mask: () => 0, onLake: () => false, isIce: () => false, featureAt: () => null, features: [], onDeck: { s: 0, sa: 0, ca: 1 }, normal: (x, z, e, o) => o.set(0, 1, 0), world: {} };
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.1, 2000), shadows = new Shadows(2048), post = new Post(renderer), W = new World(plano, null, null), t0 = performance.now(), R = new Riders(48); console.warn('personajes', (performance.now() - t0) | 0, 'ms');
 const suelo = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), mat({ vs: 'out vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }', fs: LIT + 'in vec3 vW; void main(){ vec4 s = texture(uSnowT, vW.xz * 0.22); vec3 n = normalize(vec3(-(s.r - 0.5) * 0.5, 1.0, -(s.g - 0.5) * 0.5)); outColor = finish(applyFog(lit(vec3(0.80, 0.83, 0.88), n, vW, 0.0, 0.9 + 0.1 * s.b, 0.9, 0.03, 0.2), vW), 1.0); }' }));
 const cielo = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), mat({ side: THREE.BackSide, depthWrite: false, vs: 'out vec3 vW; void main(){ vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + uCam, 1.0); }', fs: LIT + 'in vec3 vW; void main(){ outColor = finish(skyBase(normalize(vW)), 1.0); }' }));
 suelo.frustumCulled = cielo.frustumCulled = false; suelo.renderOrder = 3; cielo.renderOrder = 4; scene.add(cielo, suelo, R.group);
 
-const V = (window.V = { THREE, U, R, W, OUTFITS, randomOutfit, scene, cam, renderer, post, shadows, t: 3, f: new THREE.Vector3(0, 1, 0) });
+const V = (window.V = { THREE, U, R, W, OUTFITS, randomOutfit, CARAS, scene, cam, renderer, post, shadows, t: 3, f: new THREE.Vector3(0, 1, 0) });
 /** Congela a alguien en una postura. set: campos de Rider; set.in: mandos; set.v0: velocidad; set.t0: instante (sin él, la animación avanza segundo y medio); set.gesto: función. */
 V.pose = (sport, x, z, yaw, set = {}, outfit = 'valle', up = 0) => {
   const r = new Rider(W, { sport }), { in: I, v0, t0, T, ...f } = set; r.place(x, z, yaw, v0 ?? 9, up > 1.5 ? up : null); r.p.set(x, up, z); Object.assign(r, f); Object.assign(r.in, I || {});
   if (r.mode === 'air') { r.F0.copy(r.q); r.predict(); r._airQ(); r.pred.T = T ?? 0.9; }
-  const s = R.add(r, typeof outfit === 'string' ? OUTFITS[outfit] : outfit); for (let i = 0; i < 90; i++) s.av.update(r, 1 / 60, (t0 ?? 3) + (t0 === undefined ? i / 60 : 0)); s.can = r.canopy; return s;
+  const s = R.add(r, typeof outfit === 'string' ? OUTFITS[outfit] : outfit); for (let i = 0; i < 90; i++) s.av.update(r, 1 / 60, (t0 ?? 3) + (t0 === undefined ? i / 60 : 0)); s.can = r.canopy; if (V.cara) V.cara(s); return s;
 };
 V.clear = () => { for (const s of [...R.slots]) R.remove(s); };
 V.luz = (n) => { const L = LUZ[n] || LUZ.dia; for (const k in L) { const u = U[k]; if (typeof L[k] === 'number') u.value = L[k]; else u.value.set(...L[k]); } };

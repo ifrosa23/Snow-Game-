@@ -8,6 +8,7 @@ import { Skins, Rigids } from './skin.js';
 import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
 import { Avatar } from './pose.js';
 import { OUTFITS } from './outfits.js';
+import { CARAS, Gesto } from './cara.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const M = new THREE.Matrix4(), dir = V(), P1 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
@@ -30,6 +31,7 @@ export class Riders {
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
     this.skins.add('b0', g0).add('b1', g1).add('b2', mengua(g1, 0.085)).add('b3', mengua(g1, 0.17)).add('fp', headless(g0)).add('w', gw, { membrane: true });
+    for (const k in CARAS.geo) this.skins.add(k, CARAS.geo[k], { cara: true });
     registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
@@ -37,7 +39,7 @@ export class Riders {
   }
   add(rider, outfit = OUTFITS.valle) {
     if (!this.free.length) return null;
-    const s = { id: this.free.pop(), r: rider, av: new Avatar(), o: null, fp: false, hide: false, dist: 0, seen: true, acc: 0, gearK: 1, trail: [V(), V()] };
+    const s = { id: this.free.pop(), r: rider, av: new Avatar(), o: null, fp: false, hide: false, dist: 0, seen: true, acc: 0, gearK: 1, trail: [V(), V()], ge: new Gesto() };
     rider.joints = s.av.joints;
     this.slots.push(s); this.dress(s, outfit);
     return s;
@@ -47,7 +49,7 @@ export class Riders {
     for (const c of outfit.add || EMPTY) this._costume(c);
     if (outfit.costume) this._costume(outfit.costume);
   }
-  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0), s.num || 0); }
+  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0), s.num || 0); s.cara = o.cara ?? s.cara ?? 0; }
   /** Dorsal de carrera (0 = sin dorsal). */
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
@@ -77,6 +79,7 @@ export class Riders {
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
+      if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.mode === 'foot' && r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara);
       // Nivel de detalle por tamaño en pantalla, con un margen para que no baile en la frontera.
       const D = d * zoom, cerca = Math.min(this.near, this.tope), hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && D < this.near) C.push(D);
       let lo = 0; while (lo < 3 && D > (lo === 0 ? cerca : lo === 1 ? 34 * esc : 90 * esc) * (s.lo > lo ? 0.93 : 1)) lo++; s.lo = lo;
@@ -85,7 +88,8 @@ export class Riders {
       for (let q = 0; q < 3; q++) {
         if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3; // a las sombras les basta con menos detalle
         S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
-        if (q === 0 && s.fp) continue; if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
+        if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, q); if (s.o.helmet === false) { S.push('sien' + n, s.id, q); if (!s.o.gorro) S.push('craneo' + n, s.id, q); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, q); }
+        if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
       }
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; // esc: talla infantil
       if (so) this._blob(s, d);
