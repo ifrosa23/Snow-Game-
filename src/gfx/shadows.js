@@ -23,7 +23,7 @@ export class Shadows {
   }
   setSize(size) {
     if (this.rt) this.rt.forEach((r) => { r.depthTexture.dispose(); r.dispose(); });
-    this.size = size;
+    this.size = size; this.hecha1 = false;
     this.rt = [0, 1].map(() => {
       const d = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
       d.compareFunction = THREE.LessEqualCompare;
@@ -52,7 +52,7 @@ export class Shadows {
   }
   render(renderer, scene) {
     for (let i = 0; i < this.enabled; i++) {
-      if (i === 1 && !this.toca1) continue;
+      if (i === 1 && !this.toca1 && this.hecha1) continue; if (i) this.hecha1 = true; // recién creada no puede quedarse sin dibujar
       const c = this.cam[i]; renderer.setRenderTarget(this.rt[i]); renderer.render(scene, c);
       (i ? U.uSV1 : U.uSV0).value.multiplyMatrices(this.bias, PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     }

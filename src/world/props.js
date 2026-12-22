@@ -164,37 +164,36 @@ export class Props {
 
   _features() {
     // Saltos y half-pipe: rejilla que copia la superficie esculpida; tinte azul en los labios.
+    // aF = largo y ancho dentro del módulo (m) y pendiente que añade; aG = rampa (o -largo, si es un pipe), medio ancho, vuelo y altura.
     const { hf } = this;
     this.snowMat = mat({
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
-      vs: 'in float aInk; out vec3 vW, vN; out float vI; void main(){ vW = position; vN = normal; vI = aInk; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-      fs: GROUND_GLSL + `in vec3 vW, vN; in float vI;
-      void main(){ vec3 n = normalize(vN); vec4 m = texture(uMaskT, vW.xz / 8192.0 + 0.5); m.r = 0.0; m.b = 0.0;
-        vec3 c = shadeGround(vW, -n.xz / max(n.y, 0.12), m, 1.0);
-        // Tinte alimentario pulverizado: más cargado en el centro, con salpicaduras y calvas por donde pasan los cantos.
-        float tn = texture(uNoiseT, vW.xz * 0.23 + vW.y * 0.31).r, tf = texture(uNoiseT, vW.zx * 1.9 + vW.y * 1.3).g;
-        float ink = smoothstep(0.42, 0.92, vI + (tn - 0.5) * 0.55 + (tf - 0.5) * 0.35) * mix(0.55, 1.0, tn);
-        c *= mix(vec3(1.0), vec3(0.09, 0.40, 1.0), ink);
+      vs: 'in vec4 aF, aG; out vec3 vW; out vec4 vF, vG; void main(){ vW = position; vF = aF; vG = aG; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+      fs: GROUND_GLSL + `in vec3 vW; in vec4 vF, vG;
+      void main(){ vec2 uv = vW.xz / 8192.0 + 0.5; vec4 m = texture(uMaskT, uv); m.r = 0.0; m.b = 0.0;
+        // Donde el módulo nace del suelo se pinta igual que el suelo, surcos incluidos: así no se ve dónde empieza.
+        vec3 c = shadeGround(vW, texture(uSlopeT, uv).rg + vF.zw, m, smoothstep(0.03, 0.45, vG.w));
+        // Rayas de tinte alimentario echadas a pistola: borde a la medida del píxel, algo de salpicadura y calvas por donde pasan los cantos.
+        float u = vF.x, v = abs(vF.y), L = vG.x, w = vG.y, s; // s = metros hacia dentro de la raya
+        if (L < 0.0) s = min(0.19 - abs(v - w - 0.05), min(u - 12.0, -L - 8.0 - u));
+        else { s = max(min(0.17 - abs(u - L + 0.30), w - v), min(0.12 - abs(v - w + 0.24), min(L - u, u - 0.3 * L))); if (vG.z > 0.0) s = max(s, min(0.15 - abs(u - L - vG.z), w - v)); }
+        float tn = texture(uNoiseT, vW.xz * 0.23 + vW.y * 0.31).r, tf = texture(uNoiseT, vW.zx * 1.9 + vW.y * 1.3).g, e = max(0.035, 0.7 * max(length(vec2(dFdx(vF.x), dFdy(vF.x))), length(vec2(dFdx(vF.y), dFdy(vF.y)))));
+        c *= mix(vec3(1.0), vec3(0.09, 0.40, 1.0), smoothstep(-e, e, s + (tf - 0.5) * 0.10) * mix(0.62, 1.0, smoothstep(0.30, 0.60, tn)) + 0.14 * smoothstep(-0.55, 0.0, s) * tf);
         outColor = finish(applyFog(c, vW), 1.0); }`,
     });
     const zonas = new Map(); this.saltos = []; this.snowMat.side = THREE.DoubleSide;
     for (const f of hf.features) {
-      const k = Math.floor(f.x / 200) * 4096 + Math.floor(f.z / 200); if (!zonas.has(k)) zonas.set(k, { P: [], Nn: [], K: [], I: [[], [], []] });
-      const { P, Nn, K, I } = zonas.get(k), v0 = K.length, du = f.t === 'pipe' ? 1.2 : 0.5, dv = f.t === 'pipe' ? 0.55 : 0.5, nu = Math.ceil(f.len / du), nv = Math.ceil((f.hw * 2) / dv), q = {};
+      const k = Math.floor(f.x / 200) * 4096 + Math.floor(f.z / 200); if (!zonas.has(k)) zonas.set(k, { P: [], A: [], B: [], I: [[], [], []] });
+      const { P, A, B, I } = zonas.get(k), v0 = P.length / 3, pipe = f.t === 'pipe', du = f.t === 'pipe' ? 1.2 : 0.5, dv = f.t === 'pipe' ? 0.55 : 0.5, nu = Math.ceil(f.len / du), nv = Math.ceil((f.hw * 2) / dv), H = (u, v) => HeightField.shape(f, clamp(u, 0.001, f.len - 0.001), v), E = 0.2;
       for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
         const u = (i / nu) * f.len, v = (j / nv - 0.5) * 2 * f.hw, x = f.x + f.sa * u + f.ca * v, z = f.z + f.ca * u - f.sa * v;
-        const y = hf.at(x, z), up = HeightField.shape(f, clamp(u, 0.001, f.len - 0.001), v);
-        P.push(x, y + (up > 0.02 ? 0.012 : -0.06), z);
-        hf.normal(x, z, 0.3, q); Nn.push(q.x, q.y, q.z);
-        let ink = 0;
-        if (f.t !== 'pipe') { if (Math.abs(u - f.Lr + 0.35) < 0.3 && Math.abs(v) < f.W / 2) ink = 1; if (Math.abs(Math.abs(v) - f.W / 2 + 0.2) < 0.26 && u < f.Lr && u > f.Lr * 0.3) ink = 1; if (f.t === 'mesa' && Math.abs(u - f.Lr - f.T) < 0.3 && Math.abs(v) < f.W / 2) ink = 0.8; }
-        else if (Math.abs(Math.abs(v) - f.W / 2) < 0.34 && u > 12 && u < f.len - 8) ink = 0.9;
-        K.push(ink);
+        const up = H(u, v), a = (H(u + E, v) - H(u - E, v)) / (2 * E), b = (H(u, v + E) - H(u, v - E)) / (2 * E);
+        P.push(x, hf.at(x, z) + (up > 0.02 ? 0.012 : -0.06), z); A.push(u, v, f.sa * a + f.ca * b, f.ca * a - f.sa * b); B.push(pipe ? -f.len : f.Lr, f.W / 2, f.t === 'mesa' ? f.T : 0, up);
       }
       [1, 2, 4].forEach((e, n) => { for (let i = 0; i < nu; i += e) for (let j = 0; j < nv; j += e) { const i1 = Math.min(nu, i + e), j1 = Math.min(nv, j + e), a = v0 + i * (nv + 1) + j, b = v0 + i1 * (nv + 1) + j, c = v0 + i * (nv + 1) + j1; I[n].push(a, b, c, c, b, v0 + i1 * (nv + 1) + j1); } }); // de lejos, uno de cada dos o cuatro puntos
     }
-    for (const { P, Nn, K, I } of zonas.values()) {
-      const A = { position: new THREE.Float32BufferAttribute(P, 3), normal: new THREE.Float32BufferAttribute(Nn, 3), aInk: new THREE.Float32BufferAttribute(K, 1) }, g = I.map((ix) => { const o = new THREE.BufferGeometry(); for (const k in A) o.setAttribute(k, A[k]); o.setIndex(ix); o.computeBoundingSphere(); return o; });
+    for (const { P, A: aF, B: aG, I } of zonas.values()) {
+      const A = { position: new THREE.Float32BufferAttribute(P, 3), aF: new THREE.Float32BufferAttribute(aF, 4), aG: new THREE.Float32BufferAttribute(aG, 4) }, g = I.map((ix) => { const o = new THREE.BufferGeometry(); for (const k in A) o.setAttribute(k, A[k]); o.setIndex(ix); o.computeBoundingSphere(); return o; });
       const m = new THREE.Mesh(g[0], this.snowMat), s = g[0].boundingSphere; m.renderOrder = 4; this.group.add(m); this.saltos.push({ m, g, c: s.center, r: s.radius });
     }
   }
