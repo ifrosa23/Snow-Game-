@@ -3,7 +3,7 @@ import { THREE, U } from '../gfx/shared.js';
 import { clamp, smooth, lerp, damp, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
-import { registerGear, BIKE, JETS } from './gear.js';
+import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
 import { Avatar } from './pose.js';
 import { OUTFITS } from './outfits.js';
 
@@ -17,7 +17,8 @@ const EMPTY = [];
 function headless(g) {
   const z = g.attributes.aZ, out = [], ok = (i) => { const n = Math.round(z.getX(i)); return n < 4 || n === 14; }, I = g.index.array;
   for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]);
-  const o = new THREE.BufferGeometry(); for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setIndex(out);
+  const o = new THREE.BufferGeometry(), c = z.clone(), P = g.attributes.position; for (let i = 0; i < c.count; i++) if (Math.round(c.getX(i)) === 0) { const k = 0.9 * smooth(1.16, 1.32, P.getY(i)); c.setY(i, lerp(c.getY(i), 1, k)); c.setZ(i, lerp(c.getZ(i), 1, k)); } // sin capucha ni mochila ya no hay nada que haga sombra en los hombros
+  for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setAttribute('aZ', c); o.setIndex(out);
   return o;
 }
 
@@ -67,8 +68,8 @@ export class Riders {
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
-      if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
-      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
+      if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
+      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.solid ? 0 : 1);
       const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
       if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
@@ -125,7 +126,14 @@ export class Riders {
         L.q.multiply(q2.setFromAxisAngle(a.set(0.6, 0.5, 0.6).normalize(), L.w * dt)); p.copy(L.p).addScaledVector(Yv, 0.1); r0.copy(L.q);
       } else { s.loose = null; p.copy(o); r0.copy(R); }
       const base = b.copy(p);
-      if (sp === 'sled') { this._put('sled', base, r0, s); for (const k of [0, 1]) s.trail[k].set(k ? -0.21 : 0.21, 0, 0).applyQuaternion(r0).add(base); }
+      if (sp === 'sled') {
+        this._put('sled', base, r0, s); for (const k of [0, 1]) s.trail[k].set(k ? -0.21 : 0.21, 0, 0).applyQuaternion(r0).add(base);
+        if (s.dist < 70) for (const [i, sd] of [[6, 1], [9, -1]]) { // riendas: del travesaño a la mano; sueltas, descansan sobre el asiento
+          p.set(RIENDA[0] * sd, RIENDA[1], RIENDA[2]).applyQuaternion(r0).add(base); a.set(0.1 * sd, 0.31, 0.02).applyQuaternion(r0).add(base);
+          if (!crash) a.lerp(c.set(GRIP.x * sd, GRIP.y, GRIP.z).applyQuaternion(av.q[i]).add(av.p[i]), av.rie);
+          a.sub(p); const l = a.length(); this._put('rienda', p, q.setFromUnitVectors(DN, a.multiplyScalar(1 / l)), s, sc.set(1, l, 1));
+        }
+      }
       else if (sp === 'bike') {
         this._put('bike', base, r0, s);
         q.copy(r0).multiply(q2.setFromAxisAngle(AXIS, av.steer)); p.copy(HEAD).applyQuaternion(r0).add(base); this._put('fork', p, q, s);

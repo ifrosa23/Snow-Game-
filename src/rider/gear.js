@@ -65,12 +65,16 @@ function sled() { // origen: suelo, bajo el asiento
     for (let i = 0; i <= 12; i++) { const t = i / 12, a = smooth(0.62, 1, t) * 2.1, z = t < 0.62 ? lerp(-0.55, 0.42, t / 0.62) : 0.42 + Math.sin(a) * 0.2, y = t < 0.62 ? 0.02 : 0.02 + (1 - Math.cos(a)) * 0.2; if (p) { b.bar(p, [x, y, z], 0.016, STEEL, 6); b.bar([p[0], p[1] + 0.022, p[2]], [x, y + 0.022, z], 0.02, WOOD, 6); } p = [x, y, z]; }
     for (const z of [-0.42, 0.0, 0.36]) b.bar([x, 0.03, z], [x * 0.9, 0.24, z], 0.018, WOOD, 6);
     b.bar([x * 0.92, 0.25, -0.56], [x * 0.92, 0.25, 0.5], 0.018, WOOD, 6);
+    b.bar([x, 0.31, 0.6], [x * 0.96, 0.43, 0.53], 0.017, WOOD, 6); // la punta del patín sube hasta el travesaño
   }
   for (const z of [-0.42, 0.0, 0.36]) b.box(0.42, 0.03, 0.05, 0, 0.235, z, WOOD);
   for (let i = 0; i < 6; i++) b.box(0.058, 0.02, 1.06, (i - 2.5) * 0.068, 0.272, -0.03, i === 0 || i === 5 ? T2 : T1);
-  b.bar([-0.2, 0.42, 0.53], [0.2, 0.42, 0.53], 0.014, WOOD, 6);
+  b.bar([-0.215, 0.43, 0.53], [0.215, 0.43, 0.53], 0.015, WOOD, 6);
   return b.build();
 }
+/** Rienda del trineo: un metro hacia −y; se estira hasta la mano. */
+function rienda() { const b = new GeoB(); b.bar([0, 0, 0], [0, -1, 0], 0.0065, rgb(0x8f2f2a), 5); return b.build(); }
+export const RIENDA = [0.075, 0.43, 0.53];
 const HEAD = [0, 0.86, 0.4], AX = [0, 0.36, 0.62];
 export const BIKE = { wheel: 0.36, front: AX, rear: [0, 0.36, -0.5], head: HEAD, bar: [0, 1.04, 0.36] };
 function bike() {
@@ -252,7 +256,7 @@ function canopy(span, chord, up, arc, cells) {
 function harness() { const b = new GeoB(); sculpt(b, shape([box([0, -0.13, -0.02], [0.18, 0.045, 0.2], 0.04), box([0, 0.12, -0.2], [0.17, 0.22, 0.05], 0.045, [-0.15, 0, 0])], 0.06), 0.03, T2); return b.build(); }
 
 export function registerGear(R) {
-  R.add('ski', ski(), { max: 120 }).add('ski1', ski(true), { max: 120 }).add('board1', board(true)).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
+  R.add('ski', ski(), { max: 120 }).add('ski1', ski(true), { max: 120 }).add('board1', board(true)).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('rienda', rienda()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
     .add('moto', moto()).add('motoBar', motoBar()).add('motoSki', motoSki(), { max: 120 }).add('jet', jet()).add('flame', flame(), { kind: 'glow', max: 120 })
     .add('para', canopy(8.6, 2.05, 5.6, 0.86, 34), { kind: 'cloth' }).add('speed', canopy(5.6, 1.75, 4.1, 0.72, 22), { kind: 'cloth' }).add('harness', harness());
 }

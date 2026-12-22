@@ -50,9 +50,9 @@ export class Particles {
           vec2 sl = vec2(mix(hb - ha, hd - hc, f.y), mix(hc - ha, hd - hb, f.x)) / 4.0;
           float gy = mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y); vG = (vW.y - gy - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); gAlud = aludVer(p.xz, p.y - gy); }
         float d = distance(p, uCam);
-        float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : k == 8 ? 9.0 : 3.2, d - sz * 0.4) * aS.w;
+        float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : k == 0 ? 0.03 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : k == 8 ? 9.0 : 3.2, d - sz * 0.4) * aS.w;
         if (k == 0 || k == 8) { // el polvo que queda entre la cámara y el deportista se aclara para no taparle los colores
-          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) al *= 1.0 - 0.92 * smoothstep(2.0 + sz, 0.6 + sz * 0.6, length(rp - hv * (hz / hl))) * smoothstep(0.3, -0.5, hz - hl);
+          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) { vec3 lv = rp - hv * (hz / hl); lv.y = max(0.0, abs(lv.y + 0.15) - 0.35); al *= 1.0 - (k == 8 ? 0.75 : 0.9) * smoothstep((k == 8 ? 0.7 : 1.5) + sz, 0.25 + sz * 0.5, length(lv)) * smoothstep(0.3, -0.5, hz - hl); } // solo lo que cae justo encima de su cuerpo: el chorro del canto se ve entero
         }
         vL = vec4(uSunCol * mountainSun(p.xz, 2.0), al);
         vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a)); vSz = dot(uSunDir, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));

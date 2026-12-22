@@ -4,7 +4,7 @@ import { SHADOW_LAYER } from '../gfx/shadows.js';
 import { tex } from '../gfx/textures.js';
 import { BONES } from './body.js';
 
-const W = BONES * 3 + 1; // tres filas por hueso + un texel de datos (altura sobre el suelo, nieve pegada, brillo, transparencia al acercarse)
+const W = BONES * 3 + 1; // tres filas por hueso + un texel de datos (altura sobre el suelo, nieve pegada, viento, transparencia al acercarse)
 
 const SKIN_VS = /* glsl */ `
 in vec4 aK, aW; in vec3 aZ; in float aId;
@@ -101,7 +101,11 @@ export class Skins {
         int id = int(aId + 0.5), z = ${membrane ? '10' : 'int(aZ.x + 0.5)'};
         if (off(z, id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec3 q = position;
-        ${membrane ? 'q.z += sin(uTime * 31.0 + q.y * 21.0 + q.x * 17.0) * 0.008 * smoothstep(0.16, 0.3, abs(q.x) + 0.1);' : ''}
+        ${membrane ? 'q.z += sin(uTime * 31.0 + q.y * 21.0 + q.x * 17.0) * 0.008 * smoothstep(0.16, 0.3, abs(q.x) + 0.1);' : `float vi = texelFetch(uBones, ivec2(${W - 1}, id), 0).z;
+        if (z <= 1 && vi > 0.01) { // el viento infla y sacude lo que va suelto: mangas, faldón y perneras, sobre todo por detrás
+          float f = dot(q, vec3(11.0, 27.0, 15.0)) + float(id) * 2.3, fl = z == 1 ? smoothstep(0.80, 0.35, q.y) : max(smoothstep(0.23, 0.32, abs(q.x)), smoothstep(1.02, 0.86, q.y));
+          q += normal * (0.35 + sin(uTime * 37.0 + f) * 0.62 + sin(uTime * 59.0 - f * 1.7) * 0.38) * vi * 0.0105 * fl * (0.62 - 0.45 * normal.z);
+        }`}
         skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
         vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = position; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
         vX = texelFetch(uBones, ivec2(${W - 1}, id), 0);
@@ -140,7 +144,7 @@ export class Skins {
           vec4 t1 = texture(uClothT, vec2(u, v) * S + o), t2 = texture(uClothT, vec2(b.z + 0.31, v) * S + o.yx);
           vec2 s1 = t1.rg * 2.0 - 1.0, s2 = t2.rg * 2.0 - 1.0;
           vec3 gr = wz * (cr * s1.x + al * s1.y) + wx * (vec3(0.0, 0.0, s2.x) + al * s2.y);
-          float cv = t1.b * wz + t2.b * wx, k = z == 1 ? 0.62 : z == 0 ? 0.52 : 0.38; k = (k + 1.5 * vO.y) * (pr.g > 0.5 && z == 0 ? 0.5 : 1.0);
+          float cv = t1.b * wz + t2.b * wx, k = z == 1 ? 0.62 : z == 0 ? 0.52 : 0.38; k = (k + 1.5 * vO.y) * (pr.g > 0.5 && z == 0 ? 0.5 : 1.0) * (1.0 + vX.z * (0.25 + 0.6 * sin(uTime * 37.0 + v * 34.0 + u * 13.0)) * (0.7 - 0.3 * g0.z));
           G -= (gr - g0 * dot(gr, g0)) * k * 0.55; AO *= mix(1.0, 0.62 + 0.72 * cv, min(1.0, k)); A *= 0.93 + 0.14 * cv;
           // Tejido de cerca
           float fine = 1.0 - smoothstep(1.4, 3.6, dc); if (fine > 0.0) { float w = texture(uClothT, vec2(u + b.z, v) * 9.0).a - 0.5; A *= 1.0 + 0.16 * w * fine; }
@@ -258,7 +262,7 @@ export class Skins {
         ${membrane ? 'c += A * uSunCol * 0.35 * max(0.0, -dot(n, uSunDir)) * mountainSun(vW.xz, vX.x + 1.0);' : ''}
         // Pelusilla de la tela a contraluz
         float ndv = max(dot(n, V), 0.0); c += sheen * (A * 0.8 + 0.035) * (ambient(n, AO) * 0.75 + uSunCol * 0.10 * sat(dot(n, uSunDir) + 0.5)) * pow(1.0 - ndv, 3.0);
-        c += A * vX.z; c = mix(c, lente, le);
+        c = mix(c, lente, le);
         outColor = finish(applyFog(c, vW), 1.0);
       }`,
     });
@@ -298,7 +302,7 @@ export class Skins {
     this.pal[o + 60] = pattern; this.pal[o + 61] = quilt ? 255 : 0; this.pal[o + 62] = straps ? 255 : 0; this.pal[o + 63] = 255;
     this.tP.needsUpdate = true;
   }
-  data(id, agl, snow, glow, fade = 0) { const o = (id * W + W - 1) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = glow; this.bones[o + 3] = fade; }
+  data(id, agl, snow, wind, fade = 0) { const o = (id * W + W - 1) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = wind; this.bones[o + 3] = fade; }
   offset(id) { return id * W * 4; }
 }
 

@@ -16,7 +16,7 @@ const LINKS = [
 const LEN = LINKS.map(([a, b]) => Math.hypot(...REST[a].map((v, i) => v - REST[b][i])));
 // Topes blandos: que rodillas y codos no se plieguen del todo.
 const MIN = [[3, 5, 0.2], [6, 8, 0.2], [9, 11, 0.32], [12, 14, 0.32], [5, 8, 0.12], [11, 14, 0.14], [2, 0, 0.5], [1, 10, 0.34], [1, 13, 0.34]];
-const v = new Vector3(), a = new Vector3(), q = new Quaternion(), hit = {};
+const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, UP = new Vector3(0, 1, 0);
 
 export class Ragdoll {
   constructor(rider, joints = null) {
@@ -26,17 +26,24 @@ export class Ragdoll {
     if (src && src[0].distanceToSquared(rider.p) > 6) src = null; // fuera de cámara la pose no se actualiza
     const vel = rider.v.clone(); if (rider.n && vel.dot(rider.n) < 0) vel.addScaledVector(rider.n, -vel.dot(rider.n) * 1.25);
     w.x += (Math.random() - 0.5) * 5; w.y += (Math.random() - 0.5) * 5; w.z += (Math.random() - 0.5) * 5;
+    const vu = new Vector3(), cm = src ? src[0] : v.set(0, 0.95, 0).applyQuaternion(rider.q).add(rider.p).clone(), sv = vel.length(); if (sv > 3) vu.crossVectors(rider.n || UP, vel).normalize().multiplyScalar(Math.min(6, sv * 0.24)); // el equipo se clava y el cuerpo sigue: sale volteando hacia delante
     REST.forEach((r, i) => {
       const p = src ? src[i].clone() : new Vector3(...r).applyQuaternion(q.copy(rider.q)).add(rider.p);
       p.y += 0.12;
-      a.copy(p).sub(rider.p); v.crossVectors(w, a).add(vel);
+      a.copy(p).sub(rider.p); v.crossVectors(w, a).add(vel); a.copy(p).sub(cm); a.y -= 0.12; v.add(b.crossVectors(vu, a));
       this.x.push(p); this.o.push(p.clone().addScaledVector(v, -dt));
     });
-    this.dt = dt; this.t = 0; this.hitV = 0;
+    this.dt = dt; this.t = 0; this.hitV = 0; this.nt = 0.35 + Math.random() * 0.3; this.golpe = 0;
     this._center();
   }
   _center() { this.center.set(0, 0, 0); for (const i of [0, 1, 9, 12]) this.center.addScaledVector(this.x[i], 0.25); }
+  /** Otra vuelta: empuja el cuerpo a girar hacia delante, algo torcido, a costa de un poco de velocidad. */
+  _voltea(k, nx, ny, nz) {
+    const { x, o, center: c, vel } = this, sp = vel.length(); v.set(ny * vel.z - nz * vel.y, nz * vel.x - nx * vel.z, nx * vel.y - ny * vel.x).multiplyScalar(k / sp); v.x += (Math.random() - 0.5) * k * 0.9; v.y += (Math.random() - 0.5) * k * 1.1; v.z += (Math.random() - 0.5) * k * 0.9;
+    for (let i = 0; i < x.length; i++) { a.copy(x[i]).sub(c); const ax = v.y * a.z - v.z * a.y - vel.x * 0.16 + nx * k * 0.13, ay = v.z * a.x - v.x * a.z - vel.y * 0.16 + ny * k * 0.13, az = v.x * a.y - v.y * a.x - vel.z * 0.16 + nz * k * 0.13; o[i].x -= ax * this.dt; o[i].y -= ay * this.dt; o[i].z -= az * this.dt; }
+  }
   step(dt) {
+    if (dt < 1e-3) return; // un fotograma casi nulo dispararía las correcciones
     const { x, o, W } = this, k = Math.pow(0.997, dt * 120), s = dt / this.dt;
     this.t += dt;
     const c0 = v.copy(this.center);
@@ -57,10 +64,12 @@ export class Ragdoll {
     }
     // Suelo y troncos
     const c = this.center, e = 0.7, h0 = W.h(c.x, c.z), nx = -(W.h(c.x + e, c.z) - W.h(c.x - e, c.z)) / (2 * e), nz = -(W.h(c.x, c.z + e) - W.h(c.x, c.z - e)) / (2 * e), l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
+    let toca = 0;
     for (let i = 0; i < x.length; i++) {
       const p = x[i], q2 = o[i], h = (i % 3 === 0 || Math.abs(p.y - h0) < 4) ? h0 - nx * (p.x - c.x) - nz * (p.z - c.z) : W.h(p.x, p.z);
       const pen = h + RAD[i] - p.y;
       if (pen > 0) {
+        toca++;
         // La corrección mueve también la posición anterior: así sacar a la partícula del suelo no le regala velocidad.
         const m = Math.min(pen * l, 0.5), vx = p.x - q2.x, vy = p.y - q2.y, vz = p.z - q2.z, vn = (vx * nx + vy + vz * nz) * l;
         p.x += nx * l * m; p.y += l * m; p.z += nz * l * m; q2.x += nx * l * m; q2.y += l * m; q2.z += nz * l * m;
@@ -80,5 +89,7 @@ export class Ragdoll {
     }
     this.vel.copy(this.center).sub(c0).multiplyScalar(1 / dt);
     if (this.vel.length() > 45) this.vel.setLength(45);
+    this.golpe = Math.max(this.golpe, this.hitV); // golpe más fuerte desde la última vez que lo miraron los efectos
+    if (toca && this.t > this.nt) { const sp = this.vel.length(); this.nt = this.t + 0.34 + Math.random() * 0.4; if (sp > 4.5) this._voltea(Math.min(7.5, 1.5 + sp * 0.32) * (0.75 + Math.random() * 0.5), nx * l, l, nz * l); } // se engancha un brazo o un esquí
   }
 }
