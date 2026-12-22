@@ -1,0 +1,170 @@
+// Hora del día, paleta del cielo, tiempo atmosférico y sombras que proyectan las montañas.
+import { U, THREE } from '../gfx/shared.js';
+import { clamp, lerp, smooth, damp, DEG } from '../core/util.js';
+import { N, HALF, SIZE } from './height.js';
+
+// Paleta por elevación solar (grados): sol, cénit, horizonte, resplandor, rebote de la nieve, exposición.
+const KEYS = [
+  { e: -14, sun: [0.10, 0.15, 0.27], zen: [0.006, 0.012, 0.035], hor: [0.018, 0.032, 0.075], glow: [0.02, 0.03, 0.06], bnc: [0.012, 0.018, 0.034], ex: 2.1 },
+  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.022, 0.045, 0.13], hor: [0.12, 0.12, 0.22], glow: [0.35, 0.14, 0.10], bnc: [0.05, 0.05, 0.09], ex: 1.6 },
+  { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.06, 0.13, 0.33], hor: [0.50, 0.32, 0.36], glow: [1.3, 0.45, 0.22], bnc: [0.17, 0.15, 0.20], ex: 1.0 },
+  { e: 2.5, sun: [2.1, 0.82, 0.32], zen: [0.09, 0.20, 0.47], hor: [0.66, 0.50, 0.48], glow: [1.9, 0.80, 0.34], bnc: [0.30, 0.26, 0.30], ex: 0.60 },
+  { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.62, 0.64, 0.72], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.37, 0.41], ex: 0.52 },
+  { e: 20, sun: [3.3, 2.78, 2.18], zen: [0.07, 0.24, 0.66], hor: [0.50, 0.66, 0.86], glow: [1.1, 0.92, 0.66], bnc: [0.42, 0.44, 0.50], ex: 0.46 },
+  { e: 40, sun: [3.4, 3.08, 2.66], zen: [0.055, 0.22, 0.68], hor: [0.44, 0.66, 0.92], glow: [0.9, 0.85, 0.72], bnc: [0.44, 0.48, 0.55], ex: 0.44 },
+];
+
+export const WEATHERS = {
+  despejado: { name: 'Despejado', cloud: 0.22, fog: 0.00002, fogK: 0.0016, fogY: 1050, haze: 0.000028, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
+  mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.00004, fogK: 0.0022, fogY: 1150, haze: 0.000032, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
+  nubes: { name: 'Nubes y claros', cloud: 0.62, fog: 0.00005, fogK: 0.0013, fogY: 1050, haze: 0.00004, white: 0.12, snow: 0, sun: 0.82, wind: 0.45, sea: 0 },
+  nevada: { name: 'Nevando', cloud: 0.94, fog: 0.00034, fogK: 0.0005, fogY: 1200, haze: 0.00016, white: 0.75, snow: 0.55, sun: 0.26, wind: 0.5, sea: 0 },
+  ventisca: { name: 'Ventisca', cloud: 1, fog: 0.0014, fogK: 0.0003, fogY: 1500, haze: 0.0009, white: 1, snow: 1, sun: 0.12, wind: 1, sea: 0 },
+};
+
+const G = 1024, GC = SIZE / G;
+
+export class Light {
+  constructor(hf) {
+    this.hf = hf;
+    this.hour = 9.4;
+    this.rate = 0; // horas de juego por segundo
+    this.sun = new THREE.Vector3(0, 1, 0);
+    this.elev = 30;
+    this.w = { ...WEATHERS.despejado };
+    this.target = WEATHERS.despejado;
+    this.weather = 'despejado';
+    this.flash = 0;
+    const h = hf.h, e = (this.e = new Float32Array(G * G));
+    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * 2 * N + i * 2; e[j * G + i] = (h[k] + h[k + 1] + h[k + N] + h[k + N + 1]) * 0.25; }
+    this.A = new Float32Array(G * G); this.B = new Float32Array(G * G); this.C = new Float32Array(G * G);
+    this.half = new Uint16Array(G * G * 2);
+    const t = (this.tex = new THREE.DataTexture(this.half, G, G, THREE.RGFormat, THREE.HalfFloatType));
+    t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    U.uShadT.value = t;
+    this.job = null;
+    this.setHour(this.hour);
+  }
+
+  static sunAt(hour, out) {
+    const t = (hour - 13) / 5.6, a = Math.abs(t);
+    let el = a <= 1 ? 37 * Math.cos((Math.PI / 2) * t) : -(a - 1) * 46;
+    el = Math.max(el, -40);
+    const az = clamp(t, -1.3, 1.3) * 64 * DEG, c = Math.cos(el * DEG);
+    out.set(-Math.sin(az) * c, Math.sin(el * DEG), Math.cos(az) * c);
+    return el;
+  }
+  /** Dirección de la luz principal: el sol o, de noche cerrada, la luna. */
+  static lightDir(hour, out) {
+    const el = Light.sunAt(hour, out);
+    if (el < -5.5) out.set(0.42, 0.62, 0.55).normalize();
+    else if (el < 1.2) { out.y = Math.sin(1.2 * DEG); out.normalize(); }
+    return el;
+  }
+
+  // ----- Barrido de sombras de montaña
+  _begin(hour) {
+    const d = new THREE.Vector3();
+    Light.lightDir(hour, d);
+    return { hour, d, line: 0, prev: new Float32Array(G), cur: new Float32Array(G) };
+  }
+  _lines(job, out, count) {
+    const { d } = job, e = this.e, ax = Math.abs(d.x) >= Math.abs(d.z);
+    const major = ax ? d.x : d.z, minor = ax ? d.z : d.x;
+    const off = minor / Math.abs(major), len = GC * Math.sqrt(1 + off * off), hl = Math.hypot(d.x, d.z), drop = (d.y / hl) * len;
+    const oi = Math.floor(off), of = off - oi;
+    let { prev, cur } = job;
+    const end = Math.min(G, job.line + count);
+    for (let l = job.line; l < end; l++) {
+      const m = major > 0 ? G - 1 - l : l;
+      for (let q = 0; q < G; q++) {
+        const k = ax ? q * G + m : m * G + q;
+        let s = -1e5;
+        if (l > 0) {
+          const a = q + oi, a0 = a < 0 ? 0 : a >= G ? G - 1 : a, a1 = a + 1 < 0 ? 0 : a + 1 >= G ? G - 1 : a + 1;
+          s = prev[a0] * (1 - of) + prev[a1] * of - drop;
+        }
+        const h = e[k];
+        out[k] = Math.max(-60, Math.min(900, s - h));
+        cur[q] = s > h ? s : h;
+      }
+      const t = prev; prev = cur; cur = t;
+    }
+    job.prev = prev; job.cur = cur; job.line = end;
+    return end === G;
+  }
+  _upload() {
+    const { A, B, half } = this, f = THREE.DataUtils.toHalfFloat;
+    for (let i = 0; i < A.length; i++) { half[i * 2] = f(A[i]); half[i * 2 + 1] = f(B[i]); }
+    this.tex.needsUpdate = true;
+  }
+  setHour(h) {
+    this.hour = ((h % 24) + 24) % 24;
+    this._lines(this._begin(this.hour), this.A, G);
+    this.B.set(this.A);
+    this.h0 = this.h1 = this.hour;
+    this.job = null;
+    this.ready = false;
+    this._upload();
+    U.uShadMix.value = 0;
+    this.apply();
+  }
+  setWeather(id, instant = false) {
+    this.weather = id;
+    this.target = WEATHERS[id];
+    if (instant) { Object.assign(this.w, this.target); this.apply(); }
+  }
+  /** Cuánto sol directo llega a un punto (0..1). */
+  sunAtPoint(x, z, above = 0) {
+    const i = clamp(((x + HALF) / GC) | 0, 0, G - 1), j = clamp(((z + HALF) / GC) | 0, 0, G - 1), k = j * G + i;
+    return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], U.uShadMix.value) - above);
+  }
+
+  update(dt) {
+    const w = this.w, t = this.target;
+    for (const k in t) if (typeof t[k] === 'number') w[k] = damp(w[k], t[k], 0.35, dt);
+    if (this.rate > 0) {
+      this.hour += this.rate * dt;
+      if (this.hour >= 24) { this.setHour(this.hour); return; }
+      const STEP = 0.09;
+      if (!this.job && !this.ready) this.job = this._begin(this.h1 + STEP);
+      if (this.job && this._lines(this.job, this.C, 24)) { this.next = this.job.hour; this.job = null; this.ready = true; }
+      if (this.hour >= this.h1 && this.ready) {
+        const a = this.A; this.A = this.B; this.B = this.C; this.C = a;
+        this.h0 = this.h1; this.h1 = this.next; this.ready = false;
+        this._upload();
+      }
+      U.uShadMix.value = this.h1 > this.h0 ? clamp((this.hour - this.h0) / (this.h1 - this.h0)) : 0;
+    }
+    this.apply();
+  }
+
+  apply() {
+    const w = this.w, el = (this.elev = Light.lightDir(this.hour, this.sun));
+    let i = 0;
+    while (i < KEYS.length - 2 && el > KEYS[i + 1].e) i++;
+    const a = KEYS[i], b = KEYS[i + 1], t = clamp((el - a.e) / (b.e - a.e));
+    const mix = (k, v, s = 1) => v.set(lerp(a[k][0], b[k][0], t) * s, lerp(a[k][1], b[k][1], t) * s, lerp(a[k][2], b[k][2], t) * s);
+    U.uSunDir.value.copy(this.sun);
+    // Al cambiar de sol a luna la luz directa pasa por cero para que no salte.
+    const gate = Math.abs(el + 5.5) < 1.6 ? Math.abs(el + 5.5) / 1.6 : 1;
+    mix('sun', U.uSunCol.value, w.sun * gate);
+    mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('glow', U.uGlow.value, w.sun); mix('bnc', U.uBounce.value);
+    // Cielo cubierto: gris luminoso, menos azul.
+    const day = clamp((el + 8) / 20), g = clamp((w.cloud - 0.45) / 0.5) * 0.88;
+    const L = lerp(0.02, 0.62, day * day);
+    U.uZen.value.lerp(new THREE.Vector3(L * 0.62, L * 0.70, L * 0.82), g);
+    U.uHor.value.lerp(new THREE.Vector3(L * 0.98, L * 1.02, L * 1.08), g);
+    U.uBounce.value.lerp(new THREE.Vector3(L * 0.62, L * 0.66, L * 0.72), g);
+    U.uExposure.value = lerp(a.ex, b.ex, t);
+    U.uFog.value.set(w.fog, w.fogK, w.fogY, w.haze);
+    U.uWhite.value = w.white;
+    U.uNight.value = 1 - smooth(-9, -1, el);
+    this.night = U.uNight.value;
+    const wa = this.hour * 0.35 + 0.8;
+    this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14;
+    U.uWind.value.set(this.windX, this.windZ);
+  }
+}

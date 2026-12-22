@@ -1,0 +1,126 @@
+// Constructor de mallas low-poly con color por vértice: cajas, cilindros, tejados, tubos, revoluciones.
+import { THREE, mat, LIT } from './shared.js';
+
+const v = new THREE.Vector3(), nm = new THREE.Matrix3(), e = new THREE.Euler();
+export const rgb = (hex) => { const c = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; return c.map((q) => Math.pow(q / 255, 2.2)); };
+
+export class GeoB {
+  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; }
+  push(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
+    this.stack.push(this.M.clone());
+    this.M.multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, s, s)));
+    return this;
+  }
+  pop() { this.M = this.stack.pop(); return this; }
+  /** Material por vértice: col lineal [r,g,b]; em emisión; sn cuánta nieve admite encima. */
+  vert(x, y, z, nx, ny, nz, col, em = 0, sn = 0) {
+    v.set(x, y, z).applyMatrix4(this.M); this.p.push(v.x, v.y, v.z);
+    nm.setFromMatrix4(this.M); v.set(nx, ny, nz).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z);
+    this.c.push(col[0], col[1], col[2]); this.m.push(em, sn);
+    return this.p.length / 3 - 1;
+  }
+  quad(a, b, c, d, col, em, sn) { // antihorario visto desde fuera
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
+    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], k = [a, b, c, d].map((q) => this.vert(...q, ...n, col, em, sn));
+    this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]);
+    return this;
+  }
+  tri(a, b, c, col, em, sn) {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
+    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], k = [a, b, c].map((q) => this.vert(...q, ...n, col, em, sn));
+    this.i.push(...k);
+    return this;
+  }
+  box(w, h, d, x, y, z, col, { em = 0, sn = 0, ry = 0, rx = 0, rz = 0, taper = 1 } = {}) {
+    this.push(x, y, z, ry, rx, rz);
+    const a = w / 2, b = h / 2, c = d / 2, t = taper;
+    const P = [[-a, -b, c], [a, -b, c], [a * t, b, c * t], [-a * t, b, c * t], [-a, -b, -c], [a, -b, -c], [a * t, b, -c * t], [-a * t, b, -c * t]];
+    for (const f of [[0, 1, 2, 3], [5, 4, 7, 6], [1, 5, 6, 2], [4, 0, 3, 7], [3, 2, 6, 7], [4, 5, 1, 0]]) this.quad(P[f[0]], P[f[1]], P[f[2]], P[f[3]], col, em, sn);
+    return this.pop();
+  }
+  cyl(r0, r1, h, seg, x, y, z, col, { em = 0, sn = 0, ry = 0, rx = 0, rz = 0, cap = true } = {}) { // eje Y, base en y
+    this.push(x, y, z, ry, rx, rz);
+    const k = this.p.length / 3, sl = (r0 - r1) / h;
+    for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(c * r0, 0, s * r0, c, sl, s, col, em, sn); this.vert(c * r1, h, s * r1, c, sl, s, col, em, sn); }
+    for (let j = 0; j < seg; j++) { const a = k + j * 2; this.i.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    if (cap) for (const [yy, r, ny] of [[0, r0, -1], [h, r1, 1]]) {
+      if (r < 1e-3) continue;
+      const o = this.vert(0, yy, 0, 0, ny, 0, col, em, sn), q = o + 1;
+      for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2; this.vert(Math.cos(a) * r, yy, Math.sin(a) * r, 0, ny, 0, col, em, sn); }
+      for (let j = 0; j < seg; j++) ny > 0 ? this.i.push(o, q + j + 1, q + j) : this.i.push(o, q + j, q + j + 1);
+    }
+    return this.pop();
+  }
+  /** Cilindro entre dos puntos. */
+  bar(a, b, r, col, seg = 6, opt = {}) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
+    this.stack.push(this.M.clone());
+    this.M.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...a), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()), new THREE.Vector3(1, 1, 1)));
+    this.cyl(r, opt.r1 ?? r, L, seg, 0, 0, 0, col, opt);
+    return this.pop();
+  }
+  /** Superficie de revolución; prof = [[r, y], ...]; col puede ser función(j, i). */
+  lathe(prof, seg, col, { em = 0, sn = 0 } = {}) {
+    const k = this.p.length / 3, R = prof.length;
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      for (let i = 0; i < R; i++) {
+        const p = prof[Math.max(0, i - 1)], q = prof[Math.min(R - 1, i + 1)], dr = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dr, dy) || 1;
+        this.vert(prof[i][0] * c, prof[i][1], prof[i][0] * s, (c * dy) / l, -dr / l, (s * dy) / l, typeof col === 'function' ? col(j, i) : col, em, sn);
+      }
+    }
+    for (let j = 0; j < seg; j++) for (let i = 0; i + 1 < R; i++) { const a = k + j * R + i, b = a + R; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this;
+  }
+  ball(r, x, y, z, col, { em = 0, sn = 0, sx = 1, sy = 1, sz = 1, seg = 10 } = {}) {
+    const k = this.p.length / 3, R = Math.max(4, seg >> 1);
+    for (let j = 0; j <= seg; j++) for (let i = 0; i <= R; i++) {
+      const a = (j / seg) * Math.PI * 2, b = (i / R) * Math.PI - Math.PI / 2, c = Math.cos(b), n = [Math.cos(a) * c, Math.sin(b), Math.sin(a) * c];
+      this.vert(x + n[0] * r * sx, y + n[1] * r * sy, z + n[2] * r * sz, n[0] / sx, n[1] / sy, n[2] / sz, col, em, sn);
+    }
+    for (let j = 0; j < seg; j++) for (let i = 0; i < R; i++) { const a = k + j * (R + 1) + i, b = a + R + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this;
+  }
+  build() {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
+    g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.c, 3));
+    g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.m, 2));
+    g.setIndex(this.i);
+    g.computeBoundingSphere();
+    return g;
+  }
+}
+
+/** Material estándar de objetos: color por vértice, nieve encima, emisión nocturna, instancias opcionales. */
+export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, double = false, above = 2.5, day = 0.0, tint = false, transparent = false } = {}) {
+  return mat({
+    side: double ? THREE.DoubleSide : THREE.FrontSide, transparent,
+    uniforms: { uTintC: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 } },
+    vs: /* glsl */ `
+      in vec3 aCol; in vec2 aMat;
+      ${tint ? 'in vec3 aTint;' : ''}
+      out vec3 vC, vN, vW; out vec2 vM;
+      void main(){
+        mat4 M = modelMatrix${instanced ? ' * instanceMatrix' : ''};
+        vec4 w = M * vec4(position, 1.0);
+        vW = w.xyz; vN = mat3(M) * normal; vC = aCol${tint ? ' * mix(vec3(1.0), aTint, step(aCol.r, 0.0))' : ''}; vM = aMat;
+        ${tint ? 'if (aCol.r < 0.0) vC = aTint * -aCol.r;' : ''}
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fs: LIT + /* glsl */ `
+      uniform vec3 uTintC; uniform float uFade;
+      in vec3 vC, vN, vW; in vec2 vM;
+      void main(){
+        vec3 n = normalize(vN);
+        ${double ? 'if (!gl_FrontFacing) n = -n;' : ''}
+        vec3 a = vC * uTintC;
+        float s = vM.y * smoothstep(0.35, 0.7, n.y + (texture(uNoiseT, vW.xz * 0.13).g - 0.5) * 0.5);
+        a = mix(a, vec3(0.60, 0.62, 0.66), s);
+        vec3 c = lit(a, n, vW, ${above.toFixed(1)}, 1.0, mix(${rough.toFixed(2)}, 1.0, s), ${spec.toFixed(2)} * (1.0 - s), 0.0);
+        c += vC * vM.x * mix(${day.toFixed(2)}, 1.0, uNight) * 3.2;
+        outColor = finish(applyFog(c, vW), uFade);
+      }`,
+  });
+}

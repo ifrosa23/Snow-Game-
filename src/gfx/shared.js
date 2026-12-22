@@ -1,0 +1,201 @@
+// Uniformes globales y trozos de GLSL que comparten todos los materiales del juego.
+import * as THREE from '../../vendor/three/three.module.min.js';
+
+const V3 = (x, y, z) => ({ value: new THREE.Vector3(x, y, z) });
+export const U = {
+  uTime: { value: 0 },
+  uCam: V3(0, 0, 0),
+  uSunDir: V3(0, 1, 0),
+  uSunCol: V3(3, 2.8, 2.5),
+  uZen: V3(0.1, 0.26, 0.66),
+  uHor: V3(0.55, 0.7, 0.9),
+  uGlow: V3(1, 0.8, 0.5),
+  uBounce: V3(0.5, 0.55, 0.62),
+  uNight: { value: 0 },
+  uFog: { value: new THREE.Vector4(0.00004, 0.0012, 1000, 0.00003) }, // densidad en base, caída por metro, altura base, calima
+  uWhite: { value: 0 }, // blanqueo por nevada/ventisca
+  uHeightT: { value: null },
+  uSlopeT: { value: null },
+  uMaskT: { value: null },
+  uDetailT: { value: null },
+  uDetSlopeT: { value: null },
+  uSnowT: { value: null },
+  uRockT: { value: null },
+  uNoiseT: { value: null },
+  uShadT: { value: null },
+  uShadMix: { value: 0 },
+  uSM0: { value: null },
+  uSM1: { value: null },
+  uSV0: { value: new THREE.Matrix4() },
+  uSV1: { value: new THREE.Matrix4() },
+  uSMp: { value: new THREE.Vector4(1 / 2048, 1 / 2048, 1, 1) },
+  uTrail0: { value: null },
+  uTrail1: { value: null },
+  uTrailR: { value: new THREE.Vector4(0, 0, 1 / 96, 1 / 720) },
+  uFocus: V3(0, 0, 0),
+  uExposure: { value: 1 },
+  uWind: { value: new THREE.Vector2(1, 0) },
+  uLakeY: { value: 1046 },
+  uLakeC: { value: new THREE.Vector3(0, 0, 400) },
+  uLampT: { value: null }, // luz de farolas horneada sobre el suelo
+  uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, // frontal del jugador: posición + intensidad
+  uHeadDir: V3(0, 0, 1),
+};
+
+/** Definiciones de calidad que afectan a los shaders. */
+export const DEF = { TONEMAP_INLINE: 0, SHADOWS: 2, HQ: 1 };
+
+export const GLSL = /* glsl */ `
+precision highp float;
+precision highp int;
+precision highp sampler2DShadow;
+uniform float uTime, uShadMix, uNight, uWhite, uExposure, uLakeY;
+uniform vec3 uCam, uSunDir, uSunCol, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
+uniform vec4 uFog, uSMp, uTrailR, uHead;
+uniform vec2 uWind;
+uniform sampler2D uSlopeT, uMaskT, uDetSlopeT, uSnowT, uRockT, uNoiseT, uShadT, uTrail0, uTrail1, uLampT;
+#if SHADOWS > 0
+uniform sampler2DShadow uSM0;
+uniform mat4 uSV0;
+#endif
+#if SHADOWS > 1
+uniform sampler2DShadow uSM1;
+uniform mat4 uSV1;
+#endif
+
+float sat(float x){ return clamp(x, 0.0, 1.0); }
+float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+vec3 hash32(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
+
+// Color del cielo sin disco solar ni nubes; también tiñe la niebla y la luz ambiente.
+vec3 skyBase(vec3 d){
+  float y = max(d.y, 0.0);
+  float t = pow(1.0 - y, 3.2);
+  vec3 c = mix(uZen, uHor, t);
+  float s = max(dot(normalize(vec3(d.x, d.y * 0.6, d.z)), uSunDir), 0.0);
+  float low = 1.0 - sat(uSunDir.y * 2.2);
+  c += uGlow * (pow(s, 5.0) * 0.22 * (0.35 + low) + pow(s, 48.0) * 0.35) * (0.35 + 0.65 * t);
+  return c;
+}
+vec3 fogColor(vec3 d){
+  vec3 f = skyBase(normalize(vec3(d.x, abs(d.y) * 0.25 + 0.03, d.z)));
+  return mix(f, vec3(dot(f, vec3(0.3, 0.55, 0.15))) * vec3(0.97, 1.0, 1.05), uWhite * 0.7);
+}
+vec3 applyFog(vec3 c, vec3 wp){
+  vec3 v = wp - uCam;
+  float d = length(v);
+  vec3 dir = v / max(d, 1e-3);
+  float k = uFog.y, a = uFog.x * exp(-max(uCam.y - uFog.z, -400.0) * k);
+  float h = v.y * k;
+  float od = a * d * (abs(h) > 1e-3 ? (1.0 - exp(-h)) / h : 1.0) + uFog.w * d;
+  vec3 ext = exp(-od * mix(vec3(0.72, 0.92, 1.28), vec3(1.0), uWhite));
+  return c * ext + fogColor(dir) * (1.0 - ext);
+}
+
+// Sombra proyectada por las montañas (barrido del horizonte solar). above = metros sobre el suelo.
+float mountainSun(vec2 xz, float above){
+  vec2 s = texture(uShadT, xz / 8192.0 + 0.5).rg;
+  float sh = mix(s.r, s.g, uShadMix);
+  return 1.0 - smoothstep(-5.0, 7.0, sh - above);
+}
+#if SHADOWS > 0
+float pcf(sampler2DShadow m, vec3 c, float r){
+  vec2 t = vec2(uSMp.x * r, 0.0);
+  float s = texture(m, c) * 2.0;
+  s += texture(m, c + vec3(t.x, t.x * .5, 0)) + texture(m, c + vec3(-t.x * .5, t.x, 0));
+  s += texture(m, c + vec3(-t.x, -t.x * .5, 0)) + texture(m, c + vec3(t.x * .5, -t.x, 0));
+  return s / 6.0;
+}
+#endif
+float castShadow(vec3 wp, vec3 n){
+#if SHADOWS > 0
+  vec3 off = n * 0.05;
+  vec3 a = (uSV0 * vec4(wp + off, 1.0)).xyz;
+  vec3 e = abs(a - 0.5);
+  float m = max(e.x, e.y);
+  if (m < 0.49 && a.z < 1.0) {
+    float s = pcf(uSM0, a, 1.1);
+  #if SHADOWS > 1
+    if (m > 0.42) { vec3 b = (uSV1 * vec4(wp + n * 0.35, 1.0)).xyz; s = mix(s, pcf(uSM1, b, 1.0), (m - 0.42) / 0.07); }
+  #endif
+    return s;
+  }
+  #if SHADOWS > 1
+  vec3 b = (uSV1 * vec4(wp + n * 0.35, 1.0)).xyz;
+  vec3 f = abs(b - 0.5);
+  float q = max(f.x, f.y);
+  if (q < 0.5 && b.z < 1.0) return mix(pcf(uSM1, b, 1.0), 1.0, smoothstep(0.42, 0.5, q));
+  #endif
+#endif
+  return 1.0;
+}
+vec3 ambient(vec3 n, float ao){
+  vec3 sky = mix(uHor, uZen, 0.45) * 0.95;
+  return mix(uBounce, sky, n.y * 0.5 + 0.5) * ao;
+}
+// Luz artificial nocturna: farolas (horneadas) + linterna frontal del jugador.
+vec3 headlamp(vec3 wp, vec3 n){
+  vec3 lamp = vec3(1.0, 0.62, 0.30) * texture(uLampT, wp.xz / 8192.0 + 0.5).r * uNight * 1.5;
+  if (uHead.w < 0.01) return lamp;
+  vec3 v = wp - uHead.xyz;
+  float d = length(v);
+  float c = dot(v / d, uHeadDir);
+  float k = smoothstep(0.72, 0.97, c) * uHead.w * 26.0 / (6.0 + d * d * 0.09);
+  return lamp + vec3(1.0, 0.93, 0.8) * k * (0.35 + 0.65 * sat(-dot(v / d, n)));
+}
+vec3 tonemap(vec3 x){
+  x *= uExposure;
+  // Curva fílmica suave: conserva detalle en nieve muy iluminada.
+  vec3 a = x * (2.35 * x + 0.10), b = x * (2.20 * x + 0.62) + 0.13;
+  return clamp(a / b, 0.0, 1.0);
+}
+vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
+vec4 finish(vec3 c, float a){
+#if TONEMAP_INLINE
+  return vec4(toSRGB(tonemap(c)), a);
+#else
+  return vec4(min(c, vec3(60.0)), a);
+#endif
+}
+`;
+
+export const materials = new Set();
+/** Material propio: añade los uniformes globales, el GLSL común y las definiciones de calidad. */
+export function mat({ vs, fs, uniforms = {}, defines = {}, ...rest }) {
+  const m = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    uniforms: { ...U, ...uniforms },
+    defines: { ...DEF, ...defines },
+    vertexShader: GLSL + vs,
+    fragmentShader: GLSL + 'layout(location=0) out vec4 outColor;\n' + fs,
+    ...rest,
+  });
+  m.userData.own = defines;
+  materials.add(m);
+  return m;
+}
+export function setDefines(d) {
+  Object.assign(DEF, d);
+  for (const m of materials) {
+    Object.assign(m.defines, DEF, m.userData.own);
+    m.needsUpdate = true;
+  }
+}
+
+// Iluminación estándar para objetos opacos (personas, árboles, casas).
+export const LIT = /* glsl */ `
+vec3 lit(vec3 alb, vec3 n, vec3 wp, float above, float ao, float rough, float spec, float wrap){
+  vec3 V = normalize(uCam - wp);
+  float ndl = dot(n, uSunDir);
+  float sun = ndl > -wrap ? mountainSun(wp.xz, above) * castShadow(wp, n) : 0.0;
+  float dif = sat((ndl + wrap) / (1.0 + wrap));
+  vec3 c = alb * (uSunCol * dif * sun + ambient(n, ao) + headlamp(wp, n));
+  vec3 H = normalize(V + uSunDir);
+  float p = mix(180.0, 6.0, rough);
+  c += uSunCol * sun * sat(ndl * 4.0) * spec * pow(max(dot(n, H), 0.0), p) * (p + 8.0) * 0.04;
+  float fr = pow(1.0 - max(dot(n, V), 0.0), 4.0);
+  c += skyBase(reflect(-V, n)) * fr * spec * 0.9 * ao;
+  return c;
+}
+`;
+export { THREE };
