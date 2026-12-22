@@ -243,7 +243,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   sun *= smoothstep(-0.08, 0.10, nbl);
   float dif = sat((ndl + 0.10) / 1.10);
   dif = mix(dif * mix(0.66, 1.0, dif), sat(ndl), rock);
-  vec3 c = alb * (uSunCol * dif * sun + ambient(n, ao) + headlamp(wp, n));
+  // Las paredes reciben de vuelta el sol que rebota en la nieve de enfrente: su sombra es gris y con detalle, no negra.
+  vec3 reb = uSunCol * vec3(0.92, 0.98, 1.10) * rock * (0.135 - 0.075 * n.y) * (0.40 + 0.60 * min(ao, 1.0));
+  vec3 c = alb * (uSunCol * dif * sun + ambient(n, mix(ao, 1.0, 0.18 * rock)) + reb + headlamp(wp, n));
   // Luz que se cuela bajo la nieve: borde de sombra y aristas de las huellas.
   c += vec3(0.04, 0.12, 0.21) * uSunCol.g * (0.24 * sat(1.0 - abs(ndl) * 2.6) + 0.12 * tr.x) * sun * (1.0 - rock);
   // Brillo rasante a contraluz.
