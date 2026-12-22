@@ -29,12 +29,13 @@ function row(seed, load) {
   const g = new Float32Array(130 * 66); for (let i = 0; i < g.length; i++) g[i] = r();
   const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v), q = (j % 65) * 130 + (i % 129); return lerp(lerp(g[q], g[q + 1], a), lerp(g[q + 130], g[q + 131], a), b); };
   for (const { P, L, lvl } of shoots) {
-    const base = [15, 11.5, 8.5][lvl], ph = r() * 60, F = P.length;
+    const base = [27, 16.5, 9][lvl], ph = r() * 60, F = P.length, gord = 0.75 + 0.5 * r(); // cojines gruesos junto al eje y cordones hacia las puntas
+    if (lvl > 1 && L < 46) continue; // los brotes más cortos asoman limpios
     for (let i = 2; i < F * 0.94; i += 2) {
-      const t = i / F, w = 0.62 * vn(ph + i * 0.052, ph) + 0.38 * vn(ph + i * 0.17, ph + 7) + 0.10 * (1 - lvl) - 0.16 * t, ex = clamp((w - (1 - load)) / 0.20); if (ex <= 0) continue;
-      const [x0, y0, b] = P[i], R = base * (0.30 + 0.80 * Math.sqrt(ex)) * (1 - 0.35 * t) * (0.86 + 0.28 * r()), o = (vn(ph + i * 0.11, 3) - 0.5) * base * 1.1, x = x0 - Math.sin(b) * o, y = y0 + Math.cos(b) * o, E = R * 1.5, cb = Math.cos(b), sb = Math.sin(b);
+      const t = i / F, w = 0.62 * vn(ph + i * 0.052, ph) + 0.38 * vn(ph + i * 0.17, ph + 7) + 0.12 * (1 - lvl) - 0.20 * t, ex = clamp((w - (1 - load)) / 0.20); if (ex <= 0) continue;
+      const [x0, y0, b] = P[i], R = base * gord * (0.34 + 0.76 * Math.sqrt(ex)) * (1 - 0.45 * t) * (0.86 + 0.28 * r()), o = (vn(ph + i * 0.11, 3) - 0.5) * base * 1.1, x = x0 - Math.sin(b) * o, y = y0 + Math.cos(b) * o, E = R * 1.5, cb = Math.cos(b), sb = Math.sin(b);
       const i0 = Math.max(1, Math.floor(x - E)), i1 = Math.min(W - 2, Math.ceil(x + E)), j0 = Math.max(2, Math.floor(y - E)), j1 = Math.min(H - 3, Math.ceil(y + E));
-      for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) { const dx = k - x, dy = j - y, al = (dx * cb + dy * sb) / 1.45, ac = -dx * sb + dy * cb, d = (al * al + ac * ac) / (R * R) + (vn(k * 0.16 + 9, j * 0.16) - 0.5) * 0.55; if (d < 1) { const h = R * 0.72 * Math.sqrt(1 - Math.max(0, d)), q = j * W + k; if (h > S[q]) S[q] = lerp(h, S[q], 0.25); } }
+      for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) { const dx = k - x, dy = j - y, al = (dx * cb + dy * sb) / 1.45, ac = -dx * sb + dy * cb, d = (al * al + ac * ac) / (R * R) + (vn(k * 0.13 + 9, j * 0.13) - 0.5) * 0.70 + (vn(k * 0.05 + 3, j * 0.05 + 5) - 0.5) * 0.50; if (d < 1) { const h = R * 0.72 * Math.sqrt(1 - Math.max(0, d)), q = j * W + k; if (h > S[q]) S[q] = lerp(h, S[q], 0.25); } }
     }
   }
   const soft = (src, m) => { let a = src; for (let p = 0; p < m; p++) { const b = new Float32Array(n); for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) { const q = j * W + i; b[q] = (a[q] * 4 + (a[q - 1] + a[q + 1] + a[q - W] + a[q + W]) * 2 + a[q - W - 1] + a[q - W + 1] + a[q + W - 1] + a[q + W + 1]) / 16; } a = b; } return a; };
@@ -44,12 +45,12 @@ function row(seed, load) {
 /** col: color y recorte. nor: pendientes (rg), nieve (b) y hueco (a). */
 export function branchTextures() {
   const col = new Uint8Array(W * H * 2 * 4), nor = new Uint8Array(W * H * 2 * 4);
-  [[8, 0.64], [21, 0.38]].forEach(([seed, load], R) => {
+  [[8, 0.63], [21, 0.36]].forEach(([seed, load], R) => {
     const { A, K, Z, S, r, soft } = row(seed, load), wide = soft(S, 7), hh = new Float32Array(W * H), sn = new Float32Array(W * H);
     for (let q = 0; q < W * H; q++) { sn[q] = sm(1.6, 3.6, S[q]); hh[q] = S[q] + (1 - sn[q]) * Z[q] * 2.6 * A[q]; }
     for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) {
       const q = j * W + i, o = (R * H * W + q) * 4, s = sn[q], al = Math.max(A[q] * 1.15, s); let c;
-      if (K[q] < 0) c = [50, 38, 28]; else { const k = K[q]; c = [k * 0.66 + 5, k * 1.02 + 19, k * 0.66 + 16]; }
+      if (K[q] < 0) c = [50, 38, 28]; else { const k = K[q]; c = [k * 1.02 + 11, k * 1.20 + 24, k * 0.80 + 18]; }
       const v = 204 + 40 * sm(1.5, 9, S[q]) + (r() - 0.5) * 9; c = [lerp(c[0], v - 9, s), lerp(c[1], v - 2, s), lerp(c[2], Math.min(255, v + 8), s)];
       col[o] = clamp(c[0], 0, 255); col[o + 1] = clamp(c[1], 0, 255); col[o + 2] = clamp(c[2], 0, 255); col[o + 3] = clamp(al, 0, 1) * 255;
       nor[o] = clamp(0.5 + (hh[q + 1] - hh[q - 1]) * 0.16, 0, 1) * 255; nor[o + 1] = clamp(0.5 + (hh[q + W] - hh[q - W]) * 0.16, 0, 1) * 255; nor[o + 2] = s * 255; nor[o + 3] = clamp(1 - 0.10 * Math.max(0, wide[q] - S[q]) - (1 - s) * 0.12 * (1 - Z[q]), 0.35, 1) * 255;

@@ -73,16 +73,16 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
       const m = [dx * L * 0.52, yy - dr * L * 0.30, dz * L * 0.52], e = [dx * L, yy - dr * L * 0.92, dz * L], s0 = [0, yy, 0];
       const roll = (r() - 0.5) * 0.9, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)];
       const v0 = r() < 0.78 ? 0 : 0.5, w = L * 0.34, up = [dx * dr * 0.6, 1, dz * dr * 0.6], ao = 0.62 + 0.38 * t;
-      branch([[s0, w * 0.80, 0.0, ao * 0.38], [m, w * 1.06, 0.5, ao * 0.70], [e, w * 0.86, 1.0, ao]], side, up, v0, 0.30 + 0.30 * r());
+      branch([[s0, w * 0.80, 0.0, ao * 0.50], [m, w * 1.06, 0.5, ao * 0.80], [e, w * 0.86, 1.0, ao]], side, up, v0, 0.30 + 0.30 * r());
     }
     // Ramas interiores, cortas y oscuras: tapan el tronco.
     for (let j = 0; j < 5 && t < 0.95; j++) {
       const a = a0 + 0.4 + (j / 5) * 6.283 + r() * 0.5, L = R * 0.56, dx = Math.cos(a), dz = Math.sin(a), yy = y + 0.02 + r() * 0.03, dr = droop * 1.15;
-      quad([0, yy, 0], [dx * L, yy - dr * L, dz * L], L * 0.42, L * 0.5, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.42 + 0.3 * t, [0.12, 0.9]);
+      quad([0, yy, 0], [dx * L, yy - dr * L, dz * L], L * 0.42, L * 0.5, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.50 + 0.3 * t, [0.12, 0.9]);
     }
   }
   // Copa: láminas verticales cruzadas.
-  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; quad([0, 0.90 - top, 0], [0, 1.03, 0], 0.030, 0.012, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
+  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; quad([0, 0.90 - top, 0], [0, 1.035, 0], 0.024, 0.005, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
   // Tronco.
   const k = P.length / 3, S = 6;
   for (const [y, w] of [[-0.06, 0.021], [0.9, 0.005]]) for (let j = 0; j < S; j++) {
@@ -203,7 +203,13 @@ export class Forest {
         if (g > fd) discard;
 #endif
         vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA;
-        if (vUv.x < -0.5) alb = vec3(0.064, 0.050, 0.041);
+        if (vUv.x < -0.5) { // corteza a tiras, con nieve pegada al pie y por el lado del viento
+          alb = vec3(0.105, 0.086, 0.070);
+#if HQ
+          vec4 b1 = texture(uRockT, vec2((vW.x - vW.z) * 0.85 + vT * 7.0, vW.y * 0.19)); vec2 lb = (b1.rg * 2.0 - 1.0) * 0.9; n = normalize(n + vec3(n.z, 0.0, -n.x) * lb.x - vec3(0.0, lb.y * 0.4, 0.0)); alb *= 0.30 + 1.45 * b1.b; ao *= 0.5 + 0.8 * b1.a;
+          float pg = smoothstep(0.62, 0.80, b1.a * 0.45 + 0.50 * (1.0 - smoothstep(0.10, 1.10, vH)) + 0.26 * dot(n, vec3(-0.7, 0.2, -0.7))); alb = mix(alb, vec3(0.60, 0.62, 0.66), pg);
+#endif
+        }
         else {
           vec4 t = textureGrad(uBr, vUv, ux, uy);
           al = alphaFix(uBr, vUv, t.a, 1024.0);
@@ -220,17 +226,18 @@ export class Forest {
           }
           if (top < 0.99) { // las agujas del envés salen de la fila verde del atlas, donde esta rama enseña nieve
             vec2 u2 = vec2(vUv.x, fract(vUv.y + 0.5)); vec3 ud = pow(textureGrad(uBr, u2, ux, uy).rgb, vec3(2.2)); ud = mix(ud, vec3(0.012, 0.024, 0.015), max(textureGrad(uBn, u2, ux, uy).b, 0.25));
-            alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)), vec3(0.045, 0.062, 0.045)) * vec3(0.60, 0.68, 0.60), alb, top);
+            alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)), vec3(0.062, 0.082, 0.058)) * vec3(0.74, 0.82, 0.74), alb, top);
           }
 #else
-          alb = mix(min(alb, vec3(0.014, 0.027, 0.018)), alb, top);
+          alb = mix(min(alb, vec3(0.022, 0.036, 0.024)), alb, top);
 #endif
-          n = normalize(mix(n - vec3(0.0, 0.9, 0.0), n, top)); ao *= mix(0.62, 1.0, top);
+          n = normalize(mix(n - vec3(0.0, 0.9, 0.0), n, top)); ao *= mix(0.80, 1.0, top);
         }
         vec3 c = lit(alb, n, vW, max(vH, 0.0), ao, 1.0, 0.0, 0.42);
         // Luz que atraviesa las agujas a contraluz.
         vec3 V = normalize(uCam - vW);
-        c += alb * uSunCol * pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.32 * vA * mountainSun(vW.xz, max(vH, 0.0));
+        float sm = mountainSun(vW.xz, max(vH, 0.0));
+        c += alb * uSunCol * sm * (pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.32 * vA + max(uSunDir.y, 0.0) * 0.30 * (0.70 - 0.50 * n.y) * ao); // y la que sube rebotada de la nieve: el envés no queda negro
 #if HQ
         al *= sat(fd + (g - 0.5) * 0.30 * step(fd, 0.985)); // con MSAA la trama es por muestras y apenas se nota
 #endif
