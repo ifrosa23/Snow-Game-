@@ -2,6 +2,7 @@
 import { Riders } from '../src/rider/riders.js';
 import { cargaCaras } from '../src/rider/cara.js';
 import { cargaPelo } from '../src/rider/pelo.js';
+import { cargaRopa } from '../src/rider/ropa.js';
 import { OUTFITS } from '../src/rider/outfits.js';
 import { World } from '../src/game/world.js';
 import { Rider } from '../src/game/physics.js';
@@ -14,6 +15,7 @@ import { Track } from '../src/core/util.js';
 import { Forest, TreeIndex } from '../src/world/forest.js';
 import { Props } from '../src/world/props.js';
 window.extend = async (V) => {
+  await cargaRopa('../');
   const T = V.THREE;
   if (!location.search.includes('vacio')) {
     const f = (V.forest = new Forest(V.hf, V.renderer)); f.setRange(95, 2300); V.scene.add(f.group);

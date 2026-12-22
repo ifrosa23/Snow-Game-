@@ -48,6 +48,7 @@ import { Helicoptero } from '../world/helicoptero.js';
 import { Repeticion } from './repeticion.js';
 import { Fantasma } from './fantasma.js';
 import { VP } from '../core/pantalla.js';
+import { cargaRopa } from '../rider/ropa.js';
 
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
 const wait = () => new Promise((r) => setTimeout(r, 12));
@@ -60,7 +61,7 @@ export class Game {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h);
     this.camera = new THREE.PerspectiveCamera(60, VP.w / VP.h, 0.3, 30000); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // las matrices se calculan una vez por fotograma, no en cada pasada
     this.quality = new Quality(this); this.quality.previo(this.save.d.cfg.q); // los programas se compilan ya con el nivel que toca
-    const raiz = base.replace(/assets\/world\/$/, ''), justo = (navigator.deviceMemory || 8) <= 4, gente = Promise.all([cargaCaras(raiz, justo), cargaPelo(raiz, justo)]); gente.catch(() => {}); // se bajan mientras se levanta la montaña
+    const raiz = base.replace(/assets\/world\/$/, ''), justo = (navigator.deviceMemory || 8) <= 4, gente = Promise.all([cargaCaras(raiz, justo), cargaPelo(raiz, justo), cargaRopa(raiz)]); gente.catch(() => {}); // se bajan mientras se levanta la montaña
     await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
     await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra); hf.roca = tx.relieve;
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
