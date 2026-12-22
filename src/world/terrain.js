@@ -1,5 +1,6 @@
 // Terreno: LOD continuo por cuadrantes (CDLOD) con la altura leída en la GPU y sombreado de nieve, roca y hielo.
 import { THREE, U, mat } from '../gfx/shared.js';
+import { FAR_H } from '../gfx/textures.js';
 import { N, SIZE, HALF, CELL, CRAG, slopeTexels } from './height.js';
 
 export const HEIGHT_GLSL = /* glsl */ `
@@ -15,6 +16,15 @@ float baseH(vec2 xz){
   for (int j = 0; j < 4; j++) s += b[j] * (a0.x * hT(i + ivec2(-1, j - 1)) + a1.x * hT(i + ivec2(0, j - 1)) + a2.x * hT(i + ivec2(1, j - 1)) + a3.x * hT(i + ivec2(2, j - 1)));
   return s;
 }
+// Fuera del mapa el relieve reflejado se levanta en una sierra propia. x = altura añadida, yz = su pendiente, w = cresta/hueco.
+uniform sampler2D uFarT;
+float farW(vec2 xz){ vec2 a = abs(xz); return smoothstep(4120.0, 6900.0, max(a.x, a.y)); }
+vec4 farH(vec2 xz, float lod){
+  float w = farW(xz); if (w <= 0.0) return vec4(0.0, 0.0, 0.0, 0.5);
+  vec4 t = lod < 0.0 ? texture(uFarT, xz / 16384.0 + 0.13) : textureLod(uFarT, xz / 16384.0 + 0.13, lod); vec2 a = abs(xz), dir = a.x > a.y ? vec2(sign(xz.x), 0.0) : vec2(0.0, sign(xz.y));
+  float k = (max(a.x, a.y) - 4120.0) / 2780.0, dw = k < 1.0 ? 6.0 * k * (1.0 - k) / 2780.0 : 0.0;
+  return vec4(w * t.r, w * t.gb + dir * dw * t.r, mix(0.5, t.a, w));
+}
 // x = microrrelieve de nieve, y = relieve quebrado de la roca
 vec2 detH(vec2 xz){
   vec2 f = xz * 4.0; ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
@@ -29,6 +39,7 @@ const TRAIL_H = 'float trailH(vec2 uv){ vec2 c = textureLod(uTrail0, uv, 0.0).rg
 
 /** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
 export const GROUND_GLSL = TRAIL_H + /* glsl */ `
+float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
 uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuerza
 // Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
 vec4 trail(vec2 xz, out float occ){
@@ -117,6 +128,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     sl += (nzB.ba * 2.0 - 1.0).xx * 0.0 + (texture(uSnowT, wp.xz * 0.31).rg * 2.0 - 1.0) * 0.34 * worn * ok * f2;
   }
   sl += tr.yz;
+  // Macrorrelieve lejano: canales, espolones y placas que el modelo de 4 m no distingue a kilómetros.
+  float stp = length(S), wf = smoothstep(500.0, 2600.0, d);
+  if (wf > 0.0) { vec4 fr = texture(uRockT, wp.xz * 0.00173), fq = texture(uRockT, wp.zx * 0.0058); sl += ((fr.rg * 2.0 - 1.0) * 0.52 + (fq.gr * 2.0 - 1.0) * 0.26) * wf * smoothstep(0.12, 0.62, stp) * (1.0 - groom); }
   vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
@@ -126,7 +140,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float glit = 1.0 - groom * 0.35, spec = 0.05;
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve
-  float rock = 0.0, mr = m.r * (1.0 - groom);
+  float rock = 0.0, mr = m.r * (1.0 - groom); mr = sat(mr + wf * 0.42 * smoothstep(0.62, 1.05, stp + (nzA.b - 0.5) * 0.5) * (1.0 - groom));
   if (mr > 0.04) {
     // La cara de los bloques cambia la orientación de base.
     vec2 cs = (t1.ba * 2.0 - 1.0) * 4.0 * mr * (1.0 - smoothstep(500.0, 1400.0, d));
@@ -187,7 +201,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   }
 
   // --- Luz
-  float sun = mountainSun(wp.xz, 0.0);
+  float sun = mountainSun(wp.xz, gAbove);
   float ndl = dot(n, uSunDir), nbl = dot(nb, uSunDir);
   if (sun > 0.001 && d < 420.0) sun *= castShadow(wp, nb);
   sun *= smoothstep(-0.08, 0.10, nbl);
@@ -247,7 +261,7 @@ export class Terrain {
     const pt = new F.DataTexture(hf.pisteMap(), N, N, F.RGFormat, F.FloatType);
     pt.minFilter = pt.magFilter = F.NearestFilter; pt.needsUpdate = true; U.uPisteT.value = pt;
     U.uDetailT.value = textures.detail; U.uDetSlopeT.value = textures.detSlope;
-    U.uSnowT.value = textures.snow; U.uRockT.value = textures.rock; U.uNoiseT.value = textures.noise;
+    U.uSnowT.value = textures.snow; U.uRockT.value = textures.rock; U.uNoiseT.value = textures.noise; U.uFarT.value = textures.sierra;
     const L = hf.world.lake;
     U.uLakeY.value = L.y; U.uLakeC.value.set(L.x, L.z, 400);
 
@@ -286,7 +300,7 @@ export class Terrain {
           p -= odd * aI.z * k;
           hc = baseH(p);
         }
-        float y = hc;
+        float y = hc + farH(p, max(0.0, log2(aI.z * (1.0 + k) / 26.0))).x;
         float dc = distance(p, uCam.xz);
         if (dc < 260.0) {
           vec4 m = textureLod(uMaskT, p / 8192.0 + 0.5, 0.0);
@@ -303,13 +317,20 @@ export class Terrain {
         vW = vec3(p.x, y, p.y);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
-      fs: GROUND_GLSL + /* glsl */ `
+      fs: HEIGHT_GLSL + GROUND_GLSL + /* glsl */ `
       in vec3 vW;
       void main(){
         vec2 uv = vW.xz / 8192.0 + 0.5;
         vec2 par = 1.0 - 2.0 * mod(floor(uv), 2.0);
         vec2 S = texture(uSlopeT, uv).rg * par;
         vec4 m = texture(uMaskT, uv);
+        vec2 e = abs(vW.xz);
+        if (max(e.x, e.y) > 4096.0) { // sierra exterior: sin pistas, más roca en lo empinado y bosque solo abajo
+          vec4 f = farH(vW.xz, -1.0); S += f.yz; gAbove = f.x * 0.9; float w = smoothstep(0.0, 260.0, f.x), st = length(S);
+          m.g *= 1.0 - smoothstep(4096.0, 4160.0, max(e.x, e.y));
+          m.r = mix(m.r, max(m.r * 0.5, smoothstep(0.50, 1.02, st + (0.5 - f.w) * 0.35 + (texture(uNoiseT, vW.xz * 0.0011).g - 0.5) * 0.55)), w);
+          m.b *= 1.0 - smoothstep(1650.0, 2150.0, vW.y + (texture(uNoiseT, vW.xz * 0.0007).r - 0.5) * 500.0); m.a = mix(m.a, 0.62 + 0.38 * smoothstep(0.1, 0.6, f.w), w);
+        }
         vec3 c = shadeGround(vW, S, m, 0.0);
         outColor = finish(applyFog(c, vW), 1.0);
       }`,
@@ -350,7 +371,7 @@ export class Terrain {
     if (i >= n) i = p - 1 - i;
     if (j >= n) j = p - 1 - j;
     const k = j * n + i;
-    box.min.set(x, lo[k] - 3, z); box.max.set(x + size, hi[k] + 3, z + size);
+    const far = x < -HALF || z < -HALF || x + size > HALF || z + size > HALF; box.min.set(x, lo[k] - 3, z); box.max.set(x + size, hi[k] + 3 + (far ? FAR_H : 0), z + size);
   }
 
   _select(x, z, size, lv, cam) {

@@ -5,6 +5,7 @@ import { makeTextures } from '../src/gfx/textures.js';
 import { Terrain } from '../src/world/terrain.js';
 import { Sky } from '../src/world/sky.js';
 import { Light } from '../src/world/light.js';
+import { Clouds } from '../src/world/clouds.js';
 import { Shadows } from '../src/gfx/shadows.js';
 import { Post } from '../src/gfx/post.js';
 import { U } from '../src/gfx/shared.js';
@@ -20,10 +21,10 @@ const hf = await HeightField.load('../assets/world/');
 const tx = makeTextures(hf.detail, hf.crag);
 const scene = new THREE.Scene();
 const terrain = new Terrain(hf, tx, renderer.capabilities.getMaxAnisotropy());
-const light = new Light(hf), sky = new Sky(light), shadows = new Shadows(2048), post = new Post(renderer);
+const light = new Light(hf), clouds = new Clouds(renderer, 1536, 384), sky = new Sky(light, clouds), shadows = new Shadows(2048), post = new Post(renderer);
 scene.add(terrain.mesh, sky.mesh);
 const cam = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 30000);
-const V = (window.V = { THREE, U, hf, tx, scene, terrain, light, sky, shadows, post, cam, renderer, hooks: [] });
+const V = (window.V = { THREE, U, hf, tx, scene, terrain, light, sky, clouds, shadows, post, cam, renderer, hooks: [] });
 V.shot = (x, z, up, yaw, pitch, hour = 9.5, fov = 62, weather = 'despejado') => {
   const y = hf.at(x, z) + up;
   light.setWeather(weather, true); light.setHour(hour);
@@ -36,6 +37,7 @@ V.frame = () => {
   U.uFocus.value.set(110, 1500, 2300);
   const f = new THREE.Vector3(0, 0, -40).applyQuaternion(cam.quaternion).add(cam.position); f.y = hf.at(f.x, f.z);
   V.hooks.forEach((h) => h(cam, f));
+  if (V.cl !== light.hour + light.weather) { V.cl = light.hour + light.weather; clouds.cut(); clouds.update(light, 0); }
   terrain.update(cam); sky.update(cam);
   shadows.frame = 0; shadows.render(renderer, scene, f, light.sun);
   post.resize(innerWidth, innerHeight);

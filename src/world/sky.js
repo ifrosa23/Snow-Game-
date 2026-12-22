@@ -2,8 +2,8 @@
 import { THREE, mat } from '../gfx/shared.js';
 
 export class Sky {
-  constructor(light) {
-    this.light = light;
+  constructor(light, clouds) {
+    this.light = light; this.clouds = clouds;
     this.uInv = { value: new THREE.Matrix4() };
     this.uCloud = { value: 0.3 };
     this.uSunReal = { value: new THREE.Vector3() };
@@ -11,7 +11,7 @@ export class Sky {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.material = mat({
-      uniforms: { uInv: this.uInv, uCloud: this.uCloud, uSunReal: this.uSunReal, uAurora: this.uAurora },
+      uniforms: { uInv: this.uInv, uCloud: this.uCloud, uSunReal: this.uSunReal, uAurora: this.uAurora, uDome0: clouds.uDome0, uDome1: clouds.uDome1, uDomeK: clouds.uDomeK },
       depthWrite: false,
       vs: /* glsl */ `
       uniform mat4 uInv;
@@ -22,17 +22,23 @@ export class Sky {
         gl_Position = vec4(position.xy, 1.0, 1.0);
       }`,
       fs: /* glsl */ `
-      uniform float uCloud, uAurora;
+      uniform float uCloud, uAurora, uDomeK; uniform sampler2D uDome0, uDome1;
       uniform vec3 uSunReal;
       in vec3 vD;
-      float cl(vec2 p){
-        float a = texture(uNoiseT, p).r, b = texture(uNoiseT, p * 2.7 + 0.31).g, c = texture(uNoiseT, p * 7.1 + 0.17).b;
-        return a * 0.6 + b * 0.28 + c * 0.12;
-      }
       void main(){
         vec3 d = normalize(vD);
         vec3 c = skyBase(d);
         float up = max(d.y, 0.0);
+        // Nubes con volumen, ya calculadas en la cúpula: r = sol, g = luz del cielo, b = lejanía, a = opacidad
+        vec4 k = vec4(0.0); float fade = smoothstep(0.0005, 0.035, d.y);
+        if (d.y > 0.0005) {
+          vec2 q = d.xz / (d.y + 0.22), uv = vec2(atan(d.x, d.z) / 6.2831853 + 0.5, sqrt(d.y));
+          // Borde deshilachado por debajo de la resolución de la cúpula
+          vec2 f = textureLod(uNoiseT, q * 3.7 + uTime * 0.0004, 0.0).ba - 0.5, g = textureLod(uNoiseT, q * 9.1 - uTime * 0.0006, 0.0).gb - 0.5; f.x = f.y * 0.6 + g.x * 0.4;
+          uv += (f * 0.0011 + g * 0.0007) * vec2(1.0 / max(0.35, sqrt(1.0 - d.y * d.y)), 1.8);
+          k = mix(textureLod(uDome0, uv, 0.0), textureLod(uDome1, uv, 0.0), uDomeK) * fade;
+        }
+        float clr = (1.0 - k.a) * (1.0 - k.a);
         // Estrellas y vía láctea
         if (uNight > 0.02 && d.y > -0.05) {
           vec3 q = d * 210.0; vec3 ip = floor(q + 0.5);
@@ -43,7 +49,7 @@ export class Sky {
           float st = step(0.955, h) * smoothstep(0.16, 0.0, r) * (0.4 + 3.0 * pow(fract(h * 71.0), 6.0)) * tw;
           float mw = exp(-pow(dot(d, normalize(vec3(0.55, 0.35, -0.6))) * 3.2, 2.0));
           float mn = texture(uNoiseT, d.xz * 0.9 + d.y).r * texture(uNoiseT, d.zy * 2.1).g;
-          c += (vec3(0.8, 0.88, 1.0) * st * (1.0 + mw * 1.5) + vec3(0.10, 0.12, 0.19) * mw * mn * 0.55) * uNight * smoothstep(-0.02, 0.2, d.y);
+          c += clr * (vec3(0.8, 0.88, 1.0) * st * (1.0 + mw * 1.5) + vec3(0.10, 0.12, 0.19) * mw * mn * 0.55) * uNight * smoothstep(-0.02, 0.2, d.y);
           // Aurora
           if (uAurora > 0.01 && d.y > 0.02) {
             vec2 p = d.xz / (d.y + 0.22);
@@ -66,7 +72,7 @@ export class Sky {
         float vis = 1.0 - smoothstep(0.5, 0.85, uCloud);
         if (uSunReal.y > -0.12) {
           float disc = smoothstep(0.99986, 0.99993, cs);
-          c += uGlow * vis * (disc * 26.0 + pow(max(cs, 0.0), 900.0) * 2.2 + pow(max(cs, 0.0), 90.0) * 0.22) * smoothstep(-0.10, 0.02, uSunReal.y);
+          c += uGlow * vis * clr * (disc * 26.0 + pow(max(cs, 0.0), 900.0) * 2.2 + pow(max(cs, 0.0), 90.0) * 0.22) * smoothstep(-0.10, 0.02, uSunReal.y);
         }
         if (uNight > 0.2) {
           vec3 md = normalize(vec3(0.42, 0.62, 0.55));
@@ -77,27 +83,15 @@ export class Sky {
             vec2 q = vec2(dot(d, t), dot(d, b)) / 0.021;
             float ph = sat(dot(vec3(q, sqrt(max(0.0, 1.0 - dot(q, q)))), normalize(vec3(-0.5, 0.35, 0.75))) * 1.6);
             float cr = 0.72 + 0.4 * texture(uNoiseT, q * 0.13 + 0.4).r;
-            c = mix(c, vec3(0.95, 0.96, 1.0) * ph * cr * 0.9, smoothstep(1.0, 0.93, r) * uNight * vis);
+            c = mix(c, vec3(0.95, 0.96, 1.0) * ph * cr * 0.9, smoothstep(1.0, 0.93, r) * uNight * vis * clr);
           }
           c += vec3(0.35, 0.45, 0.65) * pow(max(cm, 0.0), 220.0) * 0.16 * uNight * vis;
         }
-        // Nubes en dos capas
-        if (d.y > 0.004) {
-          float s = max(dot(d, uSunDir), 0.0);
-          vec2 w = uWind * uTime * 0.000012;
-          vec2 p1 = d.xz / (d.y + 0.16) * 0.055 + w;
-          float cov = mix(0.70, 0.18, uCloud);
-          float n1 = cl(p1), n2 = cl(p1 + uSunDir.xz * 0.012);
-          float a = smoothstep(cov, cov + 0.24, n1);
-          float li = sat(0.55 + (n1 - n2) * 5.0);
-          vec3 cc = mix(mix(uBounce, uHor, 0.55) * 0.9, uHor * 0.75 + uSunCol * 0.26, li) + uGlow * pow(s, 14.0) * 0.55 * (1.0 - a * 0.6);
-          cc = mix(cc, vec3(dot(uHor, vec3(0.33))) * (0.72 + 0.5 * n1), smoothstep(0.55, 0.95, uCloud));
-          a *= smoothstep(0.004, 0.10, d.y);
-          // Cirros altos
-          vec2 p2 = d.xz / (d.y + 0.32) * vec2(0.10, 0.034) + w * 2.0;
-          float ci = smoothstep(0.52, 0.86, texture(uNoiseT, p2).r * 0.65 + texture(uNoiseT, p2 * vec2(3.1, 6.0)).b * 0.4);
-          c = mix(c, uHor + uSunCol * 0.16 + uGlow * pow(s, 8.0) * 0.4, ci * 0.42 * smoothstep(0.03, 0.25, d.y) * (1.0 - uCloud * 0.6));
-          c = mix(c, cc, a * mix(0.86, 1.0, uCloud));
+        if (k.a > 0.0) {
+          float s = max(dot(d, uSunDir), 0.0), hg = 0.55 + 0.75 * pow(s, 5.0) + 2.6 * pow(s, 60.0) * (1.0 - k.a * 0.85), grey = smoothstep(0.45, 0.95, uCloud);
+          vec3 amb = mix(mix(uHor, uZen, 0.25) * 0.92 + uBounce * 0.25, vec3(dot(uHor, vec3(0.33))) * vec3(1.50, 1.54, 1.60), grey * 0.9);
+          vec3 cc = uSunCol * k.r * hg * 0.50 + uGlow * k.r * pow(s, 9.0) * 0.8 + amb * k.g * 0.95;
+          float z = k.b / max(fade, 1e-3), hz = 1.0 - exp(-z * 1.9 - z * z * 3.0); c = c * (1.0 - k.a) + mix(cc, skyBase(d) * k.a, hz * 0.85);
         }
         c = mix(c, fogColor(d), uWhite * 0.85 * smoothstep(0.9, 0.0, up));
         outColor = finish(c, 1.0);

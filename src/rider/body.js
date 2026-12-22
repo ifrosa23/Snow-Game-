@@ -22,33 +22,67 @@ const SEG = [
 ];
 const segD = (p, [a, b]) => { const d = b.map((v, i) => v - a[i]), q = p.map((v, i) => v - a[i]), t = clamp((q[0] * d[0] + q[1] * d[1] + q[2] * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)); return Math.hypot(q[0] - d[0] * t, q[1] - d[1] * t, q[2] - d[2] * t); };
 
-/** Zonas de color: chaqueta, pantalón, botas, guantes, casco, montura, lente, piel, mochila, braga, detalle, disfraz A/B/C. */
+/** Zonas de color: chaqueta, pantalón, botas, guantes, casco, montura, lente, piel, mochila, braga, capucha, disfraz A/B/C, suela. */
 export const ZONE = { jacket: 0, pants: 1, boots: 2, gloves: 3, helmet: 4, frame: 5, lens: 6, skin: 7, pack: 8, buff: 9, accent: 10, A: 11, B: 12, C: 13 };
 
-const fold = (a, k) => (x, y, z) => a * Math.sin(y * k + Math.sin(x * 9 + z * 7) * 1.4) * Math.sin(x * 13 + z * 17 + y * 5);
+const st = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+const rdg = (t) => Math.abs(Math.sin(t)) - 0.64, win = (v, c, w) => { const t = (v - c) / w; return t > 3 || t < -3 ? 0 : Math.exp(-t * t); };
+/** Pliegues de la chaqueta: anillos en codos y puños, tirones desde la axila y vuelo en el bajo. */
+function jacketFolds(x, y, z) {
+  const ax = Math.abs(x), s = x < 0 ? -1 : 1, an = Math.atan2(x, z); let h = 0;
+  if (ax > 0.17) {
+    const u = ax - 0.19, v = 1.42 - y, t = u * 0.75 + v * 0.66, az = Math.atan2(z, u * 0.66 - v * 0.75), k = st(0.18, 0.25, ax);
+    h += k * (0.0075 * win(t, 0.285, 0.075) * rdg(t * 56 + 0.9 * Math.sin(az * 2 + s)) + 0.0055 * win(t, 0.5, 0.06) * rdg(t * 70 + Math.sin(az * 2 - s)) + 0.0036 * rdg(t * 25 + Math.sin(az * 2 + 1 + s) * 1.2));
+  }
+  const k = 1 - st(0.16, 0.24, ax);
+  if (k > 0) {
+    const r = Math.hypot(ax - 0.18, y - 1.33), th = Math.atan2(y - 1.33, 0.19 - ax);
+    h += k * (0.0055 * win(r, 0.085, 0.05) * rdg(th * 5.2 + s) + 0.0062 * win(y, 0.99, 0.055) * rdg(y * 50 + Math.sin(an * 3 + 0.6) * 0.9 + Math.sin(an * 2 + 1) * 0.7) + 0.0055 * win(y, 0.86, 0.075) * Math.sin(an * 7 + Math.sin(y * 9) * 2) + 0.0026 * Math.sin(an * 4 + y * 17 + Math.sin(y * 11)));
+  }
+  return -h;
+}
+/** Pliegues del pantalón: acordeón sobre la bota, corvas y tirones desde la entrepierna. */
+function pantsFolds(x, y, z) {
+  const ax = Math.abs(x), s = x < 0 ? -1 : 1, xc = 0.095 + (0.9 - y) * 0.075, zc = y > 0.5 ? (0.9 - y) * 0.075 : 0.006 + (y - 0.2) * 0.08, az = Math.atan2(z - zc, ax - xc);
+  let h = 0.0085 * win(y, 0.24, 0.062) * rdg(y * 58 + Math.sin(az * 2 + s) * 0.95) + 0.0065 * win(y, 0.5, 0.08) * rdg(y * 47 + Math.sin(az * 2 - s) * 0.9) * (0.45 + 0.55 * st(0.03, -0.05, z - zc)) + 0.0038 * Math.sin(az * 4 + y * 9 + s);
+  const r = Math.hypot(ax, y - 0.83); h += 0.0055 * win(r, 0.12, 0.05) * rdg(Math.atan2(y - 0.83, ax) * 6);
+  return -h;
+}
 const GROUPS = () => [
   { zone: 0, soft: 0.036, bones: [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 13], s: shape([
-    ell([0, 1.3, -0.004], [0.2, 0.19, 0.142]), ell([0, 1.1, 0], [0.172, 0.17, 0.132]), ell([0, 0.965, 0], [0.186, 0.115, 0.146]), cone([0, 0.93, 0], [0, 0.88, 0], 0.15, 0.158),
-    ...both((s, m) => [ell(m([0.185, 1.4, 0]), [0.088, 0.08, 0.084]), cone(m([0.19, 1.41, 0]), m([0.42, 1.24, 0]), 0.075, 0.061), cone(m([0.42, 1.24, 0]), m([0.585, 1.083, 0.048]), 0.062, 0.05), ell(m([0.42, 1.235, -0.006]), [0.064, 0.064, 0.066])]),
-    cone([0, 1.44, 0], [0, 1.51, 0.004], 0.078, 0.07),
-  ], 0.05, { warp: fold(0.0052, 34), clip: (x, y) => 0.845 - y }) },
+    ell([0, 1.305, -0.006], [0.208, 0.195, 0.15]), ell([0, 1.1, 0], [0.186, 0.18, 0.144]), ell([0, 0.965, 0], [0.198, 0.125, 0.156]), cone([0, 0.93, 0], [0, 0.85, 0], 0.164, 0.178),
+    ...both((s, m) => [ell(m([0.186, 1.4, 0]), [0.093, 0.085, 0.09]), cone(m([0.19, 1.41, 0]), m([0.42, 1.24, 0]), 0.083, 0.07), cone(m([0.42, 1.24, 0]), m([0.575, 1.092, 0.045]), 0.071, 0.058), ell(m([0.42, 1.235, -0.006]), [0.072, 0.072, 0.074])]),
+    cone([0, 1.43, -0.002], [0, 1.512, 0.006], 0.092, 0.084),
+  ], 0.05, { warp: jacketFolds, clip: (x, y) => 0.815 - y }) },
   { zone: 1, soft: 0.034, bones: [0, 10, 11, 13, 14], s: shape([
-    ell([0, 0.92, -0.004], [0.158, 0.1, 0.122]),
-    ...both((s, m) => [cone(m([0.095, 0.9, 0]), m([0.13, 0.5, 0.03]), 0.098, 0.079), cone(m([0.13, 0.5, 0.03]), m([0.147, 0.21, 0.006]), 0.079, 0.083), ell(m([0.13, 0.5, 0.04]), [0.08, 0.085, 0.076])]),
-  ], 0.035, { warp: fold(0.0056, 30), clip: (x, y) => 0.165 - y }) },
-  { zone: 2, soft: 0.02, bones: [11, 12, 14, 15], s: shape(both((s, m) => [box(m([0.15, 0.14, -0.012]), [0.055, 0.11, 0.066], 0.03), box(m([0.15, 0.056, 0.035]), [0.053, 0.05, 0.145], 0.032)]), 0.03) },
-  { zone: 3, soft: 0.022, bones: [5, 6, 8, 9], s: shape(both((s, m) => [cone(m([0.572, 1.094, 0.044]), m([0.6, 1.068, 0.052]), 0.054, 0.05), ell(m([0.645, 1.026, 0.066]), [0.046, 0.052, 0.05]), ell(m([0.662, 0.99, 0.094]), [0.038, 0.034, 0.046]), cone(m([0.62, 1.035, 0.1]), m([0.644, 0.995, 0.122]), 0.018, 0.016)]), 0.024) },
+    ell([0, 0.92, -0.006], [0.168, 0.105, 0.134]),
+    ...both((s, m) => [cone(m([0.096, 0.9, 0]), m([0.13, 0.5, 0.03]), 0.108, 0.089), cone(m([0.13, 0.5, 0.03]), m([0.147, 0.27, 0.01]), 0.088, 0.09), cone(m([0.147, 0.27, 0.01]), m([0.15, 0.2, 0.008]), 0.09, 0.099), ell(m([0.13, 0.5, 0.04]), [0.09, 0.095, 0.086])]),
+  ], 0.035, { warp: pantsFolds, clip: (x, y) => 0.158 - y }) },
+  { zone: 2, soft: 0.02, fine: true, bones: [11, 12, 14, 15], s: shape(both((s, m) => [box(m([0.15, 0.155, -0.014]), [0.058, 0.11, 0.066], 0.042), box(m([0.15, 0.072, 0.03]), [0.052, 0.042, 0.135], 0.04), ell(m([0.15, 0.066, 0.12]), [0.05, 0.036, 0.055])]), 0.03) },
+  { zone: 14, soft: 0.02, fine: true, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.022, 0.026]), [0.055, 0.02, 0.146], 0.016)]), 0.01, { warp: (x, y, z) => (y < 0.014 ? 0.006 * (Math.sin(z * 190) > 0 ? 1 : 0) : 0) }) },
+  { zone: 3, soft: 0.022, bones: [5, 6, 8, 9], s: shape(both((s, m) => [cone(m([0.548, 1.116, 0.038]), m([0.592, 1.074, 0.05]), 0.064, 0.05), ell(m([0.645, 1.026, 0.066]), [0.047, 0.053, 0.05]), ell(m([0.664, 0.988, 0.094]), [0.039, 0.035, 0.046]), cone(m([0.62, 1.035, 0.1]), m([0.644, 0.995, 0.122]), 0.019, 0.016)]), 0.02) },
   { zone: 7, soft: 0.02, bones: [3], s: shape([ell([0, 1.645, 0.012], [0.083, 0.112, 0.096]), ell([0, 1.585, 0.05], [0.05, 0.045, 0.05]), ell([0, 1.632, 0.112], [0.013, 0.021, 0.016])], 0.025) },
-  { zone: 9, soft: 0.03, bones: [2, 3], s: shape([cone([0, 1.47, 0], [0, 1.545, 0.008], 0.085, 0.076), ell([0, 1.55, 0.034], [0.071, 0.034, 0.066])], 0.03, { warp: (x, y) => 0.004 * Math.sin(y * 210) }) },
-  { zone: 4, soft: 0.02, bones: [3], s: shape([ell([0, 1.695, -0.008], [0.118, 0.115, 0.136])], 0.02, { cut: [ell([0, 1.6, 0.1], [0.094, 0.125, 0.086]), box([0, 1.53, 0.03], [0.2, 0.062, 0.24], 0.02)], cutK: 0.012 }) },
-  { zone: 5, soft: 0.02, bones: [3], s: shape([ell([0, 1.665, 0.066], [0.088, 0.046, 0.062]), band([0, 1.695, -0.008], [0.1225, 0.1195, 0.1405], 1.675, 0.0145)], 0.012) },
-  { zone: 6, soft: 0.02, bones: [3], s: shape([ell([0, 1.665, 0.078], [0.077, 0.037, 0.06])], 0.01) },
-  { zone: 8, soft: 0.02, bones: [2], s: shape([box([0, 1.27, -0.175], [0.125, 0.18, 0.062], 0.045), box([0, 1.2, -0.232], [0.088, 0.09, 0.028], 0.025), cone([-0.08, 1.45, -0.17], [0.08, 1.45, -0.17], 0.03)], 0.02) },
-  { zone: 10, soft: 0.02, bones: [2, 3], s: shape([ell([0, 1.475, -0.088], [0.112, 0.05, 0.06]), ell([0, 1.44, -0.075], [0.13, 0.04, 0.066])], 0.03) },
+  { zone: 9, soft: 0.03, bones: [2, 3], s: shape([cone([0, 1.47, 0], [0, 1.55, 0.01], 0.079, 0.074), ell([0, 1.557, 0.036], [0.071, 0.034, 0.066])], 0.03, { warp: (x, y, z) => 0.0045 * rdg(y * 105 + Math.sin(Math.atan2(x, z) * 3) * 0.8) }) },
+  // Casco con visera, rejillas y borde de goma
+  { zone: 4, soft: 0.02, fine: true, bones: [3], s: shape([ell([0, 1.697, -0.01], [0.118, 0.115, 0.138]), box([0, 1.745, 0.112], [0.074, 0.007, 0.03], 0.006, [0.28, 0, 0])], 0.022, { cut: [ell([0, 1.6, 0.1], [0.094, 0.125, 0.086]), box([0, 1.53, 0.03], [0.2, 0.062, 0.24], 0.02), ...both((s, m) => [ell(m([0.034, 1.812, 0.018]), [0.0105, 0.03, 0.036]), ell(m([0.038, 1.81, -0.055]), [0.0105, 0.03, 0.03]), ell(m([0.079, 1.782, -0.02]), [0.02, 0.012, 0.036])])], cutK: 0.008 }) },
+  { zone: 5, soft: 0.02, bones: [3], s: shape([ell([0, 1.665, 0.066], [0.09, 0.047, 0.062]), band([0, 1.697, -0.01], [0.1225, 0.1195, 0.1425], 1.676, 0.0165)], 0.012) },
+  { zone: 6, soft: 0.02, bones: [3], s: shape([ell([0, 1.665, 0.078], [0.079, 0.038, 0.0605])], 0.01) },
+  { zone: 8, soft: 0.02, fine: true, bones: [2], s: shape([box([0, 1.27, -0.178], [0.122, 0.185, 0.064], 0.05), box([0, 1.2, -0.238], [0.09, 0.095, 0.032], 0.028), box([0, 1.435, -0.178], [0.112, 0.036, 0.07], 0.034), ...both((s, m) => [box(m([0.127, 1.2, -0.17]), [0.022, 0.08, 0.04], 0.02)])], 0.012) },
+  { zone: 10, soft: 0.02, bones: [2, 3], s: shape([ell([0, 1.468, -0.098], [0.128, 0.072, 0.074]), ell([0, 1.425, -0.092], [0.105, 0.075, 0.06])], 0.03, { cut: [ell([0, 1.535, -0.075], [0.092, 0.06, 0.062])], cutK: 0.02, warp: (x, y, z) => 0.004 * rdg(Math.atan2(x, z + 0.05) * 7 + y * 30) }) },
 ];
 
 /** Disfraces: se dibujan además del cuerpo. */
 const COSTUMES = {
+  gorro: () => [
+    { zone: 11, fine: true, bones: [3], s: shape([ell([0, 1.715, -0.012], [0.117, 0.108, 0.135])], 0.02, { clip: (x, y, z) => 1.672 + z * 0.12 - y, warp: (x, y, z) => 0.0035 * rdg(Math.atan2(x, z + 0.012) * 17) }) },
+    { zone: 12, fine: true, bones: [3], s: shape([band([0, 1.715, -0.012], [0.124, 0.114, 0.142], 1.694, 0.024)], 0.01, { warp: (x, y, z) => 0.003 * rdg(Math.atan2(x, z + 0.012) * 21) }) },
+    { zone: 12, bones: [3], s: shape([ell([0, 1.858, -0.022], [0.047, 0.045, 0.047])], 0.01, { warp: (x, y, z) => 0.009 * Math.sin(x * 210) * Math.sin(y * 190 + 1) * Math.sin(z * 205) }) },
+  ],
+  coleta: () => [{ zone: 13, fine: true, soft: 0.05, bones: [3, 2], s: shape([ell([0, 1.605, -0.105], [0.07, 0.05, 0.05]), cone([0, 1.6, -0.125], [0.012, 1.5, -0.205], 0.036, 0.04), cone([0.012, 1.5, -0.205], [-0.006, 1.3, -0.262], 0.04, 0.012)], 0.03, { warp: (x, y, z) => 0.004 * Math.sin(Math.atan2(x, z + 0.19) * 9 + y * 24) }) }],
+  melena: () => [{ zone: 13, fine: true, soft: 0.06, bones: [3, 2], s: shape([ell([0, 1.6, -0.075], [0.112, 0.075, 0.075]), ...both((s, m) => [cone(m([0.085, 1.61, -0.03]), m([0.105, 1.42, -0.06]), 0.036, 0.02), cone(m([0.05, 1.58, -0.12]), m([0.055, 1.36, -0.165]), 0.045, 0.018)])], 0.035, { warp: (x, y, z) => 0.005 * Math.sin(x * 95 + y * 22 + z * 60) }) }],
+  cresta: () => [{ zone: 13, fine: true, bones: [3], s: shape([0, 1, 2, 3, 4, 5, 6].map((i) => { const a = -0.75 + i * 0.42; return cone([0, 1.697 + Math.cos(a) * 0.105, -0.01 - Math.sin(a) * 0.128], [0, 1.697 + Math.cos(a) * 0.205, -0.01 - Math.sin(a) * 0.225 - 0.02], 0.022, 0.006); }), 0.014) }],
+  vikingo: () => [{ zone: 13, fine: true, bones: [3], s: shape(both((s, m) => [cone(m([0.105, 1.745, 0]), m([0.185, 1.775, 0.01]), 0.034, 0.029), cone(m([0.185, 1.775, 0.01]), m([0.235, 1.86, 0.03]), 0.029, 0.018), cone(m([0.235, 1.86, 0.03]), m([0.225, 1.945, 0.05]), 0.018, 0.004)]), 0.012) }],
+  astas: () => [{ zone: 13, fine: true, bones: [3], s: shape(both((s, m) => [cone(m([0.06, 1.79, 0]), m([0.12, 1.94, -0.02]), 0.015, 0.013), cone(m([0.12, 1.94, -0.02]), m([0.2, 2.06, 0.0]), 0.013, 0.008), cone(m([0.1, 1.89, -0.013]), m([0.17, 1.91, 0.05]), 0.012, 0.007), cone(m([0.135, 1.965, -0.015]), m([0.12, 2.07, 0.03]), 0.011, 0.006), cone(m([0.165, 2.01, -0.01]), m([0.24, 2.01, -0.03]), 0.01, 0.006)]), 0.01) }],
   jirafa: () => [
     { zone: 11, bones: [3], s: shape([cone([0, 1.72, -0.01], [0, 2.28, 0.05], 0.082, 0.056), ell([0, 2.34, 0.09], [0.066, 0.07, 0.09]), ell([0, 2.305, 0.19], [0.05, 0.044, 0.062]), ...both((s, m) => [ell(m([0.085, 2.38, 0.035]), [0.05, 0.018, 0.026])])], 0.04) },
     { zone: 12, bones: [3], s: shape([...both((s, m) => [cone(m([0.03, 2.39, 0.06]), m([0.034, 2.47, 0.05]), 0.009, 0.009), ell(m([0.034, 2.482, 0.05]), [0.018, 0.018, 0.018]), ell(m([0.052, 2.362, 0.135]), [0.014, 0.017, 0.014]), ell(m([0.02, 2.31, 0.248]), [0.007, 0.007, 0.007])]), cone([0, 1.78, -0.09], [0, 2.36, -0.005], 0.017, 0.015)], 0.006) },
@@ -86,21 +120,32 @@ const COSTUMES = {
   ],
 };
 
-function build(groups, h) {
-  const P = [], N = [], K = [], W = [], Z = [], I = [];
+const AOD = [[0.014, 0.5], [0.035, 0.55], [0.075, 0.5], [0.15, 0.4]];
+/** Oclusión en reposo: cuánto espacio libre hay delante de cada punto, midiendo contra todas las prendas. */
+function occlusion(F, x, y, z, nx, ny, nz) {
+  let o = 0;
+  for (const [d, w] of AOD) {
+    const X = x + nx * d, Y = y + ny * d, Z = z + nz * d; let m = d;
+    for (const g of F) { const { lo, hi } = g; if (X < lo[0] - m || X > hi[0] + m || Y < lo[1] - m || Y > hi[1] + m || Z < lo[2] - m || Z > hi[2] + m) continue; const v = g.f(X, Y, Z); if (v < m) m = v; }
+    o += (w * (d - Math.max(m, -d * 0.4))) / d;
+  }
+  return clamp(1 - o * 0.62, 0.06, 1);
+}
+function build(groups, h, around = []) {
+  const P = [], N = [], K = [], W = [], Z = [], I = [], F = [...groups.map((g) => g.s), ...around.map((g) => g.s)];
   for (const g of groups) {
     const m = nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.zone === 3 || g.fine ? Math.min(h, h > 0.03 ? 0.026 : 0.0125) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3];
     for (let i = 0; i < m.P.length; i += 3) {
       const p = [m.P[i], m.P[i + 1], m.P[i + 2]];
       const d = bones.map((b) => [b, segD(p, SEG[b])]).sort((a, b) => a[1] - b[1]).slice(0, 4), w = d.map((q) => Math.exp(-(q[1] - d[0][1]) / soft)), s = w.reduce((a, b) => a + b, 0);
       for (let j = 0; j < 4; j++) { K.push(d[j] ? d[j][0] : 0); W.push(d[j] ? w[j] / s : 0); }
-      P.push(...p); N.push(m.N[i], m.N[i + 1], m.N[i + 2]); Z.push(g.zone);
+      P.push(...p); N.push(m.N[i], m.N[i + 1], m.N[i + 2]); Z.push(g.zone, occlusion(F, ...p, m.N[i], m.N[i + 1], m.N[i + 2]));
     }
     for (const q of m.I) I.push(q + o);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 1));
+  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 2));
   g.setIndex(I);
   return g;
 }
@@ -111,7 +156,7 @@ export const COSTUME_IDS = Object.keys(COSTUMES);
 /** Membranas del traje aéreo: entre brazos y tronco, y entre las piernas. Van atadas al esqueleto. */
 export function wingGeometry(rocket) {
   const P = [], N = [], K = [], W = [], Z = [], I = [], lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  const vert = (p, n, w, z) => { P.push(...p); N.push(...n); w = w.filter((q) => q[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, b) => a + b[1], 0); for (let j = 0; j < 4; j++) { K.push(w[j] ? w[j][0] : 0); W.push(w[j] ? w[j][1] / s : 0); } Z.push(z); return P.length / 3 - 1; };
+  const vert = (p, n, w, z) => { P.push(...p); N.push(...n); w = w.filter((q) => q[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, b) => a + b[1], 0); for (let j = 0; j < 4; j++) { K.push(w[j] ? w[j][0] : 0); W.push(w[j] ? w[j][1] / s : 0); } Z.push(z, 0.92); return P.length / 3 - 1; };
   const U = 10, V = 9;
   const sheet = (top, bot, wt, wb, zone, bulge) => {
     for (const side of [1, -1]) {
@@ -137,7 +182,7 @@ export function wingGeometry(rocket) {
   sheet(lx, rx, (u) => [[10, Math.max(0.001, 1 - u * 1.9)], [11, Math.max(0, u * 2 - 0.9)]], (u) => [[13, Math.max(0.001, 1 - u * 1.9)], [14, Math.max(0, u * 2 - 0.9)]], 10, 0.04);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 1));
+  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 2));
   g.setIndex(I);
   return g;
 }

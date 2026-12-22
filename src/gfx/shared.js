@@ -18,6 +18,7 @@ export const U = {
   uSlopeT: { value: null },
   uMaskT: { value: null },
   uDetailT: { value: null },
+  uFarT: { value: null },
   uDetSlopeT: { value: null },
   uSnowT: { value: null },
   uRockT: { value: null },
@@ -73,8 +74,8 @@ vec3 hash32(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q 
 // Color del cielo sin disco solar ni nubes; también tiñe la niebla y la luz ambiente.
 vec3 skyBase(vec3 d){
   float y = max(d.y, 0.0);
-  float t = pow(1.0 - y, 3.2);
-  vec3 c = mix(uZen, uHor, t);
+  float t = pow(1.0 - y, 3.6);
+  vec3 c = mix(uZen, uHor, t) * 1.2;
   float s = max(dot(normalize(vec3(d.x, d.y * 0.6, d.z)), uSunDir), 0.0);
   float low = 1.0 - sat(uSunDir.y * 2.2);
   c += uGlow * (pow(s, 5.0) * 0.22 * (0.35 + low) + pow(s, 48.0) * 0.35) * (0.35 + 0.65 * t);
@@ -136,7 +137,7 @@ float castShadow(vec3 wp, vec3 n){
   return 1.0;
 }
 vec3 ambient(vec3 n, float ao){
-  vec3 sky = mix(uHor, uZen, 0.38) * 1.32;
+  vec3 sky = mix(uHor * 0.76, uZen, 0.38) * 1.38;
   // El cielo brilla más del lado del sol: da volumen dentro de las sombras.
   float side = dot(n, normalize(vec3(uSunDir.x, 0.12, uSunDir.z)));
   return mix(uBounce * 1.2, sky, n.y * 0.5 + 0.5) * ao * (1.0 + 0.45 * side) + uGlow * max(side, 0.0) * 0.035 * ao;
@@ -152,10 +153,10 @@ vec3 headlamp(vec3 wp, vec3 n){
   return lamp + vec3(1.0, 0.93, 0.8) * k * (0.35 + 0.65 * sat(-dot(v / d, n)));
 }
 vec3 tonemap(vec3 x){
-  x *= uExposure;
-  // Curva fílmica suave: conserva detalle en nieve muy iluminada.
-  vec3 a = x * (2.35 * x + 0.10), b = x * (2.20 * x + 0.62) + 0.13;
-  return clamp(a / b, 0.0, 1.0);
+  // Curva por tramos: pie corto, zona lineal larga (el relieve de la nieve al sol no se aplasta) y hombro suave.
+  x *= uExposure * 1.13;
+  vec3 t = 0.20 * pow(x / 0.20, vec3(1.16)), h = 1.0 - 0.352 * exp(-2.841 * (x - 0.648));
+  return mix(mix(t, x, step(0.20, x)), h, step(0.648, x));
 }
 vec3 toSRGB(vec3 c){ return mix(c * 12.92, 1.055 * pow(max(c, vec3(1e-5)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c)); }
 vec4 finish(vec3 c, float a){

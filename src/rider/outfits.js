@@ -27,11 +27,17 @@ for (const id in OUTFITS) { const o = OUTFITS[id]; o.id = id; o.g1 = rgb(o.gear[
 
 const SKIN = [0xe0ad8a, 0xc98e68, 0xb0764f, 0x8c5a3a, 0x6b432b, 0xd9a07c];
 const POOL = [0xd9402b, 0x2f6fb3, 0xf0b429, 0x2f9e6e, 0x8246af, 0xe8e4da, 0xe85d9a, 0x1f9bb0, 0xf07a16, 0x3a3f4a, 0x9fb7c8, 0x7a1f2b];
+const HAIR = [0x1c1512, 0x2e1e14, 0x5a3a20, 0x8a5a2c, 0xc99a4e, 0xe3c889, 0x9c3f1c, 0x77706a, 0xe85d9a, 0x2f9bd6];
 /** Ropa al azar para rivales y paseantes; `r` es un generador 0..1. */
 export function randomOutfit(r, silly = 0.12) {
   if (r() < silly) { const c = Object.values(OUTFITS).filter((o) => o.costume); return c[(r() * c.length) | 0]; }
   const p = () => POOL[(r() * POOL.length) | 0], a = p(), b = p(), c = p(), d = p();
   const o = O('', [a, r() < 0.55 ? [0x22262e, 0x2a3140, 0x3a332c, 0x4a4f57][(r() * 4) | 0] : b, 0x1c1d21, r() < 0.5 ? 0x1d1f24 : c, r() < 0.6 ? b : 0x22252b, r() < 0.5 ? 0x15161a : 0xf0f0f0, [0xe08a1e, 0x3fa8d6, 0x6fd08a, 0xe85d9a, 0xb0b8c0][(r() * 5) | 0], SKIN[(r() * SKIN.length) | 0], c, d, b === a ? 0xf1ede4 : b], { pattern: [0, 0, 9, 9, 1, 2, 4, 5, 6][(r() * 9) | 0], quilt: r() < 0.25 ? 1 : 0, straps: r() < 0.4 ? 1 : 0, gear: [c, d] });
+  // Mochila, gorro de lana, pelo y ocurrencias sobre el casco
+  const k = r(), h = r(), add = (o.add = []); o.pack = r() < 0.45; if (!o.pack) o.straps = 0;
+  o.cols[11] = p(); o.cols[12] = p(); o.cols[13] = HAIR[(r() * HAIR.length) | 0];
+  if (k < 0.24) { o.helmet = false; add.push('gorro'); } else if (k < 0.30) add.push('cresta'); else if (k < 0.33) { add.push('vikingo'); o.cols[13] = 0xe8dcc0; } else if (k < 0.37) { add.push('astas'); o.cols[13] = 0x7a5230; }
+  if (h < 0.42 && !(k >= 0.24 && k < 0.37)) add.push(h < 0.22 ? 'coleta' : 'melena');
   o.g1 = rgb(o.gear[0]); o.g2 = rgb(o.gear[1]);
   return o;
 }

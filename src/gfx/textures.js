@@ -102,6 +102,28 @@ export function makeTextures(detail, crag) {
     }
     out.detSlope = tex(d, DN, DN, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }
+  // Sierra que rodea el mapa: crestas alpinas afiladas. R = altura (m), GB = pendiente, A = hueco/cresta.
+  {
+    const N = 512, L = 16384, H = new Float32Array(N * N), q = new Uint16Array(N * N * 4), f = THREE.DataUtils.toHalfFloat, m = N - 1;
+    let mx = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N, w = fbm(n1, u * 6, v * 6, 6, 3) * 0.55, w2 = fbm(n2, u * 6 + 0.4, v * 6, 6, 3) * 0.55;
+      let s = 0, a = 1, k = 1, p = 5, t = 0;
+      for (let o = 0; o < 7; o++) { let r = 1 - Math.abs((o & 1 ? n1 : n2)(u * p + w * (p / 5), v * p + w2 * (p / 5), p)) * 1.25; r = Math.max(0, r); r *= r; s += a * r * k; t += a; k = Math.min(1, r * 1.7); a *= 0.5; p *= 2; }
+      const b = 0.5 + 0.5 * fbm(n1, u * 3 + 0.7, v * 3, 3, 2) * 1.6; H[y * N + x] = Math.pow(s / t, 1.25) * (0.45 + 0.75 * b); if (H[y * N + x] > mx) mx = H[y * N + x];
+    }
+    // Un suavizado corto quita agujas de un solo punto sin limar las crestas.
+    const B = new Float32Array(N * N), top = FAR_H / (mx * 0.86); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let s = 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) s += H[((y + j) & m) * N + ((x + i) & m)] * (i ? 1 : 2) * (j ? 1 : 2); B[y * N + x] = Math.min(FAR_H, (s / 16) * top); }
+    H.set(B);
+    const at = (x, y) => H[(y & m) * N + (x & m)], c = L / N;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4, h = at(x, y);
+      q[i] = f(h); q[i + 1] = f((at(x + 1, y) - at(x - 1, y)) / (2 * c)); q[i + 2] = f((at(x, y + 1) - at(x, y - 1)) / (2 * c));
+      q[i + 3] = f(clamp01(0.5 + (h * 4 - at(x + 2, y) - at(x - 2, y) - at(x, y + 2) - at(x, y - 2)) / 160));
+    }
+    out.sierra = tex(q, N, N, THREE.RGBAFormat, THREE.HalfFloatType, { aniso: 8 });
+  }
   return out;
 }
+export const FAR_H = 1050; // altura máxima que añade la sierra exterior
 export { tex };

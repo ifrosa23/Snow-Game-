@@ -5,13 +5,13 @@ import { N, HALF, SIZE } from './height.js';
 
 // Paleta por elevación solar (grados): sol, cénit, horizonte, resplandor, rebote de la nieve, exposición.
 const KEYS = [
-  { e: -14, sun: [0.10, 0.15, 0.27], zen: [0.006, 0.012, 0.035], hor: [0.018, 0.032, 0.075], glow: [0.02, 0.03, 0.06], bnc: [0.012, 0.018, 0.034], ex: 2.1 },
-  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.022, 0.045, 0.13], hor: [0.12, 0.12, 0.22], glow: [0.35, 0.14, 0.10], bnc: [0.05, 0.05, 0.09], ex: 1.6 },
-  { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.06, 0.13, 0.33], hor: [0.50, 0.32, 0.36], glow: [1.3, 0.45, 0.22], bnc: [0.17, 0.15, 0.20], ex: 1.0 },
-  { e: 2.5, sun: [2.1, 0.82, 0.32], zen: [0.09, 0.20, 0.47], hor: [0.66, 0.50, 0.48], glow: [1.9, 0.80, 0.34], bnc: [0.30, 0.26, 0.30], ex: 0.60 },
-  { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.60, 0.64, 0.74], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.38, 0.43], ex: 0.45 },
-  { e: 20, sun: [3.35, 2.92, 2.42], zen: [0.07, 0.24, 0.66], hor: [0.50, 0.66, 0.86], glow: [1.1, 0.92, 0.66], bnc: [0.42, 0.45, 0.52], ex: 0.395 },
-  { e: 40, sun: [3.4, 3.16, 2.84], zen: [0.055, 0.22, 0.68], hor: [0.44, 0.66, 0.92], glow: [0.9, 0.85, 0.72], bnc: [0.44, 0.49, 0.57], ex: 0.375 },
+  { e: -14, sun: [0.10, 0.15, 0.27], zen: [0.006, 0.012, 0.035], hor: [0.024, 0.042, 0.099], glow: [0.02, 0.03, 0.06], bnc: [0.012, 0.018, 0.034], ex: 2.1 },
+  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.022, 0.045, 0.13], hor: [0.158, 0.158, 0.29], glow: [0.35, 0.14, 0.10], bnc: [0.05, 0.05, 0.09], ex: 1.6 },
+  { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.06, 0.13, 0.33], hor: [0.66, 0.422, 0.475], glow: [1.3, 0.45, 0.22], bnc: [0.17, 0.15, 0.20], ex: 1.0 },
+  { e: 2.5, sun: [2.1, 0.82, 0.32], zen: [0.09, 0.20, 0.47], hor: [0.871, 0.66, 0.634], glow: [1.9, 0.80, 0.34], bnc: [0.30, 0.26, 0.30], ex: 0.60 },
+  { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.792, 0.845, 0.977], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.38, 0.43], ex: 0.45 },
+  { e: 20, sun: [3.35, 2.92, 2.42], zen: [0.07, 0.24, 0.66], hor: [0.66, 0.871, 1.135], glow: [1.1, 0.92, 0.66], bnc: [0.42, 0.45, 0.52], ex: 0.395 },
+  { e: 40, sun: [3.4, 3.16, 2.84], zen: [0.055, 0.22, 0.68], hor: [0.581, 0.871, 1.214], glow: [0.9, 0.85, 0.72], bnc: [0.44, 0.49, 0.57], ex: 0.375 },
 ];
 
 export const WEATHERS = {
@@ -102,6 +102,7 @@ export class Light {
     this.tex.needsUpdate = true;
   }
   setHour(h) {
+    this.jump = true; // avisa a las nubes de que el cambio es brusco
     this.hour = ((h % 24) + 24) % 24;
     this._lines(this._begin(this.hour), this.A, G);
     this.B.set(this.A);
@@ -115,7 +116,7 @@ export class Light {
   setWeather(id, instant = false) {
     this.weather = id;
     this.target = WEATHERS[id];
-    if (instant) { Object.assign(this.w, this.target); this.apply(); }
+    if (instant) { this.jump = true; Object.assign(this.w, this.target); this.apply(); }
   }
   /** Cuánto sol directo llega a un punto (0..1). */
   sunAtPoint(x, z, above = 0) {
@@ -165,7 +166,7 @@ export class Light {
     mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('glow', U.uGlow.value, w.sun); mix('bnc', U.uBounce.value);
     // Cielo cubierto: gris luminoso, menos azul.
     const day = clamp((el + 8) / 20), g = Math.max(clamp((w.cloud - 0.45) / 0.5) * 0.88, un * 0.8);
-    const L = lerp(0.02, 0.62, day * day);
+    const L = lerp(0.02, 1.12, day * day);
     U.uZen.value.lerp(new THREE.Vector3(L * 0.62, L * 0.70, L * 0.82), g);
     U.uHor.value.lerp(new THREE.Vector3(L * 0.98, L * 1.02, L * 1.08), g);
     U.uBounce.value.lerp(new THREE.Vector3(L * 0.62, L * 0.66, L * 0.72), g);

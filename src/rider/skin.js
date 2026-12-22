@@ -1,23 +1,54 @@
 // Dibujo de personajes por lotes: huesos y paletas en texturas, una llamada por prenda y nivel de detalle.
 import { THREE, mat, LIT } from '../gfx/shared.js';
 import { SHADOW_LAYER } from '../gfx/shadows.js';
+import { tex } from '../gfx/textures.js';
 import { BONES } from './body.js';
 
-const W = BONES * 3 + 1; // tres filas por hueso + un texel de datos (altura sobre el suelo, nieve pegada, brillo)
+const W = BONES * 3 + 1; // tres filas por hueso + un texel de datos (altura sobre el suelo, nieve pegada, brillo, transparencia al acercarse)
 
 const SKIN_VS = /* glsl */ `
-in vec4 aK, aW; in float aZ, aId;
-uniform highp sampler2D uBones;
-vec3 skinP(vec3 q, int id){
-  vec4 P = vec4(q, 1.0); vec3 r = vec3(0.0); float s = 0.0;
-  for (int j = 0; j < 4; j++) { float w = aW[j]; if (w < 0.004) break; s += w; int k = int(aK[j] + 0.5) * 3; r += w * vec3(dot(texelFetch(uBones, ivec2(k, id), 0), P), dot(texelFetch(uBones, ivec2(k + 1, id), 0), P), dot(texelFetch(uBones, ivec2(k + 2, id), 0), P)); }
-  return r / s;
+in vec4 aK, aW; in vec2 aZ; in float aId;
+uniform highp sampler2D uBones, uPal;
+vec4 R0, R1, R2; float bend;
+/** Mezcla las matrices de los huesos; la pérdida de longitud de sus ejes dice cuánto se dobla la articulación. */
+void skin(int id){
+  R0 = R1 = R2 = vec4(0.0); float s = 0.0;
+  for (int j = 0; j < 4; j++) { float w = aW[j]; if (w < 0.004) break; s += w; int k = int(aK[j] + 0.5) * 3; R0 += w * texelFetch(uBones, ivec2(k, id), 0); R1 += w * texelFetch(uBones, ivec2(k + 1, id), 0); R2 += w * texelFetch(uBones, ivec2(k + 2, id), 0); }
+  R0 /= s; R1 /= s; R2 /= s;
+  bend = clamp(1.5 - 0.5 * (dot(R0.xyz, R0.xyz) + dot(R1.xyz, R1.xyz) + dot(R2.xyz, R2.xyz)), 0.0, 1.0);
 }
-vec3 skinN(vec3 q, int id){
-  vec3 r = vec3(0.0);
-  for (int j = 0; j < 4; j++) { float w = aW[j]; if (w < 0.004) break; int k = int(aK[j] + 0.5) * 3; r += w * vec3(dot(texelFetch(uBones, ivec2(k, id), 0).xyz, q), dot(texelFetch(uBones, ivec2(k + 1, id), 0).xyz, q), dot(texelFetch(uBones, ivec2(k + 2, id), 0).xyz, q)); }
-  return r;
-}`;
+vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(R2, vec4(q, 1.0))); }
+/** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco. */
+bool off(int z, int id){ if (z != 8 && z != 4) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : (k & 2) == 2; }
+`;
+
+/** Tela: pliegues alargados (RG pendiente, B altura) y punto fino en A. */
+function clothTexture() {
+  const N = 256, H = new Float32Array(N * N), d = new Uint8Array(N * N * 4), T = Math.PI * 2;
+  // Suma de ondas periódicas deformadas: basta para arrugas y no necesita más código de ruido.
+  const n = (u, v) => Math.sin(T * (u * 2 + 0.31) + 1.7 * Math.sin(T * (v * 3 + 0.2))) * 0.5 + Math.sin(T * (v * 2 - u + 0.7) + 1.3 * Math.sin(T * (u * 3 + v))) * 0.5;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N, v = y / N, w = n(u, v), w2 = n(v + 0.37, u + 0.11);
+    const a = Math.sin(T * (v * 7 + u * 1) + w * 2.6 + w2), b = Math.sin(T * (v * 5 - u * 3 + 0.3) + w2 * 2.9), c = Math.sin(T * (v * 13 + u * 2) + w * 3.4 - w2 * 1.5);
+    const k1 = 0.5 + 0.5 * w2, k2 = 0.5 + 0.5 * n(u + 0.5, v + 0.2);
+    H[y * N + x] = 0.55 * Math.pow(Math.abs(a), 0.75) * k1 + 0.42 * Math.pow(Math.abs(b), 0.8) * (1 - k1) + 0.2 * Math.pow(Math.abs(c), 0.8) * k2 + 0.12 * w;
+  }
+  const at = (x, y) => H[((y + N) % N) * N + ((x + N) % N)], e = (v) => Math.max(0, Math.min(255, 127.5 + v * 127.5));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = (y * N + x) * 4;
+    d[i] = e((at(x + 1, y) - at(x - 1, y)) * 4.2); d[i + 1] = e((at(x, y + 1) - at(x, y - 1)) * 4.2); d[i + 2] = Math.max(0, Math.min(255, (H[y * N + x] + 0.15) * 230));
+    d[i + 3] = 127 + 90 * Math.sin((x * T) / 4) * Math.sin((y * T) / 4) + (((x * 73 + y * 151) % 17) - 8) * 3;
+  }
+  return tex(d, N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
+}
+/** Cifras para los dorsales, dibujadas una vez. */
+function digits() {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas'); c.width = 512; c.height = 80; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+  const draw = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 80); g.fillStyle = '#fff'; g.font = '700 82px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; for (let i = 0; i < 10; i++) g.fillText(String(i), 25.6 + i * 51.2, 43); t.needsUpdate = true; };
+  draw(); document.fonts?.load('700 82px "Barlow Condensed"').then(draw, () => {});
+  return t;
+}
 
 export class Skins {
   constructor(max = 56) {
@@ -25,92 +56,158 @@ export class Skins {
     this.bones = new Float32Array(W * max * 4); this.pal = new Uint8Array(16 * max * 4);
     const T = (d, w, type) => { const t = new THREE.DataTexture(d, w, max, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
     this.tB = T(this.bones, W, THREE.FloatType); this.tP = T(this.pal, 16, THREE.UnsignedByteType);
-    const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP } };
+    const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP }, uClothT: { value: clothTexture() }, uNumT: { value: digits() } };
     const make = (membrane) => mat({
       uniforms, side: membrane ? THREE.DoubleSide : THREE.FrontSide,
       vs: SKIN_VS + /* glsl */ `
-      out vec3 vW, vN, vB, vG; out vec4 vX; flat out ivec2 vI;
-      uniform float uFlap;
+      out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX; out vec2 vO; flat out ivec2 vI;
       void main(){
-        int id = int(aId + 0.5);
+        int id = int(aId + 0.5), z = int(aZ.x + 0.5);
+        if (off(z, id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec3 q = position;
         ${membrane ? 'q.z += sin(uTime * 31.0 + q.y * 21.0 + q.x * 17.0) * 0.008 * smoothstep(0.16, 0.3, abs(q.x) + 0.1);' : ''}
-        vW = skinP(q, id); vN = skinN(normal, id); vB = position; vG = normal; vI = ivec2(int(aZ + 0.5), id);
+        skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
+        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = position; vG = normal; vI = ivec2(z, id); vO = vec2(aZ.y, bend);
         vX = texelFetch(uBones, ivec2(${W - 1}, id), 0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + /* glsl */ `
-      uniform sampler2D uPal;
-      in vec3 vW, vN, vB, vG; in vec4 vX; flat in ivec2 vI;
+      uniform sampler2D uPal, uClothT, uNumT;
+      in vec3 vW, vN, vB, vG, vTx, vTy; in vec4 vX; in vec2 vO; flat in ivec2 vI;
       vec4 pal(int z){ return texelFetch(uPal, ivec2(z, vI.y), 0); }
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
-      float vor(vec2 p){ vec2 c = floor(p), f = fract(p); float a = 9.0, b = 9.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(i, j), r = o + 0.15 + 0.7 * hash32(c + o).xy - f; float d = dot(r, r); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return sqrt(b) - sqrt(a); }
+      float px; // tamaño de un píxel en metros
+      float edge(float e, float x){ return clamp((x - e) / max(px, 0.0015) + 0.5, 0.0, 1.0); } // escalón suavizado
+      float bar(float a, float b, float x){ return edge(a, x) * (1.0 - edge(b, x)); }
+      vec4 vor(vec2 p){ vec2 c = floor(p), f = fract(p); float a = 9.0, b = 9.0; for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(i, j), r = o + 0.15 + 0.7 * hash32(c + o).xy - f; float d = dot(r, r); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return vec4(sqrt(b) - sqrt(a)); }
+      vec3 G, A; float AO; // normal en reposo, color y oclusión que van retocando los detalles
+      /** Costura: hendidura fina con su sombra. d = distancia con signo, dir = hacia dónde crece. */
+      void seam(float d, vec3 dir, float w, float k){ float q = max(w, px * 0.9), e = exp(-d * d / (q * q)) * k * w / q; G += dir * (d / q) * e * 1.5; A *= 1.0 - 0.42 * e; AO *= 1.0 - 0.35 * e; }
       void main(){
-        int z = vI.x; vec4 pc = pal(z), pr = pal(15); vec3 a = lin(pc.rgb), b = vB, n = normalize(vN), g = normalize(vG);
-        ${membrane ? 'if (!gl_FrontFacing) { n = -n; g = -g; }' : ''}
-        int pt = int(pr.r * 255.0 + 0.5);
-        float rough = 0.85, spec = 0.10, ao = 0.72 + 0.28 * smoothstep(-0.7, 0.5, n.y);
-        float an = atan(b.x, b.z);
-        vec3 ac = lin(pal(10).rgb);
-        bool cloth = z <= 1 || z == 9 || z == 10;
+        int z = vI.x; float dc = distance(vW, uCam);
+        if (vX.w > 0.5 && dc < 2.1) { float k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
+        vec4 pc = pal(z), pr = pal(15), pf = pal(14); vec3 b = vB, ac = lin(pal(10).rgb); A = lin(pc.rgb); G = normalize(vG); AO = vO.x; px = fwidth(b.x) + fwidth(b.y) + fwidth(b.z); px *= 0.5;
+        vec3 g0 = G;
+        ${membrane ? 'float side = gl_FrontFacing ? 1.0 : -1.0;' : 'const float side = 1.0;'}
+        int pt = int(pr.r * 255.0 + 0.5), num = int(pf.r * 255.0 + 0.5), fl = int(pf.g * 255.0 + 0.5);
+        float rough = 0.95, spec = 0.035, sheen = 1.0, ax = abs(b.x), sd = b.x < 0.0 ? -1.0 : 1.0, an = atan(b.x, b.z);
+        bool cloth = z <= 1 || z == 3 || z == 8 || z == 9 || z == 10;
         if (cloth) {
-          // Arrugas de la tela
-          vec2 uv = abs(b.x) > 0.23 ? vec2(b.z * 1.4 + b.x * 0.6, b.x * 1.1 - b.y * 0.8) : vec2(an * 0.16, b.y * 0.55);
-          vec2 w = texture(uDetSlopeT, uv * 1.9 + float(vI.y) * 0.13).rg * 2.0 - 1.0;
-          n = normalize(n + vec3(w.x, w.y, -w.x) * 0.30);
-          ao *= 0.92 + 0.10 * w.y;
+          // Pliegues: proyección frontal y lateral en la postura de reposo, girada a lo largo de las mangas.
+          float th = z == 0 || z == 3 ? 0.85 * smoothstep(0.17, 0.25, ax) : 0.0, cs = cos(th), sn = sin(th) * sd;
+          vec2 q = b.xy - vec2(sd * 0.19, 1.42); vec3 al = vec3(-sn, cs, 0.0), cr = vec3(cs, sn, 0.0);
+          float u = dot(q, cr.xy), v = dot(q, al.xy), S = z == 3 || z == 9 ? 4.2 : 1.9, wz = g0.z * g0.z, wx = max(1.0 - wz, 0.02); wz /= wz + wx; wx = 1.0 - wz;
+          vec2 o = vec2(float(vI.y) * 0.37, float(vI.y) * 0.61);
+          vec4 t1 = texture(uClothT, vec2(u, v) * S + o), t2 = texture(uClothT, vec2(b.z + 0.31, v) * S + o.yx);
+          vec2 s1 = t1.rg * 2.0 - 1.0, s2 = t2.rg * 2.0 - 1.0;
+          vec3 gr = wz * (cr * s1.x + al * s1.y) + wx * (vec3(0.0, 0.0, s2.x) + al * s2.y);
+          float cv = t1.b * wz + t2.b * wx, k = z == 1 ? 0.62 : z == 0 ? 0.52 : 0.38; k = (k + 1.5 * vO.y) * (pr.g > 0.5 && z == 0 ? 0.5 : 1.0);
+          G -= (gr - g0 * dot(gr, g0)) * k * 0.55; AO *= mix(1.0, 0.62 + 0.72 * cv, min(1.0, k)); A *= 0.93 + 0.14 * cv;
+          // Tejido de cerca
+          float fine = 1.0 - smoothstep(1.4, 3.6, dc); if (fine > 0.0) { float w = texture(uClothT, vec2(u + b.z, v) * 9.0).a - 0.5; A *= 1.0 + 0.16 * w * fine; }
         }
         if (z == 0) {
-          float ax = abs(b.x);
-          if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax); a = mix(a, ac, smoothstep(y0 - 0.002, y0 + 0.002, b.y) * step(ax, 0.30)); a = mix(a, ac, step(0.44, ax) * step(ax, 0.485)); }
-          else if (pt == 1) { float s = b.y + b.x * 0.5; vec3 c2 = lin(pal(4).rgb), c3 = lin(pal(8).rgb); a = mix(a, ac, step(1.20, s) * step(s, 1.262)); a = mix(a, c2, step(1.262, s) * step(s, 1.312)); a = mix(a, c3, step(1.312, s) * step(s, 1.35)); }
-          else if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; a = mix(a, ac, smoothstep(0.515, 0.525, k)); a *= mix(1.0, 0.35, smoothstep(0.40, 0.39, k)); }
-          else if (pt == 3) a = mix(a, ac, smoothstep(0.10, 0.13, vor(vec2(an * 1.7 + b.x * 5.0, b.y * 7.5))));
-          else if (pt == 4) a = mix(ac, a, smoothstep(0.92, 1.38, b.y + ax * 0.3));
-          else if (pt == 5) { vec2 q = vec2(an * 0.17 + b.x, b.y) * 11.0; vec2 k = step(vec2(0.5), fract(q)); a = mix(a, ac, (k.x + k.y) * 0.5); }
-          else if (pt == 6) { float s = step(0.5, fract((b.y + ax * 0.35 + 0.02 * sin(an * 5.0 + b.y * 31.0)) * 7.5)); a = mix(a, ac, s); }
+          if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax); A = mix(A, ac, edge(y0, b.y) * (1.0 - edge(0.30, ax))); A = mix(A, ac, bar(0.44, 0.485, ax)); seam(b.y - y0, vec3(0, 1, 0), 0.004, 1.0 - edge(0.30, ax)); }
+          else if (pt == 1) { float s = b.y + b.x * 0.5; vec3 c2 = lin(pal(4).rgb), c3 = lin(pal(8).rgb); A = mix(A, ac, bar(1.20, 1.262, s)); A = mix(A, c2, bar(1.262, 1.312, s)); A = mix(A, c3, bar(1.312, 1.35, s)); }
+          else if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; A = mix(A, ac, smoothstep(0.515, 0.525, k)); A *= mix(1.0, 0.35, smoothstep(0.40, 0.39, k)); }
+          else if (pt == 3) A = mix(A, ac, smoothstep(0.10, 0.13, vor(vec2(an * 1.7 + b.x * 5.0, b.y * 7.5)).x));
+          else if (pt == 4) A = mix(ac, A, smoothstep(0.92, 1.38, b.y + ax * 0.3));
+          else if (pt == 5) { vec2 q = vec2(an * 0.17 + b.x, b.y) * 11.0; vec2 f = abs(fract(q * 0.5) - 0.5) * 2.0, k = clamp((f - 0.5) / max(px * 11.0, 0.02) + 0.5, 0.0, 1.0); A = mix(A, ac, k.x + k.y - 2.0 * k.x * k.y); }
+          else if (pt == 6) { float f = abs(fract((b.y + ax * 0.35 + 0.02 * sin(an * 5.0 + b.y * 31.0)) * 7.5) - 0.5) * 2.0; A = mix(A, ac, clamp((f - 0.5) / max(px * 15.0, 0.03) + 0.5, 0.0, 1.0)); }
           if (pr.g > 0.5) { // plumas: acolchado por franjas
-            float q = (b.y - ax * 0.62 * step(0.2, ax)) * 15.5, s = fract(q); n = normalize(n + vec3(0.0, (s - 0.5) * 0.95, 0.0)); ao *= 0.72 + 0.28 * smoothstep(0.0, 0.22, s) * smoothstep(1.0, 0.85, s); spec = 0.22; rough = 0.55;
+            float q = (b.y - ax * 0.62 * step(0.2, ax)) * 15.5, s = fract(q); G += vec3(0.0, (s - 0.5) * 1.05, 0.0); AO *= 0.66 + 0.34 * smoothstep(0.0, 0.24, s) * smoothstep(1.0, 0.84, s); spec = 0.10; rough = 0.6;
+          } else {
+            // Costuras: hombro, costados, canesú de la espalda y mangas
+            float t = (ax - 0.19) * 0.75 + (1.42 - b.y) * 0.66;
+            seam(t - 0.045, vec3(sd * 0.75, -0.66, 0.0), 0.0035, step(0.12, ax)); seam(t - 0.26, vec3(sd * 0.75, -0.66, 0.0), 0.0032, step(0.24, ax));
+            seam(b.z + 0.012, vec3(0, 0, 1), 0.0035, (1.0 - step(0.215, ax)) * step(b.y, 1.32)); if (g0.z < 0.0) seam(b.y - 1.315 + ax * 0.12, vec3(0, 1, 0), 0.0035, 1.0 - edge(0.2, ax));
           }
-          if (g.z > 0.3 && ax < 0.007 && b.y < 1.48) { a = vec3(0.03); }
-          float pk = smoothstep(0.004, 0.0, abs(length(vec2((ax - 0.105) * 1.0, (b.y - 1.07) * 0.55)) - 0.028)); a *= 1.0 - 0.45 * pk * step(0.0, g.z);
-          // Tirantes de la mochila
-          if (pr.b > 0.5 && b.y > 1.17 && ax < 0.17) { float s = smoothstep(0.024, 0.021, abs(ax - 0.108 - 0.02 * smoothstep(1.4, 1.2, b.y))); a = mix(a, lin(pal(8).rgb) * 0.8, s * step(-0.4, g.z)); }
+          // Bajo con goma y puños
+          float hem = b.y - 0.842; seam(hem, vec3(0, 1, 0), 0.0045, 1.0 - step(0.25, ax)); { float t = (ax - 0.19) * 0.75 + (1.42 - b.y) * 0.66, c = edge(0.492, t) * step(0.25, ax); A *= 1.0 - 0.35 * c; seam(t - 0.492, vec3(sd * 0.75, -0.66, 0.0), 0.004, step(0.25, ax)); }
+          if (g0.z > 0.2 && ax < 0.03) { // cremallera con tapeta
+            seam(ax - 0.019, vec3(sd, 0, 0), 0.0035, 1.0); float k = 1.0 - edge(0.0055, ax); A = mix(A, vec3(0.05), k); spec = mix(spec, 0.5, k * 0.6); rough = mix(rough, 0.35, k); A = mix(A, vec3(0.55), k * step(0.5, fract(b.y * 160.0)) * (1.0 - smoothstep(0.0015, 0.004, px)));
+          }
+          if (g0.z > 0.0) { // bolsillos: dos de mano en diagonal y uno en el pecho
+            vec2 p = vec2(ax - 0.112, b.y - 1.03); float d = p.x * 0.88 + p.y * 0.47, l = p.y * 0.88 - p.x * 0.47; seam(d, vec3(sd * 0.88, 0.47, 0.0), 0.005, 1.0 - edge(0.062, abs(l))); float w = (1.0 - edge(0.007, abs(d))) * (1.0 - edge(0.066, abs(l))); A = mix(A, A * 0.45, w);
+            if (b.x > 0.0 && num == 0) { seam(b.y - 1.325, vec3(0, 1, 0), 0.0045, bar(0.055, 0.125, b.x)); }
+          }
+          // Dorsal de carrera: número delante y detrás
+          if (num > 0) {
+            float fr = g0.z > 0.0 ? 1.0 : -1.0, w = (1.0 - edge(0.128, ax)) * bar(1.095, 1.345, b.y) * smoothstep(0.12, 0.3, abs(g0.z));
+            if (w > 0.0) {
+              vec3 bib = mix(vec3(0.80), lin(vec3(1.0, 0.80, 0.0)), edge(1.302, b.y)); bib = mix(bib, vec3(0.02, 0.03, 0.07), bar(1.294, 1.302, b.y));
+              int n = num; int c = n > 99 ? 3 : n > 9 ? 2 : 1; float u = b.x * fr / (c == 3 ? 0.072 : 0.09), v = (b.y - 1.112) / 0.17; float uu = u + float(c) * 0.5; int i = int(floor(uu));
+              if (i >= 0 && i < c && v > 0.0 && v < 1.0) { int dv = c - 1 - i; int dg = dv == 2 ? n / 100 : dv == 1 ? (n / 10) % 10 : n % 10; float m = textureGrad(uNumT, vec2((float(dg) + 0.1 + 0.8 * fract(uu)) / 10.0, v), vec2(px * 0.9, 0.0), vec2(0.0, px * 5.0)).r; bib = mix(bib, vec3(0.02, 0.03, 0.07), smoothstep(0.35, 0.65, m)); }
+              A = mix(A, bib * (0.86 + 0.14 * AO), w); seam(ax - 0.128, vec3(sd, 0, 0), 0.003, step(1.095, b.y) * step(b.y, 1.345));
+            }
+          }
+          if (pr.b > 0.5 && (fl & 1) == 0 && b.y > 1.10 && ax < 0.19) { // tirantes de la mochila
+            float x0 = 0.112 + 0.02 * smoothstep(1.4, 1.2, b.y), d = abs(ax - x0) - 0.021, s = (1.0 - edge(0.0, d)) * step(-0.5, g0.z); vec3 sc = lin(pal(8).rgb) * 0.75;
+            A = mix(A, sc, s); G += vec3(sd, 0, 0) * clamp((ax - x0) / 0.021, -1.0, 1.0) * s * 0.5; AO *= 1.0 - 0.4 * smoothstep(0.02, 0.0, abs(d)) * (1.0 - s);
+            if (g0.z > 0.2) { float cb = (1.0 - edge(0.007, abs(b.y - 1.285))) * (1.0 - edge(x0, ax)); A = mix(A, sc, cb); }
+          }
         } else if (z == 1) {
-          float ax = abs(b.x), out1 = smoothstep(0.72, 0.8, g.x * sign(b.x));
-          if (pt == 1 || pt == 0) a = mix(a, ac, out1 * step(0.34, b.y) * step(b.y, 0.84));
-          else if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; a = mix(a, ac * 0.7, smoothstep(0.52, 0.53, k)); }
-          else if (pt == 3) a = mix(a, ac, smoothstep(0.10, 0.13, vor(vec2(b.x * 9.0 + b.z * 6.0, b.y * 7.5))));
-          else if (pt == 6) a = mix(a, ac, step(0.5, fract((b.y + 0.02 * sin(b.x * 40.0 + b.z * 30.0)) * 7.5)));
-          a *= 1.0 - 0.35 * smoothstep(0.012, 0.0, abs(b.y - 0.5 - 0.02) - 0.05) * step(0.4, g.z) * 0.4;
-        } else if (z == 2) { rough = 0.4; spec = 0.35; float s = step(0.5, fract(b.y * 21.0)) * step(0.2, g.z) * step(b.y, 0.24) * step(0.07, b.y); a = mix(a, vec3(0.35), s * 0.55); }
-        else if (z == 4) { rough = 0.25; spec = 0.6; if (pt == 1) a = mix(a, ac, step(abs(b.x), 0.022)); float v = step(abs(abs(b.x) - 0.05), 0.012) * step(1.74, b.y) * step(abs(b.z), 0.05); a *= 1.0 - v * 0.8; }
-        else if (z == 5) { rough = 0.4; spec = 0.3; }
+          float out1 = smoothstep(0.72, 0.8, g0.x * sd);
+          if (pt == 1 || pt == 0) A = mix(A, ac, out1 * bar(0.34, 0.80, b.y));
+          else if (pt == 2) { float k = texture(uNoiseT, b.xy * 1.1 + 0.3).g * 0.6 + texture(uNoiseT, b.zy * 1.7).g * 0.4; A = mix(A, ac * 0.7, smoothstep(0.52, 0.53, k)); }
+          else if (pt == 3) A = mix(A, ac, smoothstep(0.10, 0.13, vor(vec2(b.x * 9.0 + b.z * 6.0, b.y * 7.5)).x));
+          else if (pt == 6) { float f = abs(fract((b.y + 0.02 * sin(b.x * 40.0 + b.z * 30.0)) * 7.5) - 0.5) * 2.0; A = mix(A, ac, clamp((f - 0.5) / max(px * 15.0, 0.03) + 0.5, 0.0, 1.0)); }
+          float zc = 0.03 * smoothstep(0.9, 0.5, b.y);
+          seam(b.z - zc, vec3(0, 0, 1), 0.0035, step(0.6, abs(g0.x))); seam(b.y - 0.185, vec3(0, 1, 0), 0.004, 1.0); A *= 1.0 - 0.3 * (1.0 - edge(0.185, b.y));
+          if (g0.z > 0.0) { float kn = max(abs(b.y - 0.51) - 0.085, abs(ax - 0.13) - 0.06); seam(kn, vec3(0, sign(b.y - 0.51), 0), 0.0035, 1.0); A *= 1.0 - 0.12 * (1.0 - edge(0.0, kn)); }
+          if (g0.x * sd > 0.2) { vec2 p = vec2(b.z - zc - 0.012, b.y - 0.69); float q = max(abs(p.x) - 0.055, abs(p.y) - 0.07); seam(q, vec3(0, sign(p.y), 0), 0.0035, 1.0); seam(p.y - 0.04, vec3(0, 1, 0), 0.004, 1.0 - edge(0.0, q)); } // bolsillo de fuelle
+        } else if (z == 2) {
+          rough = 0.55; spec = 0.14; sheen = 0.0; vec2 q = vec2(b.y - 0.115, b.z - 0.06);
+          // Cordones y correas
+          if (g0.z > 0.05 && b.y > 0.09) { float s = abs(fract((b.y + ax * 0.0) * 34.0) - 0.5) * 2.0, w = (1.0 - edge(0.024, abs(ax - 0.15))); A = mix(A, vec3(0.30, 0.30, 0.31), w * clamp((s - 0.45) / max(px * 60.0, 0.1), 0.0, 1.0)); G += vec3(0, 1, 0) * w * (fract(b.y * 34.0) - 0.5) * 0.8; AO *= 1.0 - 0.3 * w * (1.0 - s); }
+          float st = abs(b.y - 0.155 - b.z * 0.25) - 0.014; A = mix(A, A * 0.5 + 0.012, 1.0 - edge(0.0, st)); seam(st, vec3(0, sign(b.y - 0.155), 0), 0.003, 1.0); seam(b.y - 0.052, vec3(0, 1, 0), 0.004, 1.0);
+        } else if (z == 14) { A = vec3(0.018); rough = 0.7; spec = 0.08; sheen = 0.0; }
+        else if (z == 3) { rough = 0.75; spec = 0.08; float t = (ax - 0.19) * 0.75 + (1.42 - b.y) * 0.66; seam(t - 0.555, vec3(sd * 0.75, -0.66, 0.0), 0.004, 1.0); A = mix(A, ac * 0.8, bar(0.515, 0.538, t)); }
+        else if (z == 4) {
+          rough = 0.38; spec = 0.32; sheen = 0.0; if (pt == 1) A = mix(A, ac, 1.0 - edge(0.022, ax));
+          float ve = smoothstep(0.62, 0.30, vO.x) * step(1.74, b.y); A *= 1.0 - 0.9 * ve; spec *= 1.0 - ve; // rejillas
+          float ed = length((b - vec3(0.0, 1.6, 0.1)) / vec3(0.094, 0.125, 0.086)); A = mix(A, vec3(0.02), (1.0 - edge(0.0, (ed - 1.07) * 0.09)) * step(b.z, 0.2)); // goma del borde
+          seam(b.z + 0.052 + (b.y - 1.7) * 0.25, vec3(0, 0, 1), 0.003, step(b.y, 1.76)); A = mix(A, ac, bar(1.655, 1.668, b.y) * step(b.z, -0.04) * 0.8);
+        }
+        else if (z == 5) { rough = 0.6; spec = 0.12; sheen = 0.0; if (b.z < 0.055) { float s = abs(b.y - 1.676); A = mix(A, ac, (1.0 - edge(0.0055, s))); G += vec3(0, 1, 0) * (b.y - 1.676) * 18.0; } }
         else if (z == 6) {
           // Lente espejada
-          vec3 V = normalize(uCam - vW), R = reflect(-V, n);
+          vec3 n = normalize(vN), V = normalize(uCam - vW), R = reflect(-V, n);
           vec3 sk = skyBase(normalize(vec3(R.x, abs(R.y) * 0.8 + 0.04, R.z)));
-          sk = mix(sk, vec3(0.5, 0.52, 0.56) * dot(uHor, vec3(0.33)) * 1.3, smoothstep(0.05, -0.1, R.y));
+          sk = mix(sk, vec3(0.5, 0.52, 0.56) * dot(uHor, vec3(0.33)) * 1.3, smoothstep(0.05, -0.1, R.y + 0.05 * sin(R.x * 9.0)));
           float f = 0.35 + 0.65 * pow(1.0 - max(dot(n, V), 0.0), 2.0);
-          vec3 c = sk * mix(a * 2.4, vec3(1.0), 0.15 + 0.5 * f) * (0.55 + f * 0.6) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 300.0) * 9.0;
+          vec3 c = sk * mix(A * 2.4, vec3(1.0), 0.15 + 0.5 * f) * (0.55 + f * 0.6) * (0.55 + 0.45 * AO) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 300.0) * 9.0;
           outColor = finish(applyFog(c, vW), 1.0); return;
-        } else if (z == 8) { rough = 0.7; float s = smoothstep(0.004, 0.0, abs(b.y - 1.33) - 0.004) + smoothstep(0.004, 0.0, abs(b.y - 1.17) - 0.004); a *= 1.0 - 0.5 * min(s, 1.0); }
-        else if (z == 11 && pt == 3) a = mix(a, lin(pal(12).rgb), smoothstep(0.10, 0.13, vor(vec2(an * 1.7, b.y * 9.0))));
-        // Nieve pegada tras caídas o polvo
-        float sn = vX.y * smoothstep(0.35, 0.62, texture(uNoiseT, b.xy * 1.9 + b.zz * 1.3).g + 0.25 * n.y * vX.y + 0.10);
-        a = mix(a, vec3(0.62, 0.64, 0.68), sn); spec *= 1.0 - sn; rough = mix(rough, 1.0, sn);
+        } else if (z == 8) {
+          rough = 0.85; spec = 0.05; seam(b.y - 1.385, vec3(0, 1, 0), 0.004, 1.0);
+          if (b.z < -0.2) { vec2 q = vec2(ax - 0.075, b.y - 1.2); float s = (1.0 - edge(0.009, abs(q.x))) * step(b.y, 1.42); A = mix(A, A * 0.45 + 0.006, s); seam(abs(q.x) - 0.009, vec3(sd * sign(q.x), 0, 0), 0.003, step(b.y, 1.42)); // correas verticales
+            float bk = max(abs(q.x) - 0.015, abs(b.y - 1.36) - 0.011); A = mix(A, vec3(0.03), 1.0 - edge(0.0, bk)); spec = mix(spec, 0.4, 1.0 - edge(0.0, bk)); // hebillas
+            float zp = (b.y - 1.268) + 0.02 * ax; seam(zp, vec3(0, 1, 0), 0.004, 1.0 - edge(0.085, ax)); A = mix(A, ac, (1.0 - edge(0.0, max(ax - 0.03, abs(b.y - 1.235) - 0.008))) * 0.9); }
+        } else if (z == 7) { rough = 0.6; spec = 0.10; sheen = 0.4; A *= vec3(1.0, 0.93, 0.9); }
+        else if (z >= 11) {
+          rough = 0.8; spec = 0.06; if (z == 11 && pt == 3) A = mix(A, lin(pal(12).rgb), smoothstep(0.10, 0.13, vor(vec2(an * 1.7, b.y * 9.0)).x));
+          float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w;
+        }
+        // Del espacio de reposo al mundo
+        vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side);
+        AO *= 0.70 + 0.30 * smoothstep(-0.8, 0.5, n.y);
+        // Nieve pegada tras caídas o polvo; siempre queda algo en botas y perneras.
+        float base = (z == 2 || z == 14 || z == 1) ? 0.55 * smoothstep(0.40, 0.08, b.y) * (z == 1 ? 0.72 : 1.0) : 0.0, sa = max(vX.y, base);
+        float sn = sa * smoothstep(0.35, 0.62, texture(uNoiseT, b.xy * 1.9 + b.zz * 1.3).g + 0.25 * n.y * sa + 0.10 - 0.12 * (1.0 - AO));
+        A = mix(A, vec3(0.62, 0.64, 0.68), sn); spec *= 1.0 - sn; rough = mix(rough, 1.0, sn); AO = mix(AO, 1.0, sn * 0.4);
         vec3 V = normalize(uCam - vW);
-        vec3 c = lit(a, n, vW, vX.x + 1.0, ao, rough, spec, cloth ? 0.18 : 0.05);
-        ${membrane ? 'c += a * uSunCol * 0.35 * max(0.0, -dot(n, uSunDir)) * mountainSun(vW.xz, vX.x + 1.0);' : ''}
+        vec3 c = lit(A, n, vW, vX.x + 1.0, AO, rough, spec, cloth ? 0.16 : 0.04);
+        c *= mix(1.0, 0.55 + 0.45 * AO, 0.55); // los huecos también reciben menos sol
+        ${membrane ? 'c += A * uSunCol * 0.35 * max(0.0, -dot(n, uSunDir)) * mountainSun(vW.xz, vX.x + 1.0);' : ''}
         // Pelusilla de la tela a contraluz
-        if (cloth) c += a * ambient(n, 1.0) * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.7;
-        c += a * vX.z;
+        float ndv = max(dot(n, V), 0.0); c += sheen * (A * 0.8 + 0.035) * (ambient(n, AO) * 0.75 + uSunCol * 0.10 * sat(dot(n, uSunDir) + 0.5)) * pow(1.0 - ndv, 3.0);
+        c += A * vX.z;
         outColor = finish(applyFog(c, vW), 1.0);
       }`,
     });
     this.mat = make(false); this.matW = make(true);
     this.depth = mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
-      vs: SKIN_VS + 'void main(){ gl_Position = projectionMatrix * viewMatrix * vec4(skinP(position, int(aId + 0.5)), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+      vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(put(position), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
   }
   /** Registra una prenda (una geometría). */
   add(key, geo, { membrane = false, shadow = true, main = true } = {}) {
@@ -136,13 +233,15 @@ export class Skins {
     }
     this.tB.needsUpdate = true;
   }
-  setPalette(id, cols, pattern = 0, quilt = 0, straps = 1) {
+  /** cols: color por zona. flags: 1 sin mochila, 2 sin casco. */
+  setPalette(id, cols, pattern = 0, quilt = 0, straps = 1, flags = 0, num = 0) {
     const o = id * 64;
-    for (let z = 0; z < 15; z++) { const c = cols[z] ?? 0x808080; this.pal[o + z * 4] = (c >> 16) & 255; this.pal[o + z * 4 + 1] = (c >> 8) & 255; this.pal[o + z * 4 + 2] = c & 255; this.pal[o + z * 4 + 3] = 255; }
+    for (let z = 0; z < 14; z++) { const c = cols[z] ?? 0x808080; this.pal[o + z * 4] = (c >> 16) & 255; this.pal[o + z * 4 + 1] = (c >> 8) & 255; this.pal[o + z * 4 + 2] = c & 255; this.pal[o + z * 4 + 3] = 255; }
+    this.pal[o + 56] = num; this.pal[o + 57] = flags; this.pal[o + 58] = 0; this.pal[o + 59] = 255;
     this.pal[o + 60] = pattern; this.pal[o + 61] = quilt ? 255 : 0; this.pal[o + 62] = straps ? 255 : 0; this.pal[o + 63] = 255;
     this.tP.needsUpdate = true;
   }
-  data(id, agl, snow, glow) { const o = (id * W + W - 1) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = glow; }
+  data(id, agl, snow, glow, fade = 0) { const o = (id * W + W - 1) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = glow; this.bones[o + 3] = fade; }
   offset(id) { return id * W * 4; }
 }
 
@@ -156,22 +255,24 @@ export class Rigids {
       side: cloth ? THREE.DoubleSide : THREE.FrontSide, ...(glow ? { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } : {}),
       vs: /* glsl */ `
       in vec3 aCol; in vec2 aMat; in vec4 aT1, aT2;
-      out vec3 vC, vN, vW; out vec3 vM;
+      out vec3 vC, vN, vW; out vec4 vM;
       void main(){
         vec3 q = position;
         ${cloth ? 'float fl = sin(uTime * 9.0 + q.x * 2.2 + q.z * 3.0) * 0.5 + sin(uTime * 14.0 - q.x * 3.7) * 0.3; q.y += fl * 0.035 * smoothstep(0.2, -1.4, q.z) * step(2.0, q.y);' : ''}
         ${glow ? 'q.xz *= 0.8 + 0.25 * sin(uTime * 71.0 + q.y * 9.0);' : ''}
         vec4 w = instanceMatrix * vec4(q, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * normal;
-        vC = aCol.r < 0.0 ? aT1.rgb * -aCol.r : aCol.g < 0.0 ? aT2.rgb * -aCol.g : aCol; vM = vec3(aMat, aT1.w);
+        vC = aCol.r < 0.0 ? aT1.rgb * -aCol.r : aCol.g < 0.0 ? aT2.rgb * -aCol.g : aCol; vM = vec4(aMat, aT1.w, aT2.w);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
       fs: LIT + /* glsl */ `
-      in vec3 vC, vN, vW; in vec3 vM;
+      in vec3 vC, vN, vW; in vec4 vM;
       void main(){
+        if (vM.w > 0.5) { float dc = distance(vW, uCam), k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
         vec3 n = normalize(vN);
         ${glow ? 'outColor = finish(vC * vM.x, 1.0); return;' : ''}
         ${cloth ? 'if (!gl_FrontFacing) n = -n;' : ''}
-        vec3 c = lit(vC, n, vW, vM.z + 1.0, 0.8 + 0.2 * n.y, ${cloth ? '0.8, 0.08, 0.25' : '0.32, 0.38, 0.0'});
+        float dk = smoothstep(0.012, 0.07, max(vC.r, max(vC.g, vC.b))); // lo oscuro es goma y plástico mate
+        vec3 c = lit(vC, n, vW, vM.z + 1.0, 0.74 + 0.26 * n.y, ${cloth ? '0.8, 0.08, 0.25' : 'mix(0.62, 0.34, dk), mix(0.12, 0.34, dk), 0.0'});
         ${cloth ? 'c += vC * uSunCol * 0.55 * max(0.0, -dot(n, uSunDir)) * mountainSun(vW.xz, vM.z + 1.0);' : ''}
         c += vC * vM.x * 3.0;
         outColor = finish(applyFog(c, vW), 1.0);
@@ -193,13 +294,13 @@ export class Rigids {
     return this;
   }
   begin() { for (const p of this.parts.values()) p.n = 0; }
-  push(key, M, c1, c2, agl = 0) {
+  push(key, M, c1, c2, agl = 0, fade = 0) {
     const p = this.parts.get(key);
     if (!p || p.n >= p.max) return;
     const i = p.n++;
     M.toArray(p.m.instanceMatrix.array, i * 16);
     const a = p.t1.array, b = p.t2.array, o = i * 4;
-    a[o] = c1[0]; a[o + 1] = c1[1]; a[o + 2] = c1[2]; a[o + 3] = agl; b[o] = c2[0]; b[o + 1] = c2[1]; b[o + 2] = c2[2];
+    a[o] = c1[0]; a[o + 1] = c1[1]; a[o + 2] = c1[2]; a[o + 3] = agl; b[o] = c2[0]; b[o + 1] = c2[1]; b[o + 2] = c2[2]; b[o + 3] = fade;
   }
   end() {
     for (const p of this.parts.values()) {

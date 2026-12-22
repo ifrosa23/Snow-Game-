@@ -12,6 +12,7 @@ const M = new THREE.Matrix4(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1,
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
 const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
 
+const EMPTY = [];
 /** Índices de solo antebrazos y manos, para la cámara en primera persona. */
 function armsOnly(g) {
   const k = g.attributes.aK.array, w = g.attributes.aW.array, out = [], ok = (i) => { let m = 0, bst = 0; for (let j = 0; j < 4; j++) if (w[i * 4 + j] > m) { m = w[i * 4 + j]; bst = k[i * 4 + j]; } return bst === 5 || bst === 6 || bst === 8 || bst === 9 || bst >= 11; };
@@ -40,9 +41,13 @@ export class Riders {
     return s;
   }
   dress(s, outfit) {
-    s.o = outfit; this.skins.setPalette(s.id, outfit.cols, outfit.pattern, outfit.quilt, outfit.straps);
+    s.o = outfit; this._pal(s);
+    for (const c of outfit.add || EMPTY) this._costume(c);
     if (outfit.costume) this._costume(outfit.costume);
   }
+  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0), s.num || 0); }
+  /** Dorsal de carrera (0 = sin dorsal). */
+  number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
     if (this.skins.has(id + '0')) return;
     this.skins.add(id + '0', costumeGeometry(id, this.hq ? 0.024 : 0.03)); this.skins.add(id + '1', costumeGeometry(id, 0.05));
@@ -64,9 +69,9 @@ export class Riders {
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y;
       if (d < 60) { const g = gr ? clamp(r.W.hf.at(r.p.x, r.p.z) - y0, -0.16, 0.2) - r.sf.pow * 0.085 - (1 - r.sf.ice) * (1 - r.sf.rock) * 0.012 : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
-      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0);
+      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
       const lo = d > this.near ? 1 : 0;
-      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); }
+      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
       this._gear(s, t, dt); r.p.y = y0;
       this._blob(s, d);
@@ -80,7 +85,7 @@ export class Riders {
     if (d > 80 || s.fp) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
     const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
-  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl); }
+  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl, s.solid ? 0 : 1); }
 
   _gear(s, t, dt) {
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));

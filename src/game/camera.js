@@ -78,7 +78,7 @@ export class Camera {
     d.set(-Math.sin(yw) * ce * this.dist, this.up + se * this.dist, -Math.cos(yw) * ce * this.dist);
 
     // Punto de mira con algo de inercia: el jugador se mueve dentro del cuadro.
-    t.copy(r.p); t.y += aim; if (P && (air || M === 'crash')) { t.lerp(P.p[0], 0.7); t.y += air ? 0.2 : 0; }
+    t.copy(r.p); t.y += aim; if (P && (air || M === 'crash') && P.p[0].distanceToSquared(r.p) < 16) { t.lerp(P.p[0], 0.7); t.y += air ? 0.2 : 0; }
     const lead = Math.min(ahead * sp, 3.2) * (back ? -0.4 : Math.cos(this.az)); u.set(hs > 1 ? v.x / sp * lead : 0, sp > 1 ? (v.y / sp) * lead * 0.75 : 0, hs > 1 ? v.z / sp * lead : 0);
     if (!this.ready) { this.lag.copy(u); this.accel = 0; } else this.lag.lerp(u, 1 - Math.exp(-4 * dt));
     b.copy(t).add(this.lag);

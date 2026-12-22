@@ -54,9 +54,10 @@ export class Post {
         vec2 c = vUv - 0.5; float r = dot(c, c);
         vec3 s;
         if (uP.x > 0.002) {
-          s = vec3(0.0); float j = hash12(gl_FragCoord.xy + fract(uTime) * 61.0), W = 0.0;
+          // Desenfoque radial con dispersión de color suave: solo hacia los bordes y solo con velocidad.
+          s = vec3(0.0); vec3 W = vec3(0.0); float j = hash12(gl_FragCoord.xy + fract(uTime) * 61.0);
           float k = uP.x * smoothstep(0.02, 0.45, r);
-          for (int i = 0; i < 8; i++) { float t = (float(i) + j) / 8.0; vec2 q = 0.5 + c * (1.0 - k * t); s += texture(uSrc, q).rgb; W += 1.0; }
+          for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.0; vec3 w = mix(vec3(1.0), clamp(vec3(1.6 - 2.4 * t, 1.4 - 2.2 * abs(t - 0.5), 2.4 * t - 0.8), 0.0, 1.0), min(1.0, uP.y * 60.0)); s += texture(uSrc, 0.5 + c * (1.0 - k * t)).rgb * w; W += w; }
           s /= W;
         } else {
           s = texture(uSrc, vUv).rgb;
@@ -66,7 +67,6 @@ export class Post {
           vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * -0.095;
           s = max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
         }
-        if (uP.y > 0.0005) { vec2 o = c * r * uP.y; s.r = texture(uSrc, vUv + o).r; s.b = texture(uSrc, vUv - o).b; }
         s += texture(uBloom, vUv).rgb * 0.17;
         s += texture(uRays, vUv).rgb * uSun.z;
         s *= 1.0 - r * uP.z;
@@ -74,7 +74,7 @@ export class Post {
         float l = dot(s, vec3(0.25, 0.62, 0.13));
         s = mix(vec3(l), s, uTint.w) * uTint.rgb;
         // Contraste suave con sombras frías y luces cálidas.
-        s = mix(s, s * s * (3.0 - 2.0 * s), 0.22);
+        s = mix(s, s * s * (3.0 - 2.0 * s), 0.14);
         s += (1.0 - smoothstep(0.0, 0.5, l)) * vec3(-0.004, 0.0, 0.010);
         if (uFrost > 0.0) {
           float n = texture(uNoiseT, vUv * vec2(1.7, 1.0)).g * 0.6 + texture(uRockT, vUv * vec2(1.4, 0.8)).a * 0.5;
