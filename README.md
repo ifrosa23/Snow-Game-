@@ -18,7 +18,7 @@ La calidad se ajusta sola a tu equipo. Se puede fijar a mano en **Ajustes**.
 
 - **Deportes:** esquí, snowboard, trineo, bici, moto de nieve, traje aéreo, traje cohete, parapente y speed riding. También puedes ir a pie.
 - **29 pruebas** con tres estrellas cada una: carreras contra rivales, estampidas de 32 corredores, carreras que mezclan deportes, snowpark, half-pipe, Gran Salto, vuelo rasante, diana, térmicas, guerra de muñecos, kilómetro lanzado y escapadas del alud.
-- **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, ciclo de día y noche y cinco tipos de tiempo.
+- **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche y cinco tipos de tiempo, incluido el mar de nubes que deja solo las cumbres fuera.
 - **Nieve viva:** surcos que se quedan marcados, polvo que salta de los cantos, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con frente, nube y bloques.
 - **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio.
 - **Ropa:** 16 conjuntos, de la equipación de la escuela al traje de yeti.
@@ -48,7 +48,7 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 
 | Carpeta | Contenido |
 | --- | --- |
-| `src/world` | Terreno con detalle continuo, bosque de más de 400.000 árboles, nubes con volumen, cielo, luz, pueblo, remontes, señales y aves |
+| `src/world` | Terreno con detalle continuo, bosque de más de 400.000 árboles, nubes y mar de nubes con volumen, cielo, luz, pueblo, remontes, pasarela, señales y aves |
 | `src/rider` | Personajes esculpidos con funciones de distancia, ropa, equipo y animación procedural |
 | `src/game` | Físicas a 120 Hz, trucos, eventos, rivales, alud, cámara y partida guardada |
 | `src/gfx` | Texturas generadas, huellas en la nieve, partículas, sombras y postproceso |
