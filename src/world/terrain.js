@@ -290,7 +290,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     }
   }
 #if HQ
-  if (d < 160.0) c += uSunCol * sun * sparkle(wp, n, V, d) * 11.0 * glit * (1.0 - smoothstep(60.0, 160.0, d));
+  if (d < 80.0) { float gl = 1.0 - smoothstep(8.0, 80.0, d); c += uSunCol * sun * sparkle(wp, n, V, d) * 12.0 * glit * gl * gl * sat(dot(nb, uSunDir) * 2.6) * (0.12 + 1.5 * smoothstep(0.40, 0.68, nzB.a)); } // en corros y solo de cerca: a lo lejos parecerían estrellas
 #endif
   return c;
 }

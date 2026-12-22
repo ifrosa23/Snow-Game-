@@ -17,9 +17,22 @@ const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan 
 
 const instDepth = () => mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
 
+/** Bloque de piedra: esfera recortada por planos, con aristas gastadas y relieve menudo. */
+function rockGeometry(seed, detail = 5) {
+  // Vértices compartidos: así las normales salen suaves y solo los planos marcan arista.
+  const src = new THREE.IcosahedronGeometry(1, detail).attributes.position, seen = new Map(), P = [], I = []; for (let i = 0; i < src.count; i++) { const a = [src.getX(i), src.getY(i), src.getZ(i)], k = a.map((c) => Math.round(c * 5000)).join(); let j = seen.get(k); if (j === undefined) { seen.set(k, (j = P.length / 3)); P.push(...a); } I.push(j); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const p = g.attributes.position, r = rng(seed), v = new THREE.Vector3(), w = new THREE.Vector3();
+  const pl = Array.from({ length: 10 }, () => [new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.3, r() - 0.5).normalize(), 0.52 + r() * 0.3]), o = r() * 50;
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i); w.copy(v); for (const [n, d] of pl) { const t = v.dot(n); if (t > d) v.addScaledVector(n, (d - t) * 0.94); }
+    const k = 1 + 0.045 * Math.sin(w.x * 7 + o) * Math.sin(w.y * 8 + o * 1.7) * Math.sin(w.z * 7.5 + o * 0.6) + 0.022 * Math.sin(w.x * 17 + w.y * 13 + o) * Math.sin(w.z * 19 - w.y * 9); v.multiplyScalar(k); p.setXYZ(i, v.x, v.y * 0.8, v.z);
+  }
+  g.computeVertexNormals(); return g;
+}
+
 export class Props {
   constructor(hf, trees, late = false) {
-    this.hf = hf; this.trees = trees;
+    this.hf = hf; this.trees = trees; this.rockNear = 420;
     this.group = new THREE.Group();
     this.solid = propMaterial({ rough: 0.8, spec: 0.12, surf: true });
     this.shiny = propMaterial({ rough: 0.35, spec: 0.5 });
@@ -184,24 +197,28 @@ export class Props {
         vec4 t = texture(uRockT, vW.zy * 0.21) * w.x + texture(uRockT, vW.xz * 0.21) * w.y + texture(uRockT, vW.xy * 0.21) * w.z;
         vec3 n2 = normalize(n + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.9);
         vec3 a = mix(vec3(0.055, 0.055, 0.064), vec3(0.27, 0.245, 0.225), clamp(t.b * 1.9 - 0.5, 0.0, 1.0));
-        float s = smoothstep(0.42, 0.62, n.y + (t.a - 0.5) * 0.5); a = mix(a, vec3(0.585, 0.605, 0.64), s);
+        vec4 t4 = texture(uRockT, vW.zy * 0.83) * w.x + texture(uRockT, vW.xz * 0.83) * w.y + texture(uRockT, vW.xy * 0.83) * w.z; n2 = normalize(n2 + vec3(t4.r - 0.5, 0.0, t4.g - 0.5) * 0.7); a *= 0.62 + 0.80 * t4.b;
+        float s = smoothstep(0.36, 0.56, n.y + (t.a - 0.5) * 0.5 + (t4.a - 0.5) * 0.22); s = max(s, smoothstep(0.05, -0.28, vL + (t.a - 0.5) * 0.5) * smoothstep(-0.35, 0.25, n.y)); a = mix(a, vec3(0.585, 0.605, 0.64), s);
         outColor = finish(applyFog(lit(a, mix(n2, n, s), vW, 0.6, 0.6 + 0.4 * smoothstep(-0.3, 0.6, vL), 0.9, 0.05, 0.0), vW), 1.0); }`,
     });
-    const dm = instDepth(), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4();
+    this.rockMat = rm; const dm = instDepth(), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4(), v = new THREE.Vector3();
     this.rockMeshes = [];
     for (let k = 0; k < kinds; k++) {
-      const g = new THREE.IcosahedronGeometry(1, 2), p = g.attributes.position, r = rng(k + 40), pl = Array.from({ length: 9 }, () => { const v = new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.3, r() - 0.5).normalize(); return [v, 0.55 + r() * 0.3]; });
-      const v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); for (const [n, d] of pl) { const t = v.dot(n); if (t > d) v.addScaledVector(n, d - t); } v.y *= 0.8; p.setXYZ(i, v.x, v.y, v.z); }
-      g.computeVertexNormals();
+      const g = rockGeometry(k + 40), lo = rockGeometry(k + 40, 2); // la misma piedra con la cuarta parte de triángulos, para lejos
       for (const [c, l] of lists[k]) {
         const m = new THREE.InstancedMesh(g, rm, l.length), s = new THREE.InstancedMesh(g, dm, l.length);
         l.forEach((o, i) => { e.set((hash2(i, k) - 0.5) * 0.5, o[4], (hash2(k, i) - 0.5) * 0.5); q.setFromEuler(e); mm.compose(v.set(o[0], o[1] + o[3] * 0.25, o[2]), q, new THREE.Vector3(o[3], o[3] * 0.85, o[3])); m.setMatrixAt(i, mm); });
         m.computeBoundingSphere(); s.instanceMatrix = m.instanceMatrix; s.boundingSphere = m.boundingSphere; s.layers.set(SHADOW_LAYER);
         m.userData.c = new THREE.Vector3((((c / 100) | 0) + 0.5) * 512 - HALF, 0, ((c % 100) + 0.5) * 512 - HALF);
-        this.group.add(m, s); this.rockMeshes.push([m, s]);
+        this.group.add(m, s); this.rockMeshes.push([m, s, g, lo]);
       }
     }
+  }
+  /** Piedras sueltas del primer plano: put(i, celda) coloca, count(n) decide cuántas se ven. */
+  pebbles(max) {
+    const m = new THREE.InstancedMesh(rockGeometry(77, 3), this.rockMat, max), s = new THREE.InstancedMesh(m.geometry, instDepth(), max), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4(), p = new THREE.Vector3(), k = new THREE.Vector3();
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.instanceMatrix = m.instanceMatrix; m.frustumCulled = s.frustumCulled = false; s.layers.set(SHADOW_LAYER); m.count = s.count = 0;
+    return { meshes: [m, s], put: (i, c) => { const h = c[4]; q.setFromEuler(e.set((c[6] - 0.5) * 0.9, c[5] * TAU, (c[5] - 0.5) * 0.8)); mm.compose(p.set(c[1], c[2] - h * 0.10, c[3]), q, k.set(h * (0.9 + 0.5 * c[6]), h * 0.62, h)); m.setMatrixAt(i, mm); }, count: (n) => { m.count = s.count = n; m.visible = s.visible = n > 0; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; } };
   }
   _nearRoute(x, z) {
     if (!this._rg) {
@@ -210,6 +227,12 @@ export class Props {
       for (const l of all) for (const [a, b] of l) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) this._rg.add((Math.floor(a / 8) + i) * 4096 + Math.floor(b / 8) + j);
     }
     return this._rg.has(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
+  }
+
+  /** Donde no crecen matas: casas, estaciones, plaza y trazado de las rutas. */
+  ocupado(x, z) {
+    if (!this._oc) { const o = (this._oc = new Set()), W = this.hf.world, put = (a, b, r) => { for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) o.add((Math.floor(a / 9) + i) * 4096 + Math.floor(b / 9) + j); }; for (const h of W.houses) put(h.x ?? h[0], h.z ?? h[1], 1); for (const l of W.lifts) { put(...l.from, 2); put(...l.to, 2); } }
+    return Math.hypot(x + 112, z - 2104) < 74 || this._nearRoute(x, z) || this._oc.has(Math.floor(x / 9) * 4096 + Math.floor(z / 9));
   }
 
   _balloons() {
@@ -290,7 +313,7 @@ export class Props {
     this.chairs.instanceMatrix.needsUpdate = this.cabins.instanceMatrix.needsUpdate = true;
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.mesh.position.y = b.y + Math.sin(w) * 1.6; b.mesh.rotation.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015); }
     if (cam) this.villageFine.visible = Math.hypot(cam.x + 150, cam.z - 2110) < 640;
-    if (cam) for (const [a, b] of this.rockMeshes) { const d = Math.hypot(a.userData.c.x - cam.x, a.userData.c.z - cam.z); a.visible = d < 1150; b.visible = d < 620; }
+    if (cam) for (const [a, b, hi, lo] of this.rockMeshes) { const d = Math.hypot(a.userData.c.x - cam.x, a.userData.c.z - cam.z), g = d < this.rockNear ? hi : lo; a.visible = d < 1150; b.visible = d < 620; if (a.geometry !== g) a.geometry = b.geometry = g; }
     void depthMaterial;
   }
 

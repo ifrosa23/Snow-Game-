@@ -10,9 +10,9 @@ const CH = 256, NC = SIZE / CH, STEP = 7.6;
 // Relevo entre árbol detallado y lejano: cada uno cambia a su propia distancia y en pocos metros, para que casi nunca se vea la trama.
 const RELEVO = 'float relevo(float d, float r, vec4 l){ float w = l.y * 0.28; return clamp((d - l.x + l.y - fract(r * 53.1) * (l.y - w)) / w, 0.0, 1.0); }';
 
-/** Abeto por verticilos de ramas caídas. Altura unitaria ~1 (se escala por instancia). */
-function treeGeometry(seed, { whorls, per, radius, droop, top }) {
-  const r = rng(seed), P = [], Nn = [], Uv = [], C = [], I = [];
+/** Constructor de láminas de rama. */
+function malla() {
+  const P = [], Nn = [], Uv = [], C = [], I = [];
   const quad = (a, b, w0, w1, side, up, v0, ao, tip) => {
     const k = P.length / 3;
     for (const [p, w, u] of [[a, w0, 0.0], [b, w1, 1]]) for (const s of [-1, 1]) {
@@ -36,6 +36,34 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
     }
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const o = k + a * 3 + b; I.push(o, o + 3, o + 1, o + 1, o + 3, o + 4); }
   };
+  const geo = () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(Uv, 2));
+    g.setAttribute('aAo', new THREE.Float32BufferAttribute(C, 1));
+    g.setIndex(I);
+    return g;
+  };
+  return { P, Nn, Uv, C, I, quad, branch, geo };
+}
+
+/** Enebro rastrero: cúpula de ramas que suben del pie, se arquean y se vencen bajo la nieve. */
+function bushGeometry(seed) {
+  const r = rng(seed), { quad, branch, geo } = malla();
+  for (let j = 0; j < 34; j++) {
+    const f = (j + 0.5) / 34, a = j * 2.399 + r() * 0.4, R = 0.22 + 0.78 * Math.sqrt(f) * (0.85 + 0.3 * r()), h = (0.80 - 0.52 * f) * (0.85 + 0.3 * r()), dx = Math.cos(a), dz = Math.sin(a), roll = (r() - 0.5) * 0.7, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)], w = 0.17 + 0.09 * r(), sl = h * 0.9;
+    branch([[[dx * R * 0.12, h * 0.45, dz * R * 0.12], w * 0.55, 0.06, 0.4], [[dx * R * 0.52, h, dz * R * 0.52], w, 0.5, 0.75], [[dx * R, h * 0.42 - 0.05, dz * R], w * 0.8, 1, 1]], side, [dx * sl, 1, dz * sl], r() < 0.85 ? 0 : 0.5, 0.35);
+  }
+  // Coronilla: ramitas cruzadas que cierran la cúpula por arriba.
+  for (let j = 0; j < 7; j++) { const a = j * 0.897 + r() * 0.3, dx = Math.cos(a), dz = Math.sin(a), h = 0.74 + 0.10 * r(), o = 0.10 * (r() - 0.5); branch([[[-dx * 0.34, h - 0.16, -dz * 0.34 + o], 0.10, 0.15, 0.8], [[o, h + 0.05, 0], 0.17, 0.55, 0.95], [[dx * 0.36, h - 0.14, dz * 0.36], 0.13, 1, 1]], [-dz, 0, dx], [0, 1, 0], 0, 0.3); }
+  for (let j = 0; j < 7; j++) { const a = j * 0.9, dx = Math.cos(a), dz = Math.sin(a); quad([0, 0.02, 0], [dx * 0.5, 0.34, dz * 0.5], 0.10, 0.24, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.35, [0.12, 0.9]); }
+  return geo();
+}
+
+/** Abeto por verticilos de ramas caídas. Altura unitaria ~1 (se escala por instancia). */
+function treeGeometry(seed, { whorls, per, radius, droop, top }) {
+  const r = rng(seed), { P, Nn, Uv, C, I, quad, branch, geo } = malla();
   for (let i = 0; i < whorls; i++) {
     const t = i / (whorls - 1), y = 0.09 + 0.86 * Math.pow(t, 0.92), R = radius * Math.pow(1 - t * 0.93, 0.86) * (0.86 + 0.28 * r());
     const n = Math.max(3, Math.round(per * (1 - t * 0.35))), a0 = r() * 6.28;
@@ -61,13 +89,7 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
     const a = (j / S) * 6.283; P.push(Math.cos(a) * w, y, Math.sin(a) * w); Nn.push(Math.cos(a), 0, Math.sin(a)); Uv.push(-1, 0); C.push(0.7);
   }
   for (let j = 0; j < S; j++) { const a = k + j, b = k + ((j + 1) % S); I.push(a, a + S, b, b, a + S, b + S); }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(Uv, 2));
-  g.setAttribute('aAo', new THREE.Float32BufferAttribute(C, 1));
-  g.setIndex(I);
-  return g;
+  return geo();
 }
 
 const HEIGHTS = [12.5, 10.5, 14.5];
@@ -111,6 +133,7 @@ export class Forest {
       { h: HEIGHTS[1], geo: treeGeometry(11, { whorls: 14, per: 9, radius: 0.265, droop: 0.55, top: 0.0 }) },
       { h: HEIGHTS[2], geo: treeGeometry(27, { whorls: 19, per: 7, radius: 0.175, droop: 0.8, top: 0.02 }) },
     ];
+    this.bush = bushGeometry(9);
     [this.tex, this.nor] = branchTextures();
     const sown = sowTrees(hf);
     this.cells = sown.cells; this.count = sown.count;
@@ -145,10 +168,10 @@ export class Forest {
     this.atlas = rt.texture;
   }
 
-  _near() {
-    const MAX = 900;
-    this.nearMat = mat({
-      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod: this.uLod, uHero: U.uHero }, side: THREE.DoubleSide, alphaToCoverage: true,
+  /** Material de rama y su sombra; uLod decide a qué distancia se retira. */
+  nearMaterials(uLod) {
+    const m = mat({
+      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod, uHero: U.uHero }, side: THREE.DoubleSide, alphaToCoverage: true,
       vs: /* glsl */ `
       in float aAo; in vec4 aP; in vec2 aR;
       uniform vec4 uLod;
@@ -180,7 +203,7 @@ export class Forest {
         if (g > fd) discard;
 #endif
         vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA;
-        if (vUv.x < -0.5) alb = vec3(0.075, 0.052, 0.038);
+        if (vUv.x < -0.5) alb = vec3(0.064, 0.050, 0.041);
         else {
           vec4 t = textureGrad(uBr, vUv, ux, uy);
           al = alphaFix(uBr, vUv, t.a, 1024.0);
@@ -214,11 +237,16 @@ export class Forest {
         outColor = finish(applyFog(c, vW), al);
       }`,
     });
-    this.nearShadow = mat({
+    const sh = mat({
       uniforms: { uBr: { value: this.tex } }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
       vs: 'in vec4 aP; in vec2 aR; out vec2 vUv; void main(){ float a = aR.x * 6.283, c = cos(a), s = sin(a); vec3 p = position * aP.w; p.xz = mat2(c, -s, s, c) * p.xz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(p + aP.xyz, 1.0); }',
       fs: 'uniform sampler2D uBr; in vec2 vUv; void main(){ if (vUv.x > -0.5 && texture(uBr, vUv).a < 0.4) discard; outColor = vec4(1.0); }',
     });
+    return [m, sh];
+  }
+
+  _near() {
+    const MAX = 900; [this.nearMat, this.nearShadow] = this.nearMaterials(this.uLod);
     this.nearMesh = this.kinds.map((k) => {
       const g = new THREE.InstancedBufferGeometry();
       for (const a in k.geo.attributes) g.setAttribute(a, k.geo.attributes[a]);
@@ -240,14 +268,14 @@ export class Forest {
     base.setIndex([0, 1, 2, 2, 1, 3]);
     const vs = (shadow) => /* glsl */ `
       in vec4 aP; in vec2 aR;
-      uniform vec4 uLod;
+      uniform vec4 uLod; uniform float uDen;
       out vec2 vUv, vB; out float vD, vH, vT, vK, vE; out vec3 vN, vW, vF;${RELEVO}
       void main(){
         vec3 b = aP.xyz;
         vD = distance(b, uCam); vK = relevo(vD, aR.x, uLod);
         ${shadow ? 'vec3 f = uSunDir;' : 'vec3 f = uCam - b; if (vK <= 0.0 || vD > uLod.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }'}
         ${shadow ? 'const float gw = 1.0;' : `// Al fondo cada árbol encoge a su propia distancia: el bosque se aclara poco a poco sobre el pintado en el terreno.
-        float u = fract(aR.x * 37.7) * 0.8, gw = 1.0 - smoothstep(u, u + 0.2, (vD - uLod.z + uLod.w) / uLod.w); if (gw < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }`}
+        float u = fract(aR.x * 37.7) * 0.8, gw = 1.0 - smoothstep(u, u + 0.2, (vD - uLod.z + uLod.w) / uLod.w); gw *= smoothstep(0.0, 0.05, 1.05 * mix(1.0, uDen, smoothstep(130.0, 420.0, vD)) - fract(aR.x * 91.7)); if (gw < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }`}
         vec3 h = normalize(vec3(f.x, 0.0, f.z) + 1e-5);
         vec3 r = vec3(h.z, 0.0, -h.x);
         // Se inclina un poco hacia la cámara para no desaparecer visto desde arriba.
@@ -261,7 +289,7 @@ export class Forest {
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`;
     this.farMat = mat({
-      uniforms: { uAt: { value: this.atlas }, uLod: this.uLod }, alphaToCoverage: true,
+      uniforms: { uAt: { value: this.atlas }, uLod: this.uLod, uDen: (this.uDen = { value: 1 }) }, alphaToCoverage: true,
       vs: vs(false),
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uAt; uniform vec4 uLod;
@@ -287,23 +315,20 @@ export class Forest {
       }`,
     });
     this.farShadow = mat({
-      uniforms: { uAt: { value: this.atlas }, uLod: this.uLod }, colorWrite: false, side: THREE.DoubleSide, defines: { SHADOWS: 0 },
+      uniforms: { uAt: { value: this.atlas }, uLod: this.uLod, uDen: this.uDen }, colorWrite: false, side: THREE.DoubleSide, defines: { SHADOWS: 0 },
       vs: vs(true), fs: 'uniform sampler2D uAt; in vec2 vUv, vB; void main(){ if (texture(uAt, vUv).a < 0.4 || vB.y < 0.15 * vB.x * vB.x - 0.02) discard; outColor = vec4(1.0); }',
     });
     this.chunks = [];
-    const r = rng(5);
     this.cells.forEach((l, c) => {
       const n = l.length / 6;
       if (!n) return;
       const P = new Float32Array(n * 4), R = new Float32Array(n * 2), g = new THREE.InstancedBufferGeometry();
       let lo = 1e9, hi = -1e9;
-      const ord = Array.from({ length: n }, (_, i) => i);
-      for (let i = n - 1; i > 1; i--) { const j = 1 + ((r() * i) | 0); [ord[i], ord[j]] = [ord[j], ord[i]]; } // barajado (menos el primero): permite recortar densidad
-      ord.forEach((o, i) => {
+      for (let i = 0, o = 0; i < n; i++, o++) {
         P[i * 4] = l[o * 6]; P[i * 4 + 1] = l[o * 6 + 1]; P[i * 4 + 2] = l[o * 6 + 2]; P[i * 4 + 3] = l[o * 6 + 3];
         R[i * 2] = l[o * 6 + 5]; R[i * 2 + 1] = l[o * 6 + 4];
         lo = Math.min(lo, l[o * 6 + 1]); hi = Math.max(hi, l[o * 6 + 1] + l[o * 6 + 3]);
-      });
+      }
       g.setAttribute('position', base.attributes.position); g.setIndex(base.index);
       g.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(R, 2));
       g.instanceCount = n;
@@ -320,7 +345,7 @@ export class Forest {
     this.near = near; this.far = far; this.density = density;
     this.uLod.value.set(near, 14, far, Math.min(420, far * 0.3));
     U.uFocus.value.y = far - Math.min(420, far * 0.3); U.uFocus.value.z = far;
-    for (const c of this.chunks) c.m.geometry.instanceCount = Math.ceil(c.n * density);
+    this.uDen.value = density; // en los niveles modestos solo clarea lo lejano: cerca están todos, que contra ellos se choca
     this.moved.set(1e9, 0, 0);
   }
 
