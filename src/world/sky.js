@@ -11,7 +11,7 @@ export class Sky {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.material = mat({
-      uniforms: { uInv: this.uInv, uCloud: this.uCloud, uSunReal: this.uSunReal, uAurora: this.uAurora, uDome0: clouds.uDome0, uDome1: clouds.uDome1, uDomeK: clouds.uDomeK },
+      uniforms: { uInv: this.uInv, uCloud: this.uCloud, uSunReal: this.uSunReal, uAurora: this.uAurora, uDome0: clouds.uDome0, uDome1: clouds.uDome1, uDomeK: clouds.uDomeK, uCielo: clouds.uWind },
       depthWrite: false,
       vs: /* glsl */ `
       uniform mat4 uInv;
@@ -24,7 +24,23 @@ export class Sky {
       fs: /* glsl */ `
       uniform float uCloud, uAurora, uDomeK; uniform sampler2D uDome0, uDome1;
       uniform vec3 uSunReal;
+      uniform vec2 uCielo;
       in vec3 vD;
+      vec4 dome(sampler2D t, vec2 uv){
+      #if HQ
+        vec2 r = vec2(textureSize(t, 0)), p = uv * r - 0.5, f = fract(p), a = floor(p) + 0.5; // B-spline con cuatro lecturas: se lleva el punteado de la marcha
+        vec2 f2 = f * f, f3 = f2 * f, w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3, h0 = (a - 1.0 + w1 / g0) / r, h1 = (a + 1.0 + w3 / g1) / r;
+        return (textureLod(t, h0, 0.0) * g0.x + textureLod(t, vec2(h1.x, h0.y), 0.0) * g1.x) * g0.y + (textureLod(t, vec2(h0.x, h1.y), 0.0) * g0.x + textureLod(t, h1, 0.0) * g1.x) * g1.y;
+      #else
+        return textureLod(t, uv, 0.0);
+      #endif
+      }
+      // Cirros: velo alto y deshilachado. x = opacidad, y = lejanía
+      vec2 cirrus(vec3 d){
+        const float R = 6.371e6; float y = d.y, tc = R * (-y + sqrt(y * y + 14000.0 / R)); vec2 q = d.xz * tc / 52000.0 + uCielo * 0.7, wv = vec2(textureLod(uNoiseT, q * 0.9, 0.0).g, textureLod(uNoiseT, q * 0.9 + 0.4, 0.0).r) - 0.5;
+        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.05); float s1 = textureLod(uNoiseT, q * vec2(0.9, 2.0), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.3, 6.0) + wv * 0.07, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(2.2, 19.0) + wv * 0.10, 0.0).b, s4 = textureLod(uNoiseT, q * vec2(5.1, 47.0) + wv * 0.22, 0.0).a;
+        return vec2(smoothstep(0.50, 0.95, s1 * 0.60 + s2 * 0.30 + s3 * 0.16) * 0.55 * (0.42 + 0.72 * s3 + 0.26 * s4) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
+      }
       void main(){
         vec3 d = normalize(vD);
         vec3 c = skyBase(d);
@@ -33,10 +49,12 @@ export class Sky {
         vec4 k = vec4(0.0); float fade = smoothstep(0.0005, 0.035, d.y);
         if (d.y > 0.0005) {
           vec2 q = d.xz / (d.y + 0.22), uv = vec2(atan(d.x, d.z) / 6.2831853 + 0.5, sqrt(d.y));
-          // Borde deshilachado por debajo de la resolución de la cúpula
-          vec2 f = textureLod(uNoiseT, q * 3.7 + uTime * 0.0004, 0.0).ba - 0.5, g = textureLod(uNoiseT, q * 9.1 - uTime * 0.0006, 0.0).gb - 0.5; f.x = f.y * 0.6 + g.x * 0.4;
-          uv += (f * 0.0011 + g * 0.0007) * vec2(1.0 / max(0.35, sqrt(1.0 - d.y * d.y)), 1.8);
-          k = mix(textureLod(uDome0, uv, 0.0), textureLod(uDome1, uv, 0.0), uDomeK) * fade;
+          // Borde con bultos por debajo de la resolución de la cúpula
+          vec4 n1 = texture(uNoiseT, q * 0.83 + uTime * 0.0002), n2 = texture(uNoiseT, q * 2.6 - uTime * 0.0003); vec2 f = n1.ba - 0.5, g = n2.gb - 0.5; f.x = f.y * 0.6 + g.x * 0.4;
+          uv += (f * 0.0016 + g * 0.0009) * vec2(1.0 / max(0.35, sqrt(1.0 - d.y * d.y)), 1.8);
+          k = mix(dome(uDome0, uv), dome(uDome1, uv), uDomeK);
+          if (k.a > 0.001) { float er = 0.06 + 0.60 * abs(n1.g - 0.5) + 0.50 * abs(n2.r - 0.5), a = smoothstep(er, er + 0.62, k.a); k.rg *= a / k.a; k.a = a; }
+          vec2 ci = cirrus(d) * vec2(1.0 - k.a, 1.0); float A = k.a + ci.x; k.b = (k.b * k.a + ci.y * ci.x) / max(A, 1e-3); k.r += ci.x * 0.80; k.g += ci.x * 0.55; k.a = A; k *= fade;
         }
         float clr = (1.0 - k.a) * (1.0 - k.a);
         // Estrellas y vía láctea

@@ -3,10 +3,10 @@ import { setDefines, U } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
 
 export const TIERS = {
-  baja: { name: 'Baja', dpr: 1, min: 0.55, msaa: 0, r0: 70, fine: 0, near: 42, far: 1250, matas: [26, 0.6], trees: 0.55, shadow: 1024, casc: 1, parts: 0.4, snow: 1100, trail: 1024, hq: 0, crowd: 0.4, amb: 5, rays: false, cloud: [896, 224, 40] },
-  media: { name: 'Media', dpr: 1.25, min: 0.6, msaa: 2, r0: 84, fine: 1, near: 60, far: 1750, matas: [38, 0.85], trees: 0.8, shadow: 1536, casc: 2, parts: 0.7, snow: 2400, trail: 1536, hq: 1, crowd: 0.7, amb: 8, rays: true, cloud: [1536, 384, 64] },
-  alta: { name: 'Alta', dpr: 1.5, min: 0.7, msaa: 4, r0: 112, fine: 2, near: 85, far: 2300, matas: [48, 1], trees: 1, shadow: 2048, casc: 2, parts: 1, snow: 4200, trail: 2048, hq: 1, crowd: 1, amb: 11, rays: true, cloud: [2048, 512, 88] },
-  ultra: { name: 'Ultra', dpr: 2, min: 0.8, msaa: 4, r0: 150, fine: 3, near: 120, far: 3000, matas: [62, 1], trees: 1, shadow: 3072, casc: 2, parts: 1.35, snow: 6000, trail: 2048, hq: 1, crowd: 1, amb: 14, rays: true, cloud: [3072, 640, 110] },
+  baja: { name: 'Baja', dpr: 1, min: 0.55, msaa: 0, r0: 70, fine: 0, near: 42, far: 1250, matas: [26, 0.6], trees: 0.55, shadow: 1024, casc: 1, parts: 0.4, snow: 1100, trail: 1024, hq: 0, crowd: 0.4, amb: 5, rays: false, cloud: [1024, 256, 40] },
+  media: { name: 'Media', dpr: 1.25, min: 0.6, msaa: 2, r0: 84, fine: 1, near: 60, far: 1750, matas: [38, 0.85], trees: 0.8, shadow: 1536, casc: 2, parts: 0.7, snow: 2400, trail: 1536, hq: 1, crowd: 0.7, amb: 8, rays: true, cloud: [1792, 448, 60] },
+  alta: { name: 'Alta', dpr: 1.5, min: 0.7, msaa: 4, r0: 112, fine: 2, near: 85, far: 2300, matas: [48, 1], trees: 1, shadow: 2048, casc: 2, parts: 1, snow: 4200, trail: 2048, hq: 1, crowd: 1, amb: 11, rays: true, cloud: [2560, 640, 80] },
+  ultra: { name: 'Ultra', dpr: 2, min: 0.8, msaa: 4, r0: 150, fine: 3, near: 120, far: 3000, matas: [62, 1], trees: 1, shadow: 3072, casc: 2, parts: 1.35, snow: 6000, trail: 2048, hq: 1, crowd: 1, amb: 14, rays: true, cloud: [3584, 896, 100] },
 };
 const ORDER = ['baja', 'media', 'alta', 'ultra'];
 
