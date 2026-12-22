@@ -1,6 +1,7 @@
 // Bosque de abetos nevados: malla de ramas cerca del jugador, siluetas orientadas a media distancia.
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
+import { Copias } from '../gfx/vista.js';
 import { rng, hash2, clamp, lerp } from '../core/util.js';
 import { HALF, SIZE } from './height.js';
 import { branchTextures } from './ramas.js';
@@ -253,20 +254,8 @@ export class Forest {
   }
 
   _near() {
-    const MAX = 900; [this.nearMat, this.nearShadow] = this.nearMaterials(this.uLod);
-    this.nearMesh = this.kinds.map((k) => {
-      const g = new THREE.InstancedBufferGeometry();
-      for (const a in k.geo.attributes) g.setAttribute(a, k.geo.attributes[a]);
-      g.setIndex(k.geo.index);
-      g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(THREE.DynamicDrawUsage));
-      g.setAttribute('aR', new THREE.InstancedBufferAttribute(new Float32Array(MAX * 2), 2).setUsage(THREE.DynamicDrawUsage));
-      g.instanceCount = 0;
-      const m = new THREE.Mesh(g, this.nearMat), s = new THREE.Mesh(g, this.nearShadow);
-      m.frustumCulled = s.frustumCulled = false; s.layers.set(SHADOW_NEAR); m.renderOrder = 2;
-      this.group.add(m, s);
-      return m;
-    });
-    this.maxNear = MAX;
+    [this.nearMat, this.nearShadow] = this.nearMaterials(this.uLod);
+    this.cerca = this.kinds.map((k) => { const c = new Copias(k.geo, this.nearMat, this.nearShadow, 900, SHADOW_NEAR); this.group.add(...c.mallas); return c; });
   }
 
   _far() {
@@ -362,25 +351,17 @@ export class Forest {
       c.m.visible = d < this.far + 190;
       c.s.visible = d < 480;
     }
-    if (Math.hypot(this.moved.x - cam.x, this.moved.z - cam.z) < 5 && Math.abs(this.moved.y - cam.y) < 12) return;
+    if (Math.hypot(this.moved.x - cam.x, this.moved.z - cam.z) < 5 && Math.abs(this.moved.y - cam.y) < 12) { for (const c of this.cerca) c.corta(); return; }
     this.moved.copy(cam);
     // De delante a atrás: lo tapado se descarta antes de sombrearlo.
-    const R = this.near + 7, n = [0, 0, 0], V = this.vis || (this.vis = []); let q = 0;
+    const R = this.near + 7, V = this.vis || (this.vis = []); let q = 0;
     this._cells(cam.x, cam.z, R, (l) => {
       for (let i = 0; i < l.length; i += 6) { const dx = l[i] - cam.x, dy = l[i + 1] - cam.y, dz = l[i + 2] - cam.z, d = dx * dx + dy * dy + dz * dz; if (d > R * R) continue; const o = V[q] || (V[q] = { d: 0, l: null, i: 0 }); o.d = d; o.l = l; o.i = i; q++; }
     });
     V.length = q; V.sort((a, b) => a.d - b.d);
-    for (const { l, i } of V) {
-      const k = l[i + 4], a = this.nearMesh[k].geometry.attributes, e = n[k]; if (e >= this.maxNear) continue;
-      a.aP.array[e * 4] = l[i]; a.aP.array[e * 4 + 1] = l[i + 1]; a.aP.array[e * 4 + 2] = l[i + 2]; a.aP.array[e * 4 + 3] = l[i + 3];
-      a.aR.array[e * 2] = l[i + 5]; a.aR.array[e * 2 + 1] = l[i + 5]; n[k]++;
-    }
-    this.nearMesh.forEach((m, k) => {
-      const a = m.geometry.attributes;
-      m.geometry.instanceCount = n[k]; m.visible = n[k] > 0;
-      a.aP.clearUpdateRanges(); a.aP.addUpdateRange(0, n[k] * 4); a.aP.needsUpdate = true;
-      a.aR.clearUpdateRanges(); a.aR.addUpdateRange(0, n[k] * 2); a.aR.needsUpdate = true;
-    });
+    for (const c of this.cerca) c.vacia();
+    for (const { l, i } of V) this.cerca[l[i + 4]].pon(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 5], l[i + 5]);
+    for (const c of this.cerca) c.corta();
   }
   _cells(x, z, R, fn) {
     const i0 = clamp(Math.floor((x - R + HALF) / CH), 0, NC - 1), i1 = clamp(Math.floor((x + R + HALF) / CH), 0, NC - 1);

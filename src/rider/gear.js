@@ -259,5 +259,7 @@ export function registerGear(R) {
   R.add('ski', ski(), { max: 120 }).add('ski1', ski(true), { max: 120 }).add('board1', board(true)).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('rienda', rienda()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
     .add('moto', moto()).add('motoBar', motoBar()).add('motoSki', motoSki(), { max: 120 }).add('jet', jet()).add('flame', flame(), { kind: 'glow', max: 120 })
     .add('para', canopy(8.6, 2.05, 5.6, 0.86, 34), { kind: 'cloth' }).add('speed', canopy(5.6, 1.75, 4.1, 0.72, 22), { kind: 'cloth' }).add('harness', harness());
+  // Versiones para media distancia y para lejos (y para las sombras). Las velas van siempre enteras: son grandes y sus costuras dependen de cada vértice.
+  R.niveles('ski', 'ski1', 0.09); R.niveles('board', 'board1', 0.10); R.niveles('sled', 0.03, 0.09); R.niveles('bike', 0.03, 0.09); R.niveles('fork', 0.03, 0.09); R.niveles('wheel', 0.04, 0.12); R.niveles('moto', 0.045, 0.11); R.niveles('motoSki', 'motoSki', 0.10); R.niveles('jet', 0.03, 0.09); R.niveles('harness', 0.04, 0.10);
 }
 void THREE;

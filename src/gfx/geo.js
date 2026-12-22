@@ -19,6 +19,31 @@ export function rockGeometry(seed, detail = 5, { cuts = 10, hard = 0.94, flat = 
   g.computeVertexNormals(); return g;
 }
 
+/** Versión de lejos de una malla: junta en uno los vértices que caen en la misma casilla (y la misma zona) y tira los triángulos que se quedan en nada. Con `caras`, además, no mezcla vértices de distinta orientación ni color. */
+export function mengua(g, celda, caras = false) {
+  const P = g.attributes.position.array, Z = g.attributes.aZ, N = caras && g.attributes.normal.array, C = caras && g.attributes.aCol.array, I = g.index.array, n = P.length / 3, casa = new Map(), de = new Int32Array(n), S = [], lo = [1e9, 1e9, 1e9];
+  for (let i = 0; i < P.length; i++) if (P[i] < lo[i % 3]) lo[i % 3] = P[i];
+  const tono = (c) => Math.min(3, Math.floor(Math.sqrt(Math.abs(c)) * 4)), lado = (v) => Math.round(v * 1.2) + 1;
+  for (let i = 0; i < n; i++) {
+    const o = i * 3; let k = (Math.round((P[o] - lo[0]) / celda) * 16384 + Math.round((P[o + 2] - lo[2]) / celda)) * 8192 + Math.round((P[o + 1] - lo[1]) / celda); k = k * 32 + (Z ? Math.round(Z.getX(i)) : caras ? lado(N[o]) * 9 + lado(N[o + 1]) * 3 + lado(N[o + 2]) : 0); if (caras) k = k * 64 + tono(C[o]) * 16 + tono(C[o + 1]) * 4 + tono(C[o + 2]);
+    let j = casa.get(k); if (j === undefined) { casa.set(k, (j = S.length)); S.push([0, 0, 0, 0, -1, 1e9]); }
+    de[i] = j; const s = S[j]; s[0] += P[o]; s[1] += P[o + 1]; s[2] += P[o + 2]; s[3]++;
+  }
+  for (let i = 0; i < n; i++) { const s = S[de[i]], d = Math.hypot(P[i * 3] - s[0] / s[3], P[i * 3 + 1] - s[1] / s[3], P[i * 3 + 2] - s[2] / s[3]); if (d < s[5]) { s[5] = d; s[4] = i; } } // se queda el más céntrico de cada casilla
+  const ix = [], ya = new Set(), M = S.length; for (let i = 0; i < I.length; i += 3) { let a = de[I[i]], b = de[I[i + 1]], c = de[I[i + 2]]; if (a === b || b === c || a === c) continue; while (a > b || a > c) [a, b, c] = [b, c, a]; const k = (a * M + b) * M + c; if (!ya.has(k)) { ya.add(k); ix.push(a, b, c); } }
+  const o = new THREE.BufferGeometry(); for (const k in g.attributes) { const q = g.attributes[k], w = q.itemSize, A = new q.array.constructor(S.length * w); for (let j = 0; j < S.length; j++) for (let e = 0; e < w; e++) A[j * w + e] = q.array[S[j][4] * w + e]; o.setAttribute(k, new THREE.BufferAttribute(A, w, q.normalized)); }
+  o.setIndex(ix); return o;
+}
+/** Parte una malla que abarca medio mapa en trozos por casillas; comparten los vértices y cada cámara dibuja solo los que ve. */
+export function trocea(g, lado) {
+  const P = g.attributes.position.array, I = g.index.array, m = new Map(), v = new THREE.Vector3();
+  for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, k = Math.floor((P[a] + P[b] + P[c]) / 3 / lado) * 65536 + Math.floor((P[a + 2] + P[b + 2] + P[c + 2]) / 3 / lado); let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(I[i], I[i + 1], I[i + 2]); }
+  return [...m.values()].map((l) => {
+    const o = new THREE.BufferGeometry(), b = new THREE.Box3(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(l);
+    for (const i of l) b.expandByPoint(v.fromArray(P, i * 3)); o.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); return o;
+  });
+}
+
 export class GeoB {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.q = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; this.k = 0; this.any = false; }
   /** Acabado de lo que se añada a partir de ahora (ver ACABADO). */

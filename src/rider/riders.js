@@ -1,6 +1,8 @@
 // Reparto de personajes en pantalla: jugador, rivales y paseantes comparten piel, prendas y material.
 import { THREE, U } from '../gfx/shared.js';
-import { clamp, smooth, lerp, damp, TAU } from '../core/util.js';
+import { mengua } from '../gfx/geo.js';
+import { vista } from '../gfx/vista.js';
+import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
 import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
@@ -8,7 +10,7 @@ import { Avatar } from './pose.js';
 import { OUTFITS } from './outfits.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const M = new THREE.Matrix4(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
+const M = new THREE.Matrix4(), dir = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
 const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
 
@@ -27,11 +29,11 @@ export class Riders {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
-    this.skins.add('b0', g0).add('b1', g1).add('fp', headless(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
+    this.skins.add('b0', g0).add('b1', g1).add('b2', mengua(g1, 0.085)).add('b3', mengua(g1, 0.17)).add('fp', headless(g0)).add('w', gw, { membrane: true });
     registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
-    this.near = 15; this.tick = 0; this.blobs = [];
+    this.near = 15; this.finos = 8; this.tope = 1e9; this.cerca = []; this.tick = 0; this.blobs = [];
   }
   add(rider, outfit = OUTFITS.valle) {
     if (!this.free.length) return null;
@@ -50,32 +52,44 @@ export class Riders {
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
     if (this.skins.has(id + '0')) return;
-    this.skins.add(id + '0', costumeGeometry(id, this.hq ? 0.024 : 0.03)); this.skins.add(id + '1', costumeGeometry(id, 0.05));
+    const g = costumeGeometry(id, 0.05); this.skins.add(id + '0', costumeGeometry(id, this.hq ? 0.024 : 0.03)).add(id + '1', g).add(id + '2', mengua(g, 0.085)).add(id + '3', mengua(g, 0.17));
   }
   remove(s) { const i = this.slots.indexOf(s); if (i >= 0) { this.slots.splice(i, 1); this.free.push(s.id); s.r.joints = null; } }
 
-  update(dt, t, cam) {
-    const S = this.skins, R = this.rig; S.begin(); R.begin(); this.tick++;
-    cam.getWorldDirection(c);
+  /** ph: alto de la imagen en píxeles; decide a partir de qué distancia se nota menos detalle. */
+  update(dt, t, cam, ph) {
+    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), C = this.cerca; S.begin(); R.begin(); this.tick++; C.length = 0;
+    cam.getWorldDirection(dir);
     for (const s of this.slots) {
       if (s.hide) continue;
       const r = s.r, av = s.av;
-      a.copy(r.p).sub(cam.position); const d = (s.dist = a.length()), front = a.dot(c);
+      a.copy(r.p).sub(cam.position); const d = (s.dist = a.length()), front = a.dot(dir);
       s.seen = s.fp || (d < 1500 && front > -12); // en primera persona la cámara va en su cabeza: siempre se anima
       if (!s.seen) { s.acc += dt; continue; }
-      // De lejos basta con animar en fotogramas alternos.
-      const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
+      // Qué se dibuja: él, si asoma por el cuadro, y su sombra, si puede alcanzarlo.
+      const vela = r.S.canopy, ra = vela ? 10 : 2.4, y = r.p.y + (vela ? 4 : 1), x = r.p.x, z = r.p.z, so = s.fp || vista.ve(x, y, z, ra + largo); s.ve = s.fp || vista.ve(x, y, z, ra); s.s1 = so && vista.sombrea(0, x, y, z, ra); s.s2 = so && vista.sombrea(1, x, y, z, ra);
+      if (!so && d > 170) { s.acc += dt; continue; }
+      // De lejos basta con animar en fotogramas alternos; fuera de cuadro, lo justo para que siga dejando huella.
+      const every = d > 260 || !so ? 4 : d > 90 ? 2 : 1; s.acc += dt; const toca = every === 1 || (this.tick + s.id) % every === 0 || !s.drawn; if (!so && !toca) continue;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
-      if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
+      if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.solid ? 0 : 1);
-      const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
-      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
-      if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
+      // Nivel de detalle por tamaño en pantalla, con un margen para que no baile en la frontera.
+      const D = d * zoom, cerca = Math.min(this.near, this.tope), hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && D < this.near) C.push(D);
+      let lo = 0; while (lo < 3 && D > (lo === 0 ? cerca : lo === 1 ? 34 * esc : 90 * esc) * (s.lo > lo ? 0.93 : 1)) lo++; s.lo = lo;
+      if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
+      const ala = (r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash';
+      for (let q = 0; q < 3; q++) {
+        if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3; // a las sombras les basta con menos detalle
+        S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
+        if (q === 0 && s.fp) continue; if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
+      }
       this._gear(s, t, dt); r.p.y = y0;
-      this._blob(s, d);
+      if (so) this._blob(s, d);
     }
+    if (C.length > this.finos) { C.sort((a, b) => a - b); this.tope = C[this.finos - 1] + 0.01; } else this.tope = 1e9; // en un pelotón solo los primeros llevan todo el detalle
     for (let i = 0; i < 4; i++) { const b = this.blobs[i], u = U.uBlob.value[i]; if (b) u.set(b[1], b[2], b[3], b[4]); else u.w = 0; }
     this.blobs.length = 0;
     S.end(); R.end();
@@ -90,7 +104,10 @@ export class Riders {
     if (d > 80 || s.fp) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
     const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
-  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl, s.solid ? 0 : 1); }
+  _put(key, pos, rot, s, scale = one) {
+    if (!s.ve && !s.s1 && !s.s2) return; const R = this.rig, n = R.niv.get(key); M.compose(pos, rot, scale);
+    if (s.ve) R.push(n ? n[Math.min(2, s.lo)] : key, M, s.o.g1, s.o.g2, s.agl, s.solid ? 0 : 1); if (s.s1) R.sombra(n ? n[s.lo ? 2 : 1] : key, M, 1); if (s.s2 && key !== 'pole') R.sombra(n ? n[2] : key, M, 2); // en la sombra amplia un bastón no llega a un texel
+  }
 
   _gear(s, t, dt) {
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
@@ -99,9 +116,9 @@ export class Riders {
       for (const [k, i] of [[0, 12], [1, 15]]) {
         q.copy(av.q[i]);
         if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
-        foot(i, p); s.trail[k].copy(p); this._put(s.dist > this.near ? 'ski1' : 'ski', p, q, s);
+        foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s);
       }
-      if (sp === 'ski') for (const [i, sd] of [[6, 1], [9, -1]]) {
+      if (sp === 'ski' && s.lo < 3) for (const [i, sd] of [[6, 1], [9, -1]]) {
         p.set(GRIP.x * sd, GRIP.y, GRIP.z).applyQuaternion(av.q[i]).add(av.p[i]);
         if (crash) q.copy(av.q[i]); else {
           a.copy(sd > 0 ? av.P.pdL : av.P.pdR).normalize().applyQuaternion(R);
@@ -116,7 +133,7 @@ export class Riders {
       if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
         a.sub(b).normalize(); c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
       }
-      s.trail[0].copy(p); s.trail[1].copy(p); this._put(s.dist > this.near ? 'board1' : 'board', p, q, s);
+      s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s);
     } else if (sp === 'sled' || sp === 'bike' || sp === 'moto') {
       // El vehículo cuelga del marco raíz; tras una caída sigue su propio camino pegado al suelo.
       if (crash) {

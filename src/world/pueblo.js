@@ -1,6 +1,6 @@
 // Valdenieve: casas de montaña, iglesia, mercadillo, calles despejadas, cordones de nieve y todo lo que hay por el suelo.
 import { THREE, mat, LIT } from '../gfx/shared.js';
-import { GeoB, rgb, ACABADO as K } from '../gfx/geo.js';
+import { GeoB, rgb, mengua, ACABADO as K } from '../gfx/geo.js';
 import { rng, lerp, TAU, Track } from '../core/util.js';
 import { label, signMat } from './course.js';
 import { ABETO_PLAZA } from './forest.js';
@@ -184,7 +184,7 @@ export function pueblo(P) {
     for (let k0 = 0, T = 56; k0 < n; k0 += T) { const m = Math.min(T, n - k0), c = col[k0 + (m >> 1)]; B(c[0], c[1]).mat(K.NIEVE).grid(m, 6, (u, v) => { const f = k0 + u * m, i = Math.min(n - 1, Math.floor(f)), w = f - i, A = col[i], B = col[i + 1], x0 = lerp(A[0], B[0], w), z0 = lerp(A[1], B[1], w), e = (v - 0.42) * 2.3, x = x0 + lerp(A[2], B[2], w) * e, z = z0 + lerp(A[3], B[3], w) * e, h = lerp(A[4], B[4], w), pr = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.8))), 0.8); return [x, hf.at(x, z) - 0.08 - 0.22 * Math.pow(Math.abs(v * 2 - 1), 3) + h * pr * (1 + 0.15 * Math.sin(f * 2.1 + v * 7)) + Math.min(0.08, h) * 0.6, z]; }, C.nieve, { flat: (u, v) => smooth(0.55, 0.95, Math.abs(v * 2 - 1)) }).mat(0); } } });
   // Arco de bienvenida
   if (DOM) { const R = roads[0]; for (const [s, txt] of [[22, 'VALDENIEVE'], [R.length - 30, 'BUEN VIAJE']]) { R.at(s, q); const y = hf.at(q.x, q.z), a = Math.atan2(q.dx, q.dz) + (s < 100 ? Math.PI : 0), b = B(q.x, q.z); b.push(q.x, y, q.z, a); for (const sd of [-1, 1]) { b.mat(K.PIEDRA).box(0.9, 1.5, 0.9, sd * 5.2, 0.4, 0, C.piedra).mat(0); b.box(0.36, 5.4, 0.36, sd * 5.2, 2.7, 0, C.oscura); b.bar([sd * 5.2, 3.7, 0], [sd * 3.8, 5.1, 0], 0.11, C.oscura, 6); } b.box(11.6, 0.34, 0.4, 0, 5.3, 0, C.oscura); b.mat(K.TABLA).box(6.6, 1.05, 0.12, 0, 4.45, 0, C.roble).mat(0); cojin(b, 11.4, 0.3, 0.46, 0, 5.46, 0, 0, 8); b.pop(); const g = new THREE.PlaneGeometry(6.2, 0.86), m = signMat(label(txt, { w: 1024, h: 142, bg: '#4a2d1a', fg: '#ffe9c4', k: 0.74 })); for (const f of [0, Math.PI]) { const o = P._add(g, m, false); o.position.set(q.x + Math.sin(a + f) * 0.08, y + 4.45, q.z + Math.cos(a + f) * 0.08); o.rotation.y = a + f; } } }
-  P.pueblo = capas.flatMap((c) => [...c.m.values()].map((n) => { const o = P._add(n.g.build(), P.solid, !!c.sombra); Object.assign(o.userData, { x: n.x, z: n.z, lejos: c.lejos, baja: c.baja }); return o; }));
+  P.pueblo = capas.flatMap((c) => [...c.m.values()].map((n) => { const g = n.g.build(), o = P._fija(g, P.solid, { sombra: !!c.sombra }); Object.assign(o.userData, { x: n.x, z: n.z, lejos: c.lejos, baja: c.baja }); if (c.lejos > 1e6) o.userData.g = [g, mengua(g, 0.5, true)]; return o; }));
   P.group.add(calzada(hf, roads));
 }
 
