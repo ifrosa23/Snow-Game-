@@ -111,7 +111,7 @@ export function makeTextures(detail, crag, sierra = null) {
     for (let i = 0; i < V.length; i++) V[i] = 0.45 + (H[i] - me) * e + G[i] * 0.26;
     out.snow = tex(pack(N, H, V, X, 6.0), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }
-  out.rock = tex(roca(512, n1, n2), 512, 512, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
+  { const d = roca(512, n1, n2), a = (out.relieve = new Uint8Array(512 * 512)); for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]; out.rock = tex(d, 512, 512, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 }); }
   // Ruido general: 4 canales de fbm a distinta escala.
   {
     const N = 256, d = new Uint8Array(N * N * 4);

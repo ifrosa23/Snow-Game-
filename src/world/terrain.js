@@ -1,7 +1,7 @@
 // Terreno: LOD continuo por cuadrantes (CDLOD) con la altura leída en la GPU y sombreado de nieve, roca y hielo.
 import { THREE, U, mat, ALUD_GLSL } from '../gfx/shared.js';
 import { FAR_H } from '../gfx/textures.js';
-import { N, SIZE, HALF, CELL, CRAG, slopeTexels } from './height.js';
+import { N, SIZE, HALF, CELL, CRAG, SAL, slopeTexels } from './height.js';
 
 export const HEIGHT_GLSL = /* glsl */ `
 #ifndef ALT_T
@@ -41,13 +41,30 @@ vec2 detH(vec2 xz){
 // Altura (m) que añade la huella: surco menos cordón; dentro del surco no hay cordón.
 const TRAIL_H = 'float trailH(vec2 uv){ vec2 c = textureLod(uTrail0, uv, 0.0).rg; return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }\n';
 
+const f1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+/** Relieve de las paredes. La piedra sobresale en la dirección de la pared (no en vertical) y sus estratos van tumbados como los de la montaña.
+ *  La malla, el sombreado y la física (HeightField.saliente) hacen la misma lectura. */
+const PARED_GLSL = /* glsl */ `
+vec3 estrato(vec3 p){ p.y += 0.13 * p.x - 0.08 * p.z; return p; }
+vec3 caraW(vec3 n){ vec3 w = pow(abs(n), vec3(5.0)); return w / (w.x + w.y + w.z); }
+float muroK(float sl, float roca){ return smoothstep(${f1(SAL.s0)}, ${f1(SAL.s1)}, sl) * smoothstep(0.25, 0.70, roca); }
+// Metros que sobresale: p ya inclinado, w = peso de cada cara, k = cuánto queda de cada escala, l = nivel de la textura.
+float saliente(vec3 p, vec3 w, vec2 k, vec2 l){
+  float h = 0.0; vec3 q = vec3(p.x, p.y * 0.8, p.z) * ${f1(SAL.e3)} + ${f1(31 * SAL.e3)}, r = p * ${f1(SAL.e2)};
+  if (k.x > 0.0) h += k.x * ${f1(SAL.a3)} * ((w.x > 0.012 ? textureLod(uRockT, q.zy, l.x).a : 0.5) * w.x + (w.y > 0.012 ? textureLod(uRockT, q.zx, l.x).a : 0.5) * w.y + (w.z > 0.012 ? textureLod(uRockT, q.xy, l.x).a : 0.5) * w.z - 0.5);
+  if (k.y > 0.0) h += k.y * ${f1(SAL.a2)} * ((w.x > 0.012 ? textureLod(uRockT, r.zy, l.y).a : 0.5) * w.x + (w.y > 0.012 ? textureLod(uRockT, r.xz, l.y).a : 0.5) * w.y + (w.z > 0.012 ? textureLod(uRockT, r.xy, l.y).a : 0.5) * w.z - 0.5);
+  return h;
+}
+`;
+
 /** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
-export const GROUND_GLSL = TRAIL_H + /* glsl */ `
+export const GROUND_GLSL = TRAIL_H + PARED_GLSL + /* glsl */ `
 #ifndef ALT_T
 #define ALT_T
 uniform highp sampler2D uHeightT;
 #endif
 float altT(vec2 xz){ vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(f); f -= vec2(i); return mix(mix(texelFetch(uHeightT, i, 0).r, texelFetch(uHeightT, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uHeightT, i + ivec2(0, 1), 0).r, texelFetch(uHeightT, i + ivec2(1, 1), 0).r, f.x), f.y); }
+vec3 gRel = vec3(0.0); // de lo que se ve a la pared lisa de la que sobresale
 float gFar = 0.0; // 1 = sierra exterior: allí el detalle inventado sobra
 float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
 uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuerza
@@ -125,18 +142,27 @@ vec4 grieta(vec2 p){
 vec4 nieve(vec2 p, float k, vec2 gx, vec2 gy){ float l = k * 9.0, i = floor(l), q = smoothstep(0.30, 0.70, l - i); vec2 w = vec2(3.0, 7.0); vec4 a = q < 1.0 ? textureGrad(uSnowT, p + sin(w * i), gx, gy) : vec4(0.0); return q > 0.0 ? mix(a, textureGrad(uSnowT, p + sin(w * (i + 1.0)), gx, gy), q) : a; }
 // Lo mismo con el ruido en las dos caras de una pared.
 float pared(vec3 p, vec2 q, vec2 o, vec2 o2, vec2 e, vec3 dx, vec3 dy){ return (q.x > 0.012 ? textureGrad(uNoiseT, p.zy * e + o, dx.zy * e, dy.zy * e).r : 0.5) * q.x + (q.y > 0.012 ? textureGrad(uNoiseT, p.xy * e + o2, dx.xy * e, dy.xy * e).r : 0.5) * q.y; }
-// Corteza de roca triplanar.
-vec4 rockTri(vec3 p, vec3 w, vec3 dx, vec3 dy, float s){
+// Corteza de roca triplanar. g = hacia dónde sube la piedra, en ejes del mundo.
+vec4 rockTri(vec3 p, vec3 w, vec3 dx, vec3 dy, float s, out vec3 g){
   vec4 a = vec4(0.5), b = a, c = a; // la cara que apenas cuenta se queda en el valor medio, sin leerla
   if (w.x > 0.012) a = textureGrad(uRockT, p.zy * s, dx.zy * s, dy.zy * s);
   if (w.y > 0.012) b = textureGrad(uRockT, p.xz * s, dx.xz * s, dy.xz * s);
   if (w.z > 0.012) c = textureGrad(uRockT, p.xy * s, dx.xy * s, dy.xy * s);
+  g = vec3(b.r * w.y + c.r * w.z, a.g * w.x + c.g * w.z, a.r * w.x + b.g * w.y) * 2.0 - vec3(w.y + w.z, w.x + w.z, w.x + w.y);
   return a * w.x + b * w.y + c * w.z;
 }
+#if HQ
+// Sombra que unos bloques de la pared echan sobre otros: se camina hacia el sol pegado a la piedra. h0 = lo que sobresale aquí.
+float sombraMuro(vec3 p, vec3 w, vec3 nb, float h0, vec2 l){
+  float nl = dot(uSunDir, nb); vec3 t = uSunDir - nb * nl; float tl = max(length(t), 1e-3), s = 1.0, q = HQ > 1 ? 0.7 : 1.3; t /= tl; nl /= tl; t.y += 0.13 * t.x - 0.08 * t.z;
+  for (int i = 0; i < (HQ > 1 ? 5 : 3); i++) { s = min(s, 1.0 - smoothstep(0.02 * q, 0.16 + 0.16 * q, saliente(p + t * q, w, vec2(1.0), l) - h0 - nl * q)); q *= 2.0; }
+  return s;
+}
+#endif
 vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float d = distance(wp, uCam);
   vec3 V = (uCam - wp) / d;
-  vec3 dx = dFdx(wp), dy = dFdy(wp);
+  vec3 dx = dFdx(wp), dy = dFdy(wp), pr = estrato(wp + gRel), rx = dFdx(pr), ry = dFdy(pr);
   float groom = max(m.g, groomExtra);
   vec3 nb = normalize(vec3(-S.x, 1.0, -S.y));
   vec4 nzA = texture(uNoiseT, wp.xz * 0.0031), nzB = texture(uNoiseT, wp.xz * 0.043);
@@ -176,9 +202,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float occ; vec4 tr = trail(wp.xz, occ);
   float band = 0.0;
   // Pisada de la máquina: surcos finos, cordón entre pasadas y zonas ya machacadas.
-  if (groom > 0.25 && groomExtra < 0.5 && d < 420.0) {
+  if (groom > 0.25 && groomExtra < 0.99 && d < 420.0) {
     vec2 g; float ok, pd = piste(wp.xz, g, ok), fw = length(vec2(dot(dx.xz, g), dot(dy.xz, g)));
-    ok *= smoothstep(0.35, 0.8, groom);
+    ok *= smoothstep(0.35, 0.8, groom) * (1.0 - groomExtra);
     float worn = smoothstep(0.40, 0.62, nzB.g * 0.45 + nzA.r * 0.55 + 0.10 * exp(-pd * pd / 70.0));
     float keep = ok * (1.0 - 0.85 * worn) * (1.0 - sat(tr.x * 1.6)) * (1.0 - sat(tr.w * 1.2));
     sl += g * cos(pd * 6.28318 / 0.12) * 0.40 * keep * (1.0 - smoothstep(0.16, 0.42, fw / 0.12));
@@ -203,28 +229,30 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve
   // A kilómetros la decisión roca o nieve se toma a escala de pared, no de repisa: caras enteras y corredores en vez de motas.
+  float muro = muroK(length(S), m.r) * (1.0 - gFar), sr = 1.0; vec3 nL = nb;
   float rock = 0.0, mr = m.r * (1.0 - groom), lf = smoothstep(450.0, 1900.0, d) * (1.0 - gFar); vec2 SL = S;
   if (lf > 0.0) { vec2 uvL = wp.xz / 8192.0 + 0.5; mr = mix(mr, sat(textureLod(uMaskT, uvL, 3.0).r * 1.15) * (1.0 - groom), lf); SL = mix(S, textureLod(uSlopeT, uvL, 3.0).rg, lf); }
   mr = sat(mr + wf * 0.42 * smoothstep(0.62, 1.05, stp + (nzA.b - 0.5) * 0.5) * (1.0 - groom));
   if (mr > 0.04) {
     // La cara de los bloques cambia la orientación de base.
-    vec2 cs = (t1.ba * 2.0 - 1.0) * 4.0 * mr * (1.0 - smoothstep(500.0, 1400.0, d));
+    vec2 cs = (t1.ba * 2.0 - 1.0) * 4.0 * mr * (1.0 - smoothstep(500.0, 1400.0, d)) * (1.0 - muro);
     vec3 nc = normalize(vec3(-S.x - cs.x, 1.0, -S.y - cs.y)), nl = lf > 0.0 ? normalize(vec3(-SL.x - cs.x, 1.0, -SL.y - cs.y)) : nc;
-    vec3 w = pow(abs(nb), vec3(5.0)); w /= w.x + w.y + w.z;
-    vec4 r2 = rockTri(wp, w, dx, dy, 0.027), r3 = rockTri(wp.zxy * vec3(1.0, 0.8, 1.0) + 31.0, w, dx.zxy, dy.zxy, 0.0071);
+    vec3 w = caraW(nb), g0 = vec3(0.0), g1 = g0, g2, g3, gf = g0; const vec3 E8 = vec3(1.0, 0.8, 1.0);
+    vec4 r2 = rockTri(pr, w, rx, ry, ${f1(SAL.e2)}, g2), r3 = rockTri(pr.zyx * E8 + 31.0, w.zyx, rx.zyx * E8, ry.zyx * E8, ${f1(SAL.e3)}, g3); g3 = g3.zyx * E8;
+    float sale = (r3.a - 0.5) * ${f1(SAL.a3)} + (r2.a - 0.5) * ${f1(SAL.a2)};
     float n1 = 1.0 - smoothstep(60.0, 260.0, d), n2 = 1.0 - smoothstep(250.0, 2400.0, d);
 #if HQ
     // De cerca: aristas menudas, fisuras y grano de la piedra.
-    float n0 = 1.0 - smoothstep(14.0, 55.0, d); vec3 w0 = pow(abs(mix(nb, nc, 0.85)), vec3(4.0)); w0 /= w0.x + w0.y + w0.z; vec4 r0 = n0 > 0.0 ? rockTri(wp * vec3(1.0, 1.25, 1.0) + 3.0, w0, dx, dy, 0.52) : vec4(0.5);
+    float n0 = 1.0 - smoothstep(14.0, 55.0, d); vec3 w0 = pow(abs(mix(nb, nc, 0.85)), vec3(4.0)); w0 /= w0.x + w0.y + w0.z; vec4 r0 = n0 > 0.0 ? rockTri(pr * vec3(1.0, 1.25, 1.0) + 3.0, w0, rx, ry, 0.52, g0) : vec4(0.5);
 #else
     float n0 = 1.0 - smoothstep(9.0, 34.0, d); vec3 w0 = w; vec4 r0 = vec4(0.5); // en baja, una sola lectura por la cara que manda
-    if (n0 > 0.0) { vec3 a = abs(nb); r0 = a.y > max(a.x, a.z) ? textureGrad(uRockT, wp.xz * 0.52, dx.xz * 0.52, dy.xz * 0.52) : a.x > a.z ? textureGrad(uRockT, wp.zy * 0.52, dx.zy * 0.52, dy.zy * 0.52) : textureGrad(uRockT, wp.xy * 0.52, dx.xy * 0.52, dy.xy * 0.52); }
+    if (n0 > 0.0) { vec3 a = abs(nb); if (a.y > max(a.x, a.z)) { r0 = textureGrad(uRockT, pr.xz * 0.52, rx.xz * 0.52, ry.xz * 0.52); g0.xz = r0.rg * 2.0 - 1.0; } else if (a.x > a.z) { r0 = textureGrad(uRockT, pr.zy * 0.52, rx.zy * 0.52, ry.zy * 0.52); g0.zy = r0.rg * 2.0 - 1.0; } else { r0 = textureGrad(uRockT, pr.xy * 0.52, rx.xy * 0.52, ry.xy * 0.52); g0.xy = r0.rg * 2.0 - 1.0; } }
 #endif
     float n00 = 1.0 - smoothstep(3.0, 14.0, d); vec4 rf0 = vec4(0.5);
 #if HQ
-    if (n00 > 0.0) { rf0 = rockTri(wp.zyx * vec3(1.0, 1.15, 1.0) + 11.0, w0.zyx, dx.zyx, dy.zyx, 1.9); rf0.rg = rf0.gr; } // el grano de la piedra al alcance de la mano
+    if (n00 > 0.0) { rf0 = rockTri(pr.zyx * vec3(1.0, 1.15, 1.0) + 11.0, w0.zyx, rx.zyx, ry.zyx, 1.9, gf); gf = gf.zyx; } // el grano de la piedra al alcance de la mano
 #endif
-    vec4 r1 = d < 260.0 ? rockTri(wp + 7.0, mix(w, w0, n0), dx, dy, 0.118) : vec4(0.5);
+    vec4 r1 = d < 260.0 ? rockTri(pr + 7.0, mix(w, w0, n0), rx, ry, 0.118, g1) : vec4(0.5);
     float hgt = 0.5 + (nzA.b - 0.5) * 0.7 * (1.0 - n2) + (r2.a - 0.5) * 0.55 * n2 + (r3.a - 0.5) * (0.25 + 0.40 * n2) + (r1.a - 0.5) * 0.24 * n1 + (r0.a - 0.5) * 0.30 * n0;
     // Vetas tumbadas y canales que bajan: agrupan nieve y piedra en trazos largos en vez de en motas.
     vec2 q = w.xz / max(w.x + w.z, 1e-3); q = q * q / dot(q, q);
@@ -234,37 +262,42 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     if (lf > 0.0) { vec2 wg = vec2(0.0046, 0.0011); float cl = pared(wp, q, vec2(bend * 0.5, 0.21), vec2(bend * 0.5, 0.73), wg, dx, dy); chute = mix(chute, 0.5 + (cl - 0.5) * 2.1 + (chute - 0.5) * 0.35, lf); ledge = mix(ledge, 0.5 + (ledge - 0.5) * 0.30, lf); }
     float wd = smoothstep(150.0, 2600.0, d), mid = smoothstep(60.0, 420.0, d); // de lejos los umbrales se ablandan para no motear
     hgt = mix(hgt, 0.5 + (hgt - 0.5) * 0.42, mid) + ((ledge - 0.5) * 0.42 - (chute - 0.5) * 0.34) * (1.0 - 0.6 * gFar);
-    float xr = mr * 1.05 + (hgt - 0.52) * 1.6 - 0.535, cq = 1.0 - smoothstep(20.0, 90.0, d), bw = mix(0.065 + 0.10 * wd, clamp(fwidth(xr) * 0.9, 0.018, 0.16), cq); // de cerca el borde es nítido, sin bajar del tamaño del píxel
+    float xr = mr * 1.05 + (hgt - 0.52) * 1.6 - 0.535 + 0.6 * muro, cq = 1.0 - smoothstep(20.0, 90.0, d), bw = mix(0.065 + 0.10 * wd, clamp(fwidth(xr) * 0.9, 0.018, 0.16), cq); // de cerca el borde es nítido, sin bajar del tamaño del píxel
     rock = smoothstep(-bw, bw, xr);
     float v = r3.b * 0.40 + r2.b * 0.42 + mix(0.45, r1.b, n1) * 0.42 + (r0.b - 0.47) * 0.50 * n0 + (rf0.b - 0.47) * 0.42 * n00;
     // Estratos horizontales, vetas ocres y chorretones oscuros de agua
-    float strat = texture(uNoiseT, vec2(wp.y * 0.0105 + nzA.r * 0.22 + r3.a * 0.05, 0.37)).g;
+    float strat = texture(uNoiseT, vec2(pr.y * 0.0105 + nzA.r * 0.22 + r3.a * 0.05, 0.37)).g;
     float run = texture(uNoiseT, vec2((wp.x + wp.z) * 0.031, wp.y * 0.0036)).g;
     vec3 rc = mix(mix(vec3(0.026, 0.027, 0.032), vec3(0.050, 0.049, 0.051), n0), vec3(0.235, 0.218, 0.205), sat(v * 1.75 - 0.36));
     rc = mix(rc, rc * vec3(1.34, 1.02, 0.72), smoothstep(0.50, 0.72, strat) * 0.75);
     rc = mix(rc, rc * vec3(0.74, 0.84, 0.98), smoothstep(0.50, 0.25, strat) * 0.65);
-    rc *= mix(1.0, 0.52, smoothstep(0.55, 0.74, run) * smoothstep(0.85, 0.45, nb.y));
+    rc *= mix(1.0, 0.70, smoothstep(0.55, 0.74, run) * smoothstep(0.85, 0.45, nb.y));
     // Líquenes: manchas pequeñas, amarillentas y negruzcas, que solo se aprecian de cerca.
     if (HQ > 0 && n0 > 0.0) { // corros pequeños, gris verdoso los más y anaranjado alguno
       vec2 lp = vec2(wp.x + wp.y * 0.61, wp.z - wp.y * 0.53); float li = texture(uNoiseT, lp * 0.87).g + (texture(uNoiseT, lp * 0.061).g - 0.5) * 0.55 + (r0.a - 0.5) * 0.30;
       rc = mix(rc, mix(vec3(0.225, 0.232, 0.180), vec3(0.260, 0.150, 0.048), smoothstep(0.58, 0.64, texture(uNoiseT, lp.yx * 0.19 + 0.4).r)), smoothstep(0.725, 0.785, li + (rf0.a - 0.5) * 0.20 * n00) * 0.44 * n0); rc *= 1.0 - 0.35 * smoothstep(0.34, 0.24, li) * n0;
     }
-    vec2 rs = (rf0.rg * 2.0 - 1.0) * 0.55 * n00 + (r0.rg * 2.0 - 1.0) * 0.85 * n0 + (r1.rg * 2.0 - 1.0) * (0.80 + 0.25 * n0) * n1 + (r2.rg * 2.0 - 1.0) * 1.0 * n2 + (r3.rg * 2.0 - 1.0) * 0.80 * (1.0 - 0.55 * gFar);
-    vec3 tx = normalize(cross(vec3(0.0, 0.0, 1.0), nc)), tz = cross(nc, tx);
-    vec3 nr = normalize(nc - tx * rs.x - tz * rs.y);
+    // Pendiente de la piedra (la de los bloques grandes es la que tiene de verdad la malla) y normal que resulta.
+    float k2 = mix(1.0, ${(SAL.a2 * SAL.e2 * 14.34).toFixed(3)}, muro), k3 = mix(0.80, ${(SAL.a3 * SAL.e3 * 14.34).toFixed(3)}, muro) * (1.0 - 0.55 * gFar);
+    vec3 G = gf * 0.55 * n00 + g0 * 0.85 * n0 + g1 * (0.80 + 0.25 * n0) * n1 + g2 * k2 * n2 + g3 * k3; G.xz += vec2(0.13, -0.08) * G.y;
+    vec3 nr = normalize(nc - G + nc * dot(G, nc)), gL = g3 * k3 + g2 * k2 * n2 * 0.6; nL = normalize(nb - gL + nb * dot(gL, nb));
     // Nieve en repisas y restos helados pegados a la pared.
-    vec2 ds = (r2.rg * 2.0 - 1.0) * 0.55 * n2 * (1.0 - 0.6 * mid) + (r3.rg * 2.0 - 1.0) * (0.35 + 0.45 * n2) * (1.0 - 0.6 * gFar) + (r1.rg * 2.0 - 1.0) * 0.30 * n1 + (r0.rg * 2.0 - 1.0) * 0.34 * n0;
-    float xd = normalize(nl - tx * ds.x - tz * ds.y).y + ((0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + (nzB.r - 0.5) * 0.16 * (1.0 - mid) - 0.69, bd = mix(0.05 + 0.05 * wd, clamp(fwidth(xd) * 0.9, 0.02, 0.18), cq), dust = smoothstep(-bd - 0.080 * wd, bd, xd);
+    vec3 ds = mix(g2 * 0.55 * n2 * (1.0 - 0.6 * mid) + g3 * (0.35 + 0.45 * n2) * (1.0 - 0.6 * gFar), g2 * k2 * n2 * (1.0 - 0.35 * mid) + g3 * k3, muro) + g1 * 0.30 * n1 + g0 * 0.34 * n0;
+    float xd = normalize(nl - ds + nl * dot(ds, nl)).y + ((0.5 - ledge) * 0.62 + (chute - 0.5) * 0.30) * (1.0 - 0.6 * gFar) + (nzB.r - 0.5) * 0.16 * (1.0 - mid) - mix(0.69, 0.79 + 0.05 * nb.z, muro), bd = mix(0.05 + 0.05 * wd, clamp(fwidth(xd) * 0.9, 0.02, 0.18), cq), dust = smoothstep(-bd - 0.080 * wd, bd, xd);
     rc = mix(rc, vec3(0.585, 0.605, 0.64), dust);
 #if HQ
     if (cq > 0.0) { // la nieve se acaba con un canto que coge luz por un lado y da sombra por el otro
-      float so, xs = xr - (r0.a - 0.5) * 0.36 * n0; vec2 e = canto(xs, (r2.rg * 2.0 - 1.0) * 0.60 * n2 + (r1.rg * 2.0 - 1.0) * 1.15 * n1, 0.30, 0.15, 0.075, so) * cq; n = normalize(n - tx * e.x - tz * e.y);
+      float so, xs = xr - (r0.a - 0.5) * 0.36 * n0; vec2 e = canto(xs, g2.xz * 0.60 * n2 + g1.xz * 1.15 * n1, 0.30, 0.15, 0.075, so) * cq; n = normalize(n - vec3(e.x, 0.0, e.y));
       tapa = mix(1.0, so, cq * rock); ao *= 1.0 - 0.40 * cq * rock * (1.0 - smoothstep(0.0, 0.14, xs));
     }
 #endif
     alb = mix(alb, rc, rock);
     n = normalize(mix(n, normalize(mix(nr, vec3(0.0, 1.0, 0.0), dust * 0.35)), rock));
     ao *= mix(1.0, clamp(0.42 + 0.85 * hgt + (r0.b - 0.47) * 1.15 * n0 + (r1.b - 0.47) * 0.55 * n1, 0.22, 1.35), rock * (1.0 - dust * 0.6) * (1.0 - 0.75 * wd));
+    ao *= mix(1.0, clamp(0.70 + 0.15 * sale + (r1.a - 0.5) * 0.5 * n1, 0.30, 1.25), rock * muro);
+#if HQ
+    if (muro > 0.02 && d < 700.0 && dot(uSunDir, nb) > -0.25) { float px = max(length(rx), length(ry)); sr = mix(1.0, sombraMuro(pr, w, nb, sale, log2(max(vec2(1.0), px / vec2(${(1 / SAL.e3 / 512).toFixed(3)}, ${(1 / SAL.e2 / 512).toFixed(3)})))), muro * (1.0 - smoothstep(420.0, 700.0, d))); }
+#endif
     glit *= 1.0 - rock * (1.0 - dust);
     spec = mix(spec, 0.03, rock);
     tr *= 1.0 - rock;
@@ -322,7 +355,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   if (sun > 0.001 && d < 420.0) sun *= castShadow(wp, nb);
   // Más allá de las sombras dibujadas, el suelo del bosque queda en la penumbra media que darían los árboles.
   if (m.b > 0.02) { float fz = smoothstep(260.0, 640.0, d) * (1.0 - far); sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
-  sun *= smoothstep(-0.08, 0.10, nbl) * tapa * (1.0 - copa);
+  sun *= smoothstep(-0.08, 0.10, mix(nbl, dot(nL, uSunDir), muro * rock)) * tapa * sr * (1.0 - copa);
   float dif = sat((ndl + 0.10) / 1.10);
   dif = mix(dif * mix(0.66, 1.0, dif), sat(ndl), rock);
   // Las paredes reciben de vuelta el sol que rebota en la nieve de enfrente: su sombra es gris y con detalle, no negra.
@@ -437,30 +470,27 @@ export class Terrain {
     this.uRange = { value: new Float32Array(LEVELS) };
     this.setDetail(120);
     this.material = mat({
-      uniforms: { uRange: this.uRange, uBlob: U.uBlob },
-      vs: HEIGHT_GLSL + TRAIL_H + ALUD_GLSL + /* glsl */ `
+      uniforms: { uRange: this.uRange, uLodY: (this.uLodY = { value: 0 }), uFino: (this.uFino = { value: 1 }), uBlob: U.uBlob },
+      vs: HEIGHT_GLSL + TRAIL_H + PARED_GLSL + ALUD_GLSL + /* glsl */ `
       in vec4 aI; // x, z, tamaño de celda, nivel
-      uniform float uRange[${LEVELS}];
-      out vec3 vW; out float vA;
+      uniform float uRange[${LEVELS}], uLodY, uFino;
+      out vec3 vW, vP; out float vA;
       void main(){
-        vec2 g = position.xz;
-        vec2 p = aI.xy + g * aI.z;
-        float hc = baseH(p);
-        int L = int(aI.w + 0.5);
-        float r = uRange[L];
-        float k = sat((distance(vec3(p.x, hc, p.y), uCam) - r * 0.80) / (r * 0.18));
-        vec2 odd = fract(g * 0.5) * 2.0;
-        if (k > 0.0 && (odd.x + odd.y) > 0.0) {
-          p -= odd * aI.z * k;
-          hc = baseH(p);
-        }
-        float y = hc + farH(p, max(0.0, log2(distance(p, uCam.xz) / uRange[3] * 1.4 / 26.0))).x; // el nivel sale de la distancia: sin saltos entre cuadrantes
-        float dc = distance(p, uCam.xz);
-        if (dc < 260.0) {
-          vec4 m = textureLod(uMaskT, p / 8192.0 + 0.5, 0.0);
+        vec2 g = position.xz, p = aI.xy + g * aI.z, o = p - uCam.xz;
+        // El nivel depende solo de la distancia en planta (más la altura a la que se vuela): en una pared de cientos de metros la malla no se abre y sale más fina.
+        float r = uRange[int(aI.w + 0.5)], k = sat((sqrt(dot(o, o) + uLodY) - r * 0.84) / (r * 0.14));
+        p -= fract(g * 0.5) * 2.0 * aI.z * k;
+        float hc = baseH(p), dc = distance(p, uCam.xz), y = hc + farH(p, max(0.0, log2(dc / uRange[3] * 1.4 / 26.0))).x; // aquí también: sin saltos entre cuadrantes
+        vP = vec3(p.x, y, p.y); vec3 sal = vec3(0.0); float dw = distance(vP, uCam);
+        if (dw < 900.0) {
+          vec2 uvp = p / 8192.0 + 0.5, S = textureLod(uSlopeT, uvp, 0.0).rg; vec4 m = textureLod(uMaskT, uvp, 0.0); float sl = length(S), st = max(abs(p.x), abs(p.y)) < 4090.0 ? muroK(sl, m.r) : 0.0;
+          if (st > 0.0) { // e = metros entre vértices a lo largo de la pared: lo que la malla no puede dibujar se queda en el sombreado
+            vec3 n = normalize(vec3(-S.x, 1.0, -S.y)); float e = max(dw / uRange[3], uFino) * sqrt(1.0 + sl * sl) * 0.6;
+            sal = n * st * saliente(estrato(vP), caraW(n), vec2(1.0 - smoothstep(6.0, 16.0, e), 1.0 - smoothstep(1.4, 4.0, e)), log2(max(vec2(1.0), e / vec2(${(1 / SAL.e3 / 512).toFixed(3)}, ${(1 / SAL.e2 / 512).toFixed(3)}))));
+          }
           float ice = step(abs(hc - uLakeY), 0.35) * step(distance(p, uLakeC.xy), uLakeC.z);
-          vec2 dt = detH(p);
-          y += ((mix(0.17, 0.025, m.g) + m.r * 0.2) * dt.x + m.r * ${CRAG.toFixed(2)} * dt.y) * (1.0 - ice) * (1.0 - smoothstep(170.0, 260.0, dc));
+          vec2 dt = dc < 260.0 ? detH(p) : vec2(0.0);
+          y += ((mix(0.17, 0.025, m.g) + m.r * 0.2) * dt.x + m.r * ${CRAG.toFixed(2)} * dt.y * (1.0 - st)) * (1.0 - ice) * (1.0 - smoothstep(170.0, 260.0, dc));
           // Las huellas hunden la malla de verdad junto a la cámara.
           vec2 tu = (p - uTrailR.xy) * uTrailR.z;
           if (dc < 30.0 && max(abs(tu.x), abs(tu.y)) < 0.46) {
@@ -468,14 +498,14 @@ export class Terrain {
             y += (trailH(tu + vec2(o, o)) + trailH(tu + vec2(-o, o)) + trailH(tu + vec2(o, -o)) + trailH(tu - vec2(o, o))) * 0.25 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
           }
         }
-        vW = vec3(p.x, y, p.y); vA = aludVer(p, 0.0);
+        vW = vec3(p.x, y, p.y) + sal; vA = aludVer(p, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: HEIGHT_GLSL + GROUND_GLSL + /* glsl */ `
-      in vec3 vW; in float vA;
+      in vec3 vW, vP; in float vA;
       void main(){
-        gAlud = vA;
-        vec2 uv = vW.xz / 8192.0 + 0.5;
+        gAlud = vA; gRel = vP - vW;
+        vec2 uv = vP.xz / 8192.0 + 0.5;
         vec2 par = 1.0 - 2.0 * mod(floor(uv), 2.0);
         vec2 S = texture(uSlopeT, uv).rg * par;
         vec4 m = texture(uMaskT, uv);
@@ -501,7 +531,7 @@ export class Terrain {
 
   /** r0 = radio (m) del nivel más fino; más grande = más detalle. */
   setDetail(r0, fine = FINE) {
-    this.r0 = r0; this.first = FINE - fine;
+    this.r0 = r0; this.first = FINE - fine; if (this.uFino) this.uFino.value = 2 ** -fine; this.fino = 2 ** -fine;
     for (let l = 0; l < LEVELS; l++) this.uRange.value[l] = r0 * 2 ** (l - FINE);
   }
 
@@ -509,10 +539,13 @@ export class Terrain {
   nitidez(n) { for (const k of ['uSnowT', 'uRockT', 'uDetSlopeT']) { const t = U[k].value; if (t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } } }
 
   _minmax() {
-    // Pirámide de mínimos/máximos: nivel 0 = bloques de 16 m.
+    // Pirámide de mínimos/máximos: nivel 0 = bloques de 16 m más dos muestras alrededor (la superficie es una curva entre muestras: en una pared se sale del bloque por decenas de metros).
     let n = N / 4, lo = new Float32Array(n * n).fill(1e9), hi = new Float32Array(n * n).fill(-1e9);
-    const h = this.hf.h;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = (j >> 2) * n + (i >> 2), v = h[j * N + i]; if (v < lo[k]) lo[k] = v; if (v > hi[k]) hi[k] = v; }
+    const h = this.hf.h, A = new Float32Array(n), B = new Float32Array(n);
+    for (let j = 0; j < N; j++) {
+      for (let b = 0, o = j * N; b < n; b++) { let l = 1e9, m = -1e9; for (let i = Math.max(0, b * 4 - 2), e = Math.min(N, b * 4 + 6); i < e; i++) { const v = h[o + i]; if (v < l) l = v; if (v > m) m = v; } A[b] = l; B[b] = m; }
+      for (let q = Math.max(0, (j - 2) >> 2), e = Math.min(n - 1, (j + 2) >> 2); q <= e; q++) for (let b = 0, k = q * n; b < n; b++, k++) { if (A[b] < lo[k]) lo[k] = A[b]; if (B[b] > hi[k]) hi[k] = B[b]; }
+    }
     this.mm = [{ n, lo, hi }];
     while (n > 1) {
       const m = n >> 1, a = new Float32Array(m * m).fill(1e9), b = new Float32Array(m * m).fill(-1e9);
@@ -529,14 +562,19 @@ export class Terrain {
     if (i >= n) i = p - 1 - i;
     if (j >= n) j = p - 1 - j;
     const k = j * n + i;
-    const far = x < -HALF || z < -HALF || x + size > HALF || z + size > HALF; box.min.set(x, lo[k] - 3, z); box.max.set(x + size, hi[k] + 3 + (far ? FAR_H : 0), z + size);
+    const far = x < -HALF || z < -HALF || x + size > HALF || z + size > HALF; box.min.set(x - 5, lo[k] - 6, z - 5); box.max.set(x + size + 5, hi[k] + 6 + (far ? FAR_H : 0), z + size + 5); // la piedra de las paredes sobresale
   }
 
+  /** Altura (m) de la cámara sobre lo más alto que tiene alrededor. */
+  _vuelo(cam) {
+    const { n, hi } = this.mm[0], c = (v) => { const p = 2 * n; v = ((Math.floor((v + HALF) / 16) % p) + p) % p; return v >= n ? p - 1 - v : v; }; let m = -1e9;
+    for (let a = -48; a <= 48; a += 16) for (let b = -48; b <= 48; b += 16) m = Math.max(m, hi[c(cam.z + a) * n + c(cam.x + b)]);
+    return Math.max(0, cam.y - m);
+  }
   _select(x, z, size, lv, cam) {
     const b = this.box;
     this._bounds(x, z, size, b);
-    const dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dy = Math.max(b.min.y - cam.y, 0, cam.y - b.max.y), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z);
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const dx = Math.max(x - cam.x, 0, cam.x - x - size), dz = Math.max(z - cam.z, 0, cam.z - z - size), d = Math.sqrt(dx * dx + dz * dz + this.uLodY.value);
     if (d > this.uRange.value[lv] && lv < LEVELS - 1) return false;
     if (!this.frustum.intersectsBox(b)) return true;
     const h = size / 2;
@@ -558,7 +596,7 @@ export class Terrain {
   update(camera) {
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
-    const cam = camera.position, R = 2;
+    const cam = camera.position, R = 2, v = this._vuelo(cam), q = this.vuelo; this.vuelo = q === undefined || Math.abs(v - q) > 60 ? v : q + (v - q) * 0.15; this.uLodY.value = this.vuelo ** 2;
     this.n = 0;
     const ci = Math.floor((cam.x + HALF) / ROOT), cj = Math.floor((cam.z + HALF) / ROOT);
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) this._select(-HALF + i * ROOT, -HALF + j * ROOT, ROOT, 8 + FINE, cam);

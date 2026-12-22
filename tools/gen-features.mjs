@@ -9,6 +9,7 @@ import { N, CELL, SIZE, HALF, toWorld, toCell, sampler, curve, near, lerpAt, smo
 import { encodePNG } from './lib/png.mjs';
 import { Pather } from './lib/path.mjs';
 import { GORGE } from './lib/places.mjs';
+import { tallaParedes } from './lib/paredes.mjs';
 import { LAKE, PARK, PISTES, ROUTES, LIFTS, PLACES } from './lib/plan.mjs';
 
 const cache = process.argv[2];
@@ -135,8 +136,9 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
 // ---------- Crestas y paredes: lo alto y empinado se talla en espolones, canales y repisas
 {
   const guard = new Float32Array(M).fill(1); // 0 = terreno de juego, no se toca
-  const keep = (line, r0, r1) => { const { cells, D } = near(line, r1); for (const k of cells) guard[k] = Math.min(guard[k], smooth(r0, r1, D[k])); };
-  const spot = (cx, cz, r0, r1) => { for (let j = Math.max(1, Math.floor(toCell(cz - r1))); j < Math.min(N - 1, toCell(cz + r1)); j++) for (let i = Math.max(1, Math.floor(toCell(cx - r1))); i < Math.min(N - 1, toCell(cx + r1)); i++) guard[j * N + i] = Math.min(guard[j * N + i], smooth(r0, r1, Math.hypot(toWorld(i) - cx, toWorld(j) - cz))); };
+  const pared = guard.slice(); // lo mismo para las paredes, solo que muy por debajo o por encima de donde se pasa la piedra sí se talla
+  const keep = (line, r0, r1) => { const { cells, D, S } = near(line, r1), Y = line.map((p) => H(p[0], p[1])); for (const k of cells) { const w = smooth(r0, r1, D[k]); guard[k] = Math.min(guard[k], w); pared[k] = Math.min(pared[k], Math.max(w, smooth(16, 60, Math.abs(lerpAt(Y, S[k]) - h[k])))); } };
+  const spot = (cx, cz, r0, r1) => { const y0 = H(cx, cz); for (let j = Math.max(1, Math.floor(toCell(cz - r1))); j < Math.min(N - 1, toCell(cz + r1)); j++) for (let i = Math.max(1, Math.floor(toCell(cx - r1))); i < Math.min(N - 1, toCell(cx + r1)); i++) { const k = j * N + i, w = smooth(r0, r1, Math.hypot(toWorld(i) - cx, toWorld(j) - cz)); guard[k] = Math.min(guard[k], w); pared[k] = Math.min(pared[k], Math.max(w, smooth(14, 60, y0 - h[k]))); } };
   for (const p of pistes) keep(p.pts, p.w / 2 + 34, p.w / 2 + 120);
   for (const q of ROUTES) keep(routes[q.id], (q.w || 26) / 2 + 30, (q.w || 26) / 2 + 95);
   for (const l of LIFTS) keep(resample([l.from, l.to], 10), 22, 60);
@@ -163,6 +165,9 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
   // Se reposa la nieve: las repisas la guardan y los escalones la pierden.
   for (let k = N + 1; k < M - N - 1; k++) { const a = Math.min(1, Math.abs(d[k]) / 4); if (a > 0) { const sl = slopeAt(k); depth[k] = lerp(depth[k], 2.6 * (1 - smooth(0.62, 0.98, sl)), a * 0.85); } }
   log('crestas, hasta +' + mx.toFixed(0) + ' m');
+  const t = tallaParedes(h, pared, N); // y lo casi vertical, por estratos
+  for (let k = N + 1; k < M - N - 1; k++) if (t.act[k] > 0.02) depth[k] = lerp(depth[k], Math.max(2.6 * (1 - smooth(0.62, 0.98, slopeAt(k))), Math.min(t.s[k], 3)), Math.min(1, t.act[k] * 2));
+  log('paredes');
 }
 
 // ---------- Máscaras

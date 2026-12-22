@@ -7,6 +7,9 @@ export const SIZE = 8192, HALF = 4096, N = 2048, CELL = 4;
 export const DN = 256, DTILE = 64; // microrrelieve: textura de 256² que cubre 64 m
 
 export const CRAG = 1.5; // metros que sobresale la roca viva
+/** Relieve de las paredes: metros (a) y escala (e) de los bloques grandes y de los medianos, y pendientes entre las que aparece. */
+export const SAL = { a3: 10, e3: 0.0071, a2: 4.2, e2: 0.027, s0: 0.95, s1: 1.7 };
+const RN = 512;
 
 const mir = (i) => { i &= 4095; return i < 2048 ? i : 4095 - i; };
 
@@ -41,6 +44,7 @@ export class HeightField {
       h[k] = world.min + q[k] * world.scale;
     }
     this._detail();
+    this.roca = null; // altura de la textura de roca (512²), la misma que dobla la malla en las paredes; sin ella las paredes son lisas
     this.features = [];
     this.grid = new Map();
     this.decks = PASARELAS.map((d) => ({ ...d, sa: Math.sin(d.a), ca: Math.cos(d.a), y: this.base(d.x, d.z) + 0.5 }));
@@ -111,13 +115,40 @@ export class HeightField {
     return (d[r0 + c0] * (1 - u) + d[r0 + c1] * u) * (1 - v) + (d[r1 + c0] * (1 - u) + d[r1 + c1] * u) * v;
   }
 
+  _roca(u, v) {
+    u *= RN; v *= RN; const i = Math.floor(u - 0.5), j = Math.floor(v - 0.5), a = u - 0.5 - i, b = v - 0.5 - j, K = RN - 1, r0 = (j & K) * RN, r1 = ((j + 1) & K) * RN, c0 = i & K, c1 = (i + 1) & K, t = this.roca;
+    return ((t[r0 + c0] * (1 - a) + t[r0 + c1] * a) * (1 - b) + (t[r1 + c0] * (1 - a) + t[r1 + c1] * a) * b) / 255;
+  }
+  /** Metros que sobresale la piedra de una pared en un punto (lo mismo que `saliente` en la tarjeta gráfica). */
+  saliente(x, y, z, wx, wy, wz) {
+    y += 0.13 * x - 0.08 * z; const a = SAL.e3, b = SAL.e2, o = 31 * a, X = x * a + o, Y = y * 0.8 * a + o, Z = z * a + o; let p = 0, q = 0;
+    if (wx > 0.012) { p += wx * this._roca(Z, Y); q += wx * this._roca(z * b, y * b); } else { p += wx * 0.5; q += wx * 0.5; }
+    if (wy > 0.012) { p += wy * this._roca(Z, X); q += wy * this._roca(x * b, z * b); } else { p += wy * 0.5; q += wy * 0.5; }
+    if (wz > 0.012) { p += wz * this._roca(X, Y); q += wz * this._roca(x * b, y * b); } else { p += wz * 0.5; q += wz * 0.5; }
+    return (p - 0.5) * SAL.a3 + (q - 0.5) * SAL.a2;
+  }
+  /** Cuánto es pared (0..1) un sitio con esa parte de roca; deja su pendiente en this.gx y this.gz. */
+  muro(x, z, roca) {
+    if (!this.roca || roca <= 0.25) return 0;
+    const fx = (x + HALF) / CELL - 0.5, fz = (z + HALF) / CELL - 0.5, i = Math.floor(fx), j = Math.floor(fz); if (i < 1 || j < 1 || i > N - 4 || j > N - 4) return 0;
+    const u = fx - i, v = fz - j, h = this.h, k = j * N + i, a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v, q = k + N;
+    const gx = (this.gx = (a * (h[k + 1] - h[k - 1]) + b * (h[k + 2] - h[k]) + c * (h[q + 1] - h[q - 1]) + d * (h[q + 2] - h[q])) / (2 * CELL)), gz = (this.gz = (a * (h[q] - h[k - N]) + b * (h[q + 1] - h[k - N + 1]) + c * (h[q + N] - h[k]) + d * (h[q + N + 1] - h[k + 1])) / (2 * CELL));
+    return smooth(SAL.s0, SAL.s1, Math.hypot(gx, gz)) * smooth(0.25, 0.70, roca);
+  }
+  /** Altura de una pared con sus bloques: lo más alto de lo que sobresale justo sobre (x, z). y = pared lisa. */
+  _bloques(x, y, z, st) {
+    const l = 1 / Math.hypot(this.gx, 1, this.gz), nx = -this.gx * l, ny = l, nz = -this.gz * l; let a = Math.abs(nx) ** 5, b = ny ** 5, c = Math.abs(nz) ** 5; const s = 1 / (a + b + c); a *= s; b *= s; c *= s;
+    const M = (SAL.a3 + SAL.a2) * 0.42 * st, f = (t) => t - st * this.saliente(x - nx * t, y + t / ny - ny * t, z - nz * t, a, b, c); // t = separación de la pared lisa, en su perpendicular
+    let hi = M, lo = M; for (let n = 0; n < 12; n++) { lo = M - (2 * M * (n + 1)) / 12; if (f(lo) <= 0) break; hi = lo; } for (let n = 0; n < 5; n++) { const m = (lo + hi) / 2; if (f(m) <= 0) lo = m; else hi = m; } return y + (lo + hi) / 2 / ny;
+  }
+
   /** Altura completa de la superficie. */
   at(x, z) {
     let y = this.base(x, z);
     if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) {
-      const r = this.mask(x, z, 0), g = this.mask(x, z, 1);
+      const r = this.mask(x, z, 0), g = this.mask(x, z, 1), st = this.muro(x, z, r); if (st > 0) y = this._bloques(x, y, z, st);
       y += (lerp(0.17, 0.025, g) + r * 0.2) * this.det(x, z);
-      if (r > 0.02) y += r * CRAG * this.cragAt(x, z);
+      if (r > 0.02 && st < 1) y += r * CRAG * this.cragAt(x, z) * (1 - st);
     }
     if (this.features.length) y += this.sculpt(x, z);
     return y;
