@@ -203,7 +203,13 @@ export class Forest {
         if (g > fd) discard;
 #endif
         vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA;
-        if (vUv.x < -0.5) alb = vec3(0.064, 0.050, 0.041);
+        if (vUv.x < -0.5) { // corteza a tiras, con nieve pegada al pie y por el lado del viento
+          alb = vec3(0.105, 0.086, 0.070);
+#if HQ
+          vec4 b1 = texture(uRockT, vec2((vW.x - vW.z) * 0.85 + vT * 7.0, vW.y * 0.19)); vec2 lb = (b1.rg * 2.0 - 1.0) * 0.9; n = normalize(n + vec3(n.z, 0.0, -n.x) * lb.x - vec3(0.0, lb.y * 0.4, 0.0)); alb *= 0.30 + 1.45 * b1.b; ao *= 0.5 + 0.8 * b1.a;
+          float pg = smoothstep(0.62, 0.80, b1.a * 0.45 + 0.50 * (1.0 - smoothstep(0.10, 1.10, vH)) + 0.26 * dot(n, vec3(-0.7, 0.2, -0.7))); alb = mix(alb, vec3(0.60, 0.62, 0.66), pg);
+#endif
+        }
         else {
           vec4 t = textureGrad(uBr, vUv, ux, uy);
           al = alphaFix(uBr, vUv, t.a, 1024.0);
@@ -230,7 +236,8 @@ export class Forest {
         vec3 c = lit(alb, n, vW, max(vH, 0.0), ao, 1.0, 0.0, 0.42);
         // Luz que atraviesa las agujas a contraluz.
         vec3 V = normalize(uCam - vW);
-        c += alb * uSunCol * pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.32 * vA * mountainSun(vW.xz, max(vH, 0.0));
+        float sm = mountainSun(vW.xz, max(vH, 0.0));
+        c += alb * uSunCol * sm * (pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.32 * vA + max(uSunDir.y, 0.0) * 0.30 * (0.70 - 0.50 * n.y) * ao); // y la que sube rebotada de la nieve: el envés no queda negro
 #if HQ
         al *= sat(fd + (g - 0.5) * 0.30 * step(fd, 0.985)); // con MSAA la trama es por muestras y apenas se nota
 #endif

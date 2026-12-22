@@ -183,7 +183,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     sl += g * (-2.0 * sd / 0.0121) * 0.034 * exp(-sd * sd / 0.0121) * ok * (1.0 - smoothstep(0.05, 0.14, fw)) * (1.0 - 0.5 * worn);
     band = (hash12(vec2(floor(q + 0.5), 3.0)) - 0.5) * 0.075 * ok * (1.0 - smoothstep(1.2, 3.0, fw)) - 0.05 * exp(-sd * sd / 0.05) * ok * (1.0 - smoothstep(0.3, 0.9, fw));
     // Bañerilla y terrones donde pasa todo el mundo.
-    sl += ((texture(uSnowT, wp.xz * 0.31, 2.2).rg * 2.0 - 1.0) * 0.42 + (texture(uRockT, wp.zx * 0.44, 1.0).gr * 2.0 - 1.0) * 0.12 * f3) * worn * ok * f2;
+    sl += ((texture(uSnowT, wp.xz * 0.31, 3.6).rg * 2.0 - 1.0) * 0.60 + (texture(uRockT, wp.zx * 0.44, 1.0).gr * 2.0 - 1.0) * 0.12 * f3) * worn * ok * f2;
   }
   sl += tr.yz;
   // Macrorrelieve lejano: canales, espolones y placas que el modelo de 4 m no distingue a kilómetros.
@@ -193,7 +193,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
   alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
-  alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.9)); // la luz que entra en los huecos sale azul
+  alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.2)); // la luz que entra en los huecos sale azul
   float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
   if (d < 90.0) { float bl = 1.0; for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; bl *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); } ao *= mix(1.0, bl, 0.5); alb *= mix(vec3(0.80, 0.86, 0.96), vec3(1.0), bl); } // al tapar el cielo el sol solo dejaría un cerco pardo: se compensa el tono
   float glit = 1.0 - groom * 0.35, spec = 0.05, tapa = 1.0; // tapa: sol que deja pasar el canto de la nieve
