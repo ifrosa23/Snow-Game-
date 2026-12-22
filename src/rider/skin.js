@@ -83,6 +83,9 @@ function digits() {
   return t;
 }
 
+// En primera persona brazos y manillar pasan pegados al ojo: a menos de medio metro la profundidad se comprime en vez de cortarse en el plano cercano.
+const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.999, projectionMatrix[3][2] * 2.0 - projectionMatrix[2][2], max(gl_Position.w, 0.0) * 2.0);';
+
 export class Skins {
   constructor(max = 56) {
     this.max = max; this.group = new THREE.Group(); this.parts = new Map();
@@ -102,7 +105,7 @@ export class Skins {
         skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
         vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = position; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
         vX = texelFetch(uBones, ivec2(${W - 1}, id), 0);
-        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); ${CERCA}
       }`,
       fs: LIT + /* glsl */ `
       uniform sampler2D uPal, uClothT, uNumT;
@@ -349,7 +352,7 @@ export class Rigids {
         ${glow ? 'q.xz *= 0.93 + 0.12 * sin(uTime * 71.0 + q.y * 9.0) + 0.06 * sin(uTime * 113.0 - q.y * 17.0); vY = q.y; vE = normalize(mat3(instanceMatrix) * vec3(0.0, 1.0, 0.0));' : ''}
         vec4 w = instanceMatrix * vec4(q, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * normal;
         vC = aCol.r < 0.0 ? aT1.rgb * -aCol.r : aCol.g < 0.0 ? aT2.rgb * -aCol.g : aCol; vM = vec4(aMat, aT1.w, aT2.w); ${cloth ? 'vT1 = aT1.rgb; vT2 = aT2.rgb;' : ''}
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * viewMatrix * w; ${CERCA}
       }`,
       fs: LIT + /* glsl */ `
       in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}${cloth ? VELA : ''}

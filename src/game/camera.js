@@ -2,7 +2,10 @@
 import { Vector3, Quaternion } from '../../vendor/three/three.module.min.js';
 import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
 
-const V = () => new Vector3(), d = V(), t = V(), u = V(), a = V(), b = V(), Y = new Vector3(0, 1, 0), q = new Quaternion(), qr = new Quaternion(), Z = new Vector3(0, 0, 1);
+const V = () => new Vector3(), d = V(), t = V(), u = V(), a = V(), b = V(), Y = new Vector3(0, 1, 0), q = new Quaternion(), qr = new Quaternion(), Z = new Vector3(0, 0, 1), nn = V();
+
+// En primera persona se mira algo hacia abajo para que se vean manos, manillar y puntas de las tablas.
+const FP = { ski: [0.26, 0.08, 0.10], board: [0.28, 0.0, 0.12], bike: [0.36, 0.24, 0.18], moto: [0.24, 0.08, 0.12], sled: [0.08, 0, 0] }, F0 = [0.06, 0, 0]; // [inclinación, atrás, arriba]
 
 export class Camera {
   constructor(cam, world) {
@@ -24,6 +27,8 @@ export class Camera {
     if (Math.abs(c.fov - fov) > 0.01) { c.fov = fov; }
     c.updateProjectionMatrix(); c.updateMatrixWorld(true);
   }
+  /** Altura mínima en un punto: la separación se mide en perpendicular, para que una pala muy inclinada no corte el encuadre. */
+  _floor(x, z, gap) { const hf = this.W.hf; return hf.base(x, z) + gap / Math.max(0.4, hf.normal(x, z, 1.5, nn).y); }
   /** Impide que la cámara se meta en la nieve o en una casa y que una loma tape al jugador. */
   _clear(pos, tgt, min = 0.8) {
     const W = this.W; let up = 0;
@@ -53,14 +58,16 @@ export class Camera {
 
     if (first) {
       // Primera persona: ojos en la cabeza, mirada hacia donde se va.
-      const h = P.p[3]; this.pitch = damp(this.pitch, hs > 1 ? Math.atan2(v.y, hs) : 0, 7, dt);
-      const yw = this.yaw + this.az + (I.down('back') ? Math.PI : 0), pt = this.pitch * 0.72 - 0.06 - this.el * 0.8;
+      const h = P.p[3], gd = M === 'ground' || M === 'air', F = gd && !I.down('back') ? FP[r.sport] || F0 : F0; this.pitch = damp(this.pitch, hs > 1 ? Math.atan2(v.y, hs) : 0, 7, dt);
+      let e = 0; if (gd && r.sport !== 'board') { d.set(0, 0, 1).applyQuaternion(P.q[2]); const k = wrapPi(this.yaw - Math.atan2(d.x, d.z)); if (Math.abs(k) < 1.9) e = clamp(k, -0.4, 0.4) - k; } // la vista no se despega del pecho: en los derrapes mira hacia donde apunta el cuerpo
+      this.fy = this.ready ? damp(this.fy || 0, e, 8, dt) : e; const yw = this.yaw + this.fy + this.az + (I.down('back') ? Math.PI : 0), pt = this.pitch * 0.72 - F[0] - this.el * 0.8;
       d.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt));
-      t.set(0, 1, 0).applyQuaternion(P.q[3]); this.pos.copy(h).addScaledVector(t, 0.12).addScaledVector(d, 0.1);
+      if (h.distanceToSquared(r.p) > 16) { this.pos.copy(r.p).addScaledVector(d, 0.1); this.pos.y += 1.5; } // recién llegado a otro sitio: el cuerpo aún no se ha movido
+      else { t.set(0, 1, 0).applyQuaternion(P.q[3]); this.pos.copy(h).addScaledVector(t, 0.12 + F[2]).addScaledVector(d, 0.1); this.pos.x -= Math.sin(r.yaw) * F[1]; this.pos.z -= Math.cos(r.yaw) * F[1]; if (slot.at) this.pos.add(r.p).sub(slot.at); } // más lo avanzado desde que se movió el cuerpo
       if (air && Math.abs(r.flip) > 0.5) { q.copy(r.q); d.applyQuaternion(q.multiply(qr.copy(r.B).invert())); }
       this.roll = damp(this.roll, -r.lean * (fly ? 0.75 : 0.4), 8, dt);
       const g = this.W.hf.base(this.pos.x, this.pos.z) + 0.25; if (this.pos.y < g) this.pos.y = g;
-      this.ready = true; this.dist = 3; this._place(this.pos, t.copy(this.pos).add(d), clamp(fov + 12, 60, 104), this.roll, dt); return;
+      this.ready = true; this.dist = 3; this._place(this.pos, t.copy(this.pos).add(d), clamp(fov + 16, 60, 104), this.roll, dt); return;
     }
 
     // Distancia y altura según lo que se esté haciendo
@@ -88,7 +95,7 @@ export class Camera {
     if (back && !fly) pos.y = Math.min(pos.y, Math.max(pos.y - 5, this.W.hf.base(pos.x, pos.z) + 1.5)); // mirada atrás desde abajo: se ve lo que viene por la ladera
     const up = this._clear(pos, t, fly ? 1.2 : 0.75);
     this.lift = this.ready ? damp(this.lift, up, up > this.lift ? 16 : 3, dt) : up; pos.y += this.lift;
-    const g = this.W.hf.base(pos.x, pos.z) + 0.6; if (pos.y < g) pos.y = g;
+    const g = this._floor(pos.x, pos.z, 0.6); if (pos.y < g) pos.y = g;
     this.pos.copy(pos); this.look.copy(b);
     const rl = fly ? r.roll * (r.S.canopy ? -0.22 : -0.42) : -r.lean * 0.11 * smooth(4, 18, sp);
     this.roll = this.ready ? damp(this.roll, rl * Math.cos(this.az + back), 5, dt) : 0; this.ready = true;
@@ -103,7 +110,7 @@ export class Camera {
     const O = this.orbit, c = this.c; O.az += (O.spin || 0) * dt; const k = O.t === undefined ? 1 : 1 - Math.exp(-(O.k || 3.2) * dt);
     if (O.who) { const P = O.who.av.p; t.copy(P[0]).lerp(P[3], 0.35); t.y += (O.up ?? 1) - 1; } else { if (O.at) t.copy(O.at); else t.copy(r.p); t.y += O.up ?? 1; }
     a.set(Math.sin(O.az) * Math.cos(O.el), Math.sin(O.el), Math.cos(O.az) * Math.cos(O.el)).multiplyScalar(O.dist).add(t);
-    a.y = Math.max(a.y, this.W.hf.base(a.x, a.z) + 0.7);
+    a.y = Math.max(a.y, this._floor(a.x, a.z, 0.7));
     this.pos.lerp(a, k); this.look.lerp(t, k); O.t = (O.t || 0) + dt; this.roll = damp(this.roll, 0, 4, dt);
     // Desplaza el encuadre para dejar sitio a la interfaz.
     this._place(this.pos, this.look, O.fov || 45, 0, dt);

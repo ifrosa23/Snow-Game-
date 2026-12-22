@@ -58,7 +58,7 @@ export class Nube {
           float q0 = q; q += bultos(p - uFl, m.z, t); if (q < 0.0) { ta = t; t += max(s * 0.8, -q * 0.36); continue; }
           if (ta > 0.0) { // primera piel del bulto: se afina el punto de entrada para que no quede punteado
             float x0 = ta, x1 = t; for (int n = 0; n < AFINA; n++) { float x = (x0 + x1) * 0.5, y; vec3 w = uCam + d * x, mm; float qq = env(w, mm, y); if (qq + bultos(w - uFl, mm.z, x) > 0.0) x1 = x; else x0 = x; }
-            t = x1 + 0.08 + j * s * 0.35; ta = 0.0; p = uCam + d * t; q0 = env(p, m, h); q = max(0.05, q0 + bultos(p - uFl, m.z, t));
+            t = x1 + 0.04 + j * s * 0.18; ta = 0.0; p = uCam + d * t; q0 = env(p, m, h); q = max(0.05, q0 + bultos(p - uFl, m.z, t));
           }
           if (sh < 0.0) sh = mountainSun(p.xz, max(h, 0.0) + 1.0);
           float k = sat(q / 2.6), al = 1.0 - exp(-k * 0.95 * s * ab * smoothstep(-0.3, 2.2, h)), Ta = T, od = sombra(p, 1.0), up = sat(h / (m.z * 0.8 + 1.0)), w = T * al, oc = smoothstep(m.z * 0.13 + 1.8, -m.z * 0.10 - 1.5, q0); // oc: crestas a la luz, grietas a oscuras
@@ -66,7 +66,7 @@ export class Nube {
           C += w * 0.76 * (sol * sh * L * (0.64 + 1.3 * pow(fs, 8.0) * (1.0 - k)) + (mix(lado, azul, 0.45 + 0.40 * up) * vec3(0.98, 1.08, 1.22) * (0.80 + 0.28 * up) + sol * sh * 0.10 * (1.0 - up)) * mix(0.46, 1.12, oc) + headlamp(p, -d) * 0.8);
           W += w; tm += w * t; T *= 1.0 - al; if (th < 0.0 && T < 0.6) th = t + s * (Ta - 0.6) / max(Ta - T, 1e-3) - smoothstep(2.5, 0.0, h) * (0.4 + t * 0.05); if (T < 0.025) { T = 0.0; break; } t += s;
         }
-        if (T < 0.75 && t < t1 && gr < 0.5) { C /= max(1.0 - T, 1e-3); T = 0.0; } // sin pasos de sobra: lo que quede detrás también es nube
+        if (T < 0.999 && gr < 0.5) { float q = 1.0 - T, r = mix(T, T * smoothstep(0.45, 0.97, T), smoothstep(0.0, 25.0, t1 - t)); C *= (1.0 - r) / max(q, 1e-3); T = r; } // sin pasos de sobra: lo que quede detrás también es nube
         float A = 1.0 - T; vec3 c = C;
         if (A < 0.004) discard; c /= A; tm /= max(W, 1e-4); if (th < 0.0) th = tm;
         float vz = (viewMatrix * vec4(uCam + d * max(th, 0.3), 1.0)).z; gl_FragDepth = clamp((vP.x * vz + vP.y) / -vz * 0.5 + 0.5, 0.0, 1.0);

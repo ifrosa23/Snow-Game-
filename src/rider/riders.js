@@ -13,10 +13,9 @@ const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIK
 const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
 
 const EMPTY = [];
-/** Índices de solo antebrazos y manos, para la cámara en primera persona. */
-function armsOnly(g) {
-  const k = g.attributes.aK.array, w = g.attributes.aW.array, out = [], ok = (i) => { let m = 0, bst = 0; for (let j = 0; j < 4; j++) if (w[i * 4 + j] > m) { m = w[i * 4 + j]; bst = k[i * 4 + j]; } return bst === 5 || bst === 6 || bst === 8 || bst === 9 || bst >= 11; };
-  const I = g.index.array;
+/** Ropa, guantes y botas sin cabeza ni mochila, para la cámara en primera persona. */
+function headless(g) {
+  const z = g.attributes.aZ, out = [], ok = (i) => { const n = Math.round(z.getX(i)); return n < 4 || n === 14; }, I = g.index.array;
   for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]);
   const o = new THREE.BufferGeometry(); for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setIndex(out);
   return o;
@@ -27,7 +26,7 @@ export class Riders {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
-    this.skins.add('b0', g0).add('b1', g1).add('fp', armsOnly(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
+    this.skins.add('b0', g0).add('b1', g1).add('fp', headless(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
     registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
@@ -61,17 +60,17 @@ export class Riders {
       if (s.hide) continue;
       const r = s.r, av = s.av;
       a.copy(r.p).sub(cam.position); const d = (s.dist = a.length()), front = a.dot(c);
-      s.seen = d < 1500 && (front > -12);
+      s.seen = s.fp || (d < 1500 && front > -12); // en primera persona la cámara va en su cabeza: siempre se anima
       if (!s.seen) { s.acc += dt; continue; }
       // De lejos basta con animar en fotogramas alternos.
       const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
-      if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
+      if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
       const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
-      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
+      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); if (hard) S.push('botas0', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
       this._gear(s, t, dt); r.p.y = y0;
       this._blob(s, d);
