@@ -17,7 +17,7 @@ const KEYS = [
 export const WEATHERS = {
   despejado: { name: 'Despejado', cloud: 0.22, fog: 0.00002, fogK: 0.0016, fogY: 1050, haze: 0.000028, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
   mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.0042, fogK: 0.0135, fogY: 1400, haze: 0.00003, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
-  nubes: { name: 'Nubes y claros', cloud: 0.62, fog: 0.00005, fogK: 0.0013, fogY: 1050, haze: 0.00004, white: 0.12, snow: 0, sun: 0.82, wind: 0.45, sea: 0 },
+  nubes: { name: 'Nubes y claros', cloud: 0.54, fog: 0.00005, fogK: 0.0013, fogY: 1050, haze: 0.00004, white: 0.12, snow: 0, sun: 0.82, wind: 0.45, sea: 0 },
   nevada: { name: 'Nevando', cloud: 0.94, fog: 0.00034, fogK: 0.0005, fogY: 1200, haze: 0.00016, white: 0.75, snow: 0.55, sun: 0.26, wind: 0.5, sea: 0 },
   ventisca: { name: 'Ventisca', cloud: 1, fog: 0.0014, fogK: 0.0003, fogY: 1500, haze: 0.0009, white: 1, snow: 1, sun: 0.12, wind: 1, sea: 0 },
 };

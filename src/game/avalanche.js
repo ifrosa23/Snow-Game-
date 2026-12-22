@@ -82,7 +82,7 @@ export class Avalanche {
   _lat(want, sd) { let a = 0.36, b = 0.96; for (let i = 0; i < 7; i++) { const m = (a + b) / 2; if (this.flank(sd * m * this.half) < want) a = m; else b = m; } return this.half * (a + b) / 2; }
   /** Recorre el borde del frente a pasos iguales y levanta la cinta hacia dentro, con su altura y su normal. */
   _strip() {
-    const { pos, nor, hh, dd, W, half, cl, cs, cc } = this, q = this.q; this.mesh.visible = this.on; if (!this.on) return;
+    if (this.lazy) return; const { pos, nor, hh, dd, W, half, cl, cs, cc } = this, q = this.q; this.mesh.visible = this.on; if (!this.on) return;
     for (let i = 0; i < NS; i++) { const l = (cl[i] = ((i / (NS - 1)) * 2 - 1) * half * 0.93); cs[i] = this.flank(l); cc[i] = i ? cc[i - 1] + Math.hypot(l - cl[i - 1], cs[i] - cs[i - 1]) : 0; }
     const len = cc[NS - 1], K = this.rise * clamp(0.5 + this.v / 28, 0.3, 1.15), al = smooth(0.06, 0.5, this.rise); let k = 0;
     for (let j = 0; j < NC; j++) {

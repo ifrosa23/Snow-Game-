@@ -3,6 +3,7 @@ import { clamp, smooth, lerp } from '../core/util.js';
 import { P } from '../gfx/particles.js';
 
 const R = Math.random, S = () => R() - 0.5;
+const REST = { ski: [1.5, 0.14, 0.08], speed: [1.5, 0.14, 0.08], board: [1.3, 0.3, 0], sled: [1.0, 0.1, 0] }; // largo, ancho y adelanto de la marca en reposo
 
 export class Fx {
   constructor(trails, parts) { this.tr = trails; this.pt = parts; this.st = new WeakMap(); }
@@ -13,14 +14,16 @@ export class Fx {
     const { r } = s, o = this._st(s), T = this.tr, pt = this.pt, ring = me ? 0 : 1, far = s.dist;
     if (!me && far > 170) { T.lift(o.a); T.lift(o.b); T.lift(o.c); return; }
     const d = me ? 1 : clamp(1.25 - far / 110), sp = r.speed, sf = r.sf, soft = 1 - sf.ice, snow = soft * (1 - sf.rock), pow = sf.pow * snow, m = r.mode, sport = r.sport, [A, B] = s.trail, step = me ? clamp(sp * 0.016, 0.16, 0.55) : clamp(far * 0.02, 0.6, 1.8);
-    const ground = m === 'ground' || m === 'foot';
+    const ground = m === 'ground' || m === 'foot', near = me || far < 40 ? 1 : 0;
     if (m === 'ground') {
       const dep = snow * lerp(0.42, 1, sf.pow), lean = Math.abs(r.lean), sk = Math.abs(r.skid), edge = smooth(0.15, 0.7, lean), berm = dep * (0.35 + sk * 0.6 + edge * 0.4);
+      // El surco se abre ya bajo la espátula, no solo por detrás de la bota.
+      const f = near * 0.6 * (1 - Math.min(1, sk * 1.2)), fx = Math.sin(r.yaw) * f, fz = Math.cos(r.yaw) * f; if (near && sp < 0.9 && snow > 0.05) this._rest(s, o, dep, ring); else o.rest = null;
       if (sport === 'ski' || sport === 'speed') {
         const w = 0.125 + sk * 1.15 - edge * 0.02 + sf.pow * 0.05;
-        T.line(o.a, A.x, A.z, w, dep * (0.55 + edge * 0.35), berm, step, ring);
-        if (me || far < 45) T.line(o.b, B.x, B.z, w, dep * (0.55 + edge * 0.35), berm, step, ring);
-      } else if (sport === 'board') T.line(o.a, A.x, A.z, lerp(0.29, 0.14, edge) + sk * 1.25 + sf.pow * 0.06, dep * (0.6 + edge * 0.4), berm, step, ring);
+        T.line(o.a, A.x + fx, A.z + fz, w, dep * (0.55 + edge * 0.35), berm, step, ring);
+        if (me || far < 45) T.line(o.b, B.x + fx, B.z + fz, w, dep * (0.55 + edge * 0.35), berm, step, ring);
+      } else if (sport === 'board') T.line(o.a, A.x + fx, A.z + fz, lerp(0.29, 0.14, edge) + sk * 1.25 + sf.pow * 0.06, dep * (0.6 + edge * 0.4), berm, step, ring);
       else if (sport === 'sled') { T.line(o.a, A.x, A.z, 0.09 + sk * 0.3, dep * 0.75, berm * 0.6, step, ring); if (me || far < 45) T.line(o.b, B.x, B.z, 0.09 + sk * 0.3, dep * 0.75, berm * 0.6, step, ring); }
       else if (sport === 'bike') { T.line(o.a, B.x, B.z, 0.13 + sk * 0.4, dep * 0.7, berm * 0.7, step, ring); if (me && Math.abs(r.w) > 0.15) T.line(o.b, A.x, A.z, 0.12, dep * 0.6, berm * 0.6, step, ring); else T.lift(o.b); }
       else if (sport === 'moto') { const q = -0.35; T.line(o.c, r.p.x + Math.sin(r.yaw) * q, r.p.z + Math.cos(r.yaw) * q, 0.52 + sk * 0.6, dep * 0.7, berm, step, ring); if (me || far < 45) { T.line(o.a, A.x, A.z, 0.17, dep * 0.6, berm, step, ring); T.line(o.b, B.x, B.z, 0.17, dep * 0.6, berm, step, ring); } }
@@ -44,6 +47,12 @@ export class Fx {
     }
     // Vaho
     if (me && ground && sp < 5) { o.bre -= dt; if (o.bre < 0) { o.bre = 2.6 + R(); const h = s.av.p[3], f = [Math.sin(r.yaw), Math.cos(r.yaw)]; for (let i = 0; i < 4; i++) pt.emit(P.VAHO, h.x + f[0] * 0.16, h.y + 0.1, h.z + f[1] * 0.16, f[0] * (0.5 + R() * 0.4) + r.v.x, 0.05 + R() * 0.1, f[1] * (0.5 + R() * 0.4) + r.v.z, 0.05, 1.3 + R() * 0.5); } }
+  }
+
+  /** Parado: el equipo asienta la nieve que tiene debajo. */
+  _rest(s, o, dep, ring) {
+    const { r } = s, [A, B] = s.trail, E = REST[r.sport], q = o.rest; if (!E || Math.hypot(A.x - r.p.x, A.z - r.p.z) > 1.2 || (q && Math.hypot(q[0] - A.x, q[1] - A.z) < 0.1 && Math.abs(q[2] - r.yaw) < 0.04)) return;
+    o.rest = [A.x, A.z, r.yaw]; const x = Math.sin(r.yaw), z = Math.cos(r.yaw); for (const p of A.distanceToSquared(B) > 0.01 ? [A, B] : [A]) this.tr.stamp(p.x + x * E[2], p.z + z * E[2], x, z, E[0], E[1], dep * 0.45, dep * 0.4, ring);
   }
 
   _spray(s, o, dt, d, snow, pow, me) {

@@ -41,8 +41,8 @@ export class Clouds {
       float along(float y, float h){ return R * (-y + sqrt(y * y + 2.0 * h / R)); } // distancia hasta una altura, con la curvatura de la Tierra
       float cover(vec2 xz){ vec2 q = xz / 24000.0 + uOff; float a = textureLod(uNoiseT, q, 0.0).r * 0.70 + textureLod(uNoiseT, q * 2.3 + 0.21, 0.0).r * 0.30; return smoothstep(uCov - 0.02, uCov + 0.24, a); }
       float dens(vec3 p, float h, float c, bool fine){
-        float top = 0.42 + 0.58 * c, b = min(1.0, c * 1.35) * smoothstep(0.0, 0.10, h) * (1.0 - smoothstep(top * 0.30, top, h)); if (b <= 0.02) return 0.0;
-        vec3 q = p + vec3(uOff.x, 0.0, uOff.y) * 24000.0;
+        if (h < 0.0) return 0.0; vec3 q = p + vec3(uOff.x, 0.0, uOff.y) * 24000.0; float bh = textureLod(uVol, vec3(q.xz / 3600.0, 0.37), 0.0).r * 0.13 + textureLod(uVol, vec3(q.xz / 1250.0, 0.81), 0.0).r * 0.06; // panza abultada
+        float top = 0.42 + 0.58 * c, b = min(1.0, c * 1.35) * smoothstep(bh, bh + 0.09, h) * (1.0 - smoothstep(top * 0.30, top, h)); if (b <= 0.02) return 0.0;
         float e = textureLod(uVol, q * vec3(1.0, 1.9, 1.0) / 5200.0, 0.0).r * 0.60 + textureLod(uVol, q * vec3(1.0, 1.4, 1.0) / 1900.0 + 0.3, 0.0).r * 0.40; if (fine) e = e * 0.80 + textureLod(uVol, q / 610.0 + 0.6, 0.0).r * 0.20;
         return clamp((e - 1.0 + b * 0.92) * 3.2, 0.0, 1.0); // el volumen manda en la forma: bultos redondos, no columnas
       }
@@ -59,14 +59,14 @@ export class Clouds {
               float od = 0.0, l = 70.0; vec3 q = p;
               for (int j = 0; j < 5; j++) { q += uDir * l; float hq = h + (q.y - p.y) / (H1 - H0); if (hq > 1.0) break; od += dens(q, hq, cover(q.xz), j < 2) * l; l *= 1.75; }
               float a = 1.0 - exp(-k * S * ds), L = exp(-od * S) * 0.72 + exp(-od * S * 0.22) * 0.28, w = T * a;
-              sun += w * L * (0.45 + 0.55 * (1.0 - exp(-k * 5.0))); amb += w * (0.42 + 0.58 * sat(h * 1.4)); far += w * t; A += w; T *= 1.0 - a; if (T < 0.015) break;
+              sun += w * L * (0.45 + 0.55 * (1.0 - exp(-k * 5.0))); float dn = dens(p - vec3(0.0, 150.0, 0.0), h - 150.0 / (H1 - H0), c, false); amb += w * (0.40 + 0.30 * sat(h * 1.4) + 0.34 * exp(-dn * 1.6)); far += w * t; A += w; T *= 1.0 - a; if (T < 0.015) break; // por debajo la nieve del suelo devuelve luz
             }
           }
           t += ds;
         }
         // Cirros: velo alto y deshilachado
         float tc = along(y, 7000.0); vec2 q = d.xz * tc / 52000.0 + uOff * 0.7; vec2 wv = vec2(textureLod(uNoiseT, q * 0.9, 0.0).g, textureLod(uNoiseT, q * 0.9 + 0.4, 0.0).r) - 0.5;
-        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.085); float s1 = textureLod(uNoiseT, q * vec2(0.9, 2.0), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.5, 7.0) + wv * 0.30, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(2.6, 23.0) + wv * 0.4, 0.0).b;
+        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.05); float s1 = textureLod(uNoiseT, q * vec2(0.9, 2.0), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.3, 6.0) + wv * 0.07, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(2.2, 19.0) + wv * 0.10, 0.0).b;
         float ci = smoothstep(0.50, 0.95, s1 * 0.60 + s2 * 0.30 + s3 * 0.16) * 0.55 * (0.5 + 0.8 * s3) * smoothstep(0.0, 0.16, y);
         sun += T * ci * 0.80; amb += T * ci * 0.55; far += T * ci * tc * 0.35; A += T * ci; T *= 1.0 - ci;
         outColor = vec4(sun, amb, sat(far / max(A, 1e-3) / 60000.0) , 1.0 - T);

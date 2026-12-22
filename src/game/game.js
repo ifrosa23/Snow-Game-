@@ -28,6 +28,8 @@ import { EVENTS, EV } from './events.js';
 import { RUNS, BRUJA, buildLeg } from './run.js';
 import { Quality } from './quality.js';
 import { Ambient } from './ambient.js';
+import { Portada } from './portada.js';
+import { Penachos } from '../world/penachos.js';
 
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
 const wait = () => new Promise((r) => setTimeout(r, 12));
@@ -44,11 +46,11 @@ export class Game {
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees); this.lines = new Lineas(hf); this.scene.add(this.props.group, this.lines.mesh); this.world = new World(hf, this.trees, this.props);
-    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: innerWidth > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(6000); this.sea = new CloudSea(); this.fx = new Fx(this.trails, this.parts); this.scene.add(this.riders.group, this.parts.mesh, this.snow.mesh, this.sea.mesh);
+    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: innerWidth > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(6000); this.sea = new CloudSea(); this.pen = new Penachos(hf); this.fx = new Fx(this.trails, this.parts); this.scene.add(this.riders.group, this.parts.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.quality = new Quality(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;
-    this._spots(); this.amb = new Ambient(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
+    this._spots(); this.amb = new Ambient(this); this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(8.7);
     addEventListener('resize', () => this.quality.resize());
     await step(0.97, 'Calentando motores'); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!');
@@ -104,8 +106,8 @@ export class Game {
 
   // ---------------------------------------------------------------- Estados
   setState(s) { const p = this.state; this.state = s; this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
-  title() { this.setState('title'); this.shot = -1; this.shotT = 99; }
-  play() { this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
+  title() { this.setState('title'); this.port.start(); }
+  play() { this.port.end(); this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
   pause() { if (this.state === 'free' || this.state === 'event') { this.back = this.state; this.setState('pause'); } }
   resume() { this.setState(this.run ? 'event' : 'free'); this.last = 0; }
 
@@ -247,7 +249,7 @@ export class Game {
     if (live) { this.run?.update(st); this._sim(st); this._world(st); this._context(); } else if (this.state === 'title') this._sim0(dt); else if (this.state === 'map') this._mapCam(dt);
     this._camera(dt, st, live); this._render(dt, live ? st : this.state === 'title' || this.state === 'map' ? dt : 0); this.ui.update(dt); this.audio.update(dt, this); I.end(); void S;
   }
-  _sim0(dt) { for (const b of this.bots) if (b.amb) { this.amb.drive(b, dt); b.r.step(dt / 2); b.r.step(dt / 2); this.fx.rider(b.slot, dt, false); } this._shots(dt); }
+  _sim0(dt) { for (const b of this.bots) if (b.amb) { this.amb.drive(b, dt); b.r.step(dt / 2); b.r.step(dt / 2); this.fx.rider(b.slot, dt, false); } this.port.update(dt); }
   _world(dt) {
     const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.disc -= dt;
     if (this.disc < 0) { this.disc = 0.3; if (!this.run) for (const id in this.spots) { const s = this.spots[id]; if (!this.save.d.places.includes(id) && Math.hypot(s.px - p.x, s.pz - p.z) < s.r && (!s.balloon || Math.abs(p.y - s.y) < 90)) this.discover(id); } if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 3880 && r.mode !== 'crash') this.safe = [p.x, p.z, r.yaw]; }
@@ -259,11 +261,6 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- Cámaras
-  _shots(dt) {
-    // Portada: planos lentos por el valle.
-    const S = SHOTS; this.shotT += dt; if (this.shotT > (S[this.shot]?.T || 0)) { this.shot = (this.shot + 1) % S.length; this.shotT = 0; const s = S[this.shot]; this.light.setWeather(s.w || 'despejado', true); this.light.setHour(s.h); this.eyeCut = true; this.snow.pc = null; this.ui.cut?.(); }
-    const s = S[this.shot], k = this.shotT / s.T, e = (a, b) => lerp(a, b, k), c = this.camera, x = e(s.a[0], s.b[0]), z = e(s.a[1], s.b[1]), y = Math.max(this.hf.base(x, z) + e(s.a[2], s.b[2]), this.hf.base(x, z) + 1.4); c.position.set(x, y, z); c.fov = s.f || 42; v2.set(e(s.la[0], s.lb[0]), e(s.la[2], s.lb[2]), e(s.la[1], s.lb[1])); c.up.set(0, 1, 0); c.lookAt(v2); if (c.view?.enabled) c.clearViewOffset(); c.updateProjectionMatrix(); c.updateMatrixWorld(true);
-  }
   _mapCam(dt) {
     const M = this.map, I = this.input, k = 1 - Math.exp(-5 * dt); M.t += dt; const sp = M.D * 0.62 * dt, s = Math.sin(M.yaw), c = Math.cos(M.yaw), vx = I.vx || 0, vy = I.vy || 0;
     M.x = clamp(M.x + (s * vy - c * vx) * sp, -3900, 3900); M.z = clamp(M.z + (c * vy + s * vx) * sp, -3900, 3900); M.D = clamp(M.D * (1 + I.zoom * 0.13), 260, 5200); if (I.down('boost')) M.D = clamp(M.D * (1 - dt), 260, 5200);
@@ -297,7 +294,7 @@ export class Game {
     // Frontal de noche
     const n = L.night; if (n > 0.05 && this.state !== 'map' && this.state !== 'title') { const h = this.player.slot.av.p[3]; U.uHead.value.set(h.x, h.y + 0.15, h.z, n * 1.0); const d = U.uHeadDir.value; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); } else U.uHead.value.w = 0;
     this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / innerWidth); this.forest.update(c.position); this.props.update(U.uTime.value, c.position); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
-    this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, st, o.x + v.x * 11, o.z + v.z * 11); }
+    this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, st, o.x + v.x * 11, o.z + v.z * 11); }
     this.shadows.r[0] = this.state === 'title' ? 60 : r.mode === 'fly' && r.agl > 30 ? 60 : 27; this.shadows.render(R, scene, f, L.sun); post.resize(this.pw, this.ph);
     // Sol en pantalla, desenfoque de velocidad y tinte
     const p = v.copy(L.sun).multiplyScalar(1e4).add(c.position).project(c), on = p.z < 1 && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 1.4 && L.elev > -3 && post.rays2 !== false; post.uSun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, on ? 0.065 * L.w.sun * (1 - smooth(0.5, 0.9, L.w.cloud)) : 0);
@@ -306,12 +303,3 @@ export class Game {
   }
 }
 const mq = matchMedia('(prefers-reduced-motion: reduce)'), matchMediaReduced = () => mq.matches;
-
-/** Planos de la portada: a → b posición [x, z, altura sobre el suelo], la → lb mira [x, z, altura absoluta]. */
-const SHOTS = [
-  { T: 15, h: 8.25, f: 40, w: 'mar', a: [-330, -1420, 26], b: [-120, -1560, 34], la: [-24, -1766, 3240], lb: [160, -1800, 3215] },
-  { T: 13, h: 15.4, f: 44, a: [330, 700, 9], b: [230, 640, 7], la: [60, 300, 1960], lb: [120, 330, 1950] },
-  { T: 14, h: 17.35, f: 42, a: [-330, 2330, 26], b: [-250, 2380, 20], la: [-80, 1900, 1150], lb: [-60, 1900, 1150] },
-  { T: 13, h: 9.2, f: 46, a: [-2360, -1330, 60], b: [-2240, -1290, 74], la: [-2144, -1716, 3010], lb: [-2060, -1716, 3000] },
-  { T: 13, h: 12.4, f: 48, a: [2120, 60, 46], b: [2150, 170, 40], la: [2080, 520, 1660], lb: [1960, 690, 1560] },
-];
