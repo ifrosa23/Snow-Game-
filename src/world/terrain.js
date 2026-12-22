@@ -152,7 +152,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 #else
   vec4 t2 = texture(uSnowT, wp.xz * 0.105 + nzA.rg * 1.4);
 #endif
-  sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.24, 0.62, wind), 0.05, groom) * (HQ > 0 ? 1.0 : 1.35) * f2 * rgh;
+  sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.22, 0.54, wind), 0.05, groom) * (HQ > 0 ? 1.0 : 1.35) * f2 * rgh;
   float cav = (t2.b - 0.45) * f2 * mix(mix(0.35, 0.8, wind), 0.15, groom);
   // Dunas y crestas de viento de varios metros: dan forma a la nieve sin pisar.
   float f1 = (1.0 - smoothstep(260.0, 1100.0, d)) * (1.0 - groom) * rgh;

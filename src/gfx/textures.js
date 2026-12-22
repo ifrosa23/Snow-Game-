@@ -59,7 +59,7 @@ export function makeTextures(detail, crag, sierra = null) {
     const ss = (a, b, x) => { x = clamp01((x - a) / (b - a)); return x * x * (3 - 2 * x); }, lomo = (k) => Math.pow(Math.max(0, 1 - Math.abs(k) * 1.5), 1.5);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const u = x / N, v = y / N, w = fbm(n1, u * 3, v * 3, 3, 3);
-      C[y * N + x] = lomo(n2(u * 3 + w * 0.7, v * 9 + w * 2, 3, 9)) * 0.42 + lomo(n1(u * 7 + w * 0.9 + 0.4, v * 19 + w * 3, 7, 19)) * 0.16 + ss(0.05, 0.30, n1(u * 4 + 0.7 + w * 0.5, v * 10 + w * 1.6, 4, 10) + 0.35 * n2(u * 16, v * 34, 16, 34)) * 0.30;
+      C[y * N + x] = lomo(n2(u * 3 + w * 0.5, v * 10 + w * 1.2, 3, 10)) * 0.42 + lomo(n1(u * 6 + w * 0.7 + 0.4, v * 21 + w * 2.0, 6, 21)) * 0.17 + ss(0.04, 0.34, n1(u * 3 + 0.7 + w * 0.4, v * 11 + w * 1.0, 3, 11) + 0.22 * n2(u * 13, v * 37, 13, 37)) * 0.25;
     }
     const at = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = (j & m) * N, b = ((j + 1) & m) * N, k = i & m, l = (i + 1) & m; return (C[a + k] * (1 - f) + C[a + l] * f) * (1 - g) + (C[b + k] * (1 - f) + C[b + l] * f) * g; };
     let me = 0, va = 0;
