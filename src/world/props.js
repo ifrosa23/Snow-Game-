@@ -148,7 +148,10 @@ export class Props {
       fs: GROUND_GLSL + `in vec3 vW, vN; in float vI;
       void main(){ vec3 n = normalize(vN); vec4 m = texture(uMaskT, vW.xz / 8192.0 + 0.5); m.r = 0.0; m.b = 0.0;
         vec3 c = shadeGround(vW, -n.xz / max(n.y, 0.12), m, 1.0);
-        c *= mix(vec3(1.0), vec3(0.10, 0.42, 1.0), smoothstep(0.35, 0.65, vI));
+        // Tinte alimentario pulverizado: más cargado en el centro, con salpicaduras y calvas por donde pasan los cantos.
+        float tn = texture(uNoiseT, vW.xz * 0.23 + vW.y * 0.31).r, tf = texture(uNoiseT, vW.zx * 1.9 + vW.y * 1.3).g;
+        float ink = smoothstep(0.42, 0.92, vI + (tn - 0.5) * 0.55 + (tf - 0.5) * 0.35) * mix(0.55, 1.0, tn);
+        c *= mix(vec3(1.0), vec3(0.09, 0.40, 1.0), ink);
         outColor = finish(applyFog(c, vW), 1.0); }`,
     });
     for (const f of hf.features) {
