@@ -5,8 +5,9 @@ import { tex } from '../gfx/textures.js';
 import { mengua } from '../gfx/geo.js';
 import { BONES } from './body.js';
 import { CARAS, materialCara } from './cara.js';
+import { PELO, materialPelo, PELO_VS } from './pelo.js';
 
-const DAT = BONES * 3, W = DAT + 3; // tres filas por hueso + datos (altura sobre el suelo, nieve pegada, viento, transparencia al acercarse) + gesto (mirada xy, parpadeo, sonrisa | boca, ceño, gafas subidas, quién es)
+const DAT = BONES * 3, W = DAT + 4; // tres filas por hueso + datos (altura sobre el suelo, nieve pegada, viento, transparencia al acercarse) + gesto (mirada xy, parpadeo, sonrisa | boca, ceño, gafas subidas, quién es) + pelo suelto (vaivén xyz, qué lleva en la cabeza)
 
 const SKIN_VS = /* glsl */ `
 #define DAT_ ${DAT}
@@ -22,7 +23,7 @@ void skin(int id){
 }
 vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(R2, vec4(q, 1.0))); }
 /** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas. */
-bool off(int z, int id){ if (z != 8 && z != 2 && z != 14 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : (k & 4) == 4; }
+bool off(int z, int id){ if (z != 8 && z != 2 && z != 14 && z != 15 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 || z == 15 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : (k & 4) == 4; }
 /** Gafas subidas al casco: giran por delante y la cinta las sigue. */
 vec3 gafas(vec3 q, int id){ float g = texelFetch(uBones, ivec2(DAT_ + 2, id), 0).z; if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x); return vec3(q.x * (1.0 + 0.05 * g * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z))); }
 `;
@@ -296,13 +297,14 @@ export class Skins {
         outColor = finish(applyFog(c, vW), al);
       }`,
     });
-    this.mat = make(false); this.matW = make(true); this.matC = CARAS.ok ? materialCara(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null;
-    this.depth = mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
-      vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); int z = int(aZ.x + 0.5); gl_Position = projectionMatrix * viewMatrix * vec4(put(z == 5 || z == 6 ? gafas(position, id) : position), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+    this.mat = make(false); this.matW = make(true); this.matC = CARAS.ok ? materialCara(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null; this.matP = PELO.ok ? materialPelo(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null;
+    const sombra = (extra, pos) => mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
+      vs: SKIN_VS + extra + 'void main(){ int id = int(aId + 0.5), z = int(aZ.x + 0.5); if (off(z, id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(' + pos + ', 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+    this.depth = sombra('', 'put(z == 5 || z == 6 ? gafas(position, id) : position)'); this.depthP = PELO.ok ? sombra(PELO_VS(DAT), 'vaiven(put(pelo(position, id)), position)') : null;
   }
   /** Registra una prenda (una geometría). Cada pasada (cuadro, sombra nítida y sombra amplia) lleva su propia lista de personajes. */
-  add(key, geo, { membrane = false, cara = false } = {}) {
-    this.parts.set(key, [cara ? this.matC : membrane ? this.matW : this.mat, this.depth, this.depth].map((mt, i) => {
+  add(key, geo, { membrane = false, cara = false, pelo = false } = {}) {
+    const so = pelo ? this.depthP : this.depth; this.parts.set(key, [pelo ? this.matP : cara ? this.matC : membrane ? this.matW : this.mat, so, so].map((mt, i) => {
       const g = new THREE.InstancedBufferGeometry(), ids = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1).setUsage(THREE.DynamicDrawUsage); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setAttribute('aId', ids); g.instanceCount = 0;
       const m = new THREE.Mesh(g, mt); m.frustumCulled = m.visible = false; if (i) m.layers.set(i === 1 ? SHADOW_NEAR : SHADOW_FAR); else m.renderOrder = 1; this.group.add(m); return { m, ids, n: 0, g };
     })); this.todas.push(...this.parts.get(key));
