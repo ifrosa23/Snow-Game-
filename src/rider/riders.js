@@ -54,7 +54,7 @@ export class Riders {
     for (const c of outfit.add || EMPTY) this._costume(c);
     if (outfit.costume) this._costume(outfit.costume);
   }
-  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0), s.num || 0); s.cara = o.cara ?? s.cara ?? 0; s.gorro = o.helmet === false && !!o.add?.includes('gorro'); }
+  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0) | (o.braga ? 16 : 0), s.num || 0); s.cara = o.cara ?? s.cara ?? 0; s.gorro = o.helmet === false && !!o.add?.includes('gorro'); }
   /** Dorsal de carrera (0 = sin dorsal). */
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {

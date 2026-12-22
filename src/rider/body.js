@@ -4,6 +4,7 @@ import { clamp } from '../core/util.js';
 import { cone, ell, box, shape, nets } from './sdf.js';
 import { casco, correa, lente, marco, banda, gorro, vuelta, lana } from './casco.js';
 import { bota, volBota, suela, volSuela, plastico, volPlast, cuello, volCuello, ganchos, volGanchos, normal, volNormal } from './pies.js';
+import { braga, bragaSubida, capucha } from './complementos.js';
 
 // Huesos: 0 pelvis, 1 abdomen, 2 pecho, 3 cabeza, 4-6 brazo izq., 7-9 brazo der., 10-12 pierna izq., 13-15 pierna der.
 export const BONES = 16;
@@ -71,6 +72,9 @@ function pantsFolds(x, y, z) {
   const r = Math.hypot(ax, y - 0.83); h += 0.0055 * win(r, 0.12, 0.05) * rdg(Math.atan2(y - 0.83, ax) * 6);
   return -h;
 }
+/** La braga se queda con el pecho por abajo y dentro del cuello de la chaqueta, y sigue a la cabeza por arriba y por delante. */
+const pesaCuello = (p) => { const k = st(1.455, 1.54, p[1]) * (1 - 0.85 * st(0.02, -0.03, p[2]) * st(1.60, 1.56, p[1])); return [[2, 1 - k], [3, k]]; };
+/** Prendas del cuerpo. `s`: volumen (da la oclusión y, si no hay `mesh`, la malla); `sin`: zonas que no le hacen sombra; `pesos`: reparto propio entre huesos. */
 const GROUPS = () => [
   { zone: 0, soft: 0.036, bones: [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 13], s: shape([
     ell([0, 1.305, -0.006], [0.208, 0.195, 0.15]), ell([0, 1.1, 0], [0.194, 0.18, 0.149]), ell([0, 0.965, 0], [0.207, 0.125, 0.163]), cone([0, 0.93, 0], [0, 0.85, 0], 0.17, 0.187),
@@ -83,14 +87,15 @@ const GROUPS = () => [
   ], 0.035, { warp: pantsFolds, clip: (x, y) => 0.158 - y }) },
   { zone: 2, soft: 0.02, bones: [11, 12, 14, 15], s: volBota(), mesh: bota },
   { zone: 14, soft: 0.02, bones: [12, 15], s: volSuela(), mesh: suela },
-  { zone: 9, soft: 0.03, bones: [2, 3], s: shape([cone([0, 1.47, 0], [0, 1.55, 0.01], 0.079, 0.074), ell([0, 1.557, 0.036], [0.071, 0.034, 0.066]), ell([0, 1.583, 0.045], [0.074, 0.034, 0.069])], 0.03, { warp: (x, y, z) => 0.0045 * rdg(y * 105 + Math.sin(Math.atan2(x, z) * 3) * 0.8) }) },
+  { zone: 9, bones: [2, 3], s: shape([cone([0, 1.44, -0.010], [0, 1.49, -0.008], 0.076, 0.066)], 0.02), mesh: braga, sin: [0, 9, 10], pesos: pesaCuello },
+  { zone: 30, bones: [2, 3], mesh: bragaSubida, sin: [0, 9, 10], pesos: pesaCuello }, // la misma, subida hasta la nariz: solo en algunos trajes
   { zone: 4, bones: [3], s: CASCO(), mesh: casco },
   { zone: 15, bones: [3], s: shape([cone([-0.05, 1.555, 0.038], [0.05, 1.555, 0.038], 0.004, 0.004)], 0.01), mesh: correa },
   { zone: 5, bones: [3], s: shape([band([0, 1.693, 0.003], [0.107, 0.114, 0.13], 1.674, 0.018)], 0.012), mesh: banda },
   { zone: 5, bones: [3], s: shape([ell([0, 1.668, 0.075], [0.084, 0.046, 0.056])], 0.01), mesh: marco },
   { zone: 6, bones: [3], s: shape([ell([0, 1.668, 0.08], [0.079, 0.042, 0.054])], 0.01), mesh: lente }, // gafas: el sombreador separa lente y marco
   { zone: 8, soft: 0.02, fine: true, bones: [2], s: shape([box([0, 1.27, -0.178], [0.122, 0.185, 0.064], 0.05), box([0, 1.2, -0.238], [0.09, 0.095, 0.032], 0.028), box([0, 1.435, -0.178], [0.112, 0.036, 0.07], 0.034), ...both((s, m) => [box(m([0.127, 1.2, -0.17]), [0.022, 0.08, 0.04], 0.02)])], 0.012) },
-  { zone: 10, soft: 0.02, bones: [2, 3], s: shape([ell([0, 1.468, -0.098], [0.128, 0.072, 0.074]), ell([0, 1.425, -0.092], [0.105, 0.075, 0.06])], 0.03, { cut: [ell([0, 1.535, -0.075], [0.092, 0.06, 0.062])], cutK: 0.02, warp: (x, y, z) => 0.004 * rdg(Math.atan2(x, z + 0.05) * 7 + y * 30) }) },
+  { zone: 10, bones: [2], s: shape([ell([0, 1.44, -0.115], [0.118, 0.080, 0.062]), ell([0.105, 1.475, -0.02], [0.034, 0.030, 0.075]), ell([-0.105, 1.475, -0.02], [0.034, 0.030, 0.075])], 0.02, { cut: [ell([0, 1.53, -0.05], [0.108, 0.055, 0.080])], cutK: 0.02 }), mesh: capucha, sin: [0, 9, 10] },
 ];
 
 /** Semiespacio que se resta: quita lo que queda por encima de y = a + b·z. */
@@ -159,20 +164,21 @@ function occlusion(F, x, y, z, nx, ny, nz, skip = null) {
   return clamp(1 - o * 0.62, 0.06, 1);
 }
 function build(groups, h, around = []) {
-  const P = [], N = [], K = [], W = [], Z = [], I = [], F = [...groups.map((g) => g.s), ...around.map((g) => g.s)], pk = groups.find((g) => g.zone === 8)?.s, near = (p) => pk && p.every((v, i) => v > pk.lo[i] - 0.15 && v < pk.hi[i] + 0.15);
+  const P = [], N = [], K = [], W = [], Z = [], T = [], I = [], L = [...groups, ...around].filter((g) => g.s), F = L.map((g) => g.s), pk = groups.find((g) => g.zone === 8)?.s, near = (p) => pk && p.every((v, i) => v > pk.lo[i] - 0.15 && v < pk.hi[i] + 0.15);
   for (const g of groups) {
-    const m = g.mesh ? g.mesh(h) : nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.fine ? Math.min(h, (h > 0.03 ? 0.026 : h > 0.025 ? 0.0165 : 0.0125) * (+g.fine < 1 ? g.fine : 1)) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3];
+    const m = g.mesh ? g.mesh(h) : nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.fine ? Math.min(h, (h > 0.03 ? 0.026 : h > 0.025 ? 0.0165 : 0.0125) * (+g.fine < 1 ? g.fine : 1)) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3], Fg = g.sin ? L.filter((q) => !g.sin.includes(q.zone)).map((q) => q.s) : F;
     for (let i = 0; i < m.P.length; i += 3) {
       const p = [m.P[i], m.P[i + 1], m.P[i + 2]];
-      const d = bones.map((b) => [b, segD(p, SEG[b])]).sort((a, b) => a[1] - b[1]).slice(0, 4), w = d.map((q) => Math.exp(-(q[1] - d[0][1]) / soft)), s = w.reduce((a, b) => a + b, 0);
+      const d = g.pesos ? g.pesos(p).sort((a, b) => b[1] - a[1]) : bones.map((b) => [b, segD(p, SEG[b])]).sort((a, b) => a[1] - b[1]).slice(0, 4), w = d.map((q) => (g.pesos ? q[1] : Math.exp(-(q[1] - d[0][1]) / soft))), s = w.reduce((a, b) => a + b, 0);
       for (let j = 0; j < 4; j++) { K.push(d[j] ? d[j][0] : 0); W.push(d[j] ? w[j] / s : 0); }
-      P.push(...p); N.push(m.N[i], m.N[i + 1], m.N[i + 2]); const n = [m.N[i], m.N[i + 1], m.N[i + 2]], ao = occlusion(F, ...p, ...n); Z.push(g.zone, ao, g.zone !== 8 && near(p) ? occlusion(F, ...p, ...n, pk) : ao); // zona, oclusión con mochila y sin ella
+      P.push(...p); N.push(m.N[i], m.N[i + 1], m.N[i + 2]); const n = [m.N[i], m.N[i + 1], m.N[i + 2]], v = i / 3, k = m.O ? m.O[v] : 1, ao = occlusion(Fg, ...p, ...n); Z.push(g.zone, k * ao, k * (g.zone !== 8 && near(p) ? occlusion(Fg, ...p, ...n, pk) : ao)); // zona, oclusión con mochila y sin ella
+      T.push(m.U ? m.U[v * 2] : -1, m.U ? m.U[v * 2 + 1] : -1, 0, 1); // sitio en la prenda, si la malla lo trae
     }
     for (const q of m.I) I.push(q + o);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 3));
+  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 4));
   g.setIndex(I);
   return g;
 }
@@ -180,7 +186,7 @@ function build(groups, h, around = []) {
 export const bodyGeometry = (h, tela = false) => { const G = GROUPS(); return tela ? build(G.filter((g) => g.zone > 1), h, G.filter((g) => g.zone <= 1)) : build(G, h); };
 /** Oclusión que mochila, capucha, guantes y botas echan sobre la ropa simulada; escribe en Z, desde el vértice `i0`, el valor con mochila y sin ella. */
 export function oclusionAjena(P, N, i0, Z) {
-  const G = GROUPS().filter((g) => g.zone > 1), F = G.map((g) => g.s), pk = G.find((g) => g.zone === 8).s;
+  const G = GROUPS().filter((g) => g.zone > 1 && g.s), F = G.map((g) => g.s), pk = G.find((g) => g.zone === 8).s;
   for (let i = i0; i < P.length / 3; i++) { const a = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]; Z[i * 3 + 1] = occlusion(F, ...a); Z[i * 3 + 2] = occlusion(F, ...a, pk); }
 }
 export const costumeGeometry = (id, h) => build(COSTUMES[id](), h, id === 'botas' ? GROUPS().filter((g) => g.zone === 1) : []);
