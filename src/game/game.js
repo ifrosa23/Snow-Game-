@@ -59,7 +59,7 @@ export class Game {
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;
     this._spots(); this.amb = new Ambient(this); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(8.7);
-    addEventListener('resize', () => this.quality.resize());
+    addEventListener('resize', () => { this.quality.resize(); this._encuadre(); }); this.input.onLost = () => { this.pause(); this.ui.toast('Mando desconectado', 'warn'); };
     await step(0.97, 'Calentando motores'); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!');
   }
   _outfit() { return OUTFITS[this.save.d.outfit] || OUTFITS.valle; }
@@ -143,19 +143,20 @@ export class Game {
     const e = R.ev, S = this.save, before = S.stars, n = S.setStars(e.id, R.res.stars), low = e.type === 'race'; let rec = false;
     if (R.res.ended) rec = e.type === 'race' ? S.record(e.id, R.res.time, true) : e.type === 'land' ? S.record(e.id, R.res.dist, true) : S.record(e.id, { speed: R.res.kmh, smash: R.res.hits, alud: R.res.run, climb: R.res.alt }[e.type] ?? R.res.score, false); void low;
     const xp = Math.round((R.res.ended ? 60 : 15) + n * 200 + Math.min(300, this.tricks.total / 60)); const open = EVENTS.filter((x) => x.star > before && x.star <= S.stars), wearNew = Object.values(OUTFITS).filter((o) => o.stars && o.stars > before && o.stars <= S.stars); S.d.done++; S.flush();
-    if (this.cam.orbit) { const tall = innerHeight > innerWidth; Object.assign(this.cam.orbit, tall ? { sideY: 0.31, dist: this.cam.orbit.dist * 1.5 } : { side: -0.21 }); } // el panel no tapa a quien acaba de llegar
-    this.setState('results'); this.ui.results(R, { n, rec, xp, open, wear: wearNew }); this.xp(xp); if (n) this.audio.sting('estrella');
+    this.setState('results'); this._encuadre(); this.ui.results(R, { n, rec, xp, open, wear: wearNew }); this.xp(xp); if (n) this.audio.sting('estrella');
   }
   nextEvent(id) { const i = EVENTS.findIndex((e) => e.id === id), L = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i)]; return L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3 && !this.save.d.stars[e.id]) || L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3) || L[0]; }
 
-  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); const r = this.player.r, tall = innerHeight > innerWidth; this.cam.setOrbit({ who: this.player.slot, az: r.yaw + 0.5, el: 0.1, dist: tall ? 6.6 : 4.1, up: 0.95, fov: 36, side: tall ? 0 : 0.17, sideY: tall ? 0.23 : 0, spin: 0, k: 5, t: 0 }); this.player.slot.fp = false; }
+  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.cam.setOrbit({ who: this.player.slot, az: this.player.r.yaw + 0.5, el: 0.1, dist: 4.1, up: 0.95, fov: 36, spin: 0, k: 5, t: 0 }); this._encuadre(); this.player.slot.fp = false; }
+  /** Deja al deportista en el hueco libre junto al panel; se recalcula si se gira el móvil con la pantalla abierta. */
+  _encuadre() { const O = this.cam.orbit, S = this.state, tall = innerHeight > innerWidth, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; }
   closeWardrobe() { this.cam.setOrbit(null); this.resume(); }
   photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
 
   endPhoto() { this.cam.setOrbit(null); this.resume(); }
   /** Vuelve a ver la última bajada; se abre desde la pausa o desde los resultados. */
   openReplay() { if (!this.rep.ready || (this.state !== 'pause' && this.state !== 'results')) return; this.antes = this.state; this.setState('replay'); this.flash(); this.rep.open(); this.ui.rep.entra(); this.audio.whoosh(0.6); }
-  closeReplay() { if (this.state !== 'replay') return; this.rep.close(); this.flash(); this.setState(this.antes); }
+  closeReplay() { if (this.state !== 'replay') return; this.rep.close(); this.flash(); this.setState(this.antes); this._encuadre(); }
 
   setSport(id) {
     if (this.run) { this.ui.toast('En los eventos el deporte lo pone la prueba'); return; } const r = this.player.r; if (r.sport === id) return; if (r.mode === 'grind') return;

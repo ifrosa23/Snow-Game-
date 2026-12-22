@@ -58,7 +58,7 @@ export class UI {
   gate(ok, pen) { if (!ok) this.toast(`Puerta fallada: +${pen} s`, 'warn'); }
   smash(n) { if (n > 2) this.hud.trick('trick', { name: `¡Racha de ${n}!`, pts: n * 50, mult: 1, n: 1, pot: 0 }), this.hud.trT = 1.2; }
   land(q) { this.hud.quality(q); }
-  crash(why) { this.toast({ árbol: 'Contra un árbol', roca: 'Demasiada roca', casa: 'Contra una casa', impacto: 'Demasiado fuerte', alud: 'Sepultado', choque: 'Choque' }[why] || 'Caída', 'warn'); const k = this.G.save.d; if (k.falls < 4 && this.G.input.device !== 'touch') setTimeout(() => this.tip(`${key('rewind', this.G.input.device)} Mantén para rebobinar y evitar la caída.`, 5), 500); }
+  crash(why) { this.toast({ árbol: 'Contra un árbol', roca: 'Demasiada roca', casa: 'Contra una casa', impacto: 'Demasiado fuerte', alud: 'Sepultado', choque: 'Choque' }[why] || 'Caída', 'warn'); if (this.G.save.d.falls < 5) this.tips.unshift({ h: () => `${key('rewind', this.G.input.device)} Mantén pulsado para rebobinar y evitar la caída.`, t: 5, done: () => this.G.rewOn }); }
   trick(t, d) { this.hud.trick(t, d); }
   sportBig(id) { this.e.dep.innerHTML = `${icon(id)}<b>${SPORTS[id].name}</b>`; pulse(this.e.dep, 'on'); }
   sport(id, auto) { if (!auto && !this.G.run) this.sportBig(id); if (!this.seen) this.seen = {}; if (!this.seen[id] && TIPS[id]) { this.seen[id] = 1; const u = this.G.save.d.tut; if ((u[id] || 0) < 2) { u[id] = (u[id] || 0) + 1; const D = this.G.input.device; const r = this.G.player.r; setTimeout(() => { if (r.sport === id) this.tips.unshift({ h: TIPS[id](D), t: 7, done: () => r.sport !== id }); }, 900); } } }
@@ -83,7 +83,7 @@ export class UI {
     this.tips = [
       { h: () => `${key('fwd', D())} Tírate cuesta abajo.`, t: 14, done: () => r.speed > 8 }, { h: () => `${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd>' : key('steer', D())} Inclínate para girar. Cuanto más rápido vas, más ancha es la curva.`, t: 12, done: () => { if (y0 === null) y0 = r.yaw; tk += Math.abs(G.input.steer) * 0.016; return tk > 1.3; } },
       { h: () => `${key('jump', D())} Mantén para cargar el salto y suelta para despegar.`, t: 14, done: () => r.mode === 'air' && r.airT > 0.35 }, { h: () => (D() === 'touch' ? 'En el aire, mueve la palanca para rotar y pulsa un agarre.' : `En el aire: ${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd> giras, <kbd>W</kbd><kbd>S</kbd> volteas y <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><kbd>I</kbd> agarras.' : 'palanca para girar o voltear y X, B, Y o RB para agarrar.'}`), t: 14, done: () => G.tricks.count > 0 },
-      { h: () => `${key('boost', D())} Gasta el impulso para salir disparado.`, t: 10, done: () => r.boosting }, { h: () => `${key('wheel', D())} Cambia de deporte cuando quieras, hasta en el aire.`, t: 12, done: () => r.sport !== 'ski' }, { h: () => `${key('map', D())} Abre la Vista de Montaña para ir a cualquier prueba.`, t: 12, done: () => { if (G.state === 'map') { u.base = 1; G.save.soon(); return true; } return false; } },
+      { h: () => `${key('boost', D())} Gasta el impulso para salir disparado.`, t: 10, done: () => r.boosting }, { h: () => `${key('wheel', D())} ${D() === 'touch' ? 'Toca y elige' : `Mantén, señala ${D() === 'kb' ? 'con el ratón' : 'con la palanca'} y suelta`} para cambiar de deporte, hasta en el aire.`, t: 12, done: () => r.sport !== 'ski' }, { h: () => `${key('map', D())} Abre la Vista de Montaña para ir a cualquier prueba.`, t: 12, done: () => { if (G.state === 'map') { u.base = 1; G.save.soon(); return true; } return false; } },
     ];
   }
   _tips(dt) {

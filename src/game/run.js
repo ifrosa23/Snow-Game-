@@ -281,14 +281,14 @@ export class AludRun extends Run {
     const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p ? p.pts : w.routes[this.ev.on]); this.s0 = this.ev.from; this.s1 = Math.min(this.track.length - 20, this.s0 + this.ev.len);
     this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k, vol: this.G.clouds.vol }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
   }
-  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
+  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.near = this.G.frost = 0; this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
   begin(first) { super.begin(first); if (first) this.G.cam.setOrbit({ az: this.r.yaw + 0.3, el: -0.36, dist: 8.5, spin: -0.1, up: 2.9, fov: 58, side: innerWidth > 700 ? -0.12 : 0 }, true); }
   go() { const r = this.r; r.v.x += Math.sin(r.yaw) * 7; r.v.z += Math.cos(r.yaw) * 7; this.av.on = true; this.av.v = 11; this.G.audio.boom(0.8); this.G.cam.bump(0.9); this.G.ui.toast('¡CORRE!', 'warn'); }
   view(dt) {
     const go = this.state === 'go'; this.gap = Math.max(0, this.s - this.av.s - this.av.flank(this.d));
     // En la presentación la placa se rompe a la espalda y empieza a hincharse.
     if (this.hold && (this.t > 0.25 || this.state === 'count')) { if (!this.broke) { this.broke = true; this.av.on = true; this.av.v = 6; this.G.audio.boom(1); this.G.cam.bump(0.8); } this.av.update(dt, this.s, 0, true); if (this.state === 'count' || this.t < 2.7) this.av.s += dt * 1.5; }
-    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; }
+    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; } else this.G.frost = damp(this.G.frost, 0, 1.5, dt);
   }
   tick(dt) {
     const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; this.d = q.d; this.track.at(this.s, q3);

@@ -19,7 +19,7 @@ export class Save {
     this.d = FRESH(); this.ok = true; this.t = 0;
     try { const s = localStorage.getItem(KEY); if (s) this.d = sane(JSON.parse(s)); } catch { this.ok = false; }
   }
-  flush() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { this.ok = false; } }
+  flush() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); this.ok = true; } catch { this.ok = false; } }
   soon() { clearTimeout(this.t); this.t = setTimeout(() => this.flush(), 600); }
   wipe() { const c = this.d.cfg; this.d = FRESH(); this.d.cfg = c; this.flush(); }
 

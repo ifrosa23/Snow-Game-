@@ -3,6 +3,7 @@ import { EVENTS, goalText } from '../game/events.js';
 import { OUTFITS } from '../rider/outfits.js';
 import { Save } from '../game/save.js';
 import { LABEL } from '../game/input.js';
+import { key } from './hud.js';
 import { TIERS } from '../game/quality.js';
 import { el, $, $$, txt, html, sty, cls, show, esc, num, dec, clock, dist } from './dom.js';
 import { icon, disc, stars } from './icons.js';
@@ -82,8 +83,8 @@ export class Pantallas {
   settings() { const c = this.G.save.d.cfg; for (const i of $$('[data-c]', this.p.ajustes)) { const k = i.dataset.c; if (i.type === 'checkbox') i.checked = !!c[k]; else i.value = c[k]; } const w = $('#aj-w', this.p.ajustes); w.textContent = 'Borrar'; w.disabled = false; delete w.dataset.ok; txt($('#aj-b small', this.p.ajustes), this.G.save.ok ? 'Estrellas, nivel, récords y sitios' : 'Este navegador no deja guardar: al cerrar se pierde'); this._q(); }
   _q() { const q = this.G.quality; txt($('#aj-q', this.p.ajustes), q.auto ? `Ahora: ${TIERS[q.id].name.toLowerCase()}, al ${Math.round(q.scale * 100)} %` : ''); }
   keys(d) {
-    for (const b of $$('[data-d]', this.p.controles)) b.setAttribute('aria-pressed', b.dataset.d === d); const L = LABEL[d], rows = [['Girar', L.steer], ['Coger velocidad', L.fwd], ['Frenar', L.brake], ['Saltar', L.jump], ['Agarres en el aire', L.g], ['Impulso', L.boost], ['Cambiar de deporte', L.wheel], ['Usar o empezar', L.use], ['Rebobinar', L.rewind], ['Empezar de nuevo', L.restart], ['Vista de Montaña', L.map], ['Cambiar de cámara', L.camera], ['Mirar atrás', L.back], ['Prismáticos', L.binoc], ['Saludar', L.shout], ['Modo foto', L.photo], ['Pausa', L.pause]];
-    $('#ct-l', this.p.controles).innerHTML = rows.filter((r) => r[1] !== '—').map(([t, k]) => `<div><dt>${t}</dt><dd>${k.split(' ').length > 1 && d === 'kb' ? k.split(' ').map((x) => `<kbd>${x}</kbd>`).join('') : `<kbd>${k}</kbd>`}</dd></div>`).join('');
+    for (const b of $$('[data-d]', this.p.controles)) b.setAttribute('aria-pressed', b.dataset.d === d); const L = LABEL[d], rows = [['Girar', 'steer'], ['Coger velocidad', 'fwd'], ['Frenar', 'brake'], ['Saltar', 'jump'], ['Agarres en el aire', 'g'], ['Impulso', 'boost'], ['Mirar alrededor', 'cam'], ['Cambiar de deporte', 'wheel'], ['Usar o empezar', 'use'], ['Rebobinar', 'rewind'], ['Empezar de nuevo', 'restart'], ['Vista de Montaña', 'map'], ['Cambiar de cámara', 'camera'], ['Mirar atrás', 'back'], ['Prismáticos', 'binoc'], ['Saludar', 'shout'], ['Modo foto', 'photo'], ['Pausa', 'pause']];
+    $('#ct-l', this.p.controles).innerHTML = rows.filter(([, k]) => L[k] !== '—').map(([t, k]) => `<div><dt>${t}</dt><dd>${d === 'kb' && L[k].includes(' ') ? L[k].split(' ').map((x) => `<kbd>${x}</kbd>`).join('') : key(k, d)}</dd></div>`).join('');
   }
   wardrobe(sel) {
     const G = this.G, s = G.save, cur = s.d.outfit; txt($('#ve-r', this.p.vestuario), `Nivel ${s.level} · ${s.stars} estrellas`); const L = $('#ve-l', this.p.vestuario), y = L.scrollTop;

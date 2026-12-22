@@ -5,7 +5,7 @@ import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
 const V = () => new Vector3(), d = V(), t = V(), u = V(), a = V(), b = V(), Y = new Vector3(0, 1, 0), q = new Quaternion(), qr = new Quaternion(), Z = new Vector3(0, 0, 1), nn = V();
 
 // En primera persona se mira algo hacia abajo para que se vean manos, manillar y puntas de las tablas.
-const FP = { ski: [0.26, 0.08, 0.10], board: [0.28, 0.0, 0.12], bike: [0.36, 0.24, 0.18], moto: [0.24, 0.08, 0.12], sled: [0.08, 0, 0] }, F0 = [0.06, 0, 0]; // [inclinación, atrás, arriba]
+const FP = { ski: [0.26, 0.08, 0.10], board: [0.28, 0.0, 0.12], bike: [0.36, 0.24, 0.18], moto: [0.24, 0.08, 0.12], sled: [0.08, 0, 0] }, F0 = [0.06, 0, 0], hb = {}; // [inclinación, atrás, arriba]
 
 export class Camera {
   constructor(cam, world) {
@@ -29,7 +29,9 @@ export class Camera {
   }
   /** Altura mínima en un punto: la separación se mide en perpendicular, para que una pala muy inclinada no corte el encuadre. */
   _floor(x, z, gap) { const hf = this.W.hf; return hf.base(x, z) + gap / Math.max(0.4, hf.normal(x, z, 1.5, nn).y); }
-  /** Impide que la cámara se meta en la nieve o en una casa y que una loma tape al jugador. */
+  /** Parte del camino del jugador a la cámara que queda libre de casas. */
+  _casa(p, d) { const P = this.W.props; if (P) for (let i = 1; i <= 10; i++) if (P.hitBox(p.x + (d.x * i) / 10, p.y + (d.y * i) / 10, p.z + (d.z * i) / 10, 0.3, hb)) return Math.max(0.15, (i - 1) / 10); return 1; }
+  /** Impide que la cámara se meta en la nieve y que una loma tape al jugador. */
   _clear(pos, tgt, min = 0.8) {
     const W = this.W; let up = 0;
     for (const k of [0, 0.25, 0.5, 0.75]) { const x = lerp(pos.x, tgt.x, k), z = lerp(pos.z, tgt.z, k), y = lerp(pos.y, tgt.y, k), h = W.hf.base(x, z) + min * (1 - k * 0.8); if (y < h) up = Math.max(up, (h - y) / (1 - k)); }
@@ -95,7 +97,7 @@ export class Camera {
     if (back && !fly) pos.y = Math.min(pos.y, Math.max(pos.y - 5, this.W.hf.base(pos.x, pos.z) + 1.5)); // mirada atrás desde abajo: se ve lo que viene por la ladera
     // Al pie de un cortado la cámara cae dentro de la pared: se acerca al jugador en vez de subirse a lo alto.
     const mn = fly ? 1.2 : 0.75; let f = 1, up = this._clear(pos, t, mn); if (up > 1 + this.dist * 1.7) { a.copy(pos).sub(t); for (const k of [0.75, 0.55, 0.4, 0.28]) { f = k; up = this._clear(u.copy(t).addScaledVector(a, k), t, mn); if (up < 1 + this.dist * 1.7 * k) break; } } else a.copy(pos).sub(t);
-    this.pull = this.ready && f > this.pull ? damp(this.pull, f, 2.5, dt) : f; if (this.pull < 0.995) { pos.copy(t).addScaledVector(a, this.pull); up = this._clear(pos, t, mn); }
+    f = Math.min(f, this._casa(t, a)); this.pull = this.ready && f > this.pull ? damp(this.pull, f, 2.5, dt) : f; if (this.pull < 0.995) { pos.copy(t).addScaledVector(a, this.pull); up = this._clear(pos, t, mn); }
     this.lift = this.ready ? damp(this.lift, up, up > this.lift ? 16 : 3, dt) : up; pos.y += this.lift;
     const g = this._floor(pos.x, pos.z, 0.6); if (pos.y < g) pos.y = g;
     this.pos.copy(pos); this.look.copy(b);
