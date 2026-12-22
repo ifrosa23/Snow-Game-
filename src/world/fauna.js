@@ -76,7 +76,7 @@ export class Fauna {
     if (b.est === 'casa') { sit = 1; this._anda(b, dt, b.d < 25 ? Math.atan2(p.x - b.x, p.z - b.z) : b.yaw, 0, b.sit > 0.8 ? 0 : 2); if (b.d < 40) this._mira(b, p, 0.05); else { b.girT = Math.sin(b.t * 0.4) * 0.8; b.cueT = 0; } if (b.d < 11 && b.t > 2.5 && v > 0.8 && !G.run && G.state === 'free') { b.est = 'sigue'; b.t = 0; b.fiel = 0; guau(2); } }
     else if (b.est === 'sigue') {
       const s = Math.sin(r.yaw), c = Math.cos(r.yaw), l = b.lado ?? (b.lado = (b.x - p.x) * c - (b.z - p.z) * s > 0 ? 1 : -1), caido = r.mode === 'crash' || r.mode === 'ragdoll'; if (ve(p.x - s * 1.6 + c * l * 1.7, p.z - c * 1.6 - s * l * 1.7, 11.5, v < 1 ? 1.0 : 0.4) && v < 0.6) { sit = b.t > 3 ? 1 : 0; this._mira(b, p, 0.12); if (R() < dt * 0.12) guau(); } if (caido) guau(3); else if (b.v > 6 && R() < dt * 0.25) guau();
-      b.fiel += v > 3 && b.d < 14 ? dt : 0; if (b.fiel > 14) { b.fiel = -1e9; G.tricks.push('¡Amigo fiel!', 250, 'perro'); } if (b.d > 60 || dc > 420 || G.run || (b.t > 80 && b.d > 9)) { b.est = 'para'; b.t = 0; guau(2); }
+      b.fiel += v > 3 && b.d < 14 && G.state === 'free' ? dt : 0; if (b.fiel > 14) { b.fiel = -1e9; G.tricks.push('¡Amigo fiel!', 250, 'perro'); } if (b.d > 60 || dc > 420 || G.run || (b.t > 80 && b.d > 9)) { b.est = 'para'; b.t = 0; guau(2); }
     } else if (b.est === 'para') { this._anda(b, dt, b.yaw, 0); this._mira(b, p, 0.1); sit = 1; if (b.t > 5) { b.est = 'vuelve'; b.t = 0; } } else if (ve(PERRO.x, PERRO.z, 3.2, 0.9)) { b.est = 'casa'; b.t = 0; }
     b.gua = Math.max(0, (b.gua ?? 0) - dt); b.sit = damp(b.sit, sit && b.v < 0.2 ? 1 : 0, 5, dt); this._cuello(b, dt, 6); this._posa(b, dt);
   }

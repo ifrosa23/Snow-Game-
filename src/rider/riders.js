@@ -10,7 +10,7 @@ import { Avatar } from './pose.js';
 import { OUTFITS } from './outfits.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const M = new THREE.Matrix4(), dir = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
+const M = new THREE.Matrix4(), dir = V(), P1 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
 const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
 
@@ -87,7 +87,7 @@ export class Riders {
         S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
         if (q === 0 && s.fp) continue; if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
       }
-      this._gear(s, t, dt); r.p.y = y0;
+      this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; // esc: talla infantil
       if (so) this._blob(s, d);
     }
     if (C.length > this.finos) { C.sort((a, b) => a - b); this.tope = C[this.finos - 1] + 0.01; } else this.tope = 1e9; // en un pelotón solo los primeros llevan todo el detalle
@@ -106,7 +106,7 @@ export class Riders {
     const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
   _put(key, pos, rot, s, scale = one) {
-    if (!s.ve && !s.s1 && !s.s2) return; const R = this.rig, n = R.niv.get(key); M.compose(pos, rot, scale);
+    if (!s.ve && !s.s1 && !s.s2) return; const e = s.av.esc; if (e !== 1) { pos = P1.copy(pos).sub(s.av.O).multiplyScalar(e).add(s.av.O); scale = S1.copy(scale).multiplyScalar(e); } const R = this.rig, n = R.niv.get(key); M.compose(pos, rot, scale);
     if (s.ve) R.push(n ? n[Math.min(2, s.lo)] : key, M, s.o.g1, s.o.g2, s.agl, s.fade); if (s.s1) R.sombra(n ? n[s.lo ? 2 : 1] : key, M, 1); if (s.s2 && key !== 'pole') R.sombra(n ? n[2] : key, M, 2); // en la sombra amplia un bastón no llega a un texel
   }
 
