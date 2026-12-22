@@ -2,6 +2,7 @@
 import { clamp, TAU, PI } from '../core/util.js';
 
 const NUM = ['', '', 'Doble ', 'Triple ', 'Cuádruple '];
+export const PROX = 26; // metros a los que empieza a contar el vuelo rasante
 export const QUAL = ['¡Tortazo!', 'Justito', 'Bien', '¡Clavado!'];
 
 /** Nombre y valor de un salto a partir de lo girado. */
@@ -69,8 +70,8 @@ export class Tricks {
     if (this.combo.length && !hold) { this.t -= dt; if (this.t <= 0) this.bank(); }
     // Vuelo rasante: cuanto más cerca y más rápido, más puntos por segundo.
     if (r.mode === 'fly' && r.sport !== 'para' && r.flyT > 1) {
-      const k = clamp(1 - r.prox / 17), sp = clamp((r.speed - 16) / 30, 0, 1.4);
-      if (k > 0.02 && sp > 0) { this.prox += Math.pow(k, 1.3) * sp * 620 * dt; this.proxT = 0.9; this.stats.prox += dt; } else { this.proxT -= dt; if (this.proxT <= 0 && this.prox > 0) this._endProx(); }
+      const k = clamp(1 - r.prox / PROX), sp = clamp((r.speed - 16) / 30, 0, 1.4);
+      if (k > 0.02 && sp > 0) { this.prox += Math.pow(k, 1.4) * sp * 760 * dt; this.proxT = 0.9; this.stats.prox += dt; } else { this.proxT -= dt; if (this.proxT <= 0 && this.prox > 0) this._endProx(); }
     } else if (this.prox > 0) this._endProx();
     // Rozar un árbol a toda velocidad
     this.near -= dt;

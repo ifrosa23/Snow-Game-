@@ -12,6 +12,7 @@ const COL = {
   snow: [0.60, 0.62, 0.66], glass: rgb(0x26313c), warm: [1.0, 0.56, 0.2], steel: rgb(0x9aa4ad), steelD: rgb(0x4a525a), red: rgb(0xd8232a), yellow: rgb(0xffc21a), blue: rgb(0x1f6fd6), green: rgb(0x2fa84f), black: rgb(0x17191c), white: rgb(0xf2f4f5), orange: rgb(0xff6a13),
 };
 export { COL };
+const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan el mundo sin rótulos
 
 const instDepth = () => mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
 
@@ -134,9 +135,9 @@ export class Props {
       const pal = [COL.red, COL.blue, COL.yellow, COL.white, COL.green, COL.orange, COL.black]; for (let i = 0; i < 9; i++) { const zz = rz - 2 + i * 0.5, c = pal[(r() * 7) | 0], sd = i & 1 ? 1 : -1; if (r() < 0.3) b.box(0.07, 1.56, 0.29, rx + sd * 0.2, 0.74, zz, c, { rz: sd * 0.22 }); else for (const e of [-0.06, 0.06]) b.box(0.05, 1.72, 0.095, rx + sd * 0.22, 0.82, zz + e, c, { rz: sd * 0.22 }); }
       b.pop();
       const S = Math.sin(a), C = Math.cos(a), put = (g, m, lx, ly, lz, ry) => { const o = this._add(g, m); o.position.set(x + lx * C + lz * S, y + ly, z - lx * S + lz * C); o.rotation.y = a + ry; return o; };
-      if (name) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
+      if (name && DOM) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
       // Plano de pistas
-      this.planoMat ||= signMat(this._plano()); const bx = w * 0.5 + 4.4, bz = d * 0.36; put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); const fr = new GeoB(); fr.box(4.9, 3.3, 0.14, 0, 0, -0.1, COL.wood); fr.box(5.2, 0.24, 0.5, 0, 1.78, -0.1, COL.snow, { taper: 0.9 }); for (const q of [-2.1, 2.1]) fr.box(0.2, 3.6, 0.2, q, -1.3, -0.14, COL.dark); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
+      const bx = w * 0.5 + 4.4, bz = d * 0.36; if (DOM) { this.planoMat ||= signMat(this._plano()); put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); } const fr = new GeoB(); fr.box(4.9, 3.3, 0.14, 0, 0, -0.1, COL.wood); fr.box(5.2, 0.24, 0.5, 0, 1.78, -0.1, COL.snow, { taper: 0.9 }); for (const q of [-2.1, 2.1]) fr.box(0.2, 3.6, 0.2, q, -1.3, -0.14, COL.dark); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
       this.lamps.push([x, z, 0.9, 22]);
       this._block(x, z, a, w * 0.72, d * 0.86, y - 2, y + yc - h * 0.4); this._block(x + cx * C + cz * S, z - cx * S + cz * C, a, 3.2, 3.8, y - 2, y + 3.2); this._block(x + bx * C + bz * S, z - bx * S + bz * C, a + 0.5, 5, 0.5, y - 2, y + 4);
       return y;
@@ -296,7 +297,7 @@ export class Props {
     this.balloons = [];
     const spots = [
       { id: 'g1', name: 'Globo del Eco', x: 1700, z: -650, up: 330, c: [0xe8332b, 0xffc21a] }, { id: 'g2', name: 'Globo del Circo', x: -1180, z: -120, up: 420, c: [0x1f6fd6, 0xf2f4f5] },
-      { id: 'g3', name: 'Globo del Lago', x: 640, z: 1800, up: 520, c: [0xff6a13, 0x7a2bd6] }, { id: 'g4', name: 'Globo del Lobo', x: -2300, z: 900, up: 360, c: [0x2fa84f, 0xf2f4f5] },
+      { id: 'g3', name: 'Globo del Lago', x: -80, z: 1400, up: 330, c: [0xff6a13, 0x7a2bd6] }, { id: 'g4', name: 'Globo del Lobo', x: -2300, z: 900, up: 360, c: [0x2fa84f, 0xf2f4f5] },
       { id: 'g5', name: 'Globo del Norte', x: 420, z: -2700, up: 560, c: [0xd61f7a, 0xffc21a] },
     ];
     for (const s of spots) {

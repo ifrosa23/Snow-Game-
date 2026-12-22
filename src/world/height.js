@@ -160,7 +160,7 @@ export class HeightField {
     if (f.t === 'mesa') {
       // Pendiente de la base bajo el salto: fija la recepción.
       const L = 40, g = (this.base(f.x, f.z) - this.base(f.x + f.sa * L, f.z + f.ca * L)) / L;
-      f.hk = f.hr * 0.92; f.Ll = f.hk / Math.max(0.12, 0.62 - g) * 1.25; f.len = f.Lr + f.T + f.Ll;
+      f.hk = f.hr * 0.92; f.Ll = f.hk / Math.max(0.12, 0.52 - g) * 1.25; f.len = f.Lr + f.T + f.Ll;
     } else if (f.t === 'labio') { f.len = f.Lr + f.T + f.hr * 3.2; }
     else if (f.t === 'pipe') { f.len = f.L; }
     f.hw = (f.t === 'pipe' ? f.W / 2 + 9 : f.W / 2 + (f.hr * 1.2 + 0.6));

@@ -37,8 +37,8 @@ export function buildLeg(L, hf, ev, i) {
   }
   o.len = o.s1 - o.s0; return o;
 }
-/** Trayectoria del salto de la Bruja, sacada de un vuelo real del simulador. */
-export let WALL = [[-2806, 2052, 636], [-2850, 1925, 634], [-2915, 1812, 640], [-2995, 1735, 668], [-3080, 1678, 716], [-3160, 1624, 782], [-3228, 1572, 860], [-3282, 1522, 946], [-3322, 1474, 1036]];
+/** Aros del Muro de la Bruja, sacados de un vuelo real del simulador: pegado a la pared, por encima del collado y en picado al valle. */
+export let WALL = [[-2776, 2110, 636], [-2847, 2084, 656], [-2805, 2028, 757], [-2804, 1956, 868], [-2793, 1880, 974], [-2759, 1803, 1074], [-2750, 1732, 1180], [-2804, 1690, 1291], [-2810, 1672, 1420], [-2797, 1661, 1548], [-2798, 1624, 1673], [-2801, 1540, 1777], [-2801, 1454, 1878], [-2800, 1374, 1984], [-2800, 1304, 2096]];
 export const setWall = (w) => { WALL = w; };
 
 class Run {
@@ -267,7 +267,7 @@ export class AludRun extends Run {
     const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p ? p.pts : w.routes[this.ev.on]); this.s0 = this.ev.from; this.s1 = Math.min(this.track.length - 20, this.s0 + this.ev.len);
     this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
   }
-  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - 62); this.s = this.s0; }
+  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.s = this.s0; }
   go() { const r = this.r; r.v.x += Math.sin(r.yaw) * 7; r.v.z += Math.cos(r.yaw) * 7; this.av.on = true; this.av.v = 9; this.G.audio.boom(1); this.G.cam.bump(0.9); this.G.ui.toast('¡CORRE!', 'warn'); }
   view(dt) { const go = this.state === 'go'; if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - (this.s - this.av.s) / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; } }
   tick() {
@@ -282,8 +282,13 @@ export class AludRun extends Run {
 }
 export class SmashRun extends Run {
   build() {
-    const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on), r = rng(21); this.track = new Track(p.pts); this.s0 = this.ev.from; this.s1 = this.track.length + this.ev.to; const L = [], n = this.ev.n; let lane = 0;
-    for (let i = 0; i < n; i++) { const s = this.s0 + 70 + ((this.s1 - this.s0 - 110) * i) / n + (r() - 0.5) * 6; lane = clamp(lane + (r() - 0.5) * 13, -p.w * 0.3, p.w * 0.3); this.track.at(s, q); L.push({ x: q.x - q.dz * lane, z: q.z + q.dx * lane, yaw: Math.atan2(-q.dx, -q.dz) + (r() - 0.5) * 0.7, s: 0.9 + r() * 0.35 }); }
+    const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on), r = rng(21); this.track = new Track(p.pts); this.s0 = this.ev.from; this.s1 = this.track.length + this.ev.to; const L = [], put = (s, l) => { this.track.at(s, q); L.push({ x: q.x - q.dz * l, z: q.z + q.dx * l, yaw: Math.atan2(-q.dx, -q.dz) + (r() - 0.5) * 0.7, s: 0.9 + r() * 0.35 }); };
+    // Formaciones: hileras en curva para enlazar, bolos y muros que caen en cadena.
+    const F = 'LBLMLBLMLBLB', s0 = this.s0 + 75, gap = (this.s1 - s0 - 60) / F.length; let side = 1;
+    [...F].forEach((f, i) => {
+      const s = s0 + gap * i, c = side * p.w * (0.04 + r() * 0.1); side = -side;
+      if (f === 'L') for (let k = 0; k < 6; k++) put(s + k * 9.5, c + Math.sin(k * 0.52) * 2.8 * -side); else if (f === 'B') for (let k = 0, row = 0; row < 3; row++) for (let j = 0; j <= row; j++, k++) put(s + 26 + row * 1.9, c + (j - row / 2) * 2); else for (let k = 0; k < 5; k++) put(s + 26, c + (k - 2) * 2.05);
+    });
     this.men = new Snowmen(this.G.world, L, this.G.fx); this.G.scene.add(this.men.group); this.track.at(this.s0 + 6, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 20, 'SALIDA', 'blue'); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'META', 'black'); this.G.crowd(this.track, this.s1 - 5, 14, 12);
   }
   begin(f) { this.hits = 0; this.chain = 0; this.chT = 0; this.men?.reset(); super.begin(f); }
@@ -294,7 +299,7 @@ export class SmashRun extends Run {
     this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; if (q.s >= this.s1) this.finish({ hits: this.hits, score: this.hits * 100 });
   }
   view(dt) { this.men.update(dt); }
-  hud() { return { kind: 'smash', hits: this.hits, of: this.ev.n, chain: this.chT > 0 ? this.chain : 0, time: this.time, goals: this.ev.goals.map((g) => g.v), prog: (this.s - this.s0) / (this.s1 - this.s0) }; }
+  hud() { return { kind: 'smash', hits: this.hits, of: this.men.list.length, chain: this.chT > 0 ? this.chain : 0, time: this.time, goals: this.ev.goals.map((g) => g.v), prog: (this.s - this.s0) / (this.s1 - this.s0) }; }
   dispose() { this.men.dispose(); super.dispose(); }
 }
 export class SpeedRun extends Run {

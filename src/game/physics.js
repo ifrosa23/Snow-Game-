@@ -163,7 +163,7 @@ export class Rider {
 
     // Salto: mantener carga, soltar salta.
     if (I.jump) { if (this.charge === 0) this.fwd0 = I.fwd; this.charge = Math.min(1, this.charge + dt / 0.55); }
-    else if (this.charge > 0) { this._leave(lerp(S.pop[0], S.pop[1], this.charge)); return; }
+    else if (this.charge > 0) { this._leave(S.pop ? lerp(S.pop[0], S.pop[1], this.charge) : 4); return; }
 
     const sp1 = v.length();
     p.addScaledVector(v, dt);
@@ -291,7 +291,7 @@ export class Rider {
     if (p.y > this.yMax) this.yMax = p.y;
 
     // Salto con margen: soltar justo después del labio también cuenta.
-    if (I.jump && !this.popped && this.airT < 0.05) this.late = this.charge = 0.001;
+    if (I.jump && S.pop && !this.popped && this.airT < 0.05) this.late = this.charge = 0.001;
     if (this.late) { if (!I.jump && this.airT < 0.22) { this.popped = true; v.y += lerp(S.pop[0], S.pop[1], 0.7); this.predict(); this.T0 = this.airT + this.pred.T; this.late = 0; this.emit('pop', {}); } else if (this.airT >= 0.22) this.late = 0; }
 
     // Rotación
@@ -445,7 +445,8 @@ export class Rider {
       side = Math.min(S.gmax, G * Math.tan(this.roll) * S.turnK) * open; kLift *= open;
     } else {
       // Amortigua el cabeceo: si cae más de la cuenta, algo más de sustentación, y al revés.
-      const ph = 1 + S.damp * clamp(S.trim - f.y, -0.45, 0.6) * (1 - Math.abs(fw));
+      let ph = 1 + S.damp * clamp(S.trim - f.y, -0.45, 0.6) * (1 - Math.abs(fw));
+      if (S.canopy && fw > 0) ph *= 1 - 0.36 * fw * smooth(0.25, 0.6, Math.abs(sr)); // barrena: girar y soltar mandos a la vez para bajar deprisa
       kLift = Math.min(S.kL * this.cl * ph * (1 + S.turnK * Math.abs(sr) * Math.min(1, this.cl)) * va * va * open, S.gmax) * lerp(0.5, 1, stall);
     }
     const Dg = Math.min((S.kD0 + S.kDi * this.cl * this.cl * (1 + 0.35 * Math.abs(sr))) * va * va * lerp(0.35, 1, open) * this.dragK, S.canopy ? 26 : 40);
@@ -568,8 +569,8 @@ export class Rider {
     this.rag.step(dt);
     this.p.copy(this.rag.center); this.p.y = Math.max(this.W.h(this.p.x, this.p.z), this.p.y - 0.25);
     this.v.copy(this.rag.vel);
-    const still = this.v.length() < 0.8;
-    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.5) || this.crashT > 6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
+    const still = this.v.length() < 3;
+    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.3) || this.crashT > 3.6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
     if (!this.in.jump) this.jumpHeld = false;
   }
   recover() {

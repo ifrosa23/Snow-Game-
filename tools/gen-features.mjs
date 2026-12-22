@@ -222,10 +222,11 @@ const features = [], rails = [];
   const yaw = Math.atan2(dx, dz), rx = dz, rz = -dx; // derecha de la marcha: (−dz, dx) => usamos lateral positivo = rx,rz
   const at = (s, o) => [ax + dx * s + rx * o, az + dz * s + rz * o];
   const table = (s, o, hr, Lr, T, W) => { const [x, z] = at(s, o); features.push({ t: 'mesa', x: +x.toFixed(2), z: +z.toFixed(2), a: +yaw.toFixed(4), hr, Lr, T, W }); };
-  table(70, -30, 2.0, 8, 9, 13);
-  table(165, -30, 2.7, 10, 13, 14);
-  table(280, -30, 3.4, 12, 17, 15);
-  table(410, -30, 4.4, 15, 23, 17);
+  // Largos pensados para llegar a tope: sin saltar se cae al principio de la recepción y saltando, al final.
+  table(70, -30, 2.0, 8, 22, 13);
+  table(165, -30, 2.7, 10, 38, 14);
+  table(280, -30, 3.4, 12, 50, 15);
+  table(410, -30, 4.4, 15, 54, 17);
   const rail = (s, o, len, h0, h1, kind) => { const [x0, z0] = at(s, o), [x1, z1] = at(s + len, o); rails.push({ x0: +x0.toFixed(2), z0: +z0.toFixed(2), x1: +x1.toFixed(2), z1: +z1.toFixed(2), h0, h1, k: kind }); };
   rail(60, -4, 10, 0.75, 0.75, 'cajon'); rail(110, -8, 12, 0.9, 0.9, 'tubo'); rail(112, 0, 12, 0.9, 1.3, 'tubo');
   rail(165, -4, 16, 0.9, 0.9, 'cajon'); rail(225, -8, 14, 1.2, 0.8, 'tubo'); rail(226, 0, 14, 1.0, 1.0, 'tubo');

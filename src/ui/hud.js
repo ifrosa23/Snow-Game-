@@ -73,7 +73,7 @@ export class Hud {
       case 'race': if (r.p) { txt(r.p, h.pos + '.º'); txt(r.o, `de ${h.of}`); } txt(r.t, clock(h.time)); txt(r.g, h.gates ? `Puerta ${h.gate}/${h.gates}` : ''); txt(r.pen, h.pen ? `+${h.pen} s` : ''); break;
       case 'score': txt(r.s, num(h.score)); this._goal(r.b, h.score, h.goals); txt(r.l, `Quedan ${clock(h.left, false)}`); cls(r.l, 'bad', h.left < 10); break;
       case 'air': txt(r.s, num(h.best)); this._goal(r.b, h.best, h.goals); txt(r.l, `Intento ${h.n} de ${h.tries}`); break;
-      case 'prox': txt(r.s, num(h.score)); this._goal(r.b, h.score, h.goals); txt(r.l, h.tip ? 'Abre el parapente y aterriza' : h.prox < 17 ? `Pared a ${Math.round(h.prox)} m` : 'Acércate a la roca'); cls(r.l, 'bad', h.tip); break;
+      case 'prox': txt(r.s, num(h.score)); this._goal(r.b, h.score, h.goals); txt(r.l, h.tip ? 'Abre el parapente y aterriza' : h.prox < 26 ? `Pared a ${Math.round(h.prox)} m` : 'Acércate a la roca'); cls(r.l, 'bad', h.tip); break;
       case 'land': txt(r.s, dist(h.dist)); txt(r.l, `${Math.max(0, Math.round(h.alt))} m sobre el lago`); break;
       case 'climb': txt(r.s, `${h.alt < 0 ? '−' : '+'}${Math.abs(Math.round(h.alt))} m`); this._goal(r.b, h.top, h.goals); txt(r.l, `Quedan ${clock(h.left, false)}`); break;
       case 'alud': txt(r.s, `${Math.round(h.gap)} m`); cls(r.s, 'bad', h.gap < 26); sty(r.av, '--k', clamp(1 - h.gap / 130).toFixed(3)); txt(r.l, `A salvo en ${dist(Math.max(0, (1 - h.prog) * (h.run / Math.max(0.01, h.prog) || 0)))}`); break;

@@ -120,7 +120,7 @@ export class Course {
 /** Muñecos de nieve que revientan, y los trozos que saltan. */
 export class Snowmen {
   constructor(world, list, fx) {
-    this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.group = new THREE.Group(); this.left = list.length;
+    this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.fell = []; this.group = new THREE.Group(); this.left = list.length;
     this.g = this.k.man.clone(); this.m = inst(this.g, this.k.mBall, list.length); this.m.material.side = THREE.DoubleSide; this.group.add(this.m);
     const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.on = true; o.i = i; o.s ||= 1; this.m.tint.setXYZ(i, ...cols[i % cols.length]); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
     this.bits = []; this.pools = [['ball', 90], ['hat', 14], ['carrot', 14]].map(([n, c]) => { const g = this.k[n].clone(), m = inst(g, this.k.mBall, c); this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null) }; });
@@ -134,9 +134,16 @@ export class Snowmen {
     this.fx.burst(o.x, o.y + 0.7, o.z, v.x, v.z, 1.1, 1, 0.8);
   }
   /** Devuelve los que toca el deportista en este paso. */
-  touch(r, rad = 1.0) { const h = []; for (const o of this.list) if (o.on) { const dx = o.x - r.p.x, dz = o.z - r.p.z; if (dx * dx + dz * dz < (rad + 0.5 * o.s) ** 2 && r.p.y - o.y < 2.4 * o.s && r.p.y - o.y > -1.5) { this.smash(o, r.v); h.push(o); } } return h; }
-  reset() { this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; this.pools.forEach((P) => P.it.fill(null)); }
+  touch(r, rad = 1.0) {
+    const h = this.fell; this.fell = [];
+    for (const o of this.list) if (o.on) { const dx = o.x - r.p.x, dz = o.z - r.p.z; if (dx * dx + dz * dz < (rad + 0.5 * o.s) ** 2 && r.p.y - o.y < 2.4 * o.s && r.p.y - o.y > -1.5) { this.smash(o, r.v); h.push(o); this._domino(o, r.v); } }
+    return h;
+  }
+  /** El que revienta se lleva por delante a los que tiene pegados: bolos y muros caen en cadena. */
+  _domino(o, v) { for (const b of this.list) if (b.on && !b.due) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz); if (d < 2.7 && dx * v.x + dz * v.z > -0.25 * d * Math.hypot(v.x, v.z)) { b.due = 0.05 + d * 0.035; b.dv = { x: v.x * 0.72 + (dx / d) * 5, z: v.z * 0.72 + (dz / d) * 5 }; } } }
+  reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; this.pools.forEach((P) => P.it.fill(null)); }
   update(dt) {
+    for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
     for (const P of this.pools) {
       let ch = false;
       for (let i = 0; i < P.n; i++) {
