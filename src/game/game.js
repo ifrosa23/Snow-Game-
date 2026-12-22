@@ -57,7 +57,7 @@ export class Game {
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.quality = new Quality(this); this.rep = new Repeticion(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;
-    this._spots(); this.amb = new Ambient(this); this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
+    this._spots(); this.amb = new Ambient(this); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(8.7);
     addEventListener('resize', () => this.quality.resize());
     await step(0.97, 'Calentando motores'); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!');
@@ -91,7 +91,7 @@ export class Game {
 
   /** Aparece en un sitio conocido. */
   spawn(id, quiet = false) {
-    const s = this.spots[id] || this.spots.media, r = this.player.r; r.rag = null; if (r.mode === 'crash') r.mode = 'ground'; this.tricks.reset(); this.clearRewind();
+    if (!this.spots[id]) id = 'media'; const s = this.spots[id], r = this.player.r; r.rag = null; if (r.mode === 'crash') r.mode = 'ground'; this.tricks.reset(); this.clearRewind();
     if (s.balloon) { this.forceSport(r, 'wing'); r.place(s.x + Math.sin(s.yaw) * 4, s.z + Math.cos(s.yaw) * 4, s.yaw, 11, s.y); r.flyT = 0.4; } else { if (r.S.kind === 'fly' && !r.S.ski) this.forceSport(r, SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); if (id === 'pueblo') this.forceSport(r, 'foot'); else if (r.sport === 'foot') this.forceSport(r, 'ski'); if (id === 'bruja') this.forceSport(r, 'wing'); r.place(s.x, s.z, s.yaw, 0); }
     this.still = !s.balloon && r.sport !== 'wing' && !this.run;
     this.at = id; if (!s.balloon) { this.save.d.spot = id; this.save.soon(); } this.cam.setOrbit(null); this.cam.cut(); this.settle(); this.amb?.sweep(s.x, s.z); if (!quiet) this.discover(id);
@@ -113,7 +113,7 @@ export class Game {
   canWear(o) { return o.stars ? this.save.stars >= o.stars : this.save.level >= o.need; }
 
   // ---------------------------------------------------------------- Estados
-  setState(s) { const p = this.state; this.state = s; this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
+  setState(s) { const p = this.state; this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
   title() { this.setState('title'); this.port.start(); }
   play() { this.port.end(); this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
   pause() { if (this.state === 'free' || this.state === 'event') { this.back = this.state; this.setState('pause'); } }
@@ -133,7 +133,7 @@ export class Game {
   restart() { if (this.run) { this.flash(); this.setState('event'); this.run.restart(); } else { this.flash(); this.spawn(this.at || 'media'); } }
   /** Sale del evento y sigue libre donde esté. */
   quit(quiet = false) {
-    const R = this.run; if (!R) return; this.run = null; R.dispose(); this.amb.clearCrowd(); const r = this.player.r; r.dragK = r.pushK = 1; this.player.done = 0; this.tricks.reset(); this.frost = 0; this.rep.clear(); this.light.rate = 1 / 78; if (r.S.kind === 'fly' && r.mode === 'foot') this.forceSport(r, 'ski'), r.place(r.p.x, r.p.z, r.yaw, 2);
+    const R = this.run; if (!R) return; this.run = null; R.dispose(); this.amb.clearCrowd(); const r = this.player.r; r.dragK = r.pushK = 1; this.player.done = 0; this.tricks.reset(); this.frost = 0; this.rep.clear(); this.light.rate = 1 / 78; if (r.mode === 'foot') this.forceSport(r, SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'), r.place(r.p.x, r.p.z, r.yaw, 2); // nadie se queda descalzo al salir de una prueba de vuelo
     this.cam.cut(); if (!quiet) { this.setState('free'); this.flash(); } this.amb.fill(this.quality.q.amb); this.audio.music('libre');
   }
   onRunEnd(R) {
@@ -161,7 +161,7 @@ export class Game {
     if (this.run) { this.ui.toast('En los eventos el deporte lo pone la prueba'); return; } const r = this.player.r; if (r.sport === id) return; if (r.mode === 'grind') return;
     if (r.setSport(id)) { this.cam.kick = 0.6; this.still = this.still && r.S.kind === 'snow'; }
   }
-  onLeg(id) { this.flash(); this.ui.sportBig(id); this.audio.whoosh(1); this.flow = Math.min(1, this.flow + 0.35); this.cam.kick = 1; }
+  onLeg(id) { this.clearRewind(); this.flash(); this.ui.sportBig(id); this.audio.whoosh(1); this.flow = Math.min(1, this.flow + 0.35); this.cam.kick = 1; }
   onGate(ok, g, pen) { if (ok) { this.audio.gate(g.ring); this.flow = Math.min(1, this.flow + 0.045); this.ui.gate(true); } else { this.audio.miss(); this.ui.gate(false, pen); } }
   onSmash(o, n) { this.rep.note('muñeco', o); this.audio.pop(n); this.cam.bump(0.35); this.input.buzz(0.5, 80); this.ui.smash(n); this.flow = Math.min(1, this.flow + 0.05); void o; }
 
@@ -188,7 +188,7 @@ export class Game {
     G.steer = I.steer; G.fwd = r.mode === 'fly' && this.save.d.cfg.invert ? -I.fwd : I.fwd; G.jump = I.down('jump'); G.grab = r.mode === 'air' ? I.grab : 0; G.boost = I.down('boost') || (I.device === 'pad' && I.rt > 0.6 && r.mode === 'fly');
     const y = c.yaw + c.az, fx = Math.sin(y), fz = Math.cos(y); G.mx = I.vx * -fz + I.vy * fx; G.mz = I.vx * fx + I.vy * fz;
     // Impulso: energía ganada con trucos y puertas que se gasta en acelerar.
-    const want = I.down('boost') && r.mode === 'ground' && r.S.kind !== 'fly' && this.flow > 0.01; this.flow = Math.min(1, this.flow + dt * 0.018);
+    const want = I.down('boost') && !R?.hold && !this.still && r.mode === 'ground' && r.S.kind !== 'fly' && this.flow > 0.01; this.flow = Math.min(1, this.flow + dt * 0.018);
     if (want) { this.flow = Math.max(0, this.flow - dt * 0.27); const s = Math.max(1, r.speed), a = 13 * clamp(1 - r.speed / 47, 0, 1); r.v.addScaledVector(v.copy(r.v).multiplyScalar(1 / s), a * dt); if (r.speed < 3) { r.v.x += Math.sin(r.yaw) * 8 * dt; r.v.z += Math.cos(r.yaw) * 8 * dt; } r.boosting = true; } else if (r.mode !== 'fly') r.boosting = false;
     if (want !== this.boostOn) { this.boostOn = want; this.audio.boost(want); }
   }
@@ -229,7 +229,9 @@ export class Game {
 
   /** Acción contextual de la tecla Usar. */
   _context() {
-    const r = this.player.r, p = r.p; this.ctx = null; if (this.state !== 'free' || r.mode === 'crash') return;
+    const r = this.player.r, p = r.p, R = this.run; this.ctx = null; if (r.mode === 'crash') return;
+    if (R?.state === 'go' && this.state === 'event' && ['prox', 'land'].includes(R.ev.type) && r.mode === 'fly' && r.sport === 'wing') this.ctx = { k: 'para', text: 'Abrir el parapente' }; // en los vuelos de evento también hace falta el botón: con el dedo no hay otra manera
+    if (this.state !== 'free') return;
     if (r.mode !== 'fly') {
       let best = 30, ev = null; for (const e of EVENTS) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < best && Math.abs(p.y - e.y) < 40) { best = d; ev = e; } }
       if (ev && !this.unlocked(ev)) { if (this.lockEv !== ev) { this.lockEv = ev; this.lockT = this.t; } if (best > 14 || this.t - this.lockT > 4) ev = null; } else this.lockEv = null;
@@ -239,15 +241,14 @@ export class Game {
     if (r.mode === 'air' && r.S.kind === 'snow' && r.pred.T > 1.7 && r.airT > 0.25) this.ctx = { k: 'wing', text: 'Abrir el traje aéreo' }; else if (r.mode === 'fly' && (r.sport === 'wing' || r.sport === 'rocket')) this.ctx = { k: 'para', text: 'Abrir el parapente', soft: r.agl > 160 }; else if (r.mode === 'fly' && r.sport === 'para') this.ctx = { k: 'cut', text: 'Soltar la vela', soft: true }; else if (r.sport === 'foot') this.ctx = { k: 'gear', text: `Ponerse ${SPORTS[SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'].name.toLowerCase()}`, soft: true };
   }
   _use() {
-    const c = this.ctx, r = this.player.r; if (this.run) { // en los vuelos de evento también se puede abrir el parapente
-      if (r.mode === 'fly' && r.sport === 'wing' && ['prox', 'land'].includes(this.ev.type)) r.setSport('para'); return; }
+    const c = this.ctx, r = this.player.r; if (this.run) { if (c?.k === 'para') r.setSport('para'); return; }
     if (!c) return; if (c.k === 'ev') this.startEvent(c.ev.id); else if (c.k === 'wing') r.setSport('wing'); else if (c.k === 'para') r.setSport('para'); else if (c.k === 'cut') r.setSport('wing'); else if (c.k === 'gear') r.setSport(SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); else if (c.k === 'lift') { this.flash(); const [x, z] = c.to, gx = this.hf.base(x + 8, z) - this.hf.base(x - 8, z), gz = this.hf.base(x, z + 8) - this.hf.base(x, z - 8); let bx = x, bz = z; const a = Math.atan2(-gx, -gz); bx += Math.sin(a) * 12; bz += Math.cos(a) * 12; r.place(bx, bz, a, 0); this.clearRewind(); this.settle(); this.cam.cut(); this.zoomIn(60); this.audio.sting('sitio'); }
   }
 
   _keys() {
-    const I = this.input, S = this.state; if (S === 'title' || S === 'load') return;
-    if (S === 'map') { if (I.hit('map') || I.hit('pause')) this.closeMap(); return; } if (S === 'photo') { if (I.hit('photo') || I.hit('pause') || I.hit('use')) this.endPhoto(); return; }
-    if (S === 'wardrobe') { if (I.hit('pause')) this.closeWardrobe(); return; } if (S === 'pause') { if (I.hit('pause')) this.resume(); return; } if (S === 'results') { if (I.hit('restart')) this.restart(); return; }
+    const I = this.input, S = this.state; if (S !== 'load' && this.ui.scr?.sub) { if (I.hit('pause')) this.ui.goBack(); return; } if (S === 'title' || S === 'load') return;
+    if (S === 'map') { if (I.hit('map') || I.hit('pause')) this.closeMap(); return; } if (S === 'photo') { if (I.hit('photo') || I.hit('pause') || I.hit('use') || (I.device === 'pad' && I.hit('g2'))) this.endPhoto(); return; }
+    if (S === 'wardrobe') { if (I.hit('pause')) this.closeWardrobe(); return; } if (S === 'pause') { if (I.hit('pause')) this.resume(); return; } if (S === 'results') { if (I.hit('restart')) this.restart(); else if (I.hit('pause')) this.quit(); return; }
     if (S === 'replay') { const R = this.rep; if (I.hit('pause') || I.hit('photo') || I.hit('g2')) this.closeReplay(); else if (I.hit('jump') || I.hit('use')) { R.toggle(); this.ui.rep.pinta(); } else if (I.hit('left') || I.hit('rewind')) R.seek(R.now - 3); else if (I.hit('right') || I.hit('shout')) R.seek(Math.min(R.T1 - 0.1, R.now + 3)); else if (I.hit('camera')) this.ui.rep.otra(); else if (I.hit('boost') || I.hit('g3')) this.ui.rep.lenta(); return; }
     if (I.hit('pause')) { this.pause(); return; } if (I.hit('map')) { if (this.run) this.pause(); else this.openMap(); return; } if (I.hit('photo')) { this.photo(); return; }
     if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % 3; this.cam.cut(); this.ui.toast(['Cámara cercana', 'Cámara lejana', 'Primera persona'][this.cam.mode]); } if (I.hit('restart')) this.restart(); if (I.hit('use')) this._use(); if (I.hit('music')) this.ui.toast(this.audio.toggleMusic() ? 'Música encendida' : 'Música apagada');
@@ -266,7 +267,7 @@ export class Game {
   _world(dt) {
     const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.disc -= dt;
     if (this.disc < 0) { this.disc = 0.3; if (!this.run) for (const id in this.spots) { const s = this.spots[id]; if (!this.save.d.places.includes(id) && Math.hypot(s.px - p.x, s.pz - p.z) < s.r && (!s.balloon || Math.abs(p.y - s.y) < 90)) this.discover(id); } if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 3880 && r.mode !== 'crash') this.safe = [p.x, p.z, r.yaw]; }
-    if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast('Aquí acaba el forfait: de vuelta al valle'); if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, p.y + 20); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); }
+    if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast(this.run ? 'Aquí acaba el forfait: de vuelta al recorrido' : 'Aquí acaba el forfait: de vuelta al valle'); if (this.run?.back && this.run.state === 'go') this.run.back(); else if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, Math.max(p.y + 20, this.hf.base(s[0], s[1]) + 120)); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); if (this.run) this.player.hint = this.run.hint = -1; }
     // El tiempo cambia despacio en el modo libre.
     if (!this.run) { this.wx -= dt; if (this.wx < 0) { this.wx = 150 + Math.random() * 170; const k = Math.random(); this.light.setWeather(k < 0.5 ? 'despejado' : k < 0.7 ? 'nubes' : k < 0.85 ? 'mar' : k < 0.96 ? 'nevada' : 'ventisca'); } }
     // Noche corta: de madrugada el reloj corre más.

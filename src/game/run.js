@@ -48,12 +48,13 @@ class Run {
   get T() { return this.G.tricks; }
   setup() {
     const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf); G.scene.add(this.c.group);
+    this.known = G.save.d.best[ev.id] !== undefined || (G.save.d.stars[ev.id] || []).some(Boolean); // la primera vez hay que dar tiempo a leer los objetivos
     this.build(); this.begin(true);
   }
   build() {}
   /** Coloca a todo el mundo en la salida. */
   begin(first = false) {
-    const { G, r } = this; this.state = first ? 'intro' : 'count'; this.t = 0; this.time = 0; this.pen = 0; this.falls = 0; this.missed = 0; this.score = 0; this.gi = 0; this.away = 0; this.res = null; this.beep = 4; this.endT = 0;
+    const { G, r } = this; this.state = first ? 'intro' : 'count'; this.t = 0; this.time = 0; this.pen = 0; this.falls = 0; this.missed = 0; this.score = 0; this.gi = 0; this.away = this.gnd = 0; this.res = null; this.beep = 4; this.endT = 0;
     G.tricks.reset(); G.tricks.on = true; G.flow = 0.35; G.trails.clear(); G.est.clear(); G.clearRewind(); G.rep.clear(); r.dragK = 1; r.pushK = 1; if (r.mode === 'crash') { r.mode = 'ground'; r.rag = null; }
     this.place(); G.cam.setOrbit(null); G.cam.cut(); G.settle();
     if (first) { const y = r.yaw; G.cam.setOrbit({ az: y + 2.5, el: 0.2, dist: 7.5, spin: 0.62, up: 1.1, fov: 50 }, true); }
@@ -65,7 +66,7 @@ class Run {
 
   update(dt) {
     const { G } = this; this.t += dt;
-    if (this.state === 'intro') { if (this.t > 2.7 || G.input.hit('jump') || G.input.hit('use')) { this.state = 'count'; this.t = 0; G.cam.setOrbit(null); G.cam.cut(); G.input.keys.delete('jump'); } } else if (this.state === 'count') {
+    if (this.state === 'intro') { if (this.t > (this.known ? 2.7 : 5.5) || G.input.hit('jump') || G.input.hit('use')) { this.state = 'count'; this.t = 0; G.cam.setOrbit(null); G.cam.cut(); G.input.keys.delete('jump'); } } else if (this.state === 'count') {
       const n = 3 - Math.floor(this.t / 0.72); if (n !== this.beep && n > 0) { this.beep = n; G.ui.count(n); G.audio.beep(false); }
       if (this.t > 2.16) { this.state = 'go'; this.t = 0; G.ui.count(0); G.audio.beep(true); this.go(); }
     } else if (this.state === 'go') { this.time += dt; this.tick(dt); } else if (this.state === 'end') { this.endT += dt; this.post(dt); if (this.endT > 1.7 && !this.shown) { this.shown = true; G.showResults(this); } }
@@ -85,6 +86,11 @@ class Run {
   dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.G.riders.number(this.P.slot, 0); this.c?.dispose(); this.G.cam.setOrbit(null); }
 
   // ----- utilidades
+  /** Lejos del trazado un buen rato: de vuelta a él, que estas pruebas no tienen otro final. */
+  stray(dt, tr, s, d, lim = 62) {
+    const { r, G } = this; if (Math.abs(d) < lim || r.mode === 'crash') { this.away = 0; return; } this.away += dt; if (this.away < 3.2) return;
+    this.away = 0; tr.at(clamp(s, 1, tr.length - 2), q3); r.place(q3.x, q3.z, Math.atan2(q3.dx, q3.dz), 9); this.hint = -1; G.cam.cut(); G.clearRewind(); G.settle(); G.ui.toast('Recolocado en el recorrido');
+  }
   addBots(n, sport, seed = 1) {
     const { ev, G } = this, r = rng(seed * 131 + 7), names = [...RIVALS].sort(() => r() - 0.5);
     for (let i = 0; i < n; i++) { const boss = ev.boss && i === 0, o = boss ? OUTFITS[ev.boss] : randomOutfit(r, ev.silly ?? 0.14), b = G.spawnBot(boss ? 'El Yeti' : names[i % names.length], o, sport); if (!b) break; b.skill = clamp((ev.skill ?? 0.6) + (r() - 0.55) * 0.3 + (i === 0 ? 0.1 : 0), 0.15, 1.05); b.pace = 1 + (r() - 0.5) * 0.09; b.seed = i * 17 + 3; b.boss = boss; this.bots.push(b); G.riders.number(b.slot, boss ? 1 : 2 + ((i * 7 + seed * 5) % 97)); }
@@ -174,7 +180,10 @@ export class RaceRun extends Run {
     this.gi++; this._paint();
   }
   _rank() { this.order.sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog)); this.order.forEach((a, i) => (a.rank = i + 1)); }
-  post(dt) { for (const b of this.bots) if (!b.done) { this._adv(b); } this._rank(); void dt; }
+  post() {
+    for (const b of this.bots) if (!b.done) this._adv(b); this._rank(); const r = this.r;
+    if (this.endT > 0.6 && r.mode === 'fly' && !r.S.canopy) r.setSport('para'); // quien llega volando abre la vela: con los resultados delante nadie frena
+  }
   hud() {
     const P = this.P, n = this.gl.length, solo = this.all.length < 2; return { kind: 'race', time: this.time + this.pen, pos: solo ? 0 : P.rank, of: this.all.length, gate: Math.min(this.gi, n), gates: n, prog: P.prog / this.total, list: solo ? null : this.order, pen: this.pen, dots: this.all.length < 12 ? this.all.map((a) => [a === P, a.prog / this.total]) : null };
   }
@@ -230,13 +239,16 @@ export class AirRun extends Run {
 
 // ---------------------------------------------------------------- Vuelo
 export class ProxRun extends Run {
-  place() { const p = this.G.spots[this.ev.from]; this.sport(this.ev.sport); this.r.place(p.x, p.z, p.yaw, 0); this.left = this.ev.time; this.flown = false; }
+  place() { const p = this.G.spots[this.ev.from]; this.sport(this.ev.sport); this.r.place(p.x, p.z, p.yaw, 0); this.left = this.ev.time; this.gnd = 0; }
   go() { const r = this.r; r.v.set(Math.sin(r.yaw) * 13, 0, Math.cos(r.yaw) * 13); r.setSport('ski'); r.mode = 'ground'; r.speed = 14; r.setSport(this.ev.sport); }
   event(type, d) {
     super.event(type, d); if (this.state !== 'go') return;
     if (type === 'crash') { this.T.reset(); this.finish({ ended: false, score: 0, fail: 'Te has estrellado: los puntos solo cuentan si abres el parapente a tiempo.' }); } else if ((type === 'land' && d.fly) || (type === 'sport' && d.auto && this.time > 6)) this.finish();
   }
-  tick(dt) { this.left -= dt; if (this.r.mode === 'fly' && this.r.sport === 'wing' && (this.left < 0 || (this.r.agl > 0 && this.r.p.y < 1330))) { if (!this.warn) { this.warn = true; this.G.ui.toast('Abre el parapente para asegurar los puntos', 'warn'); } } if (this.r.sport === 'para' && this.r.mode === 'fly') { this.warn = true; this.open += dt; if (this.open > 2.4) this.finish(); } }
+  tick(dt) {
+    const m = this.r.mode; if (this.r.sport !== 'para') this.open = 0; // se ha rebobinado: vuelve a volar sin red
+    if (m === 'ground' || m === 'foot') { this.gnd += dt; if (this.gnd > 0.9) { this.begin(false); this.G.ui.toast('Despegue fallido: otra vez desde arriba', 'warn'); return; } } else this.gnd = 0;
+    this.left -= dt; if (this.r.mode === 'fly' && this.r.sport === 'wing' && (this.left < 0 || (this.r.agl > 0 && this.r.p.y < 1330))) { if (!this.warn) { this.warn = true; this.G.ui.toast('Abre el parapente para asegurar los puntos', 'warn'); } } if (this.r.sport === 'para' && this.r.mode === 'fly') { this.warn = true; this.open += dt; if (this.open > 2.4) this.finish(); } }
   begin(f) { this.warn = false; this.open = 0; super.begin(f); }
   hud() { return { kind: 'prox', score: this.G.tricks.total + this.G.tricks.pot * this.G.tricks.mult + this.G.tricks.prox, goals: this.ev.goals.map((g) => g.v), prox: this.r.prox, tip: this.warn, safe: this.open > 0 }; }
 }
@@ -274,7 +286,7 @@ export class AludRun extends Run {
   view(dt) {
     const go = this.state === 'go'; this.gap = Math.max(0, this.s - this.av.s - this.av.flank(this.d));
     // En la presentación la placa se rompe a la espalda y empieza a hincharse.
-    if (this.hold && (this.t > 0.25 || this.state === 'count')) { if (!this.broke) { this.broke = true; this.av.on = true; this.av.v = 6; this.G.audio.boom(1); this.G.cam.bump(0.8); } this.av.update(dt, this.s, 0, true); this.av.s += dt * 1.5; }
+    if (this.hold && (this.t > 0.25 || this.state === 'count')) { if (!this.broke) { this.broke = true; this.av.on = true; this.av.v = 6; this.G.audio.boom(1); this.G.cam.bump(0.8); } this.av.update(dt, this.s, 0, true); if (this.state === 'count' || this.t < 2.7) this.av.s += dt * 1.5; }
     if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; }
   }
   tick(dt) {
@@ -309,7 +321,7 @@ export class SmashRun extends Run {
   go() { const r = this.r; r.v.x += Math.sin(r.yaw) * 6; r.v.z += Math.cos(r.yaw) * 6; }
   tick(dt) {
     const r = this.r; for (const o of this.men.touch(r)) { this.hits++; this.chain = this.chT > 0 ? this.chain + 1 : 1; this.chT = 2.2; r.v.multiplyScalar(0.985); this.G.onSmash(o, this.chain); } this.chT -= dt;
-    this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; if (q.s >= this.s1) this.finish({ hits: this.hits, score: this.hits * 100 });
+    this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; if (q.s >= this.s1) this.finish({ hits: this.hits, score: this.hits * 100 }); else this.stray(dt, this.track, q.s, q.d);
   }
   view(dt) { this.men.update(dt); }
   hud() { return { kind: 'smash', hits: this.hits, of: this.men.list.length, chain: this.chT > 0 ? this.chain : 0, time: this.time, goals: this.ev.goals.map((g) => g.v), prog: (this.s - this.s0) / (this.s1 - this.s0) }; }
@@ -318,7 +330,7 @@ export class SmashRun extends Run {
 export class SpeedRun extends Run {
   build() { const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p.pts); this.s0 = this.ev.from; this.sT = this.ev.trap; for (const [s, t, c] of [[this.s0 + 6, 'SALIDA', 'red'], [this.sT, 'RADAR', 'yellow']]) { this.track.at(s, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, t, c); } this.c.boards(this.track, this.sT - 60, this.sT + 20, 15, 9); this.G.crowd(this.track, this.sT - 4, 16.5, 12); }
   place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.s = this.s0; this.kmh = 0; }
-  tick() { const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; this.kmh = Math.max(this.kmh, r.speed * 3.6); if (q.s >= this.sT) this.finish({ kmh: r.speed * 3.6 }); }
+  tick(dt) { const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; this.kmh = Math.max(this.kmh, r.speed * 3.6); if (q.s >= this.sT) this.finish({ kmh: r.speed * 3.6 }); else this.stray(dt, this.track, q.s, q.d); }
   hud() { return { kind: 'speed', kmh: this.r.speed * 3.6, goals: this.ev.goals.map((g) => g.v), left: Math.max(0, this.sT - this.s), prog: (this.s - this.s0) / (this.sT - this.s0) }; }
   marker() { this.track.at(this.sT, q); return { x: q.x, y: this.hf.at(q.x, q.z) + 7, z: q.z, fin: true }; }
 }
