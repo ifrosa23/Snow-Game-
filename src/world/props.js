@@ -1,7 +1,7 @@
 // Todo lo construido: pueblo de Valdenieve, remontes, snowpark, raíles, rocas, globos, farolas y balizas de pista.
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial, rgb, rockGeometry, mengua, trocea, ACABADO as K } from '../gfx/geo.js';
-import { castShadow, SHADOW_LAYER, SHADOW_NEAR, SHADOW_FAR, depthMaterial } from '../gfx/shadows.js';
+import { castShadow, SHADOW_LAYER, SHADOW_NEAR, SHADOW_FAR, depthMaterial, depthInst } from '../gfx/shadows.js';
 import { vista, Cercanas, enSombra, quieto } from '../gfx/vista.js';
 import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
@@ -17,7 +17,6 @@ const COL = {
 export { COL };
 const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan el mundo sin rótulos
 
-let sombraI = null; const instDepth = () => (sombraI ||= mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' }));
 const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), UNO = new THREE.Vector3(1, 1, 1), EU = new THREE.Euler();
 
 /** Discos de baliza: el color de la pista, su nombre y un número que baja hasta el 1 según te acercas al final. */
@@ -51,7 +50,7 @@ function discos() {
 export class Props {
   constructor(hf, trees, late = false) {
     this.hf = hf; this.trees = trees; this.rockNear = 420;
-    this.group = new THREE.Group(); this.sombras = new Cercanas(); this.group.add(this.sombras.grupo); this.cortos = []; // cortos: lo que a partir de cierta distancia ya no llega a un píxel
+    this.group = new THREE.Group(); this.sombras = new Cercanas(); this.group.add(this.sombras.grupo); this.cortos = []; this.visto = new THREE.Vector3(1e9, 0, 0); // cortos: lo que a partir de cierta distancia ya no llega a un píxel
     this.solid = propMaterial({ rough: 0.8, spec: 0.12, surf: true });
     this.shiny = propMaterial({ rough: 0.35, spec: 0.5 });
     this.boxes = []; // colisiones orientadas {x,z,a,w,d,y0,y1}
@@ -125,7 +124,7 @@ export class Props {
       }
       pts.push([L, yb + 5.6]);
       // Curva del cable: catenaria aproximada por parábola entre apoyos.
-      const cable = (s) => { let i = 0; while (i < pts.length - 2 && s > pts[i + 1][0]) i++; const [s0, y0] = pts[i], [s1, y1] = pts[i + 1], t = clamp((s - s0) / (s1 - s0)); return lerp(y0, y1, t) - (s1 - s0) * (cab ? 0.045 : 0.035) * 4 * t * (1 - t); };
+      const K2 = new Float64Array(pts.flat()), cable = (s) => { let i = 0; while (i < K2.length - 4 && s > K2[i + 2]) i += 2; const s0 = K2[i], y0 = K2[i + 1], s1 = K2[i + 2], y1 = K2[i + 3], t = clamp((s - s0) / (s1 - s0)); return lerp(y0, y1, t) - (s1 - s0) * (cab ? 0.045 : 0.035) * 4 * t * (1 - t); };
       for (const sd of [-1, 1]) {
         let prev = null; const cortes = [0]; for (let i = 1; i < pts.length; i++) { const m = Math.ceil((pts[i][0] - pts[i - 1][0]) / 9); for (let k = 1; k <= m; k++) cortes.push(lerp(pts[i - 1][0], pts[i][0], k / m)); }
         for (const s of cortes) {
@@ -134,7 +133,7 @@ export class Props {
           prev = p;
         }
       }
-      this.lifts.push({ ...l, x0, z0, a, L, cable, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
+      this.lifts.push({ ...l, x0, z0, a, L, c: [x0 + (Math.sin(a) * L) / 2, (ya + yb) / 2, z0 + (Math.cos(a) * L) / 2, Math.hypot(L, yb - ya) / 2 + 60], cable, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
     }
     this._fija(b.build(), this.solid, { lado: 480 }); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 270, 170);
     // Sillas y cabinas en movimiento: las sillas cercanas usan un modelo con cojines, barra y reposapiés.
@@ -148,7 +147,7 @@ export class Props {
     k.tube([[0, 0.05, 0], [0, -0.7, 0], [0.0, -1.5, -0.06], [0, -2.1, 0]], 0.075, 8, COL.steelD); k.box(0.34, 0.34, 0.9, 0, 0.02, 0, COL.steelD); k.box(1.1, 0.10, 1.5, 0, -2.08, 0, COL.steelD); k.mat(K.LIBREA).hull(2.55, 2.55, 3.3, 0, -3.35, 0, COL.red, { rows: 18, seg: 32, e: 0.42, nose: 5, em: 0.10 }).mat(0); cojin(k, 1.9, 0.22, 2.6, 0, -2.16, 0, 0, 7); for (const s of [-1, 1]) { k.box(0.10, 0.55, 1.5, s * 1.32, -3.98, 0, COL.steelD); k.box(0.02, 2.0, 0.03, s * 1.275, -3.35, 0, COL.black); for (let i = 0; i < 4; i++) k.box(0.06, 1.55, 0.09, s * 1.38, -3.45, -0.55 + i * 0.36, [COL.blue, COL.yellow, COL.white, COL.green][i]); }
     const total = (cab) => this.lifts.filter((l) => l.cab === cab).reduce((s, l) => s + l.n, 0);
     const im = propMaterial({ instanced: true, rough: 0.5, spec: 0.3, above: 9, surf: true });
-    const make = (g, n) => [[im, 0], [instDepth(), SHADOW_LAYER]].map(([mt, capa]) => { const m = new THREE.InstancedMesh(g, mt, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = m.visible = false; m.layers.set(capa); this.group.add(m); return m; });
+    const make = (g, n) => [[im, 0], [depthInst(), SHADOW_LAYER]].map(([mt, capa]) => { const m = new THREE.InstancedMesh(g, mt, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = m.visible = false; m.layers.set(capa); this.group.add(m); return m; });
     c.mat(0); for (const q of [c, g, k]) q.any = true;
     this.sillas = [make(c.build(), total(false)), make(g.build(), 48), make(k.build(), total(true))]; // lejos, cerca y cabinas; cada una con su lista de sombra
   }
@@ -243,7 +242,7 @@ export class Props {
         float s = smoothstep(0.36, 0.56, n.y + (t.a - 0.5) * 0.5 + (t4.a - 0.5) * 0.22); s = max(s, smoothstep(0.05, -0.28, vL + (t.a - 0.5) * 0.5) * smoothstep(-0.35, 0.25, n.y)); a = mix(a, vec3(0.585, 0.605, 0.64), s);
         outColor = finish(applyFog(lit(a, mix(n2, n, s), vW, 0.6, 0.6 + 0.4 * smoothstep(-0.3, 0.6, vL), 0.9, 0.05, 0.0), vW), 1.0); }`,
     });
-    this.rockMat = rm; const dm = instDepth(), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4(), v = new THREE.Vector3();
+    this.rockMat = rm; const dm = depthInst(), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4(), v = new THREE.Vector3();
     this.rockMeshes = []; this.rocas = [];
     for (let k = 0; k < kinds; k++) {
       const g = rockGeometry(k + 40), lo = rockGeometry(k + 40, 2), cerca = { m: new THREE.InstancedMesh(g, dm, 96), l: [] }; cerca.m.frustumCulled = false; cerca.m.layers.set(SHADOW_NEAR); this.rocas.push(cerca); this.group.add(cerca.m); // lo: la misma piedra con la cuarta parte de triángulos, para lejos
@@ -258,7 +257,7 @@ export class Props {
   }
   /** Piedras sueltas del primer plano: put(i, celda) coloca, count(n) decide cuántas se ven. */
   pebbles(max) {
-    const m = new THREE.InstancedMesh(rockGeometry(77, 3), this.rockMat, max), s = new THREE.InstancedMesh(m.geometry, instDepth(), max), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4(), p = new THREE.Vector3(), k = new THREE.Vector3();
+    const m = new THREE.InstancedMesh(rockGeometry(77, 3), this.rockMat, max), s = new THREE.InstancedMesh(m.geometry, depthInst(), max), q = new THREE.Quaternion(), e = new THREE.Euler(), mm = new THREE.Matrix4(), p = new THREE.Vector3(), k = new THREE.Vector3();
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); s.instanceMatrix = m.instanceMatrix; m.frustumCulled = s.frustumCulled = false; s.layers.set(SHADOW_NEAR); m.count = s.count = 0;
     return { meshes: [m, s], put: (i, c) => { const h = c[4]; q.setFromEuler(e.set((c[6] - 0.5) * 0.9, c[5] * TAU, (c[5] - 0.5) * 0.8)); mm.compose(p.set(c[1], c[2] - h * 0.10, c[3]), q, k.set(h * (0.9 + 0.5 * c[6]), h * 0.62, h)); m.setMatrixAt(i, mm); }, count: (n) => { m.count = s.count = n; m.visible = s.visible = n > 0; m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, n * 16); m.instanceMatrix.needsUpdate = true; } };
   }
@@ -350,7 +349,7 @@ export class Props {
 
   update(time, cam) {
     for (const s of this.sillas) s[0].count = s[1].count = 0;
-    for (const l of this.lifts) { const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2; for (let i = 0; i < l.n; i++) {
+    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2; for (let i = 0; i < l.n; i++) {
       const d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2)) % T, up = d < l.L, sd = up ? 1 : -1, t = up ? d : T - d, x = l.x0 + S * t + C * l.off * sd, z = l.z0 + C * t - S * l.off * sd, y = l.cable(t);
       const ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
       M4.compose(V3.set(x, y, z), QT.setFromEuler(EU.set(Math.sin(time * 1.1 + i) * 0.03, l.a + (up ? 0 : Math.PI), 0)), UNO);
@@ -358,12 +357,14 @@ export class Props {
     } }
     for (const s of this.sillas) for (const m of s) { m.visible = m.count > 0; if (m.count) { const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 16); a.needsUpdate = true; } }
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.mesh.position.y = b.y + Math.sin(w) * 1.6; b.mesh.rotation.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015); }
-    if (!cam) return; this.sombras.corta(); for (const [m, R] of this.cortos) { const c = m.geometry.boundingSphere.center; m.visible = Math.hypot(c.x - cam.x, c.z - cam.z) < R; }
+    if (!cam) return; this.sombras.corta();
+    if (this.rocaRev !== vista.cerca.rev) { this.rocaRev = vista.cerca.rev; for (const r of this.rocas) { let k = 0; for (const o of r.l) if (k < 96 && enSombra(o[0], o[1], o[2], o[3] * 1.4)) r.m.instanceMatrix.array.set(o[4], k++ * 16); r.m.count = k; r.m.visible = k > 0; r.m.instanceMatrix.needsUpdate = true; } }
+    if (this.visto.distanceToSquared(cam) < 4 && this.visto.n === this.rockNear) return; this.visto.copy(cam).n = this.rockNear; // lo que depende de la distancia se mira cada par de metros
+    for (const [m, R] of this.cortos) { const c = m.geometry.boundingSphere.center; m.visible = Math.hypot(c.x - cam.x, c.z - cam.z) < R; }
     for (const s of this.saltos) { const d = Math.hypot(s.c.x - cam.x, s.c.y - cam.y, s.c.z - cam.z) - s.r, g = s.g[d < 120 ? 0 : d < 420 ? 1 : 2]; if (s.m.geometry !== g) s.m.geometry = g; }
     for (const m of this.pueblo) { const u = m.userData; const d = Math.hypot(cam.x - u.x, cam.z - u.z); m.visible = d < (this.rockNear > 0 ? u.lejos : u.baja); if (u.g) m.geometry = u.g[d < 700 ? 0 : 1]; }
     for (const k in this.piezasV) this.piezasV[k].update(cam, this.rockNear > 0);
     for (const [a, b, hi, lo] of this.rockMeshes) { const d = Math.hypot(a.userData.c.x - cam.x, a.userData.c.z - cam.z), g = d < this.rockNear ? hi : lo; a.visible = d < 1150; b.visible = d < 620; if (a.geometry !== g) a.geometry = b.geometry = g; }
-    if (this.rocaRev !== vista.cerca.rev) { this.rocaRev = vista.cerca.rev; for (const r of this.rocas) { let k = 0; for (const o of r.l) if (k < 96 && enSombra(o[0], o[1], o[2], o[3] * 1.4)) r.m.instanceMatrix.array.set(o[4], k++ * 16); r.m.count = k; r.m.visible = k > 0; r.m.instanceMatrix.needsUpdate = true; } }
   }
 
   /** Colisión con casas y estaciones: empuja hacia fuera y devuelve la normal. */

@@ -89,7 +89,7 @@ const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.9
 
 export class Skins {
   constructor(max = 56) {
-    this.max = max; this.group = new THREE.Group(); this.parts = new Map();
+    this.max = max; this.group = new THREE.Group(); this.parts = new Map(); this.todas = [];
     this.bones = new Float32Array(W * max * 4); this.pal = new Uint8Array(16 * max * 4);
     const T = (d, w, type) => { const t = new THREE.DataTexture(d, w, max, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
     this.tB = T(this.bones, W, THREE.FloatType); this.tP = T(this.pal, 16, THREE.UnsignedByteType);
@@ -276,15 +276,15 @@ export class Skins {
     this.parts.set(key, [membrane ? this.matW : this.mat, this.depth, this.depth].map((mt, i) => {
       const g = new THREE.InstancedBufferGeometry(), ids = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1).setUsage(THREE.DynamicDrawUsage); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setAttribute('aId', ids); g.instanceCount = 0;
       const m = new THREE.Mesh(g, mt); m.frustumCulled = m.visible = false; if (i) m.layers.set(i === 1 ? SHADOW_NEAR : SHADOW_FAR); else m.renderOrder = 1; this.group.add(m); return { m, ids, n: 0, g };
-    }));
+    })); this.todas.push(...this.parts.get(key));
     return this;
   }
   has(key) { return this.parts.has(key); }
-  begin() { for (const L of this.parts.values()) for (const p of L) p.n = 0; }
+  begin() { for (let i = 0; i < this.todas.length; i++) this.todas[i].n = 0; }
   /** pasada: 0 cuadro, 1 sombra nítida, 2 sombra amplia. */
   push(key, id, pasada = 0) { const p = this.parts.get(key)[pasada]; p.ids.array[p.n++] = id; }
   end() {
-    for (const L of this.parts.values()) for (const p of L) { p.g.instanceCount = p.n; p.m.visible = p.n > 0; if (p.n) { p.ids.clearUpdateRanges(); p.ids.addUpdateRange(0, p.n); p.ids.needsUpdate = true; } }
+    for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i]; p.g.instanceCount = p.n; p.m.visible = p.n > 0; if (p.n) { p.ids.clearUpdateRanges(); p.ids.addUpdateRange(0, p.n); p.ids.needsUpdate = true; } }
     this.tB.needsUpdate = true;
   }
   /** cols: color por zona. flags: 1 sin mochila, 2 sin casco. */
@@ -334,7 +334,7 @@ const LLAMA = /* glsl */ `
 
 /** Piezas rígidas (esquís, tablas, bicis, velas) instanciadas con dos tintes por copia. */
 export class Rigids {
-  constructor(max = 72) { this.max = max; this.group = new THREE.Group(); this.parts = new Map(); this.niv = new Map(); this.mats = {}; }
+  constructor(max = 72) { this.max = max; this.group = new THREE.Group(); this.parts = new Map(); this.todas = []; this.niv = new Map(); this.mats = {}; }
   _mat(kind) {
     if (this.mats[kind]) return this.mats[kind];
     const cloth = kind === 'cloth', glow = kind === 'glow';
@@ -372,7 +372,7 @@ export class Rigids {
     const t1 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage), t2 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aT1', t1); geo.setAttribute('aT2', t2);
     this.parts.set(key, [this._mat(kind), ...(kind === 'glow' ? [] : [this.dm, this.dm])].map((mt, i) => {
       const m = new THREE.InstancedMesh(geo, mt, max); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = m.visible = false; if (i) m.layers.set(i === 1 ? SHADOW_NEAR : SHADOW_FAR); else m.renderOrder = kind === 'glow' ? 950 : 1; this.group.add(m); return { m, t1, t2, n: 0, max, i };
-    }));
+    })); this.todas.push(...this.parts.get(key));
     return this;
   }
   /** Tres niveles de detalle de una pieza ya registrada: de cerca, a media distancia (otra pieza o el tamaño de casilla con que se simplifica) y de lejos. */
@@ -380,7 +380,7 @@ export class Rigids {
     const g = this.parts.get(key)[0].m.geometry, max = this.parts.get(key)[0].max; if (typeof media === 'number') { this.add(key + '1', mengua(g, media), { max }); media = key + '1'; }
     this.add(key + '2', mengua(this.parts.get(media)[0].m.geometry, lejos), { max }); this.niv.set(key, [key, media, key + '2']);
   }
-  begin() { for (const L of this.parts.values()) for (const p of L) p.n = 0; }
+  begin() { for (let i = 0; i < this.todas.length; i++) this.todas[i].n = 0; }
   sombra(key, M, pasada) { const p = this.parts.get(key)[pasada]; if (p && p.n < p.max) M.toArray(p.m.instanceMatrix.array, p.n++ * 16); }
   push(key, M, c1, c2, agl = 0, fade = 0) {
     const p = this.parts.get(key)[0]; if (p.n >= p.max) return;
@@ -388,7 +388,7 @@ export class Rigids {
     a[o] = c1[0]; a[o + 1] = c1[1]; a[o + 2] = c1[2]; a[o + 3] = agl; b[o] = c2[0]; b[o + 1] = c2[1]; b[o + 2] = c2[2]; b[o + 3] = fade;
   }
   end() {
-    for (const L of this.parts.values()) for (const p of L) {
+    for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i];
       p.m.count = p.n; p.m.visible = p.n > 0; if (!p.n) continue; sube(p.m.instanceMatrix, p.n * 16); if (!p.i) { sube(p.t1, p.n * 4); sube(p.t2, p.n * 4); }
     }
   }

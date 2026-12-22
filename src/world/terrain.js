@@ -54,15 +54,15 @@ uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuer
 // Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
 vec2 gEje = vec2(0.0); // lado largo de lo que abarca el píxel sobre el suelo (m): a ras de ladera, varias rodadas
 float surco(vec2 c){ return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }
-void huella(sampler2D T, vec2 uv, vec2 e, out vec3 c, out vec2 H){
-  c = textureLod(T, uv, 0.0).rgb;
+void huella(sampler2D T, vec2 uv, vec2 e, bool cerca, out vec3 c, out vec2 H){
+  c = textureLod(T, uv, 0.0).rgb; H = vec2(0.0); if (!cerca) return; // de lejos la pendiente se funde del todo y no hace falta mirar alrededor
   H = vec2(surco(textureLod(T, uv + vec2(e.x, 0.0), 0.0).rg) - surco(textureLod(T, uv - vec2(e.x, 0.0), 0.0).rg), surco(textureLod(T, uv + vec2(0.0, e.y), 0.0).rg) - surco(textureLod(T, uv - vec2(0.0, e.y), 0.0).rg));
 }
 // Media a lo largo del píxel: la rodada que se aleja conserva el relieve y la que cruza se funde sin puntearse.
 void huellas(sampler2D T, vec2 uv, vec2 e, vec2 o, out vec3 c, out vec2 H){
-  huella(T, uv, e, c, H); float L = length(gEje);
+  float L = length(gEje); bool cerca = L < (HQ > 0 ? 0.85 : 0.34); huella(T, uv, e, cerca, c, H);
 #if HQ
-  if (L > 0.05) { vec3 c1, c2; vec2 H1, H2; huella(T, uv + o, e, c1, H1); huella(T, uv - o, e, c2, H2); c = (c + c1 + c2) / 3.0; H = (H + H1 + H2) / 3.0; }
+  if (L > 0.05) { vec3 c1, c2; vec2 H1, H2; huella(T, uv + o, e, cerca, c1, H1); huella(T, uv - o, e, cerca, c2, H2); c = (c + c1 + c2) / 3.0; H = (H + H1 + H2) / 3.0; }
   H *= 1.0 - smoothstep(0.25, 0.85, L);
 #else
   H *= 1.0 - smoothstep(0.08, 0.34, L);
@@ -122,12 +122,15 @@ vec4 grieta(vec2 p){
   vec2 w = (m2 - m1) / max(length(m2 - m1), 1e-3), h = 0.5 * (m1 + m2); return vec4(dot(h, w), smoothstep(0.22, 0.85, hash12(floor((p + h) * 3.0) + 5.0)), w);
 }
 // Nieve sin que se note que la textura se repite: dos trozos distintos según la zona (k), fundidos donde cambian.
-vec4 nieve(vec2 p, float k, vec2 gx, vec2 gy){ float l = k * 9.0, i = floor(l); vec2 w = vec2(3.0, 7.0); return mix(textureGrad(uSnowT, p + sin(w * i), gx, gy), textureGrad(uSnowT, p + sin(w * (i + 1.0)), gx, gy), smoothstep(0.30, 0.70, l - i)); }
+vec4 nieve(vec2 p, float k, vec2 gx, vec2 gy){ float l = k * 9.0, i = floor(l), q = smoothstep(0.30, 0.70, l - i); vec2 w = vec2(3.0, 7.0); vec4 a = q < 1.0 ? textureGrad(uSnowT, p + sin(w * i), gx, gy) : vec4(0.0); return q > 0.0 ? mix(a, textureGrad(uSnowT, p + sin(w * (i + 1.0)), gx, gy), q) : a; }
+// Lo mismo con el ruido en las dos caras de una pared.
+float pared(vec3 p, vec2 q, vec2 o, vec2 o2, vec2 e, vec3 dx, vec3 dy){ return (q.x > 0.012 ? textureGrad(uNoiseT, p.zy * e + o, dx.zy * e, dy.zy * e).r : 0.5) * q.x + (q.y > 0.012 ? textureGrad(uNoiseT, p.xy * e + o2, dx.xy * e, dy.xy * e).r : 0.5) * q.y; }
 // Corteza de roca triplanar.
 vec4 rockTri(vec3 p, vec3 w, vec3 dx, vec3 dy, float s){
-  vec4 a = textureGrad(uRockT, p.zy * s, dx.zy * s, dy.zy * s);
-  vec4 b = textureGrad(uRockT, p.xz * s, dx.xz * s, dy.xz * s);
-  vec4 c = textureGrad(uRockT, p.xy * s, dx.xy * s, dy.xy * s);
+  vec4 a = vec4(0.5), b = a, c = a; // la cara que apenas cuenta se queda en el valor medio, sin leerla
+  if (w.x > 0.012) a = textureGrad(uRockT, p.zy * s, dx.zy * s, dy.zy * s);
+  if (w.y > 0.012) b = textureGrad(uRockT, p.xz * s, dx.xz * s, dy.xz * s);
+  if (w.z > 0.012) c = textureGrad(uRockT, p.xy * s, dx.xy * s, dy.xy * s);
   return a * w.x + b * w.y + c * w.z;
 }
 vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
@@ -150,7 +153,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 #if HQ
   vec4 t2 = f2 > 0.0 ? nieve(wp.xz * 0.105, nzA.b, dx.xz * 0.105, dy.xz * 0.105) : vec4(0.5, 0.5, 0.45, 0.5);
 #else
-  vec4 t2 = texture(uSnowT, wp.xz * 0.105 + nzA.rg * 1.4);
+  vec4 t2 = f2 > 0.0 ? texture(uSnowT, wp.xz * 0.105 + nzA.rg * 1.4) : vec4(0.5, 0.5, 0.45, 0.5);
 #endif
   sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.22, 0.54, wind), 0.05, groom) * (HQ > 0 ? 1.0 : 1.35) * f2 * rgh;
   float cav = (t2.b - 0.45) * f2 * mix(mix(0.35, 0.8, wind), 0.15, groom);
@@ -164,9 +167,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 #endif
     sl += (t0.rg * 2.0 - 1.0) * mix(0.12, 0.36, wind) * f1; cav += (t0.b - 0.45) * mix(0.35, 0.8, wind) * f1; }
 #if HQ
-  vec4 t3 = texture(uSnowT, wp.zx * 0.62, 1.6); // a esta escala solo interesan los bultos blandos
-  sl += (t3.rg * 2.0 - 1.0) * mix(0.20, 0.10, groom) * f3 * rgh;
-  cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
+  if (f3 > 0.0) { // a esta escala solo interesan los bultos blandos
+    vec4 t3 = texture(uSnowT, wp.zx * 0.62, 1.6); sl += (t3.rg * 2.0 - 1.0) * mix(0.20, 0.10, groom) * f3 * rgh; cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
+  }
   if (d < 18.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7, 1.2); float f4 = 1.0 - smoothstep(4.0, 18.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.22 * f4 * rgh; cav += (t4.b - 0.45) * 0.45 * f4 + (texture(uSnowT, wp.zx * 0.41).a - 0.5) * 0.55 * f4; }
 #endif
   gEje = dot(dx.xz, dx.xz) > dot(dy.xz, dy.xz) ? dx.xz : dy.xz;
@@ -225,9 +228,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     // Vetas tumbadas y canales que bajan: agrupan nieve y piedra en trazos largos en vez de en motas.
     vec2 q = w.xz / max(w.x + w.z, 1e-3); q = q * q / dot(q, q);
     vec2 wl = vec2(0.0065, 0.034), wc = vec2(0.0140, 0.0030); float bend = nzA.g * 0.55 + r3.a * 0.10;
-    float ledge = textureGrad(uNoiseT, wp.zy * wl + vec2(0.0, bend), dx.zy * wl, dy.zy * wl).r * q.x + textureGrad(uNoiseT, wp.xy * wl + vec2(0.31, bend), dx.xy * wl, dy.xy * wl).r * q.y;
-    float chute = textureGrad(uNoiseT, wp.zy * wc + vec2(bend * 0.6, 0.0), dx.zy * wc, dy.zy * wc).r * q.x + textureGrad(uNoiseT, wp.xy * wc + vec2(bend * 0.6, 0.47), dx.xy * wc, dy.xy * wc).r * q.y;
-    if (lf > 0.0) { vec2 wg = vec2(0.0046, 0.0011); float cl = textureGrad(uNoiseT, wp.zy * wg + vec2(bend * 0.5, 0.21), dx.zy * wg, dy.zy * wg).r * q.x + textureGrad(uNoiseT, wp.xy * wg + vec2(bend * 0.5, 0.73), dx.xy * wg, dy.xy * wg).r * q.y; chute = mix(chute, 0.5 + (cl - 0.5) * 2.1 + (chute - 0.5) * 0.35, lf); ledge = mix(ledge, 0.5 + (ledge - 0.5) * 0.30, lf); }
+    float ledge = pared(wp, q, vec2(0.0, bend), vec2(0.31, bend), wl, dx, dy);
+    float chute = pared(wp, q, vec2(bend * 0.6, 0.0), vec2(bend * 0.6, 0.47), wc, dx, dy);
+    if (lf > 0.0) { vec2 wg = vec2(0.0046, 0.0011); float cl = pared(wp, q, vec2(bend * 0.5, 0.21), vec2(bend * 0.5, 0.73), wg, dx, dy); chute = mix(chute, 0.5 + (cl - 0.5) * 2.1 + (chute - 0.5) * 0.35, lf); ledge = mix(ledge, 0.5 + (ledge - 0.5) * 0.30, lf); }
     float wd = smoothstep(150.0, 2600.0, d), mid = smoothstep(60.0, 420.0, d); // de lejos los umbrales se ablandan para no motear
     hgt = mix(hgt, 0.5 + (hgt - 0.5) * 0.42, mid) + ((ledge - 0.5) * 0.42 - (chute - 0.5) * 0.34) * (1.0 - 0.6 * gFar);
     float xr = mr * 1.05 + (hgt - 0.52) * 1.6 - 0.535, cq = 1.0 - smoothstep(20.0, 90.0, d), bw = mix(0.065 + 0.10 * wd, clamp(fwidth(xr) * 0.9, 0.018, 0.16), cq); // de cerca el borde es nítido, sin bajar del tamaño del píxel
@@ -494,7 +497,7 @@ export class Terrain {
     this.frustum = new F.Frustum();
     this.box = new F.Box3();
     this.pv = new F.Matrix4();
-    this.list = [];
+    this.L = new Float32Array(this.max * 5); this.ord = []; this.n = 0; // cuadrantes: x, z, celda, nivel y distancia
   }
 
   /** r0 = radio (m) del nivel más fino; más grande = más detalle. */
@@ -502,6 +505,9 @@ export class Terrain {
     this.r0 = r0; this.first = FINE - fine;
     for (let l = 0; l < LEVELS; l++) this.uRange.value[l] = r0 * 2 ** (l - FINE);
   }
+
+  /** Filtrado de las texturas de detalle vistas de refilón: es lo que más cuesta del suelo en una gráfica modesta. */
+  nitidez(n) { for (const k of ['uSnowT', 'uRockT', 'uDetSlopeT']) { const t = U[k].value; if (t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } } }
 
   _minmax() {
     // Pirámide de mínimos/máximos: nivel 0 = bloques de 16 m.
@@ -547,19 +553,19 @@ export class Terrain {
   }
   _emit(x, z, half, lv, d) {
     if (half >= 16) { this._bounds(x, z, half, this.box); if (!this.frustum.intersectsBox(this.box)) return; }
-    this.list.push([x, z, half / Q, lv, d]);
+    if (this.n >= this.max) return; const L = this.L, o = this.n++ * 5; L[o] = x; L[o + 1] = z; L[o + 2] = half / Q; L[o + 3] = lv; L[o + 4] = d;
   }
 
   update(camera) {
     this.pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.pv);
     const cam = camera.position, R = 2;
-    this.list.length = 0;
+    this.n = 0;
     const ci = Math.floor((cam.x + HALF) / ROOT), cj = Math.floor((cam.z + HALF) / ROOT);
     for (let j = cj - R; j <= cj + R; j++) for (let i = ci - R; i <= ci + R; i++) this._select(-HALF + i * ROOT, -HALF + j * ROOT, ROOT, 8 + FINE, cam);
-    this.list.sort((a, b) => a[4] - b[4]);
-    const n = Math.min(this.list.length, this.max), a = this.inst.array;
-    for (let i = 0; i < n; i++) { const l = this.list[i]; a[i * 4] = l[0]; a[i * 4 + 1] = l[1]; a[i * 4 + 2] = l[2]; a[i * 4 + 3] = l[3]; }
+    const { n, L, ord } = this, a = this.inst.array; ord.length = n; for (let i = 0; i < n; i++) ord[i] = i * 5;
+    ord.sort((i, j) => L[i + 4] - L[j + 4]); // de cerca a lejos: lo tapado no se sombrea
+    for (let i = 0; i < n; i++) { const o = ord[i], q = i * 4; a[q] = L[o]; a[q + 1] = L[o + 1]; a[q + 2] = L[o + 2]; a[q + 3] = L[o + 3]; }
     this.inst.clearUpdateRanges(); this.inst.addUpdateRange(0, n * 4); this.inst.needsUpdate = true;
     this.mesh.geometry.instanceCount = n;
     this.count = n;

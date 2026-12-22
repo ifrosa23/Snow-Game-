@@ -346,13 +346,8 @@ export class Forest {
   }
 
   update(cam) {
-    for (const c of this.chunks) {
-      const d = Math.hypot(c.x - cam.x, c.z - cam.z);
-      c.m.visible = d < this.far + 190;
-      c.s.visible = d < 480;
-    }
     if (Math.hypot(this.moved.x - cam.x, this.moved.z - cam.z) < 5 && Math.abs(this.moved.y - cam.y) < 12) { for (const c of this.cerca) c.corta(); return; }
-    this.moved.copy(cam);
+    this.moved.copy(cam); for (const c of this.chunks) { const d = Math.hypot(c.x - cam.x, c.z - cam.z); c.m.visible = d < this.far + 190; c.s.visible = d < 480; }
     // De delante a atrás: lo tapado se descarta antes de sombrearlo.
     const R = this.near + 7, V = this.vis || (this.vis = []); let q = 0;
     this._cells(cam.x, cam.z, R, (l) => {

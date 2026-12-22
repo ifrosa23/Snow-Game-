@@ -60,12 +60,14 @@ export class Shadows {
   }
 }
 
-let basic = null, skinned = null;
+let basic = null, skinned = null, copias = null;
 const depthFS = 'void main(){ outColor = vec4(1.0); }';
 export const depthMaterial = () => (basic ||= mat({
   side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2,
   vs: 'void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fs: depthFS,
 }));
+/** Lo mismo para mallas con copias. */
+export const depthInst = () => (copias ||= mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: depthFS }));
 export const depthSkinned = () => (skinned ||= mat({
   side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2,
   vs: `#include <skinning_pars_vertex>

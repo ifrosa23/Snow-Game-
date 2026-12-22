@@ -1,7 +1,7 @@
 // Lo que se monta para cada evento: arcos, puertas, aros, dianas, vallas con patrocinadores del valle y muñecos de nieve.
 import { THREE, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
-import { castShadow, SHADOW_LAYER } from '../gfx/shadows.js';
+import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
 import { rng, clamp, TAU } from '../core/util.js';
 
 const C = { red: rgb(0xd8232a), blue: rgb(0x1f6fd6), white: rgb(0xf2f4f5), black: rgb(0x17191c), yellow: rgb(0xffc21a), orange: rgb(0xff6a13), green: rgb(0x2fa84f), steel: rgb(0x9aa4ad), snow: [0.74, 0.76, 0.80], navy: rgb(0x14233c), pink: rgb(0xe64a9b) };
@@ -31,7 +31,7 @@ const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vect
 function inst(geo, material, n, shadow = true) {
   const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; const col = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); geo.setAttribute('aTint', col); m.tint = col;
   for (let i = 0; i < n; i++) m.setMatrixAt(i, HIDE);
-  if (shadow) { const d = new THREE.InstancedMesh(geo, mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' }), n); d.instanceMatrix = m.instanceMatrix; d.frustumCulled = false; d.layers.set(SHADOW_LAYER); m.add(d); }
+  if (shadow) { const d = new THREE.InstancedMesh(geo, depthInst(), n); d.instanceMatrix = m.instanceMatrix; d.frustumCulled = false; d.layers.set(SHADOW_LAYER); m.add(d); }
   return m;
 }
 const T_ = (k = 1) => [-k, 0, 0]; // color que se sustituye por el tinte de la instancia
@@ -112,10 +112,12 @@ function kit() {
   { const b = new GeoB(); b.cyl(0.055, 0.005, 0.4, 7, 0, -0.2, 0, C.orange); K.carrot = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 });
+  K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 }); K.mBall.side = THREE.DoubleSide;
   return K;
 }
-export { kit, inst, HIDE };
+/** Pintura sobre la nieve: deja ver algo del suelo. */
+function pintura() { const m = propMaterial({ rough: 0.9, spec: 0.02, transparent: true, double: true }); m.uniforms.uFade.value = 0.82; m.polygonOffset = true; m.polygonOffsetFactor = -3; m.polygonOffsetUnits = -6; m.depthWrite = false; return m; }
+export { kit, inst, pintura, HIDE };
 
 /** Conjunto de piezas de un evento. Todo cuelga de `group` y se libera con dispose(). */
 export class Course {
@@ -190,7 +192,7 @@ export class Course {
   target(x, z, R = 24) {
     const b = new GeoB(), hf = this.hf, bands = [[0.12, C.yellow], [0.34, C.red], [0.56, C.white], [0.78, C.blue], [1, C.white]], S = 56; let r0 = 0;
     for (const [k, c] of bands) { const n = Math.max(1, Math.round((k - r0) * 12)); for (let i = 0; i < n; i++) { const a = R * (r0 + ((k - r0) * i) / n), e = R * (r0 + ((k - r0) * (i + 1)) / n); for (let j = 0; j < S; j++) { const u = (j / S) * TAU, w = ((j + 1) / S) * TAU, P = (r, g) => { const X = x + Math.cos(g) * r, Zz = z + Math.sin(g) * r; return [X, hf.at(X, Zz) + 0.05, Zz]; }; b.quad(P(a, w), P(e, w), P(e, u), P(a, u), c.map((v) => v * 0.8), 0.05); } } r0 = k; }
-    const m = propMaterial({ rough: 0.9, spec: 0.02, transparent: true, double: true }); m.uniforms.uFade.value = 0.82; m.polygonOffset = true; m.polygonOffsetFactor = -3; m.polygonOffsetUnits = -6; m.depthWrite = false; this.own.push(m);
+    const m = pintura(); this.own.push(m);
     const o = this._mesh(b.build(), m, false); o.renderOrder = 20; return o;
   }
   update(dt, next = -1) { this.t += dt; if (this.rings && next >= 0 && next < this.rl.length) { this._ring(next, 1 + 0.05 * Math.sin(this.t * 5)); } }
@@ -201,7 +203,7 @@ export class Course {
 export class Snowmen {
   constructor(world, list, fx) {
     this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.fell = []; this.group = new THREE.Group(); this.left = list.length;
-    this.g = this.k.man.clone(); this.m = inst(this.g, this.k.mBall, list.length); this.m.material.side = THREE.DoubleSide; this.group.add(this.m);
+    this.g = this.k.man.clone(); this.m = inst(this.g, this.k.mBall, list.length); this.group.add(this.m);
     const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.on = true; o.i = i; o.s ||= 1; this.m.tint.setXYZ(i, ...cols[i % cols.length]); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
     this.bits = []; this.pools = [['ball', 90], ['hat', 14], ['carrot', 14]].map(([n, c]) => { const g = this.k[n].clone(), m = inst(g, this.k.mBall, c); this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null) }; });
   }

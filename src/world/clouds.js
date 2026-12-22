@@ -94,6 +94,7 @@ export class Clouds {
     if (this.cutNow && this.since < 0.5) { if (!this.rush) this._begin(L); this.rush = true; this.cutNow = false; }
     if (this.rush) { this.uSteps.value = this.steps * 0.6; this._tiles(this.rt[2], 8); if (this.tile >= TILES) { const [a, b, c] = this.rt; this.rt = [c, a, b]; this.uDome0.value = this.uDome1.value = c.texture; this.uDomeK.value = 0; this.fresh = true; this.rush = false; this.since = 9; this._begin(L); } return; }
     if (this.cutNow) { this.cutNow = false; this.since = 0; this._begin(L); this.uSteps.value = this.steps * 0.6; this._tiles(this.rt[0], TILES); this.uDome0.value = this.uDome1.value = this.rt[0].texture; this.uDomeK.value = 0; this.fresh = true; this._begin(L); return; }
+    this.paso = Math.min(1, (this.paso || 0) + dt * 62); if (this.paso < 1) return; this.paso = 0; // un trozo por fotograma a 60; en pantallas más rápidas, el mismo trabajo por segundo
     this.uSteps.value = this.steps; this._tiles(this.rt[2], 1); this.uDomeK.value = this.fresh ? 0 : this.tile / TILES;
     if (this.tile >= TILES) { const [a, b, c] = this.rt; this.rt = this.fresh ? [a, c, b] : [b, c, a]; this.fresh = false; this.uDome0.value = this.rt[0].texture; this.uDome1.value = this.rt[1].texture; this.uDomeK.value = 0; this._begin(L); }
   }
