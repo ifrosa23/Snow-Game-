@@ -53,11 +53,11 @@ export class Enjambre {
 export function piezasVentana() {
   const TI = (k) => [-k, 0, 0], r = rng(9), cerco = (km) => (g) => { const c = km ? C.piedra2 : TI(1); g.mat(km ? K.PIEDRA : 0).box(1.24, 0.10, 0.27, 0, -0.655, 0.10, km ? C.piedra : TI(1)).mat(km ? K.HORMIGON : 0); for (const s of [-1, 1]) g.box(0.10, 1.26, 0.15, s * 0.535, 0.0, 0.07, c); g.box(1.34, 0.17, 0.17, 0, 0.69, 0.08, c); g.mat(0).box(1.46, 0.045, 0.24, 0, 0.795, 0.11, km ? por(c, 0.72) : TI(0.72)); };
   return {
-    marco: new Enjambre(240, 120, (g) => { for (const s of [-1, 1]) { g.box(0.10, 1.2, 0.09, s * 0.44, 0, 0.045, TI(1)); g.box(0.98, 0.09, 0.09, 0, s * 0.555, 0.045, TI(1)); } g.box(0.05, 1.04, 0.05, 0, 0, 0.05, TI(1)); g.box(0.82, 0.035, 0.04, 0, 0.17, 0.05, TI(1)); }),
-    piedra: new Enjambre(190, 90, cerco(true)), madera: new Enjambre(190, 90, cerco(false)),
-    hojas: new Enjambre(320, 220, (g) => { g.mat(K.PIE); for (const s of [-1, 1]) g.box(0.44, 1.14, 0.045, s * 0.755, 0, 0.04, TI(1)); }),
+    marco: new Enjambre(170, 110, (g) => { for (const s of [-1, 1]) { g.box(0.10, 1.2, 0.09, s * 0.44, 0, 0.045, TI(1)); g.box(0.98, 0.09, 0.09, 0, s * 0.555, 0.045, TI(1)); } g.box(0.05, 1.04, 0.05, 0, 0, 0.05, TI(1)); g.box(0.82, 0.035, 0.04, 0, 0.17, 0.05, TI(1)); }),
+    piedra: new Enjambre(130, 85, cerco(true)), madera: new Enjambre(130, 85, cerco(false)),
+    hojas: new Enjambre(280, 200, (g) => { g.mat(K.PIE); for (const s of [-1, 1]) g.box(0.44, 1.14, 0.045, s * 0.755, 0, 0.04, TI(1)); }),
     herraje: new Enjambre(85, 0, (g) => { for (const s of [-1, 1]) { const X = s * 0.755; for (const e of [-0.36, 0.36]) { g.box(0.40, 0.085, 0.03, X, e, 0.076, TI(0.8)); g.box(0.20, 0.028, 0.012, X - s * 0.13, e, 0.097, C.hierro); } g.box(0.075, 0.70, 0.026, X, 0, 0.074, TI(0.8), { rz: s * 0.44 }); g.quad([X, 0.44, 0.0635], [X + 0.045, 0.495, 0.0635], [X, 0.55, 0.0635], [X - 0.045, 0.495, 0.0635], C.hierro); } }),
-    nieve: new Enjambre(260, 130, (g) => { cojin(g, 1.16, 0.13, 0.23, 0, -0.61, 0.115, 0, 4); cojin(g, 1.44, 0.085, 0.22, 0, 0.815, 0.11, 0, 4); }),
+    nieve: new Enjambre(165, 110, (g) => { cojin(g, 1.16, 0.13, 0.23, 0, -0.61, 0.115, 0, 4); cojin(g, 1.44, 0.085, 0.22, 0, 0.815, 0.11, 0, 4); }),
     flores: new Enjambre(95, 0, (g) => { g.mat(K.PIE).box(1.0, 0.19, 0.2, 0, -0.60, 0.34, TI(1)).mat(0); for (const s of [-0.36, 0.36]) g.box(0.05, 0.05, 0.3, s, -0.72, 0.20, C.hierro); ramas(g, r, 0.94, 0, -0.52, 0.34); }),
     jardinera: new Enjambre(110, 0, (g) => { g.mat(K.PIE).box(1.15, 0.20, 0.22, 0, 0, 0, TI(1)).mat(0); g.box(1.05, 0.10, 0.17, 0, 0.12, 0, C.abeto, { sn: 0.6 }); ramas(g, r, 1.1, 0, 0.10, 0); }),
   };

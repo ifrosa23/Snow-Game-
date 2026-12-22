@@ -69,6 +69,7 @@ function iglesia(b, t, d, r) {
 /** Puesto de mercadillo: mostrador hacia +z; k elige el género. */
 function puesto(b, t, d, r, A, B, k) {
   b.mat(K.TABLA).box(3.2, 0.98, 0.10, 0, 0.5, 1.0, C.pino); b.box(3.2, 2.5, 0.1, 0, 1.25, -1.0, C.roble); for (const s of [-1, 1]) b.box(0.1, 2.42, 2.0, s * 1.55, 1.21, 0, C.pino); b.quad([-1.5, 1.05, -0.94], [1.5, 1.05, -0.94], [1.5, 2.42, -0.94], [-1.5, 2.42, -0.94], [0.80, 0.44, 0.18], 0.40);
+  b.mat(K.TABLA).quad([-1.58, 2.47, -1.02], [1.58, 2.47, -1.02], [1.58, 2.47, 1.12], [-1.58, 2.47, 1.12], C.roble, 0.06).mat(0);
   b.mat(K.PIE).tri([-1.72, 2.52, 1.16], [1.72, 2.52, 1.16], [0, 3.24, 1.16], C.roble).tri([1.72, 2.52, -1.16], [-1.72, 2.52, -1.16], [0, 3.24, -1.16], C.roble).mat(0);
   b.mat(K.TABLA).box(3.56, 0.07, 0.62, 0, 1.03, 1.15, C.claro).mat(0); for (const s of [-1, 1]) { b.box(0.12, 2.62, 0.12, s * 1.6, 1.3, 1.1, C.oscura); t.bar([s * 1.6, 0.70, 1.12], [s * 1.6, 0.98, 1.40], 0.03, C.oscura, 4); } b.box(3.4, 0.14, 0.14, 0, 2.46, 1.1, C.oscura); for (const x of [-0.8, 0, 0.8]) t.box(0.07, 0.94, 0.03, x, 0.5, 1.065, C.oscura); t.box(3.2, 0.10, 0.04, 0, 0.93, 1.07, C.oscura).box(3.2, 0.12, 0.04, 0, 0.08, 1.07, C.oscura);
   for (const y of [1.52, 1.98]) { t.box(2.9, 0.045, 0.34, 0, y, -0.76, C.claro); for (let i = 0; i < 9; i++) { const x = -1.3 + i * 0.325 + (r() - 0.5) * 0.06, q = [C.rojo, C.mostaza, C.verde, C.blanco, C.ocre, C.vino, C.azul][(r() * 7) | 0], h = 0.14 + r() * 0.13; r() < 0.6 ? (t.cyl(0.065, 0.065, h, 7, x, y + 0.02, -0.74, q), t.cyl(0.055, 0.045, 0.05, 6, x, y + 0.02 + h, -0.74, C.claro)) : t.box(0.17, h, 0.16, x, y + 0.02 + h / 2, -0.74, q, { ry: r() }); } }
@@ -140,7 +141,7 @@ const ARBOL = ABETO_PLAZA, IGLESIA = [-138, 2085, 0.35];
 /** Levanta el pueblo entero dentro de Props. */
 export function pueblo(P) {
   // Por manzanas, para que solo se dibuje lo que se ve: cuerpo (siempre), luces, piezas finas y detalle menudo (al lado).
-  const capas = [[96, 1e9, 1e9, 1], [96, 660, 660, 1], [80, 330, 200, 1], [60, 120, 0, 0]].map(([lado, lejos, baja, sombra]) => { const m = new Map(), f = (x, z) => { const i = Math.floor(x / lado), j = Math.floor(z / lado), k = `${i},${j}`; if (!m.has(k)) m.set(k, { g: new GeoB(), x: (i + 0.5) * lado, z: (j + 0.5) * lado }); return m.get(k).g; }; return Object.assign(f, { m, lejos, baja, sombra }); }), [B, G, F, D] = capas;
+  const capas = [[96, 1e9, 1e9, 1], [96, 660, 660, 1], [80, 250, 170, 1], [60, 120, 0, 0]].map(([lado, lejos, baja, sombra]) => { const m = new Map(), f = (x, z) => { const i = Math.floor(x / lado), j = Math.floor(z / lado), k = `${i},${j}`; if (!m.has(k)) m.set(k, { g: new GeoB(), x: (i + 0.5) * lado, z: (j + 0.5) * lado }); return m.get(k).g; }; return Object.assign(f, { m, lejos, baja, sombra }); }), [B, G, F, D] = capas;
   const V = (P.piezasV = piezasVentana());
   const { hf } = P, r = rng(77), roads = CALLES.map((c) => new Track(curva(c))), evita = [[-117, 2112, 29]], DOM = typeof document !== 'undefined', q = {};
   for (const h of hf.world.houses) {

@@ -87,7 +87,7 @@ export class Props {
       for (let i = 0; i < 4; i++) { const px = (i - 1.5) * 1.9, zz = d * 0.5, q = i & 1 ? COL.blue : COL.orange; for (let k = 0; k < 4; k++) { b.cyl(0.035, 0.035, 1.18, 6, px, 0, zz + 0.4 + k * 1.7, COL.steel, { cap: false }); f.box(0.24, 0.05, 0.24, px, 0.06, zz + 0.4 + k * 1.7, COL.steelD); gorro(f, 0.075, 0.08, px, 1.18, zz + 0.4 + k * 1.7, 6); } b.bar([px, 1.12, zz + 0.35], [px, 1.12, zz + 5.55], 0.03, COL.steel, 6); b.mat(K.MALLA).quad([px + 0.012, 0.36, zz + 5.5], [px + 0.012, 0.36, zz + 0.4], [px + 0.012, 0.98, zz + 0.4], [px + 0.012, 0.98, zz + 5.5], q).quad([px - 0.012, 0.36, zz + 0.4], [px - 0.012, 0.36, zz + 5.5], [px - 0.012, 0.98, zz + 5.5], [px - 0.012, 0.98, zz + 0.4], q).mat(0); }
       // Esquíes y tablas apoyados en su barra.
       const rx = w * 0.5 + 1.7, rz = -d * 0.05; b.bar([rx, 0.92, rz - 2.4], [rx, 0.92, rz + 2.4], 0.04, COL.steel, 7); for (const q of [-2.3, 2.3]) for (const e of [-0.42, 0.42]) b.bar([rx + e, -0.1, rz + q], [rx, 0.94, rz + q], 0.032, COL.steel, 6); for (let i = 0; i < 9; i++) { const zz = rz - 2 + i * 0.5, sd = i & 1 ? 1 : -1; f.push(rx + sd * 0.22, 0, zz, (sd * Math.PI) / 2); esquis(f, r, 0, 0, 0.02); f.pop(); }
-      b.pop(); f.pop(); menudo(f, x, z, 280, 150);
+      b.pop(); f.pop(); menudo(f, x, z, 230, 140);
       const S = Math.sin(a), C = Math.cos(a), put = (g, m, lx, ly, lz, ry) => { const o = this._add(g, m); o.position.set(x + lx * C + lz * S, y + ly, z - lx * S + lz * C); o.rotation.y = a + ry; return o; };
       if (name && DOM) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
       // Plano de pistas
@@ -128,7 +128,7 @@ export class Props {
       }
       this.lifts.push({ ...l, x0, z0, a, L, cable, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
     }
-    this._add(b.build(), this.solid); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 330, 200);
+    this._add(b.build(), this.solid); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 270, 170);
     // Sillas y cabinas en movimiento: las sillas cercanas usan un modelo con cojines, barra y reposapiés.
     const c = new GeoB();
     c.box(0.09, 2.5, 0.09, 0, -1.2, 0, COL.steelD); c.box(2.1, 0.1, 0.55, 0, -2.5, 0.12, COL.black, { sn: 0.6 }); c.box(2.1, 0.62, 0.08, 0, -2.12, -0.17, COL.red, { rx: 0.16 }); c.box(2.2, 0.06, 0.06, 0, -2.0, 0.5, COL.steel); c.box(0.06, 0.06, 0.7, 1.05, -2.0, 0.15, COL.steel); c.box(0.06, 0.06, 0.7, -1.05, -2.0, 0.15, COL.steel);
