@@ -73,16 +73,16 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
       const m = [dx * L * 0.52, yy - dr * L * 0.30, dz * L * 0.52], e = [dx * L, yy - dr * L * 0.92, dz * L], s0 = [0, yy, 0];
       const roll = (r() - 0.5) * 0.9, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)];
       const v0 = r() < 0.78 ? 0 : 0.5, w = L * 0.34, up = [dx * dr * 0.6, 1, dz * dr * 0.6], ao = 0.62 + 0.38 * t;
-      branch([[s0, w * 0.80, 0.0, ao * 0.38], [m, w * 1.06, 0.5, ao * 0.70], [e, w * 0.86, 1.0, ao]], side, up, v0, 0.30 + 0.30 * r());
+      branch([[s0, w * 0.80, 0.0, ao * 0.50], [m, w * 1.06, 0.5, ao * 0.80], [e, w * 0.86, 1.0, ao]], side, up, v0, 0.30 + 0.30 * r());
     }
     // Ramas interiores, cortas y oscuras: tapan el tronco.
     for (let j = 0; j < 5 && t < 0.95; j++) {
       const a = a0 + 0.4 + (j / 5) * 6.283 + r() * 0.5, L = R * 0.56, dx = Math.cos(a), dz = Math.sin(a), yy = y + 0.02 + r() * 0.03, dr = droop * 1.15;
-      quad([0, yy, 0], [dx * L, yy - dr * L, dz * L], L * 0.42, L * 0.5, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.42 + 0.3 * t, [0.12, 0.9]);
+      quad([0, yy, 0], [dx * L, yy - dr * L, dz * L], L * 0.42, L * 0.5, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.50 + 0.3 * t, [0.12, 0.9]);
     }
   }
   // Copa: láminas verticales cruzadas.
-  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; quad([0, 0.90 - top, 0], [0, 1.03, 0], 0.030, 0.012, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
+  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; quad([0, 0.90 - top, 0], [0, 1.035, 0], 0.024, 0.005, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
   // Tronco.
   const k = P.length / 3, S = 6;
   for (const [y, w] of [[-0.06, 0.021], [0.9, 0.005]]) for (let j = 0; j < S; j++) {
@@ -220,12 +220,12 @@ export class Forest {
           }
           if (top < 0.99) { // las agujas del envés salen de la fila verde del atlas, donde esta rama enseña nieve
             vec2 u2 = vec2(vUv.x, fract(vUv.y + 0.5)); vec3 ud = pow(textureGrad(uBr, u2, ux, uy).rgb, vec3(2.2)); ud = mix(ud, vec3(0.012, 0.024, 0.015), max(textureGrad(uBn, u2, ux, uy).b, 0.25));
-            alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)), vec3(0.045, 0.062, 0.045)) * vec3(0.60, 0.68, 0.60), alb, top);
+            alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)), vec3(0.062, 0.082, 0.058)) * vec3(0.74, 0.82, 0.74), alb, top);
           }
 #else
-          alb = mix(min(alb, vec3(0.014, 0.027, 0.018)), alb, top);
+          alb = mix(min(alb, vec3(0.022, 0.036, 0.024)), alb, top);
 #endif
-          n = normalize(mix(n - vec3(0.0, 0.9, 0.0), n, top)); ao *= mix(0.62, 1.0, top);
+          n = normalize(mix(n - vec3(0.0, 0.9, 0.0), n, top)); ao *= mix(0.80, 1.0, top);
         }
         vec3 c = lit(alb, n, vW, max(vH, 0.0), ao, 1.0, 0.0, 0.42);
         // Luz que atraviesa las agujas a contraluz.

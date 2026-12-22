@@ -121,6 +121,8 @@ vec4 grieta(vec2 p){
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) { vec2 o = vec2(i, j), h = hash32(c + o).xy, r = o + 0.08 + 0.84 * h - f; float q = dot(r, r); if (q < a) { b = a; m2 = m1; a = q; m1 = r; } else if (q < b) { b = q; m2 = r; } }
   vec2 w = (m2 - m1) / max(length(m2 - m1), 1e-3), h = 0.5 * (m1 + m2); return vec4(dot(h, w), smoothstep(0.22, 0.85, hash12(floor((p + h) * 3.0) + 5.0)), w);
 }
+// Nieve sin que se note que la textura se repite: dos trozos distintos según la zona (k), fundidos donde cambian.
+vec4 nieve(vec2 p, float k, vec2 gx, vec2 gy){ float l = k * 9.0, i = floor(l); vec2 w = vec2(3.0, 7.0); return mix(textureGrad(uSnowT, p + sin(w * i), gx, gy), textureGrad(uSnowT, p + sin(w * (i + 1.0)), gx, gy), smoothstep(0.30, 0.70, l - i)); }
 // Corteza de roca triplanar.
 vec4 rockTri(vec3 p, vec3 w, vec3 dx, vec3 dy, float s){
   vec4 a = textureGrad(uRockT, p.zy * s, dx.zy * s, dy.zy * s);
@@ -145,17 +147,27 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   sl += (t1.rg * 2.0 - 1.0) * 3.0 * amp * rgh * mix(0.22, 0.9, smoothstep(0.42, 0.70, nzA.g * 0.7 + nzB.g * 0.3)) * (1.0 - 0.55 * smoothstep(40.0, 240.0, d)); // bultos de unos metros, por corros: en toda la ladera parecían piel de reptil
   float f2 = 1.0 - smoothstep(90.0, 320.0, d), f3 = 1.0 - smoothstep(14.0, 60.0, d);
   float wind = smoothstep(0.38, 0.66, nzA.g); // hay laderas venteadas y otras lisas
-  vec4 t2 = texture(uSnowT, wp.xz * 0.105);
-  sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.20, 0.52, wind), 0.05, groom) * f2 * rgh;
+#if HQ
+  vec4 t2 = f2 > 0.0 ? nieve(wp.xz * 0.105, nzA.b, dx.xz * 0.105, dy.xz * 0.105) : vec4(0.5, 0.5, 0.45, 0.5);
+#else
+  vec4 t2 = texture(uSnowT, wp.xz * 0.105 + nzA.rg * 1.4);
+#endif
+  sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.24, 0.62, wind), 0.05, groom) * f2 * rgh;
   float cav = (t2.b - 0.45) * f2 * mix(mix(0.35, 0.8, wind), 0.15, groom);
   // Dunas y crestas de viento de varios metros: dan forma a la nieve sin pisar.
   float f1 = (1.0 - smoothstep(260.0, 1100.0, d)) * (1.0 - groom) * rgh;
-  if (f1 > 0.0) { vec4 t0 = texture(uSnowT, wp.xz * 0.0287 + nzA.rg * 0.16); sl += (t0.rg * 2.0 - 1.0) * mix(0.12, 0.36, wind) * f1; cav += (t0.b - 0.45) * mix(0.35, 0.8, wind) * f1; }
+  if (f1 > 0.0) { 
 #if HQ
-  vec4 t3 = texture(uSnowT, wp.zx * 0.62);
-  sl += (t3.rg * 2.0 - 1.0) * mix(0.26, 0.10, groom) * f3 * rgh;
+    vec4 t0 = nieve(wp.xz * 0.0287 + nzA.rg * 0.16, nzA.r, dx.xz * 0.0287, dy.xz * 0.0287);
+#else
+    vec4 t0 = texture(uSnowT, wp.xz * 0.0287 + nzA.rg * 0.16);
+#endif
+    sl += (t0.rg * 2.0 - 1.0) * mix(0.12, 0.36, wind) * f1; cav += (t0.b - 0.45) * mix(0.35, 0.8, wind) * f1; }
+#if HQ
+  vec4 t3 = texture(uSnowT, wp.zx * 0.62, 1.6); // a esta escala solo interesan los bultos blandos
+  sl += (t3.rg * 2.0 - 1.0) * mix(0.20, 0.10, groom) * f3 * rgh;
   cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
-  if (d < 18.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7); float f4 = 1.0 - smoothstep(4.0, 18.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.22 * f4 * rgh; cav += (t4.b - 0.45) * 0.45 * f4 + (texture(uSnowT, wp.zx * 0.41).a - 0.5) * 0.55 * f4; }
+  if (d < 18.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7, 1.2); float f4 = 1.0 - smoothstep(4.0, 18.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.22 * f4 * rgh; cav += (t4.b - 0.45) * 0.45 * f4 + (texture(uSnowT, wp.zx * 0.41).a - 0.5) * 0.55 * f4; }
 #endif
   gEje = dot(dx.xz, dx.xz) > dot(dy.xz, dy.xz) ? dx.xz : dy.xz;
   float occ; vec4 tr = trail(wp.xz, occ);
@@ -171,7 +183,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     sl += g * (-2.0 * sd / 0.0121) * 0.034 * exp(-sd * sd / 0.0121) * ok * (1.0 - smoothstep(0.05, 0.14, fw)) * (1.0 - 0.5 * worn);
     band = (hash12(vec2(floor(q + 0.5), 3.0)) - 0.5) * 0.075 * ok * (1.0 - smoothstep(1.2, 3.0, fw)) - 0.05 * exp(-sd * sd / 0.05) * ok * (1.0 - smoothstep(0.3, 0.9, fw));
     // Bañerilla y terrones donde pasa todo el mundo.
-    sl += (nzB.ba * 2.0 - 1.0).xx * 0.0 + (texture(uSnowT, wp.xz * 0.31).rg * 2.0 - 1.0) * 0.34 * worn * ok * f2;
+    sl += ((texture(uSnowT, wp.xz * 0.31, 2.2).rg * 2.0 - 1.0) * 0.42 + (texture(uRockT, wp.zx * 0.44, 1.0).gr * 2.0 - 1.0) * 0.12 * f3) * worn * ok * f2;
   }
   sl += tr.yz;
   // Macrorrelieve lejano: canales, espolones y placas que el modelo de 4 m no distingue a kilómetros.

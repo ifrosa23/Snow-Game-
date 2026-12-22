@@ -52,20 +52,25 @@ const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 export function makeTextures(detail, crag, sierra = null) {
   const out = {};
   const n1 = periodicNoise(5), n2 = periodicNoise(17), r = rng(4);
-  // Nieve: ondas de viento asimétricas, montoncitos y grano. B = altura (para oscurecer huecos).
+  // Nieve trabajada por el viento: lomos alargados y placas comidas por el borde (una cara tendida y la otra cortada), lisa entre medias.
+  // RG = pendiente de esa forma; B = altura con grano (para oscurecer huecos); A = grano suelto.
   {
-    const N = 512, H = new Float32Array(N * N), V = new Float32Array(N * N), X = new Float32Array(N * N);
-    let mn = 9, mx = -9;
+    const N = 512, m = N - 1, C = new Float32Array(N * N), H = new Float32Array(N * N), V = new Float32Array(N * N), X = new Float32Array(N * N), G = new Float32Array(N * N);
+    const ss = (a, b, x) => { x = clamp01((x - a) / (b - a)); return x * x * (3 - 2 * x); }, lomo = (k) => Math.pow(Math.max(0, 1 - Math.abs(k) * 1.5), 1.5);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const u = x / N, v = y / N, i = y * N + x;
-      const w = fbm(n1, u * 4, v * 4, 4, 3), k = n2(u * 5 + w * 0.7, v * 15 + w * 2.6, 5, 15), a = k * 0.5 + 0.5;
-      const rip = Math.pow(1 - Math.abs(2 * a - 1), 0.8) * (0.5 + 0.8 * Math.max(0, w + 0.25)); // crestas afiladas que van y vienen
-      const g = fbm(n2, u * 40, v * 40, 40, 3, 0.62), l = fbm(n1, u * 9 + 0.3, v * 9, 9, 3);
-      H[i] = rip * 0.62 + l * 0.62 + g * 0.30; if (H[i] < mn) mn = H[i]; if (H[i] > mx) mx = H[i];
-      X[i] = r();
+      const u = x / N, v = y / N, w = fbm(n1, u * 3, v * 3, 3, 3);
+      C[y * N + x] = lomo(n2(u * 3 + w * 0.7, v * 9 + w * 2, 3, 9)) * 0.42 + lomo(n1(u * 7 + w * 0.9 + 0.4, v * 19 + w * 3, 7, 19)) * 0.16 + ss(0.05, 0.30, n1(u * 4 + 0.7 + w * 0.5, v * 10 + w * 1.6, 4, 10) + 0.35 * n2(u * 16, v * 34, 16, 34)) * 0.30;
     }
-    for (let i = 0; i < V.length; i++) V[i] = (H[i] - mn) / (mx - mn);
-    out.snow = tex(pack(N, H, V, X, 3.2), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
+    const at = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, a = (j & m) * N, b = ((j + 1) & m) * N, k = i & m, l = (i + 1) & m; return (C[a + k] * (1 - f) + C[a + l] * f) * (1 - g) + (C[b + k] * (1 - f) + C[b + l] * f) * g; };
+    let me = 0, va = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N, v = y / N, i = y * N + x; let h = C[i]; for (let k = 0; k < 4; k++) h = at(x + h * 23, y + h * 10);
+      const g = fbm(n2, u * 40, v * 40, 40, 3, 0.62); G[i] = g;
+      H[i] = h * (0.18 + 0.82 * ss(-0.25, 0.35, n2(u * 3 + 0.7, v * 4, 3, 4) + 0.3 * n1(u * 11, v * 11, 11))) + fbm(n1, u * 5 + 0.3, v * 5, 5, 3, 0.42) * 0.50 + g * 0.030; me += H[i]; X[i] = r();
+    }
+    me /= N * N; for (let i = 0; i < V.length; i++) va += (H[i] - me) ** 2; const e = 0.115 / Math.sqrt(va / V.length);
+    for (let i = 0; i < V.length; i++) V[i] = 0.45 + (H[i] - me) * e + G[i] * 0.26;
+    out.snow = tex(pack(N, H, V, X, 6.0), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }
   // Roca: caras talladas en cuatro escalas, fisuras oscuras y vetas.
   {
