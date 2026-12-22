@@ -11,15 +11,17 @@ export class World {
   constructor(hf, trees, props) {
     this.hf = hf; this.trees = trees; this.props = props;
     this.rails = props ? props.rails : [];
-    this.windX = 0; this.windZ = 0;
+    this.windX = 0; this.windZ = 0; this.py = 1e9;
     this.lim = 4060;
     this.solids = []; // obstáculos móviles de los eventos (muñecos, aludes...)
   }
-  h(x, z) { return this.hf.ride(x, z); }
+  /** Suelo bajo un punto. `py` es la altura de quien pregunta: por debajo de una pasarela, la pasarela no es suelo. */
+  h(x, z) { const y = this.hf.ride(x, z), d = this.hf.deck(x, z); return d > y && d < this.py + 1.2 ? d : y; }
 
   /** Normal con diferencia hacia atrás en el sentido de la marcha: así los labios lanzan con su ángulo real. */
   normal(x, z, y, dx, dz, e, moving, out) {
-    const hf = this.hf;
+    const hf = this.hf, dk = hf.deck(x, z);
+    if (dk > -1e8 && Math.abs(dk - y) < 1.2) { const d = hf.onDeck, l = 1 / Math.hypot(1, d.s); out.x = d.sa * d.s * l; out.y = l; out.z = d.ca * d.s * l; return out; }
     let s1;
     if (moving) s1 = (y - hf.ride(x - dx * 2 * e, z - dz * 2 * e)) / (2 * e);
     else s1 = (hf.ride(x + dx * e, z + dz * e) - hf.ride(x - dx * e, z - dz * e)) / (2 * e);
@@ -32,6 +34,7 @@ export class World {
     const hf = this.hf, r = hf.mask(x, z, 0), g = hf.mask(x, z, 1);
     out.groom = g; out.rock = smooth(0.45, 0.85, r); out.ice = hf.onLake(x, z) && hf.isIce(x, z) ? 1 : 0;
     if (hf.features.length && hf.featureAt(x, z)) { out.groom = 1; out.rock = 0; }
+    out.deck = hf.deck(x, z) > -1e8 && this.py > hf.deck(x, z) - 1.2 ? 1 : 0; if (out.deck) { out.groom = 1; out.rock = 1; out.ice = 0; }
     out.pow = (1 - out.groom) * (1 - out.rock) * (1 - out.ice);
     return out;
   }

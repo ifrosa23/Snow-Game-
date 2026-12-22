@@ -66,7 +66,7 @@ export class Riders {
       // De lejos basta con animar en fotogramas alternos.
       const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
-      const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y;
+      const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
@@ -82,7 +82,7 @@ export class Riders {
   }
   /** Altura a la que descansan las tablas: el punto más alto bajo ellas, para que ningún bulto se las trague. */
   _rest(r, fine) {
-    const H = r.W.hf, x = r.p.x, z = r.p.z, h = H.at(x, z); if (!fine || r.mode !== 'ground' || r.S.wheels) return h;
+    const H = r.W.hf, x = r.p.x, z = r.p.z; if (r.sf.deck) return r.p.y; const h = H.at(x, z); if (!fine || r.mode !== 'ground' || r.S.wheels) return h;
     const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), n = r.n, k = -(n.x * fx + n.z * fz) / Math.max(0.3, n.y); let m = h; for (const o of [-0.6, -0.3, 0.3, 0.6]) m = Math.max(m, H.at(x + fx * o, z + fz * o) - k * o); return h + (m - h) * 0.8;
   }
   /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */

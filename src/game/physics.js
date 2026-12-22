@@ -42,7 +42,7 @@ export class Rider {
   emit(type, d = {}) { if (this.onEvent) this.onEvent(type, d, this); }
 
   place(x, z, yaw, speed = 0, y = null) {
-    const h = this.W.h(x, z);
+    this.W.py = y ?? 1e9; const h = this.W.h(x, z);
     this.p.set(x, y ?? h, z); this.yaw = yaw;
     this.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
     this.w = this.spin = this.flip = this.spinV = this.flipV = this.lean = this.skid = this.comp = this.compV = this.charge = this.yawOff = this.roll = this.pitch = 0;
@@ -92,7 +92,7 @@ export class Rider {
 
   // ---------- Bucle
   step(dt) {
-    this.t += dt; this.step3++;
+    this.t += dt; this.step3++; this.W.py = this.p.y;
     if (this.invul > 0) this.invul -= dt;
     this.stab = Math.min(100, this.stab + dt * (this.stab < 100 ? 11 : 0));
     // Compresión de piernas: muelle amortiguado, solo visual.

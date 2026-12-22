@@ -10,6 +10,7 @@ import { Light } from '../world/light.js';
 import { Forest, TreeIndex } from '../world/forest.js';
 import { Matas } from '../world/matas.js';
 import { Props } from '../world/props.js';
+import { pasarela } from '../world/pasarela.js';
 import { carteles } from '../world/carteles.js';
 import { Lineas } from '../world/lineas.js';
 import { Shadows } from '../gfx/shadows.js';
@@ -81,7 +82,7 @@ export class Game {
       let p; if (e.legs) { const l = buildLeg(e.legs[0], hf, e, 0); if (e.legs[0].base) p = { x: BRUJA.start[0], z: BRUJA.start[1] }; else if (l.fly) p = { x: l.pts[0][0], z: l.pts[0][2] }; else { l.track.at(l.s0, q); p = { x: q.x, z: q.z }; } } else if (e.on === 'park') { const P = w.park, L = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / L, dz = (P.to[1] - P.from[1]) / L, o = e.lat || 0, s = e.s0 ?? 6; p = { x: P.from[0] + dx * s - dz * o, z: P.from[1] + dz * s + dx * o }; } else if (e.on) p = T(e.on, e.from); else if (e.mesa !== undefined) { const f = w.features[e.mesa]; p = { x: f.x - Math.sin(f.a) * 96, z: f.z - Math.cos(f.a) * 96 }; } else if (Array.isArray(e.from)) p = { x: e.from[0], z: e.from[1] }; else p = { x: S[e.from].x, z: S[e.from].z };
       e.x = p.x; e.z = p.z; e.y = hf.at(p.x, p.z);
     }
-    carteles(this.props, S); this.props._bakeLamps(); this.aves = new Aves(hf, S); this.scene.add(this.aves.mesh); // las señales van delante de cada salida; con todas las farolas puestas se hornea su luz
+    carteles(this.props, S); for (const d of hf.decks) pasarela(this.props, d); this.props._bakeLamps(); this.aves = new Aves(hf, S); this.scene.add(this.aves.mesh); // las señales van delante de cada salida; con todas las farolas puestas se hornea su luz
   }
   known(id) { const s = this.spots[id]; return !!s && (s.balloon ? this.save.d.places.length >= 6 || this.save.d.places.includes(id) : ['media', 'alta', 'loma', 'pueblo', 'umbria', 'cima'].includes(id) || this.save.d.places.includes(id)); }
   unlocked(e) { return this.save.stars >= (e.star || 0); }

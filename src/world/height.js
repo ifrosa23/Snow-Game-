@@ -10,6 +10,9 @@ export const CRAG = 1.5; // metros que sobresale la roca viva
 
 const mir = (i) => { i &= 4095; return i < 2048 ? i : 4095 - i; };
 
+/** Pasarelas de madera en voladizo: arranque, rumbo, largo, ancho y caída por metro. No son terreno: solo las nota quien está encima. */
+export const PASARELAS = [{ id: 'bruja', x: -2757, z: 636, a: -Math.PI / 2, L: 20, w: 2.8, s: 0.16 }];
+
 export class HeightField {
   static async load(url, onProgress) {
     const get = async (f) => {
@@ -40,6 +43,7 @@ export class HeightField {
     this._detail();
     this.features = [];
     this.grid = new Map();
+    this.decks = PASARELAS.map((d) => ({ ...d, sa: Math.sin(d.a), ca: Math.cos(d.a), y: this.base(d.x, d.z) + 0.5 }));
     (world.features || []).forEach((f) => this.addFeature(f));
   }
 
@@ -178,6 +182,11 @@ export class HeightField {
         this.grid.get(k).push(f);
       }
     return f;
+  }
+  /** Altura del tablero de una pasarela sobre un punto (muy abajo si no hay ninguna). */
+  deck(x, z) {
+    for (const d of this.decks) { const dx = x - d.x, dz = z - d.z, u = dx * d.sa + dz * d.ca; if (u >= 0 && u <= d.L && Math.abs(dx * d.ca - dz * d.sa) <= d.w / 2) { this.onDeck = d; return d.y - d.s * u; } }
+    return -1e9;
   }
   /** Elemento esculpido bajo un punto, o null. */
   featureAt(x, z) {

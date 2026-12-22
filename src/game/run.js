@@ -10,7 +10,7 @@ import { randomOutfit, OUTFITS } from '../rider/outfits.js';
 import { THERMALS } from './world.js';
 
 const q = {}, q2 = {}, q3 = {};
-export const BRUJA = { start: [-2752, 636, -Math.PI / 2] };
+export const BRUJA = { start: [-2763.5, 636, -Math.PI / 2] };
 const ARCH = { ski: 'ESQUÍS', board: 'TABLA', sled: 'TRINEO', bike: 'BICI', moto: 'MOTO', wing: 'TRAJE AÉREO', rocket: 'COHETE', para: 'PARAPENTE', speed: 'SPEED RIDING' };
 
 /** Convierte la descripción de un tramo en geometría: eje, puertas o aros. */
@@ -38,7 +38,7 @@ export function buildLeg(L, hf, ev, i) {
   o.len = o.s1 - o.s0; return o;
 }
 /** Aros del Muro de la Bruja, sacados de un vuelo real del simulador: pegado a la pared, por encima del collado y en picado al valle. */
-export let WALL = [[-2816, 2097, 636], [-2868, 2066, 651], [-2874, 2022, 714], [-2839, 1980, 787], [-2814, 1936, 875], [-2794, 1890, 969], [-2760, 1834, 1089], [-2707, 1780, 1207], [-2657, 1744, 1326], [-2671, 1725, 1443], [-2690, 1702, 1546], [-2709, 1656, 1645], [-2731, 1599, 1753], [-2753, 1540, 1871], [-2778, 1481, 1995], [-2800, 1276, 2150]];
+export let WALL = [[-2816, 2108, 636], [-2868, 2076, 650], [-2874, 2022, 714], [-2839, 1980, 787], [-2814, 1936, 875], [-2794, 1890, 969], [-2760, 1834, 1089], [-2707, 1780, 1207], [-2657, 1744, 1326], [-2671, 1725, 1443], [-2690, 1702, 1546], [-2709, 1656, 1645], [-2731, 1599, 1753], [-2753, 1540, 1871], [-2778, 1481, 1995], [-2800, 1276, 2150]];
 export const setWall = (w) => { WALL = w; };
 
 class Run {
