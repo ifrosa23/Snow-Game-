@@ -156,7 +156,7 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
     // Repisas: escalones de grosor irregular, algo tumbados, que se pierden, reaparecen y se cortan en los canales.
     const yy = y + e * w + 0.16 * x - 0.09 * z + 34 * n1.fbm(x / 310, z / 310, 4), q = (yy + 17 * Math.sin(yy / 43) + 9.5 * Math.sin(yy / 23.7 + 1.3)) / T, f = q - Math.floor(q);
     const hard = smooth(-0.10, 0.34, n2.fbm(x / 230 + 31, z / 230, 4)) * smooth(-11, 3, y - W9[k] + 9 * n3.n(x / 37, z / 37)) * smooth(0.66, 1.05, sl);
-    const step = smooth(0.36, 0.74, f); e += (step - f) * T * hard;
+    const step = smooth(0.36, 0.74, f); e += (step - f) * T * hard * lerp(0.18, 1, smooth(1720, 2200, y)); // por debajo del bosque, laderas más lisas
     d[k] = e * w;
   }
   let mx = 0; for (let k = 0; k < M; k++) { h[k] += d[k]; if (d[k] > mx) mx = d[k]; }
@@ -184,7 +184,7 @@ for (const s of SITES) {
 for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
   const k = j * N + i, x = toWorld(i), z = toWorld(j), sl = slopeAt(k), y = h[k];
   const jag = 0.35 * n2.fbm(x / 28, z / 28, 3) + 0.18 * n3.n(x / 9, z / 9);
-  rock[k] = clamp(Math.max(1 - smooth(0.25, 1.5, depth[k] + jag), smooth(0.80, 1.18, sl + jag * 0.5) * (1 - routeW[k]) * calm[k]), 0, 1) * (1 - groomed[k]);
+  rock[k] = clamp(Math.max(1 - smooth(0.25, 1.5, depth[k] + jag), smooth(0.80, 1.18, sl + jag * 0.5) * (1 - routeW[k]) * calm[k]), 0, 1) * (1 - groomed[k]) * lerp(smooth(0.26, 0.48, sl), 1, smooth(2050, 2500, y)); // en lo llano y bajo la nieve lo tapa todo
   // Bosque: hasta ~2050 m, a claros, se abre con la altura.
   const line = 1990 + 110 * n1.fbm(x / 420, z / 420, 3);
   const hi = 1 - smooth(line - 330, line, y);

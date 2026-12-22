@@ -6,9 +6,9 @@ import { N, HALF, SIZE } from './height.js';
 // Paleta por elevación solar (grados): sol, cénit, horizonte, resplandor, rebote de la nieve, exposición.
 const KEYS = [
   { e: -14, sun: [0.10, 0.15, 0.27], zen: [0.006, 0.012, 0.035], hor: [0.024, 0.042, 0.099], glow: [0.02, 0.03, 0.06], bnc: [0.012, 0.018, 0.034], ex: 2.1 },
-  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.022, 0.045, 0.13], hor: [0.158, 0.158, 0.29], glow: [0.35, 0.14, 0.10], bnc: [0.05, 0.05, 0.09], ex: 1.6 },
-  { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.06, 0.13, 0.33], hor: [0.66, 0.422, 0.475], glow: [1.3, 0.45, 0.22], bnc: [0.17, 0.15, 0.20], ex: 1.0 },
-  { e: 2.5, sun: [2.1, 0.82, 0.32], zen: [0.09, 0.20, 0.47], hor: [0.871, 0.66, 0.634], glow: [1.9, 0.80, 0.34], bnc: [0.30, 0.26, 0.30], ex: 0.60 },
+  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.018, 0.046, 0.135], hor: [0.128, 0.165, 0.285], glow: [0.42, 0.17, 0.09], bnc: [0.036, 0.050, 0.090], ex: 1.6 },
+  { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.050, 0.125, 0.33], hor: [0.60, 0.43, 0.47], glow: [1.45, 0.50, 0.20], bnc: [0.13, 0.15, 0.21], ex: 1.0 },
+  { e: 2.5, sun: [2.3, 0.90, 0.34], zen: [0.078, 0.20, 0.48], hor: [0.85, 0.68, 0.62], glow: [2.1, 0.88, 0.34], bnc: [0.27, 0.27, 0.33], ex: 0.60 },
   { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.792, 0.845, 0.977], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.38, 0.43], ex: 0.45 },
   { e: 20, sun: [3.35, 2.92, 2.42], zen: [0.07, 0.24, 0.66], hor: [0.66, 0.871, 1.135], glow: [1.1, 0.92, 0.66], bnc: [0.42, 0.45, 0.52], ex: 0.395 },
   { e: 40, sun: [3.4, 3.16, 2.84], zen: [0.055, 0.22, 0.68], hor: [0.581, 0.871, 1.214], glow: [0.9, 0.85, 0.72], bnc: [0.44, 0.49, 0.57], ex: 0.375 },
@@ -124,11 +124,16 @@ export class Light {
     return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], U.uShadMix.value) - above);
   }
 
-  /** Adapta la exposición según cuánta ladera al sol hay delante de la cámara. dt = 0 → al instante. */
+  /** Adapta la exposición según cuánta ladera al sol hay delante y cómo de frente le da. dt = 0 → al instante. */
   adapt(cam, dt) {
-    const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, X = fx / l, Z = fz / l, p = cam.position; let s = 0, n = 0;
-    for (const d of [4, 9, 18, 40, 90, 200]) for (const o of [-0.35, 0, 0.35]) { const k = d < 30 ? 2 : 1; s += k * this.sunAtPoint(p.x + (X - Z * o) * d, p.z + (Z + X * o) * d, 1); n += k; }
-    this.eyeT = this.elev > -3 ? lerp(1.62, 1, smooth(0.02, 0.6, s / n) * clamp(this.w.sun)) : 1;
+    const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, X = fx / l, Z = fz / l, p = cam.position, S = this.sun, hf = this.hf; let s = 0, n = 0, q = 0;
+    for (const d of [4, 9, 18, 40, 90, 200]) for (const o of [-0.35, 0, 0.35]) {
+      const k = d < 30 ? 2 : 1, x = p.x + (X - Z * o) * d, z = p.z + (Z + X * o) * d, on = k * this.sunAtPoint(x, z, 1), h = hf.base(x, z), a = (hf.base(x + 6, z) - h) / 6, b = (hf.base(x, z + 6) - h) / 6;
+      s += on; n += k; q += on * Math.max(0, (S.y - a * S.x - b * S.z) / Math.sqrt(1 + a * a + b * b));
+    }
+    // Nieve de cara al sol: se cierra el diafragma para que conserve el relieve.
+    const lit = smooth(0.02, 0.6, s / n) * clamp(this.w.sun), front = s > 0.01 ? q / s : 0;
+    this.eyeT = this.elev > -3 ? lerp(1.62, lerp(1.06, 0.86, smooth(0.30, 0.92, front)), lit) : 1;
     this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
     U.uExposure.value = this.ex * this.eye;
   }
@@ -166,14 +171,14 @@ export class Light {
     mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('glow', U.uGlow.value, w.sun); mix('bnc', U.uBounce.value);
     // Cielo cubierto: gris luminoso, menos azul.
     const day = clamp((el + 8) / 20), g = Math.max(clamp((w.cloud - 0.45) / 0.5) * 0.88, un * 0.8);
-    const L = lerp(0.02, 1.12, day * day);
-    U.uZen.value.lerp(new THREE.Vector3(L * 0.62, L * 0.70, L * 0.82), g);
-    U.uHor.value.lerp(new THREE.Vector3(L * 0.98, L * 1.02, L * 1.08), g);
+    const L = lerp(0.034, 1.12, day * day), nb = 1 - day; // de noche, el nublado azulea
+    U.uZen.value.lerp(new THREE.Vector3(L * lerp(0.62, 0.36, nb), L * lerp(0.70, 0.60, nb), L * lerp(0.82, 1.16, nb)), g);
+    U.uHor.value.lerp(new THREE.Vector3(L * lerp(0.98, 0.66, nb), L * lerp(1.02, 0.90, nb), L * lerp(1.08, 1.50, nb)), g);
     U.uBounce.value.lerp(new THREE.Vector3(L * 0.62, L * 0.66, L * 0.72), g);
     this.ex = lerp(a.ex, b.ex, t); U.uExposure.value = this.ex * this.eye;
     U.uFog.value.set(w.fog, w.fogK, w.fogY, w.haze);
     U.uWhite.value = w.white;
-    U.uNight.value = 1 - smooth(-9, -1, el);
+    U.uNight.value = 1 - smooth(-6.5, 2.5, el);
     this.night = U.uNight.value;
     const wa = this.hour * 0.35 + 0.8;
     this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14;

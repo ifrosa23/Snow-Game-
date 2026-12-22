@@ -5,7 +5,9 @@ const v = new THREE.Vector3(), nm = new THREE.Matrix3(), e = new THREE.Euler();
 export const rgb = (hex) => { const c = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; return c.map((q) => Math.pow(q / 255, 2.2)); };
 
 export class GeoB {
-  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.q = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; this.k = 0; this.any = false; }
+  /** Acabado de lo que se añada a partir de ahora (ver ACABADO). */
+  mat(k) { this.k = k; if (k) this.any = true; return this; }
   push(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
     this.stack.push(this.M.clone());
     this.M.multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(e.set(rx, ry, rz, 'YXZ')), new THREE.Vector3(s, s, s)));
@@ -13,21 +15,27 @@ export class GeoB {
   }
   pop() { this.M = this.stack.pop(); return this; }
   /** Material por vértice: col lineal [r,g,b]; em emisión; sn cuánta nieve admite encima. */
-  vert(x, y, z, nx, ny, nz, col, em = 0, sn = 0) {
+  vert(x, y, z, nx, ny, nz, col, em = 0, sn = 0, u = 0, w = 0) {
+    this.q.push(u, w, this.k);
     v.set(x, y, z).applyMatrix4(this.M); this.p.push(v.x, v.y, v.z);
     nm.setFromMatrix4(this.M); v.set(nx, ny, nz).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z);
     this.c.push(col[0], col[1], col[2]); this.m.push(em, sn);
     return this.p.length / 3 - 1;
   }
+  /** Coordenadas en metros sobre la cara: u a lo largo de a→b, v perpendicular. */
+  _uv(a, b, n) {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, U = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l], m = Math.hypot(...n) || 1, V = [(n[1] * U[2] - n[2] * U[1]) / m, (n[2] * U[0] - n[0] * U[2]) / m, (n[0] * U[1] - n[1] * U[0]) / m];
+    return (q) => { const x = q[0] - a[0], y = q[1] - a[1], z = q[2] - a[2]; return [x * U[0] + y * U[1] + z * U[2], x * V[0] + y * V[1] + z * V[2]]; };
+  }
   quad(a, b, c, d, col, em, sn) { // antihorario visto desde fuera
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
-    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], k = [a, b, c, d].map((q) => this.vert(...q, ...n, col, em, sn));
+    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], uv = this._uv(a, b, n), k = [a, b, c, d].map((q) => this.vert(...q, ...n, col, em, sn, ...uv(q)));
     this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]);
     return this;
   }
   tri(a, b, c, col, em, sn) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
-    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], k = [a, b, c].map((q) => this.vert(...q, ...n, col, em, sn));
+    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], uv = this._uv(a, b, n), k = [a, b, c].map((q) => this.vert(...q, ...n, col, em, sn, ...uv(q)));
     this.i.push(...k);
     return this;
   }
@@ -41,7 +49,7 @@ export class GeoB {
   cyl(r0, r1, h, seg, x, y, z, col, { em = 0, sn = 0, ry = 0, rx = 0, rz = 0, cap = true } = {}) { // eje Y, base en y
     this.push(x, y, z, ry, rx, rz);
     const k = this.p.length / 3, sl = (r0 - r1) / h;
-    for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(c * r0, 0, s * r0, c, sl, s, col, em, sn); this.vert(c * r1, h, s * r1, c, sl, s, col, em, sn); }
+    for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(c * r0, 0, s * r0, c, sl, s, col, em, sn, a * r0, 0); this.vert(c * r1, h, s * r1, c, sl, s, col, em, sn, a * r0, h); }
     for (let j = 0; j < seg; j++) { const a = k + j * 2; this.i.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     if (cap) for (const [yy, r, ny] of [[0, r0, -1], [h, r1, 1]]) {
       if (r < 1e-3) continue;
@@ -104,25 +112,60 @@ export class GeoB {
     const S = seg + 1; for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
     return this;
   }
+  /** Rejilla: fn(u, v) → [x, y, z] con u, v en 0..1. Las normales salen de la propia superficie y miran hacia up. */
+  grid(nu, nv, fn, col, { em = 0, sn = 0, up = [0, 1, 0], flat = null } = {}) {
+    const k = this.p.length / 3, e = 2e-3, N = (u, v) => { const a = fn(Math.min(1, u + e), v), b = fn(Math.max(0, u - e), v), c = fn(u, Math.min(1, v + e)), d = fn(u, Math.max(0, v - e)), x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; };
+    const m = N(0.5, 0.5), s = m[0] * up[0] + m[1] * up[1] + m[2] * up[2] < 0 ? -1 : 1;
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, n = N(u, v), l = Math.hypot(...n) < 1e-12 ? [0, s, 0] : n; if (flat) { const q = Math.hypot(...l) || 1, w = flat(u, v); for (let c = 0; c < 3; c++) l[c] = (l[c] / q) * (1 - w) + (c === 1 ? s * w : 0); } this.vert(...fn(u, v), l[0] * s, l[1] * s, l[2] * s, typeof col === 'function' ? col(u, v) : col, em, sn); }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = k + i * (nv + 1) + j, b = a + nv + 1; if (s > 0) this.i.push(a, b, a + 1, a + 1, b, b + 1); else this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this;
+  }
   build() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.m, 2));
+    if (this.any) g.setAttribute('aUV', new THREE.Float32BufferAttribute(this.q, 3));
     g.setIndex(this.i);
     g.computeBoundingSphere();
     return g;
   }
 }
 
+/** Tipos de acabado: tablas tumbadas, tablas de pie, mampostería, revoco, nieve mullida, lajas, cristal, leña, hielo. */
+export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9 };
+const SURF = /* glsl */ `
+  // Relieve a partir de una altura cualquiera (derivadas de pantalla).
+  vec3 bump(vec3 n, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g + n * 1e-9); }
+  void acabado(inout vec3 a, inout vec3 n, inout float rough, inout float spec, inout float em, inout float ao, vec2 q, float k, vec3 wp, float d){
+    float near = 1.0 - smoothstep(25.0, 90.0, d), h = 0.0;
+    if (k < 2.5) { // tablas: veta, juntas y tono propio de cada una
+      vec2 p = k < 1.5 ? q : q.yx; float w = 0.19, y = p.y / w, i = floor(y), f = y - i, aa = fwidth(y), id = hash12(vec2(i, floor(p.x / 3.4 + hash12(vec2(i, 3.0)) * 5.0)));
+      float gr = texture(uNoiseT, vec2(p.x * 0.09 + id * 3.7, p.y * 1.3 + id)).r, gap = smoothstep(0.0, 0.07 + aa, min(f, 1.0 - f)), z = sat(aa * 1.6 - 0.25);
+      a *= mix(0.74, 1.22, id) * (0.66 + 0.68 * gr) * mix(mix(0.30, 1.0, gap), 0.88, z); h = (gap * 0.014 + gr * 0.006) * (1.0 - z);
+    } else if (k < 3.5) { // piedra vista: hiladas irregulares con mortero claro
+      float r = q.y / 0.36 + (texture(uNoiseT, q * 0.09).r - 0.5) * 0.7, i = floor(r), f = r - i, L = 0.52 + 0.35 * hash12(vec2(i, 9.0)), c = q.x / L + hash12(vec2(i, 1.0)) * 7.0 + (texture(uNoiseT, q * 0.21 + 0.4).g - 0.5) * 0.35, j = floor(c), g = c - j;
+      float id = hash12(vec2(i, j)), aa = fwidth(r), e = min(min(f, 1.0 - f) * 0.36, min(g, 1.0 - g) * L), st = smoothstep(0.012, 0.045 + aa * 0.3, e), z = sat(aa * 1.3 - 0.2), gr = texture(uRockT, q * 0.45).b;
+      vec3 s = a * mix(0.62, 1.30, id) * (0.62 + 0.76 * gr); s = mix(s, s * vec3(1.12, 0.98, 0.82), step(0.72, hash12(vec2(j, i + 4.0)))); a = mix(mix(a * 0.80 + 0.035, s, st), a * 0.92, z); h = (st * 0.035 + gr * 0.012) * (1.0 - z);
+    } else if (k < 4.5) { float s = texture(uNoiseT, q * 0.11).r, t = texture(uNoiseT, q * 0.9).g; a *= 0.86 + 0.22 * s + 0.08 * t; a *= mix(vec3(0.74, 0.70, 0.66), vec3(1.0), smoothstep(-0.1, 1.1, q.y + (s - 0.5) * 1.6)); h = t * 0.006; }
+    else if (k < 5.5) { vec4 t = texture(uSnowT, wp.xz * 0.38), u = texture(uSnowT, wp.zx * 1.7); vec4 g = texture(uSnowT, wp.xz * 0.105); float cv = (t.b - 0.45) * 0.7 + (u.b - 0.45) * 0.5 * near + (g.b - 0.45) * 0.5; a = vec3(0.585, 0.61, 0.645) * (1.0 + 0.18 * cv); a = mix(a, a * vec3(0.82, 0.95, 1.10), sat(-cv * 1.9)); n = normalize(n + vec3(g.r - 0.5, 0.0, g.g - 0.5) * 0.45 * near); n = normalize(n + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.55 * near + vec3(u.r - 0.5, 0.0, u.g - 0.5) * 0.30 * near); rough = 1.0; spec = 0.0; ao *= 0.80 + 0.26 * t.b; }
+    else if (k < 6.5) { vec2 p = q / vec2(0.34, 0.26); float i = floor(p.y), c = p.x + mod(i, 2.0) * 0.5, j = floor(c), f = p.y - i, g = c - j, aa = fwidth(p.y), id = hash12(vec2(i, j)), z = sat(aa * 1.5 - 0.3); a *= mix(mix(0.6, 1.35, id) * smoothstep(0.0, 0.10 + aa, min(g, 1.0 - g)) * mix(0.55, 1.0, smoothstep(0.0, 0.18 + aa, f)), 0.9, z); h = (1.0 - f) * 0.02 * (1.0 - z); }
+    else if (k < 7.5) { // cristal: refleja el cielo; dentro hay visillos y luz de hogar
+      vec2 p = q; float c = smoothstep(0.30, 0.20, p.x) + smoothstep(0.52, 0.62, p.x), fold = 0.75 + 0.25 * sin(p.x * 95.0); em *= mix(0.55 + 0.75 * smoothstep(0.0, 0.9, p.y), 0.65 * fold, sat(c)); a = mix(vec3(0.020, 0.024, 0.032), vec3(0.32, 0.30, 0.27) * fold, sat(c) * 0.55); rough = 0.03; spec = 0.95; n = normalize(n + (texture(uNoiseT, q * 0.13 + wp.xz * 0.02).rgb - 0.5) * 0.05);
+    } else if (k < 8.5) { vec2 p = q / vec2(0.17, 0.148); float i = floor(p.y); p.x += mod(i, 2.0) * 0.5; vec2 j = vec2(floor(p.x), i), f = fract(p) - 0.5; float id = hash12(j), r = length(f * vec2(1.0, 0.87)), R = 0.40 + 0.08 * id, aa = fwidth(p.x), z = sat(aa * 1.4 - 0.2), in0 = smoothstep(R + aa, R - 0.04, r); a = mix(mix(vec3(0.012), mix(vec3(0.30, 0.19, 0.10), vec3(0.46, 0.33, 0.19), id) * (0.75 + 0.25 * sin(r * 75.0 + id * 9.0)) * mix(0.45, 1.0, smoothstep(R, R - 0.09, r)), in0), vec3(0.19, 0.125, 0.07), z); h = in0 * 0.03 * (1.0 - z); }
+    else { a = vec3(0.42, 0.56, 0.68); rough = 0.12; spec = 0.75; }
+    if (h != 0.0 && near > 0.0) n = bump(n, wp, h * near);
+  }
+`;
+
 /** Material estándar de objetos: color por vértice, nieve encima, emisión nocturna, instancias opcionales. */
-export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, double = false, above = 2.5, day = 0.0, tint = false, transparent = false } = {}) {
+export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, double = false, above = 2.5, day = 0.0, tint = false, transparent = false, surf = false } = {}) {
   return mat({
     side: double ? THREE.DoubleSide : THREE.FrontSide, transparent,
     uniforms: { uTintC: { value: new THREE.Color(1, 1, 1) }, uFade: { value: 1 } },
     vs: /* glsl */ `
-      in vec3 aCol; in vec2 aMat;
+      in vec3 aCol; in vec2 aMat; ${surf ? 'in vec3 aUV; out vec2 vU; flat out float vK;' : ''}
       ${tint ? 'in vec3 aTint;' : ''}
       out vec3 vC, vN, vW; out vec2 vM;
       void main(){
@@ -130,9 +173,11 @@ export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, doub
         vec4 w = M * vec4(position, 1.0);
         vW = w.xyz; vN = mat3(M) * normal; vC = aCol${tint ? ' * mix(vec3(1.0), aTint, step(aCol.r, 0.0))' : ''}; vM = aMat;
         ${tint ? 'if (aCol.r < 0.0) vC = aTint * -aCol.r;' : ''}
+        ${surf ? 'vU = aUV.xy; vK = aUV.z;' : ''}
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
-    fs: LIT + /* glsl */ `
+    fs: LIT + (surf ? SURF : '') + /* glsl */ `
+      ${surf ? 'in vec2 vU; flat in float vK;' : ''}
       uniform vec3 uTintC; uniform float uFade;
       in vec3 vC, vN, vW; in vec2 vM;
       void main(){
@@ -141,8 +186,10 @@ export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, doub
         vec3 a = vC * uTintC;
         float s = vM.y * smoothstep(0.35, 0.7, n.y + (texture(uNoiseT, vW.xz * 0.13).g - 0.5) * 0.5);
         a = mix(a, vec3(0.60, 0.62, 0.66), s);
-        vec3 c = lit(a, n, vW, ${above.toFixed(1)}, 1.0, mix(${rough.toFixed(2)}, 1.0, s), ${spec.toFixed(2)} * (1.0 - s), 0.0);
-        c += vC * vM.x * mix(${day.toFixed(2)}, 1.0, uNight) * 3.2;
+        float ro = mix(${rough.toFixed(2)}, 1.0, s), sp = ${spec.toFixed(2)} * (1.0 - s), em = vM.x, ao = 1.0;
+        ${surf ? 'if (vK > 0.5) { vec3 b = vC * uTintC; acabado(b, n, ro, sp, em, ao, vU, vK, vW, distance(vW, uCam)); a = mix(b, vec3(0.60, 0.62, 0.66), s); }' : ''}
+        vec3 c = lit(a, n, vW, ${above.toFixed(1)}, ao, ro, sp, ${surf ? '(vK > 4.5 && vK < 5.5) || vK > 8.5 ? 0.30 : 0.0' : '0.0'});
+        c += vC * em * mix(${day.toFixed(2)}, 1.0, uNight) * 3.2;
         outColor = finish(applyFog(c, vW), uFade);
       }`,
   });

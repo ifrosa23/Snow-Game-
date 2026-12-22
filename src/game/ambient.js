@@ -9,7 +9,7 @@ const q = {}, R = Math.random, m4 = new THREE.Matrix4(), q4 = new THREE.Quaterni
 
 export class Ambient {
   constructor(G) {
-    this.G = G; this.list = []; this.crowd = []; this.on = true; const w = G.hf.world;
+    this.G = G; this.list = []; this.crowd = []; this.folk = []; this.on = true; const w = G.hf.world;
     this.lines = w.pistes.map((p) => ({ t: new Track(p.pts), w: p.w, id: p.id })); for (const k of ['circo', 'sendero']) this.lines.push({ t: new Track(w.routes[k]), w: 24, id: k });
     this.lines.forEach((l) => { const a = l.t.at(l.t.length / 2, {}); l.x = a.x; l.z = a.z; }); this._bells();
   }
@@ -37,6 +37,13 @@ export class Ambient {
       const o = (half + R() * 1.6) * sd, x = q.x - q.dz * o, z = q.z + q.dx * o; b.static = true; b.r.place(x, z, Math.atan2(-(x - q.x) || q.dz, -(z - q.z) || -q.dx) + (R() - 0.5) * 0.5, 0); b.ph = R() * 3; this.crowd.push(b);
     }
   }
+  /** Vecinos y visitantes en la plaza de Valdenieve. */
+  _plaza(on) {
+    if (!on) { for (const b of this.folk) this.G.removeBot(b); this.folk = []; return; } const G = this.G, n = Math.round(11 * (G.quality.q?.crowd ?? 1)), T = [-112, 2104];
+    // Clientes de los puestos (miran hacia fuera), corrillo junto al árbol y gente en la fuente.
+    const P = [[3.35, 8.3, 1], [4.05, 8.6, 1], [4.9, 8.4, 1], [2.45, 6.2, 0], [2.68, 6.9, 0], [5.55, 8.5, 1], [0.5, 6.4, 0], [0.75, 6.9, 0], [3.5, 8.1, 1], [1.6, 9.4, 0], [4.2, 8.4, 1]];
+    P.slice(0, n).forEach(([a, r, out], i) => { const b = G.spawnBot('', randomOutfit(R, 0.12), 'foot'); if (!b) return; const x = T[0] + Math.cos(a) * r, z = T[1] + Math.sin(a) * r; b.static = true; b.r.place(x, z, Math.atan2(Math.cos(a), Math.sin(a)) + (out ? 0 : i & 1 ? 1.7 : -1.5) + (R() - 0.5) * 0.4, 0); b.ph = R() * 3; this.folk.push(b); });
+  }
   clearCrowd() { for (const b of this.crowd) this.G.removeBot(b); this.crowd = []; }
 
   // ----- Cencerros
@@ -47,7 +54,9 @@ export class Ambient {
   /** Vuelve a esconder los cencerros al borrar la partida. */
   reset() { for (const b of this.bells) { b.on = !this.G.save.d.bells.includes(b.id); b.vis = undefined; } }
   update(dt, t) {
-    const G = this.G, p = G.player.r.p; for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); if (b.slot) b.slot.av.wave = d < 60 ? 1 : 0.0; }
+    const G = this.G, p = G.player.r.p, dp = Math.hypot(p.x + 112, p.z - 2104), free = G.state === 'free' || G.state === 'photo' || G.state === 'pause'; if (!this.folk.length && dp < 110 && free && !G.run) this._plaza(true); else if (this.folk.length && (dp > 160 || G.run)) this._plaza(false);
+    for (const b of this.folk) if (b.slot) b.slot.av.wave = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z) < 7 ? 1 : 0;
+    for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); if (b.slot) b.slot.av.wave = d < 60 ? 1 : 0.0; }
     for (const b of this.bells) {
       const d = b.on ? Math.hypot(b.x - p.x, b.z - p.z) : 1e9; if (d > 700) { if (b.vis !== false) { this.bm.setMatrixAt(b.i, HIDE); b.vis = false; this.bm.instanceMatrix.needsUpdate = true; } continue; } b.vis = true;
       if (d < 3 && Math.abs(p.y + 0.8 - b.y) < 3.2 && G.state !== 'map') { b.on = false; G.gotBell(b); continue; }

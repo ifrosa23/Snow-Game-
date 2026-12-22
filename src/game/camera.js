@@ -41,7 +41,7 @@ export class Camera {
 
     // Rumbo suavizado
     const want = foot ? (this.idle > 1.4 && sp > 1 ? r.yaw : this.yaw) : hs > 1.6 ? Math.atan2(v.x, v.z) : r.yaw;
-    if (!this.ready) this.yaw = want;
+    if (!this.ready) this.yaw = foot ? r.yaw : want;
     const rate = foot ? 1.3 : fly ? 4.2 : air ? 2.4 : lerp(2.6, 5.4, smooth(2, 14, sp));
     this.yaw = wrapPi(this.yaw + wrapPi(want - this.yaw) * (1 - Math.exp(-rate * dt)));
     if (foot && this.idle < 1.4) { this.yaw = wrapPi(this.yaw + this.az); this.az = 0; }

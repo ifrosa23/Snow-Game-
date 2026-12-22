@@ -78,6 +78,7 @@ vec3 skyBase(vec3 d){
   vec3 c = mix(uZen, uHor, t) * 1.2;
   float s = max(dot(normalize(vec3(d.x, d.y * 0.6, d.z)), uSunDir), 0.0);
   float low = 1.0 - sat(uSunDir.y * 2.2);
+  c += vec3(0.095, 0.115, 0.075) * low * exp(-pow((y - 0.20) / 0.15, 2.0)) * uHor.g * 1.5;
   c += uGlow * (pow(s, 5.0) * 0.22 * (0.35 + low) + pow(s, 48.0) * 0.35) * (0.35 + 0.65 * t);
   return c;
 }
@@ -137,19 +138,22 @@ float castShadow(vec3 wp, vec3 n){
   return 1.0;
 }
 vec3 ambient(vec3 n, float ao){
-  vec3 sky = mix(uHor * 0.76, uZen, 0.38) * 1.38;
+  // Con el sol bajo el horizonte se enciende, pero la cúpula que ilumina la nieve sigue siendo azul.
+  float hl = dot(uHor, vec3(0.3, 0.55, 0.15)), warm = sat((uHor.r - uHor.b * 0.72) * 2.4 / max(hl, 0.05));
+  vec3 hor = mix(uHor, hl * vec3(0.76, 0.98, 1.34), warm * 0.85);
+  vec3 sky = mix(hor * 0.76, uZen, 0.38) * 1.38;
   // El cielo brilla más del lado del sol: da volumen dentro de las sombras.
   float side = dot(n, normalize(vec3(uSunDir.x, 0.12, uSunDir.z)));
-  return mix(uBounce * 1.2, sky, n.y * 0.5 + 0.5) * ao * (1.0 + 0.45 * side) + uGlow * max(side, 0.0) * 0.035 * ao;
+  return mix(uBounce * 1.2, sky, n.y * 0.5 + 0.5) * ao * (1.0 + 0.45 * side) + uGlow * max(side, 0.0) * (0.035 + 0.055 * warm) * ao;
 }
 // Luz artificial nocturna: farolas (horneadas) + linterna frontal del jugador.
 vec3 headlamp(vec3 wp, vec3 n){
-  vec3 lamp = vec3(1.0, 0.62, 0.30) * texture(uLampT, wp.xz / 8192.0 + 0.5).r * uNight * 1.5;
+  vec3 lamp = vec3(1.0, 0.78, 0.54) * texture(uLampT, wp.xz / 8192.0 + 0.5).r * uNight * 1.5;
   if (uHead.w < 0.01) return lamp;
   vec3 v = wp - uHead.xyz;
   float d = length(v);
   float c = dot(v / d, uHeadDir);
-  float k = smoothstep(0.72, 0.97, c) * uHead.w * 26.0 / (6.0 + d * d * 0.09);
+  float k = smoothstep(0.74, 0.985, c) * uHead.w * smoothstep(0.0, 9.0, d) * 0.85 / (1.0 + d * d / 620.0);
   return lamp + vec3(1.0, 0.93, 0.8) * k * (0.35 + 0.65 * sat(-dot(v / d, n)));
 }
 vec3 tonemap(vec3 x){

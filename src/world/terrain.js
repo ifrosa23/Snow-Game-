@@ -106,11 +106,14 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec4 t2 = texture(uSnowT, wp.xz * 0.105);
   sl += (t2.rg * 2.0 - 1.0) * mix(mix(0.20, 0.52, wind), 0.05, groom) * f2 * rgh;
   float cav = (t2.b - 0.45) * f2 * mix(mix(0.35, 0.8, wind), 0.15, groom);
+  // Dunas y crestas de viento de varios metros: dan forma a la nieve sin pisar.
+  float f1 = (1.0 - smoothstep(260.0, 1100.0, d)) * (1.0 - groom) * rgh;
+  if (f1 > 0.0) { vec4 t0 = texture(uSnowT, wp.xz * 0.0287 + nzA.rg * 0.16); sl += (t0.rg * 2.0 - 1.0) * mix(0.12, 0.36, wind) * f1; cav += (t0.b - 0.45) * mix(0.35, 0.8, wind) * f1; }
 #if HQ
   vec4 t3 = texture(uSnowT, wp.zx * 0.62);
   sl += (t3.rg * 2.0 - 1.0) * mix(0.26, 0.10, groom) * f3 * rgh;
   cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
-  if (d < 16.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7); float f4 = 1.0 - smoothstep(4.0, 16.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.20 * f4 * rgh; cav += (t4.b - 0.45) * 0.4 * f4; }
+  if (d < 18.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7); float f4 = 1.0 - smoothstep(4.0, 18.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.22 * f4 * rgh; cav += (t4.b - 0.45) * 0.45 * f4 + (texture(uSnowT, wp.zx * 0.41).a - 0.5) * 0.55 * f4; }
 #endif
   float occ; vec4 tr = trail(wp.xz, occ);
   float band = 0.0;
@@ -134,8 +137,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
-  alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.16 + band) * (0.94 + 0.10 * nzA.b);
-  float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.55) * (1.0 - occ * 0.62);
+  alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
+  alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.9)); // la luz que entra en los huecos sale azul
+  float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
   if (d < 90.0) for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; ao *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); }
   float glit = 1.0 - groom * 0.35, spec = 0.05;
 

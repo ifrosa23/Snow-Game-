@@ -106,6 +106,7 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
 }
 
 const HEIGHTS = [12.5, 10.5, 14.5];
+export const ABETO_PLAZA = [-112, 2104, 13.4]; // el de las luces, en Valdenieve
 /** Siembra el bosque según la máscara: por celda de 256 m, [x, y, z, altura, tipo, azar]. No necesita GPU. */
 export function sowTrees(hf) {
   const cells = Array.from({ length: NC * NC }, () => []), M = (SIZE / STEP) | 0;
@@ -122,6 +123,7 @@ export function sowTrees(hf) {
     cells[c].push(x, y - 0.18, z, s * HEIGHTS[kind], kind, h1);
     count++;
   }
+  { const [x, z, h] = ABETO_PLAZA; cells[(((z + HALF) / CH) | 0) * NC + (((x + HALF) / CH) | 0)].unshift(x, hf.at(x, z) - 0.1, z, h, 1, 0.31); count++; }
   return { cells, count };
 }
 
@@ -300,7 +302,7 @@ export class Forest {
       const P = new Float32Array(n * 4), R = new Float32Array(n * 2), g = new THREE.InstancedBufferGeometry();
       let lo = 1e9, hi = -1e9;
       const ord = Array.from({ length: n }, (_, i) => i);
-      for (let i = n - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [ord[i], ord[j]] = [ord[j], ord[i]]; } // barajado: permite recortar densidad
+      for (let i = n - 1; i > 1; i--) { const j = 1 + ((r() * i) | 0); [ord[i], ord[j]] = [ord[j], ord[i]]; } // barajado (menos el primero): permite recortar densidad
       ord.forEach((o, i) => {
         P[i * 4] = l[o * 6]; P[i * 4 + 1] = l[o * 6 + 1]; P[i * 4 + 2] = l[o * 6 + 2]; P[i * 4 + 3] = l[o * 6 + 3];
         R[i * 2] = l[o * 6 + 5]; R[i * 2 + 1] = l[o * 6 + 4];
