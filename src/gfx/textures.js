@@ -1,7 +1,7 @@
 // Texturas procedurales (sin ningún archivo de imagen): nieve, roca, ruido, microrrelieve.
 import { THREE } from './shared.js';
 import { rng } from '../core/util.js';
-import { DN } from '../world/height.js';
+import { DN, CRAG, facets } from '../world/height.js';
 
 /** Ruido de gradiente periódico. */
 function periodicNoise(seed) {
@@ -47,47 +47,35 @@ function pack(N, H, V, X, k) {
   return d;
 }
 
-export function makeTextures(detail) {
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+export function makeTextures(detail, crag) {
   const out = {};
   const n1 = periodicNoise(5), n2 = periodicNoise(17), r = rng(4);
-  // Nieve: ondas de viento cortas, grano y manchas.
+  // Nieve: ondas de viento asimétricas, montoncitos y grano. B = altura (para oscurecer huecos).
   {
     const N = 512, H = new Float32Array(N * N), V = new Float32Array(N * N), X = new Float32Array(N * N);
+    let mn = 9, mx = -9;
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const u = x / N, v = y / N, i = y * N + x;
-      const w = fbm(n1, u * 4, v * 4, 4, 3) * 0.55;
-      const rip = 1 - Math.abs(n2(u * 6 + w * 0.8, v * 22 + w * 3.2, 6, 22) * 1.6);
-      const g = fbm(n2, u * 32, v * 32, 32, 3, 0.6);
-      H[i] = rip * 0.55 + g * 0.35 + fbm(n1, u * 8, v * 8, 8, 3) * 0.7;
-      V[i] = 0.5 + 0.5 * fbm(n1, u * 5 + 0.5, v * 5, 5, 5);
+      const w = fbm(n1, u * 4, v * 4, 4, 3), k = n2(u * 5 + w * 0.7, v * 15 + w * 2.6, 5, 15), a = k * 0.5 + 0.5;
+      const rip = Math.pow(1 - Math.abs(2 * a - 1), 0.8) * (0.5 + 0.8 * Math.max(0, w + 0.25)); // crestas afiladas que van y vienen
+      const g = fbm(n2, u * 40, v * 40, 40, 3, 0.62), l = fbm(n1, u * 9 + 0.3, v * 9, 9, 3);
+      H[i] = rip * 0.62 + l * 0.62 + g * 0.30; if (H[i] < mn) mn = H[i]; if (H[i] > mx) mx = H[i];
       X[i] = r();
     }
+    for (let i = 0; i < V.length; i++) V[i] = (H[i] - mn) / (mx - mn);
     out.snow = tex(pack(N, H, V, X, 3.2), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }
-  // Roca: estratos quebrados y fracturas.
+  // Roca: caras talladas en cuatro escalas, fisuras oscuras y vetas.
   {
-    const N = 512, H = new Float32Array(N * N), V = new Float32Array(N * N), X = new Float32Array(N * N);
-    const G = 9, px = new Float32Array(G * G), py = new Float32Array(G * G);
-    for (let i = 0; i < G * G; i++) { px[i] = r(); py[i] = r(); }
+    const N = 512, F = facets(N, [[4, 1], [9, 0.55], [19, 0.3], [41, 0.17]], 77, 0.22), H = F.H, V = new Float32Array(N * N), X = new Float32Array(N * N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const u = x / N, v = y / N, i = y * N + x;
-      const wx = fbm(n1, u * 4, v * 4, 4, 4) * 0.16, wy = fbm(n2, u * 4, v * 4, 4, 4) * 0.16;
-      let f1 = 9, f2 = 9, id = 0;
-      const gx = (u + wx) * G, gy = (v + wy) * G * 0.999, cx = Math.floor(gx), cy = Math.floor(gy);
-      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
-        const X0 = (((cx + a) % G) + G) % G, Y0 = (((cy + b) % G) + G) % G, k = Y0 * G + X0;
-        const dx = cx + a + px[k] - gx, dy = (cy + b + py[k] - gy) * 1.7, d = dx * dx + dy * dy;
-        if (d < f1) { f2 = f1; f1 = d; id = k; } else if (d < f2) f2 = d;
-      }
-      const crack = Math.min(1, (Math.sqrt(f2) - Math.sqrt(f1)) * 3.4);
-      let rid = 0, a = 1, t = 0, fx = u * 6, fy = v * 6, per = 6;
-      for (let o = 0; o < 5; o++) { const q = 1 - Math.abs(n2(fx, fy, per)) * 1.4; rid += a * q * q; t += a; a *= 0.55; fx *= 2; fy *= 2; per *= 2; }
-      rid /= t;
-      H[i] = rid * 1.5 + crack * 0.9 + (px[id] - 0.5) * 0.7;
-      V[i] = 0.32 + 0.3 * rid + 0.22 * crack + 0.2 * (py[id] - 0.5) + 0.16 * fbm(n1, u * 12, v * 12, 12, 3);
-      X[i] = H[i] / 2.8;
+      const u = x / N, v = y / N, i = y * N + x, g = fbm(n2, u * 24, v * 24, 24, 4, 0.62), w = fbm(n1, u * 3, v * 3, 3, 4), st = Math.sin((v * 9 + w * 0.9) * 6.28318);
+      V[i] = clamp01(0.47 + 0.17 * F.T[i] + 0.30 * H[i] + 0.20 * g + 0.055 * st) * (0.30 + 0.70 * F.C[i]);
+      H[i] = H[i] * 1.55 + g * 0.17 + st * 0.045; X[i] = clamp01(0.5 + H[i] * 0.42);
     }
-    out.rock = tex(pack(N, H, V, X, 2.1), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
+    out.rock = tex(pack(N, H, V, X, 4.2), N, N, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }
   // Ruido general: 4 canales de fbm a distinta escala.
   {
@@ -103,14 +91,14 @@ export function makeTextures(detail) {
   }
   // Microrrelieve: altura (para la malla) y pendiente (para la luz).
   {
-    out.detail = tex(Float32Array.from(detail), DN, DN, THREE.RedFormat, THREE.FloatType, { filter: THREE.NearestFilter, mips: false, aniso: 1 });
+    const q = new Float32Array(DN * DN * 2); for (let i = 0; i < DN * DN; i++) { q[i * 2] = detail[i]; q[i * 2 + 1] = crag[i]; }
+    out.detail = tex(q, DN, DN, THREE.RGFormat, THREE.FloatType, { filter: THREE.NearestFilter, mips: false, aniso: 1 });
     const d = new Uint8Array(DN * DN * 4), m = DN - 1, k = 2; // pendiente por metro: Δ/(2·0.25 m)
+    const enc = (v) => Math.max(0, Math.min(255, 127.5 + v * 127.5));
     for (let y = 0; y < DN; y++) for (let x = 0; x < DN; x++) {
-      const i = y * DN + x;
-      const sx = (detail[y * DN + ((x + 1) & m)] - detail[y * DN + ((x - 1) & m)]) * k, sy = (detail[((y + 1) & m) * DN + x] - detail[((y - 1) & m) * DN + x]) * k;
-      d[i * 4] = Math.max(0, Math.min(255, 127.5 + (sx / 3) * 127.5));
-      d[i * 4 + 1] = Math.max(0, Math.min(255, 127.5 + (sy / 3) * 127.5));
-      d[i * 4 + 2] = 127.5 + detail[i] * 90; d[i * 4 + 3] = 255;
+      const i = y * DN + x, l = y * DN + ((x - 1) & m), rr = y * DN + ((x + 1) & m), t = ((y - 1) & m) * DN + x, b = ((y + 1) & m) * DN + x;
+      d[i * 4] = enc(((detail[rr] - detail[l]) * k) / 3); d[i * 4 + 1] = enc(((detail[b] - detail[t]) * k) / 3);
+      d[i * 4 + 2] = enc(((crag[rr] - crag[l]) * k * CRAG) / 4); d[i * 4 + 3] = enc(((crag[b] - crag[t]) * k * CRAG) / 4);
     }
     out.detSlope = tex(d, DN, DN, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 8 });
   }

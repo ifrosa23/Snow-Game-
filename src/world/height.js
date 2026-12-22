@@ -6,6 +6,8 @@ import { clamp, lerp, smooth, rng } from '../core/util.js';
 export const SIZE = 8192, HALF = 4096, N = 2048, CELL = 4;
 export const DN = 256, DTILE = 64; // microrrelieve: textura de 256² que cubre 64 m
 
+export const CRAG = 1.5; // metros que sobresale la roca viva
+
 const mir = (i) => { i &= 4095; return i < 2048 ? i : 4095 - i; };
 
 export class HeightField {
@@ -56,6 +58,7 @@ export class HeightField {
       if (Math.abs(s) > mx) mx = Math.abs(s);
     }
     for (let i = 0; i < d.length; i++) d[i] /= mx * 0.62;
+    this.crag = facets(DN, [[6, 1], [13, 0.52], [27, 0.26]], 41, 0.5).H; // relieve quebrado de la roca, −1..1
   }
 
   /** Altura base (B-spline cúbica), sin detalle. */
@@ -95,11 +98,21 @@ export class HeightField {
     const rock = this.mask(x, z, 0), g = this.mask(x, z, 1);
     return lerp(0.17, 0.025, g) + rock * 0.75;
   }
+  /** Relieve de la roca: bloques facetados y fisuras. */
+  cragAt(x, z) {
+    const s = DN / DTILE, fx = x * s, fz = z * s, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, d = this.crag, K = DN - 1;
+    const c0 = i & K, c1 = (i + 1) & K, r0 = (j & K) * DN, r1 = ((j + 1) & K) * DN;
+    return (d[r0 + c0] * (1 - u) + d[r0 + c1] * u) * (1 - v) + (d[r1 + c0] * (1 - u) + d[r1 + c1] * u) * v;
+  }
 
   /** Altura completa de la superficie. */
   at(x, z) {
     let y = this.base(x, z);
-    if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) y += this.amp(x, z) * this.det(x, z);
+    if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) {
+      const r = this.mask(x, z, 0), g = this.mask(x, z, 1);
+      y += (lerp(0.17, 0.025, g) + r * 0.2) * this.det(x, z);
+      if (r > 0.02) y += r * CRAG * this.cragAt(x, z);
+    }
     if (this.features.length) y += this.sculpt(x, z);
     return y;
   }
@@ -109,6 +122,23 @@ export class HeightField {
     if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) y += 0.28 * this.amp(x, z) * this.det(x, z);
     if (this.features.length) y += this.sculpt(x, z);
     return y;
+  }
+  /** Mapa de pisada: distancia lateral (m, con signo) al eje de la pista más cercana y avance por ella. */
+  pisteMap() {
+    const out = new Float32Array(N * N * 2).fill(900), best = new Float32Array(N * N).fill(1e9);
+    for (const p of this.world.pistes) {
+      const P = p.pts, R = Math.ceil((p.w / 2 + 14) / CELL); let s0 = 0;
+      for (let k = 0; k + 1 < P.length; k++) {
+        const [ax, az] = P[k], bx = P[k + 1][0] - ax, bz = P[k + 1][1] - az, L = Math.hypot(bx, bz) || 1;
+        const i0 = Math.floor((Math.min(ax, ax + bx) + HALF) / CELL) - R, i1 = Math.floor((Math.max(ax, ax + bx) + HALF) / CELL) + R, j0 = Math.floor((Math.min(az, az + bz) + HALF) / CELL) - R, j1 = Math.floor((Math.max(az, az + bz) + HALF) / CELL) + R;
+        for (let j = Math.max(0, j0); j <= Math.min(N - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(N - 1, i1); i++) {
+          const x = (i + 0.5) * CELL - HALF - ax, z = (j + 0.5) * CELL - HALF - az, t = clamp((x * bx + z * bz) / (L * L)), ex = x - bx * t, ez = z - bz * t, d = Math.hypot(ex, ez), q = j * N + i;
+          if (d < best[q]) { best[q] = d; out[q * 2] = (bz * x - bx * z < 0 ? 1 : -1) * d; out[q * 2 + 1] = s0 + t * L; }
+        }
+        s0 += L;
+      }
+    }
+    return out;
   }
   onLake(x, z) {
     const L = this.world.lake, dx = x - L.x, dz = z - L.z;
@@ -185,6 +215,31 @@ export class HeightField {
     if (av > edge) y *= 1 - smooth(edge, edge + y * 1.2 + 0.3, av);
     return y;
   }
+}
+
+/** Campo periódico de roca tallada: celdas de Voronoi con una cara inclinada cada una, en varias escalas. */
+export function facets(N, octaves, seed, warp = 0.35) {
+  const r = rng(seed), H = new Float32Array(N * N), C = new Float32Array(N * N).fill(1), T = new Float32Array(N * N);
+  const ph = Array.from({ length: 6 }, () => r() * 6.283);
+  for (const [G, amp] of octaves) {
+    const M = G * G, px = new Float32Array(M), py = new Float32Array(M), sx = new Float32Array(M), sy = new Float32Array(M), o = new Float32Array(M);
+    for (let i = 0; i < M; i++) { px[i] = 0.1 + 0.8 * r(); py[i] = 0.1 + 0.8 * r(); sx[i] = (r() - 0.5) * 1.5; sy[i] = (r() - 0.5) * 1.5; o[i] = r() - 0.5; }
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = (x / N) * 6.28318, v = (y / N) * 6.28318, i = y * N + x;
+      const wx = (Math.sin(v * 3 + ph[0] + Math.sin(u * 2 + ph[1])) + 0.5 * Math.sin(v * 7 + u * 5 + ph[2])) * warp, wy = (Math.sin(u * 3 + ph[3] + Math.sin(v * 2 + ph[4])) + 0.5 * Math.sin(u * 7 - v * 5 + ph[5])) * warp;
+      const gx = (x / N) * G + wx, gy = (y / N) * G + wy, cx = Math.floor(gx), cy = Math.floor(gy);
+      let f1 = 9, f2 = 9, id = 0, ex = 0, ey = 0;
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const k = ((((cy + b) % G) + G) % G) * G + ((((cx + a) % G) + G) % G), dx = gx - cx - a - px[k], dy = gy - cy - b - py[k], d = Math.max(Math.abs(dx + dy * 0.35), Math.abs(dy * 1.25 - dx * 0.2));
+        if (d < f1) { f2 = f1; f1 = d; id = k; ex = dx; ey = dy; } else if (d < f2) f2 = d;
+      }
+      const e = f2 - f1, cr = Math.min(1, e * 6.5);
+      H[i] += amp * (o[id] * 1.15 + ex * sx[id] + ey * sy[id] - (1 - cr) * 0.34); C[i] *= 1 - (1 - cr) * (0.35 + 0.5 * amp); T[i] += amp * o[id];
+    }
+  }
+  let m = 0, a = 0; for (const h of H) a += h; a /= H.length; for (let i = 0; i < H.length; i++) { H[i] -= a; m = Math.max(m, Math.abs(H[i])); }
+  for (let i = 0; i < H.length; i++) H[i] /= m;
+  return { H, C, T };
 }
 
 /** Pendientes (dh/dx, dh/dz) en los centros de texel con la misma B-spline. */

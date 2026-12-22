@@ -9,14 +9,14 @@ const KEYS = [
   { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.022, 0.045, 0.13], hor: [0.12, 0.12, 0.22], glow: [0.35, 0.14, 0.10], bnc: [0.05, 0.05, 0.09], ex: 1.6 },
   { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.06, 0.13, 0.33], hor: [0.50, 0.32, 0.36], glow: [1.3, 0.45, 0.22], bnc: [0.17, 0.15, 0.20], ex: 1.0 },
   { e: 2.5, sun: [2.1, 0.82, 0.32], zen: [0.09, 0.20, 0.47], hor: [0.66, 0.50, 0.48], glow: [1.9, 0.80, 0.34], bnc: [0.30, 0.26, 0.30], ex: 0.60 },
-  { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.62, 0.64, 0.72], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.37, 0.41], ex: 0.52 },
-  { e: 20, sun: [3.3, 2.78, 2.18], zen: [0.07, 0.24, 0.66], hor: [0.50, 0.66, 0.86], glow: [1.1, 0.92, 0.66], bnc: [0.42, 0.44, 0.50], ex: 0.46 },
-  { e: 40, sun: [3.4, 3.08, 2.66], zen: [0.055, 0.22, 0.68], hor: [0.44, 0.66, 0.92], glow: [0.9, 0.85, 0.72], bnc: [0.44, 0.48, 0.55], ex: 0.44 },
+  { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.60, 0.64, 0.74], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.38, 0.43], ex: 0.45 },
+  { e: 20, sun: [3.35, 2.92, 2.42], zen: [0.07, 0.24, 0.66], hor: [0.50, 0.66, 0.86], glow: [1.1, 0.92, 0.66], bnc: [0.42, 0.45, 0.52], ex: 0.395 },
+  { e: 40, sun: [3.4, 3.16, 2.84], zen: [0.055, 0.22, 0.68], hor: [0.44, 0.66, 0.92], glow: [0.9, 0.85, 0.72], bnc: [0.44, 0.49, 0.57], ex: 0.375 },
 ];
 
 export const WEATHERS = {
   despejado: { name: 'Despejado', cloud: 0.22, fog: 0.00002, fogK: 0.0016, fogY: 1050, haze: 0.000028, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
-  mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.00004, fogK: 0.0022, fogY: 1150, haze: 0.000032, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
+  mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.0042, fogK: 0.0135, fogY: 1400, haze: 0.00003, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
   nubes: { name: 'Nubes y claros', cloud: 0.62, fog: 0.00005, fogK: 0.0013, fogY: 1050, haze: 0.00004, white: 0.12, snow: 0, sun: 0.82, wind: 0.45, sea: 0 },
   nevada: { name: 'Nevando', cloud: 0.94, fog: 0.00034, fogK: 0.0005, fogY: 1200, haze: 0.00016, white: 0.75, snow: 0.55, sun: 0.26, wind: 0.5, sea: 0 },
   ventisca: { name: 'Ventisca', cloud: 1, fog: 0.0014, fogK: 0.0003, fogY: 1500, haze: 0.0009, white: 1, snow: 1, sun: 0.12, wind: 1, sea: 0 },
@@ -34,7 +34,7 @@ export class Light {
     this.w = { ...WEATHERS.despejado };
     this.target = WEATHERS.despejado;
     this.weather = 'despejado';
-    this.flash = 0;
+    this.under = 0; // bajo el mar de nubes
     const h = hf.h, e = (this.e = new Float32Array(G * G));
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * 2 * N + i * 2; e[j * G + i] = (h[k] + h[k + 1] + h[k + N] + h[k + N + 1]) * 0.25; }
     this.A = new Float32Array(G * G); this.B = new Float32Array(G * G); this.C = new Float32Array(G * G);
@@ -148,12 +148,13 @@ export class Light {
     const a = KEYS[i], b = KEYS[i + 1], t = clamp((el - a.e) / (b.e - a.e));
     const mix = (k, v, s = 1) => v.set(lerp(a[k][0], b[k][0], t) * s, lerp(a[k][1], b[k][1], t) * s, lerp(a[k][2], b[k][2], t) * s);
     U.uSunDir.value.copy(this.sun);
+    const un = this.under * w.sea;
     // Al cambiar de sol a luna la luz directa pasa por cero para que no salte.
     const gate = Math.abs(el + 5.5) < 1.6 ? Math.abs(el + 5.5) / 1.6 : 1;
-    mix('sun', U.uSunCol.value, w.sun * gate);
+    mix('sun', U.uSunCol.value, w.sun * gate * (1 - 0.8 * un));
     mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('glow', U.uGlow.value, w.sun); mix('bnc', U.uBounce.value);
     // Cielo cubierto: gris luminoso, menos azul.
-    const day = clamp((el + 8) / 20), g = clamp((w.cloud - 0.45) / 0.5) * 0.88;
+    const day = clamp((el + 8) / 20), g = Math.max(clamp((w.cloud - 0.45) / 0.5) * 0.88, un * 0.8);
     const L = lerp(0.02, 0.62, day * day);
     U.uZen.value.lerp(new THREE.Vector3(L * 0.62, L * 0.70, L * 0.82), g);
     U.uHor.value.lerp(new THREE.Vector3(L * 0.98, L * 1.02, L * 1.08), g);
@@ -166,5 +167,8 @@ export class Light {
     const wa = this.hour * 0.35 + 0.8;
     this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14;
     U.uWind.value.set(this.windX, this.windZ);
+    // Las sombras de nubes derivan con el viento y se corren según la altura del sol.
+    this.cx = (this.cx || 0) + this.windX * 0.0000022; this.cz = (this.cz || 0) + this.windZ * 0.0000022;
+    U.uCloudS.value.set(this.cx, this.cz, lerp(0.66, 0.30, w.cloud), (el > 0 ? 0.72 : 0.3) * (1 - clamp((w.cloud - 0.75) / 0.2)));
   }
 }

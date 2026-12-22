@@ -32,6 +32,8 @@ export const U = {
   uTrail0: { value: null },
   uTrail1: { value: null },
   uTrailR: { value: new THREE.Vector4(0, 0, 1 / 96, 1 / 720) },
+  uPisteT: { value: null }, // distancia lateral al eje de pista y avance
+  uCloudS: { value: new THREE.Vector4(0, 0, 0.3, 0.6) }, // sombras de nubes: desplazamiento, cobertura, fuerza
   uFocus: V3(0, 0, 0),
   uExposure: { value: 1 },
   uWind: { value: new THREE.Vector2(1, 0) },
@@ -51,7 +53,7 @@ precision highp int;
 precision highp sampler2DShadow;
 uniform float uTime, uShadMix, uNight, uWhite, uExposure, uLakeY;
 uniform vec3 uCam, uSunDir, uSunCol, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
-uniform vec4 uFog, uSMp, uTrailR, uHead;
+uniform vec4 uFog, uSMp, uTrailR, uHead, uCloudS;
 uniform vec2 uWind;
 uniform sampler2D uSlopeT, uMaskT, uDetSlopeT, uSnowT, uRockT, uNoiseT, uShadT, uTrail0, uTrail1, uLampT;
 #if SHADOWS > 0
@@ -85,7 +87,7 @@ vec3 applyFog(vec3 c, vec3 wp){
   vec3 v = wp - uCam;
   float d = length(v);
   vec3 dir = v / max(d, 1e-3);
-  float k = uFog.y, a = uFog.x * exp(-max(uCam.y - uFog.z, -400.0) * k);
+  float k = uFog.y, a = uFog.x * exp(min((uFog.z - uCam.y) * k, 0.8));
   float h = v.y * k;
   float od = a * d * (abs(h) > 1e-3 ? (1.0 - exp(-h)) / h : 1.0) + uFog.w * d;
   vec3 ext = exp(-od * mix(vec3(0.72, 0.92, 1.28), vec3(1.0), uWhite));
@@ -96,7 +98,10 @@ vec3 applyFog(vec3 c, vec3 wp){
 float mountainSun(vec2 xz, float above){
   vec2 s = texture(uShadT, xz / 8192.0 + 0.5).rg;
   float sh = mix(s.r, s.g, uShadMix);
-  return 1.0 - smoothstep(-5.0, 7.0, sh - above);
+  // Sombras de nubes que cruzan las laderas.
+  vec2 c = xz / 5200.0 + uCloudS.xy;
+  float k = textureLod(uNoiseT, c, 0.0).r * 0.7 + textureLod(uNoiseT, c * 2.9 + 0.37, 0.0).g * 0.3;
+  return (1.0 - smoothstep(-5.0, 7.0, sh - above)) * (1.0 - uCloudS.w * smoothstep(uCloudS.z, uCloudS.z + 0.17, k));
 }
 #if SHADOWS > 0
 float pcf(sampler2DShadow m, vec3 c, float r){
@@ -130,8 +135,10 @@ float castShadow(vec3 wp, vec3 n){
   return 1.0;
 }
 vec3 ambient(vec3 n, float ao){
-  vec3 sky = mix(uHor, uZen, 0.45) * 0.95;
-  return mix(uBounce, sky, n.y * 0.5 + 0.5) * ao;
+  vec3 sky = mix(uHor, uZen, 0.38) * 1.32;
+  // El cielo brilla más del lado del sol: da volumen dentro de las sombras.
+  float side = dot(n, normalize(vec3(uSunDir.x, 0.12, uSunDir.z)));
+  return mix(uBounce * 1.2, sky, n.y * 0.5 + 0.5) * ao * (1.0 + 0.45 * side) + uGlow * max(side, 0.0) * 0.035 * ao;
 }
 // Luz artificial nocturna: farolas (horneadas) + linterna frontal del jugador.
 vec3 headlamp(vec3 wp, vec3 n){

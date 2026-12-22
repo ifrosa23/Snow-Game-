@@ -1,0 +1,102 @@
+// Efectos que deja cada deportista: huellas, estelas de polvo, astillas de nieve, chispas y humo.
+import { clamp, smooth, lerp } from '../core/util.js';
+import { P } from '../gfx/particles.js';
+
+const R = Math.random, S = () => R() - 0.5;
+
+export class Fx {
+  constructor(trails, parts) { this.tr = trails; this.pt = parts; this.st = new WeakMap(); }
+  _st(s) { let o = this.st.get(s); if (!o) { o = { a: {}, b: {}, c: {}, d: {}, acc: 0, ac2: 0, foot: 0, side: 1, bre: R() * 3 }; this.st.set(s, o); } return o; }
+
+  /** s = personaje de Riders; me = es el jugador; budget = 0..1 según distancia. */
+  rider(s, dt, me) {
+    const { r } = s, o = this._st(s), T = this.tr, pt = this.pt, ring = me ? 0 : 1, far = s.dist;
+    if (!me && far > 170) { T.lift(o.a); T.lift(o.b); T.lift(o.c); return; }
+    const d = me ? 1 : clamp(1.25 - far / 110), sp = r.speed, sf = r.sf, soft = 1 - sf.ice, snow = soft * (1 - sf.rock), pow = sf.pow * snow, m = r.mode, sport = r.sport, [A, B] = s.trail, step = me ? clamp(sp * 0.016, 0.16, 0.55) : clamp(far * 0.02, 0.6, 1.8);
+    const ground = m === 'ground' || m === 'foot';
+    if (m === 'ground') {
+      const dep = snow * lerp(0.42, 1, sf.pow), lean = Math.abs(r.lean), sk = Math.abs(r.skid), edge = smooth(0.15, 0.7, lean), berm = dep * (0.35 + sk * 0.6 + edge * 0.4);
+      if (sport === 'ski' || sport === 'speed') {
+        const w = 0.125 + sk * 1.15 - edge * 0.02 + sf.pow * 0.05;
+        T.line(o.a, A.x, A.z, w, dep * (0.55 + edge * 0.35), berm, step, ring);
+        if (me || far < 45) T.line(o.b, B.x, B.z, w, dep * (0.55 + edge * 0.35), berm, step, ring);
+      } else if (sport === 'board') T.line(o.a, A.x, A.z, lerp(0.29, 0.14, edge) + sk * 1.25 + sf.pow * 0.06, dep * (0.6 + edge * 0.4), berm, step, ring);
+      else if (sport === 'sled') { T.line(o.a, A.x, A.z, 0.09 + sk * 0.3, dep * 0.75, berm * 0.6, step, ring); if (me || far < 45) T.line(o.b, B.x, B.z, 0.09 + sk * 0.3, dep * 0.75, berm * 0.6, step, ring); }
+      else if (sport === 'bike') { T.line(o.a, B.x, B.z, 0.13 + sk * 0.4, dep * 0.7, berm * 0.7, step, ring); if (me && Math.abs(r.w) > 0.15) T.line(o.b, A.x, A.z, 0.12, dep * 0.6, berm * 0.6, step, ring); else T.lift(o.b); }
+      else if (sport === 'moto') { const q = -0.35; T.line(o.c, r.p.x + Math.sin(r.yaw) * q, r.p.z + Math.cos(r.yaw) * q, 0.52 + sk * 0.6, dep * 0.7, berm, step, ring); if (me || far < 45) { T.line(o.a, A.x, A.z, 0.17, dep * 0.6, berm, step, ring); T.line(o.b, B.x, B.z, 0.17, dep * 0.6, berm, step, ring); } }
+      this._spray(s, o, dt, d, snow, pow, me);
+    } else if (m === 'foot') {
+      T.lift(o.a); T.lift(o.b); T.lift(o.c);
+      const v = Math.hypot(r.v.x, r.v.z);
+      if (v > 0.5 && snow > 0.2 && (me || far < 50)) {
+        const st = lerp(0.68, 1.35, smooth(3.4, 5.6, v)); o.foot += v * dt;
+        if (o.foot > st) { o.foot = 0; o.side = -o.side; const x = Math.sin(r.yaw), z = Math.cos(r.yaw), q = o.side * 0.12; T.stamp(r.p.x + z * q, r.p.z - x * q, x, z, 0.17, 0.13, snow * (0.5 + 0.5 * sf.pow), snow * 0.5, ring); if (v > 5) pt.emit(P.POLVO, r.p.x + z * q, r.p.y + 0.05, r.p.z - x * q, S() * 0.6 + r.v.x * 0.2, 0.7 + R() * 0.6, S() * 0.6 + r.v.z * 0.2, 0.09, 0.5, 0.5 * snow); }
+      }
+    } else {
+      T.lift(o.a); T.lift(o.b); T.lift(o.c);
+      if (m === 'crash' && r.rag) {
+        const p = r.p; T.line(o.d, p.x, p.z, 0.75, snow * 0.6, snow * 0.8, 0.3, ring);
+        if (r.p.y - r.W.h(p.x, p.z) > 0.7) T.lift(o.d);
+        else if (sp > 2) { o.acc += dt * (14 + sp * 3) * d * pt.k; while (o.acc > 1) { o.acc--; const k = sp * 0.35; pt.emit(P.POLVO, p.x + S() * 0.9, p.y + 0.15 + R() * 0.3, p.z + S() * 0.9, r.v.x * 0.35 + S() * k, 1 + R() * 0.22 * sp, r.v.z * 0.35 + S() * k, 0.24 + R() * 0.25, 0.8 + R() * 0.9, 0.9); if (R() < 0.7) pt.emit(P.GRANO, p.x + S() * 0.6, p.y + 0.2, p.z + S() * 0.6, r.v.x * 0.5 + S() * sp * 0.6, 1.5 + R() * 0.3 * sp, r.v.z * 0.5 + S() * sp * 0.6, 0.016 + R() * 0.024, 0.8); } }
+      } else T.lift(o.d);
+      if (m === 'grind') this._sparks(s, o, dt, d);
+      if (m === 'fly') this._fly(s, o, dt, d, me);
+    }
+    // Vaho
+    if (me && ground && sp < 5) { o.bre -= dt; if (o.bre < 0) { o.bre = 2.6 + R(); const h = s.av.p[3], f = [Math.sin(r.yaw), Math.cos(r.yaw)]; for (let i = 0; i < 4; i++) pt.emit(P.VAHO, h.x + f[0] * 0.16, h.y + 0.1, h.z + f[1] * 0.16, f[0] * (0.5 + R() * 0.4) + r.v.x, 0.05 + R() * 0.1, f[1] * (0.5 + R() * 0.4) + r.v.z, 0.05, 1.3 + R() * 0.5); } }
+  }
+
+  _spray(s, o, dt, d, snow, pow, me) {
+    const { r } = s, sp = r.speed, pt = this.pt; if (sp < 2.5 || snow < 0.05) return;
+    const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
+    const carve = smooth(0.12, 0.7, al) * smooth(5, 16, sp), eng = r.S.engine ? 0.8 * Math.max(0, r.in.fwd) : 0;
+    const k = snow * (carve * 0.8 + sk * 1.3 + pow * smooth(6, 22, sp) * 0.75 + eng + smooth(18, 38, sp) * 0.18);
+    const C = s.trail, n = r.n;
+    // Polvo en suspensión
+    o.acc += dt * k * (26 + sp * 2.6) * d * pt.k;
+    while (o.acc > 1) {
+      o.acc--;
+      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : -0.2 - R() * 0.4, side = out * (carve * 0.32 + sk * 0.1) * sp, fw = sp * (sk > 0.3 ? 0.62 : 0.3 + R() * 0.2), q = sp * 0.05;
+      pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.8 + sp * (0.07 + sk * 0.1 + carve * 0.07 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.13 + R() * 0.16 + pow * 0.12 + sk * 0.1, 0.55 + R() * (0.6 + pow * 0.8), 0.35 + 0.5 * Math.min(1, k));
+    }
+    // Granos y terrones
+    o.ac2 += dt * snow * (carve * 1.2 + sk * 2.4 + eng * 1.6 + pow * smooth(10, 25, sp) * 0.5) * (18 + sp * 3.2) * d * pt.k * (me ? 1 : 0.4);
+    while (o.ac2 > 1) {
+      o.ac2--;
+      const p = C[R() < 0.5 ? 0 : 1], side = out * (0.18 + R() * 0.4) * sp * (0.5 + carve), fw = sp * (0.45 + R() * 0.4) * (r.S.engine ? -0.1 : 1);
+      pt.emit(P.GRANO, p.x + S() * 0.25, p.y + 0.05, p.z + S() * 0.25, sx * fw + cx * side + S() * 1.5, 0.8 + R() * (1.2 + sp * (0.11 + sk * 0.12)), cx * fw - sx * side + S() * 1.5, 0.009 + R() * R() * 0.03, 0.35 + R() * 0.6);
+    }
+    void n;
+  }
+  _sparks(s, o, dt, d) {
+    const { r } = s, wood = r.gr && r.gr.R.k === 'tronco', pt = this.pt;
+    o.ac2 += dt * (wood ? 40 : 90) * d * pt.k;
+    while (o.ac2 > 1) { o.ac2--; const p = s.trail[R() < 0.5 ? 0 : 1], q = 1.5 + R() * 2; pt.emit(wood ? P.GRANO : P.CHISPA, p.x + S() * 0.2, r.p.y + 0.02, p.z + S() * 0.2, r.v.x * 0.55 + S() * q, 0.6 + R() * 2.2, r.v.z * 0.55 + S() * q, wood ? 0.012 : 0.008, 0.25 + R() * 0.4); }
+  }
+  _fly(s, o, dt, d, me) {
+    const { r } = s, pt = this.pt;
+    if (r.sport === 'rocket') {
+      const n = (r.boosting ? 120 : 34) * d * pt.k; o.acc += dt * n;
+      while (o.acc > 1) { o.acc--; const c = s.av.p[2], u = R(), q = R() < 0.5 ? 0.25 : -0.25, f = r.v.length() || 1, bx = -r.v.x / f, by = -r.v.y / f, bz = -r.v.z / f, sx = Math.cos(r.yaw) * q, sz = -Math.sin(r.yaw) * q; pt.emit(r.boosting && R() < 0.6 ? P.FUEGO : P.HUMO, c.x + bx * 0.9 + sx - r.v.x * dt * u, c.y + by * 0.9 - r.v.y * dt * u, c.z + bz * 0.9 + sz - r.v.z * dt * u, r.v.x * 0.25 + bx * 4 + S(), r.v.y * 0.25 + by * 4 + S(), r.v.z * 0.25 + bz * 4 + S(), r.boosting ? 0.2 : 0.12, r.boosting ? 0.5 + R() * 0.5 : 1.2, r.boosting ? 0.8 : 0.35); }
+    }
+    // Vuelo rasante: la estela levanta polvo.
+    const g = r.agl ?? 50;
+    if (g < 5 && r.speed > 18) { o.ac2 += dt * (5 - g) * 14 * d * pt.k; while (o.ac2 > 1) { o.ac2--; const x = r.p.x + S() * 2 - r.v.x * 0.06, z = r.p.z + S() * 2 - r.v.z * 0.06; pt.emit(P.POLVO, x, r.W.h(x, z) + 0.15, z, r.v.x * 0.18 + S() * 3, 1.2 + R() * 2.5, r.v.z * 0.18 + S() * 3, 0.4 + R() * 0.4, 1.1 + R() * 0.9, 0.6); } }
+    void me;
+  }
+
+  /** Estallidos puntuales: aterrizaje, choque, salida. */
+  burst(x, y, z, vx, vz, k, pow = 0.6, wide = 0.7) {
+    const pt = this.pt, n = Math.round(clamp(k, 0.1, 2.5) * 26 * pt.k), up = 1 + k * 2.2, sp = Math.hypot(vx, vz);
+    for (let i = 0; i < n; i++) { const a = R() * 6.283, q = (0.4 + R()) * (1.2 + k * 2), r = wide * R(); pt.emit(P.POLVO, x + Math.cos(a) * r, y + 0.1, z + Math.sin(a) * r, Math.cos(a) * q + vx * (0.35 + R() * 0.3), 0.4 + R() * up, Math.sin(a) * q + vz * (0.35 + R() * 0.3), 0.2 + R() * 0.25 * (0.6 + pow), 0.7 + R() * (0.7 + pow), 0.85); }
+    for (let i = 0; i < n * 0.9; i++) { const a = R() * 6.283, q = R() * (2 + k * 3); pt.emit(P.GRANO, x + Math.cos(a) * wide * 0.5, y + 0.05, z + Math.sin(a) * wide * 0.5, Math.cos(a) * q + vx * 0.6, 1 + R() * (up * 1.3), Math.sin(a) * q + vz * 0.6, 0.01 + R() * 0.03, 0.6 + R() * 0.5); }
+    void sp;
+  }
+  land(s, d, me) {
+    const { r } = s, sn = (1 - r.sf.ice) * (1 - r.sf.rock); if (sn < 0.1 || (!me && s.dist > 90)) return;
+    const k = clamp(d.imp / 11, 0.12, 2) * (d.big ? 1 : 0.5);
+    this.burst(r.p.x, r.p.y, r.p.z, r.v.x, r.v.z, k, r.sf.pow);
+    const v = Math.hypot(r.v.x, r.v.z) || 1; this.tr.stamp(r.p.x, r.p.z, r.v.x / v, r.v.z / v, 0.9 + k * 0.5, 0.5 + k * 0.45, sn * clamp(0.35 + k * 0.5), sn * clamp(0.4 + k * 0.4), me ? 0 : 1);
+  }
+  confetti(x, y, z, n = 160) { for (let i = 0; i < n * this.pt.k; i++) { const a = R() * 6.283, q = R() * 5; this.pt.emit(P.CONFETI, x + S() * 2, y + R(), z + S() * 2, Math.cos(a) * q, 5 + R() * 9, Math.sin(a) * q, 0.05 + R() * 0.05, 3 + R() * 3); } }
+}

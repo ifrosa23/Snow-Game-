@@ -1,0 +1,126 @@
+// Huellas en la nieve: cintas y pisadas pintadas en dos mapas (uno nítido junto al jugador y otro amplio).
+import { THREE, U, mat } from './shared.js';
+
+const NEAR = 64, FAR = 720, SNAP = 2.8125; // SNAP es múltiplo de texel en ambos mapas y tamaños
+
+class Ring {
+  constructor(n, life) {
+    this.n = n; this.life = life; this.i = 0; this.a = new Float32Array(n * 8); this.lo = n; this.hi = 0; this.count = 0;
+    this.buf = new THREE.InstancedInterleavedBuffer(this.a, 8); this.buf.setUsage(THREE.DynamicDrawUsage);
+    this.reset();
+  }
+  reset() { for (let k = 0; k < this.n; k++) this.a[k * 8 + 7] = -1e4; this.lo = 0; this.hi = this.n; this.count = 0; }
+  push(x0, z0, x1, z1, w, d, b, t) {
+    const k = this.i, o = k * 8, a = this.a; this.i = (k + 1) % this.n; this.count++;
+    a[o] = x0; a[o + 1] = z0; a[o + 2] = x1; a[o + 3] = z1; a[o + 4] = w; a[o + 5] = d; a[o + 6] = b; a[o + 7] = t;
+    if (k < this.lo) this.lo = k; if (k + 1 > this.hi) this.hi = k + 1;
+  }
+  flush() {
+    if (this.hi <= this.lo) return false;
+    this.buf.clearUpdateRanges(); this.buf.addUpdateRange(this.lo * 8, (this.hi - this.lo) * 8); this.buf.needsUpdate = true; this.lo = this.n; this.hi = 0; return true;
+  }
+}
+
+export class Trails {
+  constructor(size = 2048, n = 14000) {
+    this.t = 0; this.frame = 0; this.cx = 1e9; this.cz = 1e9; this.dirty = 0;
+    this.rings = [new Ring(n, 95), new Ring(n >> 1, 26)]; // jugador, resto
+    this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
+    this.uRect = { value: new THREE.Vector4() }; this.uNow = { value: 0 };
+    this.old = new Ring(16000, 1e9); this.old.cells = new Map(); this.oc = ''; // huellas de otros días, por celdas
+    this.meshes = [...this.rings, this.old].map((r) => {
+      const g = new THREE.InstancedBufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+      g.setAttribute('aA', new THREE.InterleavedBufferAttribute(r.buf, 4, 0)); g.setAttribute('aB', new THREE.InterleavedBufferAttribute(r.buf, 4, 4)); g.instanceCount = r.n;
+      const m = new THREE.Mesh(g, mat({
+        uniforms: { uRect: this.uRect, uNow: this.uNow, uLife: { value: r.life } }, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 },
+        depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+        blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+        vs: /* glsl */ `
+        in vec4 aA, aB; uniform vec4 uRect; uniform float uNow, uLife;
+        out vec2 vP; flat out vec4 vS; flat out vec3 vK;
+        void main(){
+          float age = (uNow - aB.w) / uLife;
+          if (age > 1.0 || age < 0.0) { gl_Position = vec4(3.0); return; }
+          vec2 d = aA.zw - aA.xy; float L = length(d); vec2 t = L > 1e-4 ? d / L : vec2(0.0, 1.0), n = vec2(-t.y, t.x);
+          float hw = max(aB.x * 0.5, uRect.w), e = hw * 1.7;
+          vP = (position.y < 0.0 ? aA.xy : aA.zw) + t * e * position.y + n * e * position.x;
+          float f = 1.0 - smoothstep(0.7, 1.0, age);
+          vS = aA; vK = vec3(hw, aB.y * f * min(1.0, aB.x * 0.5 / uRect.w + 0.25), aB.z * f);
+          gl_Position = vec4((vP - uRect.xy) * uRect.z * 2.0, 0.0, 1.0);
+        }`,
+        fs: /* glsl */ `
+        in vec2 vP; flat in vec4 vS; flat in vec3 vK;
+        void main(){
+          vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float h = clamp(dot(a, b) / max(dot(b, b), 1e-6), 0.0, 1.0), d = length(a - b * h) / vK.x;
+          float nz = texture(uNoiseT, vP * 0.9).b - 0.5, q = d + nz * 0.35;
+          outColor = vec4(vK.y * (1.0 - smoothstep(0.45, 1.02, q)) * (0.9 + nz * 0.5), vK.z * smoothstep(0.75, 1.1, q) * (1.0 - smoothstep(1.15, 1.6, q)), 0.0, 1.0);
+        }`,
+      }));
+      m.frustumCulled = false; this.scene.add(m); return m;
+    });
+    this.setSize(size);
+  }
+  setSize(size) {
+    if (this.rt) this.rt.forEach((r) => r.dispose());
+    const mk = (s) => new THREE.WebGLRenderTarget(s, s, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.rt = [mk(size), mk(1024)]; this.size = size;
+    U.uTrail0.value = this.rt[0].texture; U.uTrail1.value = this.rt[1].texture; this.cx = 1e9;
+  }
+  clear() { this.rings.forEach((r) => r.reset()); this.dirty = 2; }
+
+  /** Siembra bajadas ya hechas: eses de esquí y tabla por pistas y rutas. list = [{ pts: Track, w, n, deep }] */
+  seed(list, rnd) {
+    const C = this.old.cells, put = (x0, z0, x1, z1, w, d, b) => { const k = Math.floor(x0 / 128) * 4096 + Math.floor(z0 / 128); let a = C.get(k); if (!a) C.set(k, (a = [])); a.push(x0, z0, x1, z1, w, d, b); };
+    const q = {};
+    for (const { track, w, n, deep } of list) for (let i = 0; i < n; i++) {
+      const L = track.length, s0 = rnd() * L * 0.75, s1 = Math.min(L - 4, s0 + (0.15 + rnd() * 0.6) * L), base = (rnd() - 0.5) * w * 0.62, A = 1.5 + rnd() * Math.min(9, w * 0.22), lam = 22 + rnd() * 44, ph = rnd() * 6.283, two = rnd() < 0.62, dp = deep * (0.55 + rnd() * 0.45);
+      let px = 0, pz = 0, on = false;
+      for (let s = s0; s < s1; s += 2.2) {
+        const e = s + Math.sin(s * 0.021 + ph) * 9, o = base + A * Math.sin((e / lam) * 6.283 + ph) + Math.sin(s * 0.013 + ph * 2) * w * 0.1; track.at(s, q);
+        const x = q.x - q.dz * o, z = q.z + q.dx * o;
+        if (on) {
+          const cv = Math.abs(Math.sin((e / lam) * 6.283 + ph)), dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, sk = cv > 0.6 ? (cv - 0.6) * (two ? 0.35 : 1.1) : 0;
+          if (two) for (const k of [-0.17, 0.17]) put(px + nx * k, pz + nz * k, x + nx * k, z + nz * k, 0.12 + sk, dp * (0.5 + 0.4 * cv), dp * (0.25 + 0.4 * cv)); else put(px, pz, x, z, 0.2 + sk, dp * (0.55 + 0.4 * cv), dp * (0.3 + 0.4 * cv));
+        }
+        px = x; pz = z; on = true;
+      }
+    }
+  }
+  _old(cx, cz) {
+    const i0 = Math.floor((cx - 350) / 128), i1 = Math.floor((cx + 350) / 128), j0 = Math.floor((cz - 350) / 128), j1 = Math.floor((cz + 350) / 128), id = `${i0},${j0},${i1},${j1}`, O = this.old;
+    if (id === this.oc) return; this.oc = id;
+    const a = O.a, m = O.n; let n = 0;
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = O.cells.get(i * 4096 + j); if (!c) continue; for (let k = 0; k < c.length && n < m; k += 7, n++) { const o = n * 8; for (let q = 0; q < 7; q++) a[o + q] = c[k + q]; a[o + 7] = 0; } }
+    this.meshes[2].geometry.instanceCount = n; this.meshes[2].visible = n > 0; O.lo = 0; O.hi = Math.max(1, n); O.flush();
+  }
+
+  /** Continúa una cinta hasta (x,z). rb = objeto con memoria del último punto. */
+  line(rb, x, z, w, d, b, step = 0.4, ring = 0) {
+    if (!rb.on) { rb.x = x; rb.z = z; rb.on = true; return; }
+    const L = Math.hypot(x - rb.x, z - rb.z);
+    if (L < step) return;
+    if (L < 14) this.rings[ring].push(rb.x, rb.z, x, z, w, d, b, this.t);
+    rb.x = x; rb.z = z;
+  }
+  lift(rb) { rb.on = false; }
+  stamp(x, z, dx, dz, len, w, d, b, ring = 0) { const h = len / 2; this.rings[ring].push(x - dx * h, z - dz * h, x + dx * h, z + dz * h, w, d, b, this.t); }
+
+  update(renderer, dt, x, z) {
+    this.t += dt; this.frame++; this.uNow.value = this.t;
+    const cx = Math.round(x / SNAP) * SNAP, cz = Math.round(z / SNAP) * SNAP, moved = cx !== this.cx || cz !== this.cz;
+    let fresh = false; for (const r of this.rings) fresh = r.flush() || fresh;
+    if (!moved && !fresh && !this.dirty && this.frame % 30) return;
+    this.cx = cx; this.cz = cz; this._old(cx, cz);
+    const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 1);
+    for (let i = 0; i < 2; i++) {
+      const S = i ? FAR : NEAR;
+      this.uRect.value.set(cx, cz, 1 / S, i ? 0.45 : 0.045);
+      renderer.setRenderTarget(this.rt[i]); renderer.clear(true, false, false); renderer.render(this.scene, this.cam);
+    }
+    renderer.setRenderTarget(old); renderer.setClearColor(cc, ca);
+    U.uTrailR.value.set(cx, cz, 1 / NEAR, 1 / FAR);
+    this.dirty = 0;
+  }
+}

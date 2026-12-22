@@ -17,7 +17,7 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.autoClear = true;
 document.body.appendChild(renderer.domElement);
 const hf = await HeightField.load('../assets/world/');
-const tx = makeTextures(hf.detail);
+const tx = makeTextures(hf.detail, hf.crag);
 const scene = new THREE.Scene();
 const terrain = new Terrain(hf, tx, renderer.capabilities.getMaxAnisotropy());
 const light = new Light(hf), sky = new Sky(light), shadows = new Shadows(2048), post = new Post(renderer);
