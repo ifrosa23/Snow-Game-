@@ -172,7 +172,7 @@ export class Light {
     mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('glow', U.uGlow.value, w.sun); mix('bnc', U.uBounce.value);
     // Cielo cubierto: gris luminoso, menos azul.
     const day = clamp((el + 8) / 20), g = Math.max(clamp((w.cloud - 0.45) / 0.5) * 0.88, un * 0.8);
-    const L = lerp(0.034, 1.12, day * day), nb = 1 - day; // de noche, el nublado azulea
+    const L = lerp(0.034, 1.12, day * day) * (1 - 0.30 * smooth(0.6, 1, w.snow)), nb = 1 - day; // de noche, el nublado azulea
     U.uZen.value.lerp(new THREE.Vector3(L * lerp(0.62, 0.36, nb), L * lerp(0.70, 0.60, nb), L * lerp(0.82, 1.16, nb)), g);
     U.uHor.value.lerp(new THREE.Vector3(L * lerp(0.98, 0.66, nb), L * lerp(1.02, 0.90, nb), L * lerp(1.08, 1.50, nb)), g);
     U.uBounce.value.lerp(new THREE.Vector3(L * 0.62, L * 0.66, L * 0.72), g);
@@ -182,6 +182,7 @@ export class Light {
     U.uWhite.value = w.white;
     U.uNight.value = 1 - smooth(-6.5, 2.5, el);
     this.night = U.uNight.value;
+    U.uLuces.value = Math.max(1 - smooth(-3, 11, el), g * 0.75 * (1 - smooth(6, 20, el)));
     const wa = this.hour * 0.35 + 0.8;
     this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14;
     U.uWind.value.set(this.windX, this.windZ);

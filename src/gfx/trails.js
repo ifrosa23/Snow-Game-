@@ -1,7 +1,7 @@
-// Huellas en la nieve: cintas y pisadas pintadas en dos mapas (uno nítido junto al jugador y otro amplio).
+// Huellas en la nieve: cintas y pisadas pintadas en tres mapas: uno nítido junto al jugador y, juntos en otra textura, el de media distancia y el amplio.
 import { THREE, U, mat } from './shared.js';
 
-const NEAR = 64, FAR = 720, SNAP = 2.8125; // SNAP es múltiplo de texel en ambos mapas y tamaños
+const NEAR = 64, MID = 180, FAR = 720, SNAP = 2.8125, MIN = [0.045, 0.12, 0.45]; // SNAP es múltiplo de texel en todos los mapas y tamaños; MIN = medio ancho mínimo que se distingue en cada uno
 
 class Ring {
   constructor(n, life) {
@@ -80,8 +80,8 @@ export class Trails {
   }
   setSize(size) {
     if (this.rt) this.rt.forEach((r) => r.dispose());
-    const mk = (s) => new THREE.WebGLRenderTarget(s, s, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
-    this.rt = [mk(size), mk(1024)]; this.size = size;
+    const mk = (w, h) => new THREE.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.rt = [mk(size, size), mk(2048, 1024)]; this.rt[1].scissorTest = true; this.size = size;
     U.uTrail0.value = this.rt[0].texture; U.uTrail1.value = this.rt[1].texture; this.cx = 1e9;
   }
   clear() { this.rings.forEach((r) => r.reset()); this.dirty = 2; }
@@ -89,16 +89,17 @@ export class Trails {
   /** Siembra bajadas ya hechas: eses de esquí y tabla por pistas y rutas. list = [{ pts: Track, w, n, deep }] */
   seed(list, rnd) {
     const C = this.old.cells, put = (x0, z0, x1, z1, w, d, b) => { const k = Math.floor(x0 / 128) * 4096 + Math.floor(z0 / 128); let a = C.get(k); if (!a) C.set(k, (a = [])); a.push(x0, z0, x1, z1, w, d, b); };
-    const q = {};
+    const q = {}, q1 = {}, q2 = {};
     for (const { track, w, n, deep } of list) for (let i = 0; i < n; i++) {
       const L = track.length, s0 = rnd() * L * 0.75, s1 = Math.min(L - 4, s0 + (0.15 + rnd() * 0.6) * L), base = (rnd() - 0.5) * w * 0.62, lam = 30 + rnd() * 52, A = Math.min(1.2 + rnd() * Math.min(9, w * 0.22), lam * 0.115), ph = rnd() * 6.283, two = rnd() < 0.62, dp = deep * (0.55 + rnd() * 0.45);
       let px = 0, pz = 0, on = false;
       for (let s = s0; s < s1; s += 1.25) {
-        const e = s + Math.sin(s * 0.021 + ph) * 9, o = base + A * Math.sin((e / lam) * 6.283 + ph) + Math.sin(s * 0.013 + ph * 2) * w * 0.1; track.at(s, q);
-        const x = q.x - q.dz * o, z = q.z + q.dx * o;
+        const e = s + Math.sin(s * 0.021 + ph) * 9, o = base + A * Math.sin((e / lam) * 6.283 + ph) + Math.sin(s * 0.013 + ph * 2) * w * 0.1; track.at(s, q); track.at(Math.max(0, s - 7), q1); track.at(Math.min(L, s + 7), q2); // rumbo medio de 14 m: sin quiebros en los vértices del trazado
+        const ax = q2.x - q1.x, az = q2.z - q1.z, al = Math.hypot(ax, az) || 1, x = (q.x * 2 + q1.x + q2.x) / 4 - (az / al) * o, z = (q.z * 2 + q1.z + q2.z) / 4 + (ax / al) * o;
         if (on) {
           const cv = Math.abs(Math.sin((e / lam) * 6.283 + ph)), dx = x - px, dz = z - pz, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, sk = cv > 0.6 ? (cv - 0.6) * (two ? 0.35 : 1.1) : 0;
-          if (two) for (const k of [-0.17, 0.17]) put(px + nx * k, pz + nz * k, x + nx * k, z + nz * k, 0.12 + sk, dp * (0.5 + 0.4 * cv), dp * (0.25 + 0.4 * cv)); else put(px, pz, x, z, 0.2 + sk, dp * (0.55 + 0.4 * cv), dp * (0.3 + 0.4 * cv));
+          const dq = dp * Math.min(1, (s - s0) / 16, (s1 - s) / 16); // empieza y acaba sin corte
+          if (two) for (const k of [-0.17, 0.17]) put(px + nx * k, pz + nz * k, x + nx * k, z + nz * k, 0.12 + sk, dq * (0.5 + 0.4 * cv), dq * (0.25 + 0.4 * cv)); else put(px, pz, x, z, 0.2 + sk, dq * (0.55 + 0.4 * cv), dq * (0.3 + 0.4 * cv));
         }
         px = x; pz = z; on = true;
       }
@@ -131,10 +132,12 @@ export class Trails {
     this.cx = cx; this.cz = cz; this._old(cx, cz); this._occ(cx, cz);
     const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 1);
-    for (let i = 0; i < 2; i++) {
-      const S = i ? FAR : NEAR;
-      this.uRect.value.set(cx, cz, 1 / S, i ? 0.45 : 0.045);
-      renderer.setRenderTarget(this.rt[i]); renderer.clear(true, false, false); renderer.render(this.scene, this.cam);
+    const all = moved || this.dirty || this.frame % 30 === 0;
+    for (let i = 0; i < 3; i++) {
+      if (!all && this.frame % [1, 2, 8][i]) continue; // sin moverse, los mapas amplios se refrescan menos
+      const rt = this.rt[i ? 1 : 0]; if (i) { rt.viewport.set((i - 1) * 1024, 0, 1024, 1024); rt.scissor.copy(rt.viewport); }
+      this.uRect.value.set(cx, cz, 1 / [NEAR, MID, FAR][i], MIN[i]);
+      renderer.setRenderTarget(rt); renderer.clear(true, false, false); renderer.render(this.scene, this.cam);
     }
     renderer.setRenderTarget(old); renderer.setClearColor(cc, ca);
     U.uTrailR.value.set(cx, cz, 1 / NEAR, 1 / FAR);

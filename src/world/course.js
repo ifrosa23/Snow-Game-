@@ -65,6 +65,18 @@ function panoMat() {
   });
 }
 /** Aro hinchable de radio 1: doce gajos con la costura hundida y un ribete blanco a cada lado. */
+/** Nieve apretada al pie de los palos: se tumba con la ladera y usa el mismo grano que el suelo, así no se nota la junta. */
+function montonMat() {
+  return mat({
+    vs: 'out vec3 vW, vN; void main(){ vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fs: LIT + /* glsl */ `in vec3 vW, vN;
+      void main(){
+        vec4 t = texture(uSnowT, vW.xz * 0.62), u = texture(uSnowT, vW.zx * 1.7); vec2 d = (t.rg * 2.0 - 1.0) * 0.26 + (u.rg * 2.0 - 1.0) * 0.24;
+        vec3 n = normalize(normalize(vN) - vec3(d.x, 0.0, d.y)), a = vec3(0.585, 0.606, 0.640) * (0.92 + 0.16 * t.b);
+        outColor = finish(applyFog(lit(a, n, vW, 0.3, mix(1.0, texture(uMaskT, vW.xz / 8192.0 + 0.5).a, 0.85) * 0.96, 0.95, 0.02, 0.10), vW), 1.0);
+      }`,
+  });
+}
 function aro() {
   const b = new GeoB(), G = 12, SEG = 14, k = 0.054, rt = (f) => { const d = Math.min(f, 1 - f) / 0.055; return k * (1 - 0.2 * Math.exp(-d * d) + 0.05 * Math.sin(f * Math.PI)); };
   // Cada tramo repite sus bordes para que el cambio de color salga limpio.
@@ -86,8 +98,8 @@ function kit() {
 { const b = new GeoB(); // palos de puerta con bisagra de goma; el paño es otra malla. El origen es la base; el paño mira a ±z
     for (const x of [-0.62, 0.62]) {
       b.cyl(0.05, 0.05, 0.62, 10, x, -0.5, 0, C.black).cyl(0.05, 0.034, 0.05, 10, x, 0.12, 0, C.black).cyl(0.032, 0.03, 1.86, 10, x, 0.16, 0, T_(0.95)).cyl(0.034, 0.034, 0.05, 10, x, 0.52, 0, C.white).cyl(0.034, 0.034, 0.05, 10, x, 1.86, 0, C.white).ball(0.031, x, 2.02, 0, C.white, { seg: 10, sy: 0.7 });
-      b.lathe([[0.52, -0.26], [0.34, -0.06], [0.2, 0.03], [0.11, 0.075], [0.05, 0.09]], 16, [0.68, 0.71, 0.76]); const n = b.p.length - 17 * 5 * 3; for (let k = n; k < b.p.length; k += 3) b.p[k] += x; // nieve apretada alrededor del palo
     }
+    K.monton = new GeoB().lathe([[0.8, -0.035], [0.56, 0], [0.4, 0.028], [0.27, 0.068], [0.16, 0.118], [0.08, 0.15], [0.03, 0.157]], 18, C.snow).build(); K.mMonton = montonMat();
     K.gate = b.build(); K.pano = new THREE.PlaneGeometry(1.24, 0.98, 12, 6).translate(0, 1.29, 0); }
   K.ring = aro();
   { const b = new GeoB(); b.ball(0.62, 0, 0.5, 0, C.snow, { sy: 0.92, seg: 14 }).ball(0.44, 0, 1.28, 0, C.snow, { seg: 14 }).ball(0.31, 0, 1.86, 0, C.snow, { seg: 14 });
@@ -159,6 +171,12 @@ export class Course {
     const p = inst(h, this.k.mPano, list.length * 2); p.instanceMatrix = p.children[0].instanceMatrix = this.gates.instanceMatrix; h.setAttribute('aTint', this.gates.tint); this.group.add(p);
     list.forEach((o, i) => { for (const [j, sd] of [[0, -1], [1, 1]]) { const x = o.x - Math.cos(o.yaw) * sd * o.w / 2, z = o.z + Math.sin(o.yaw) * sd * o.w / 2; this.gates.setMatrixAt(i * 2 + j, m4.compose(v3.set(x, this.hf.at(x, z), z), q4.setFromAxisAngle(Y, o.yaw), s3.set(1.15, 1.15, 1.15))); } this.gate(i, i & 1 ? 'azul' : 'rojo'); });
     this.gates.instanceMatrix.needsUpdate = true;
+    const f = this.k.monton.clone(), mo = inst(f, this.k.mMonton, list.length * 4, false), no = new THREE.Vector3(), q5 = new THREE.Quaternion(), r = rng(list.length * 7 + 3); this.own.push(f); this.group.add(mo); let c = 0;
+    for (const o of list) for (const sd of [-1, 1]) for (const e of [-0.71, 0.71]) {
+      const l = -sd * o.w / 2 + e, x = o.x + Math.cos(o.yaw) * l, z = o.z - Math.sin(o.yaw) * l, a = 0.8 + r() * 0.45; this.hf.normal(x, z, 0.8, no);
+      mo.setMatrixAt(c++, m4.compose(v3.set(x, this.hf.at(x, z), z), q5.setFromUnitVectors(Y, no).multiply(q4.setFromAxisAngle(Y, r() * TAU)), s3.set(a, 0.8 + r() * 0.5, a * (0.8 + r() * 0.4))));
+    }
+    s3.set(1, 1, 1);
   }
   gate(i, c) { const t = TINT[c]; if (!this.gates || !t) return; for (const j of [0, 1]) this.gates.tint.setXYZ(i * 2 + j, ...t); this.gates.tint.needsUpdate = true; }
   /** list: [{ x, y, z, r, dir:[x,y,z] }] */

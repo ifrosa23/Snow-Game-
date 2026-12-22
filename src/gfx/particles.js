@@ -102,9 +102,9 @@ export class Particles {
   }
 }
 
-/** Copos alrededor de la cámara; se estiran con la velocidad relativa. Con buen tiempo quedan unos cristales flotando. */
+/** Copos delante de la cámara, en dos capas: los de cerca y los que llenan el fondo. Se estiran con la velocidad relativa; con buen tiempo quedan unos cristales flotando. */
 export class Snowfall {
-  constructor(n = 5000) {
+  constructor(n = 15000) {
     this.n = n; const g = new THREE.InstancedBufferGeometry(), a = new Float32Array(n * 4);
     for (let i = 0; i < a.length; i++) a[i] = Math.random();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -113,31 +113,37 @@ export class Snowfall {
     this.mesh = new THREE.Mesh(g, mat({
       uniforms: { uD: this.uD, uV: this.uV, uK: this.uK }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vs: /* glsl */ `
-      in vec4 aS; uniform vec3 uD, uV; uniform float uK;
-      out vec2 vQ; out vec3 vW; out vec4 vC;
-      const vec3 B = vec3(44.0, 30.0, 44.0);
+      in vec4 aS; uniform vec3 uD, uV; uniform float uK; uniform highp sampler2D uHeightT;
+      out vec2 vQ; out vec3 vW; out vec4 vC; flat out float vB;
       void main(){
-        vec3 d = uD + vec3(sin(uTime * 0.9 + aS.w * 40.0), 0.0, cos(uTime * 0.7 + aS.w * 31.0)) * 0.35;
-        vec3 q = mod(aS.xyz * B + d - uCam, B) - B * 0.5, p = uCam + q;
-        vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
+        vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), F = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
+        float nv = smoothstep(0.05, 0.35, uK), lejos = step(0.42, fract(aS.w * 17.31)) * step(0.1, uK); // con buen tiempo son cristales de hielo, no copos
+        vec3 B = mix(vec3(26.0, 18.0, 26.0), vec3(104.0, 54.0, 104.0), lejos), o = uCam + F * mix(mix(0.0, 10.5, nv), 46.0, lejos);
+        vec3 d = uD + vec3(sin(uTime * 0.9 + aS.w * 40.0), 0.0, cos(uTime * 0.7 + aS.w * 31.0)) * mix(0.35, 0.8, lejos);
+        vec3 q = mod(aS.xyz * B + d - o, B) - B * 0.5, p = o + q, e = abs(q) / B; float dist = distance(p, uCam);
         vec2 v = vec2(dot(uV, R), dot(uV, Y)); float L = length(v); v = L > 0.01 ? v / L : vec2(0, 1);
-        float nv = smoothstep(0.05, 0.35, uK), s = mix(0.008, 0.017, aS.w) * mix(0.62, 1.0 + uK * 0.6, nv), dist = length(q); // con buen tiempo son cristales de hielo, no copos
-        vW = p + (R * v.x + Y * v.y) * position.y * (s + L * mix(0.0012, 0.0065, nv)) + (R * -v.y + Y * v.x) * position.x * s; vQ = position.xy;
+        float s = mix(0.007, 0.016, aS.w * aS.w) * mix(0.65, 1.0 + uK * 0.5, nv); vB = smoothstep(4.0, 0.8, dist) * nv; // muy cerca se desenfocan
+        s = max(s, dist * 0.00082) * (1.0 + vB * 2.2);
+        float raf = smoothstep(0.6, 1.0, uK), rf = step(0.978, fract(aS.w * 53.7)) * lejos * step(0.01, raf), largo = 1.0; // con ventisca, alguno es una racha entera de nieve arrastrada
+        if (rf > 0.5) { s = mix(1.5, 3.6, aS.x); largo = 2.4; vB = 2.0 + aS.x; }
+        vW = p + (R * v.x + Y * v.y) * position.y * (s * largo + L * mix(0.0012, mix(0.0060, 0.0100, raf), nv)) + (R * -v.y + Y * v.x) * position.x * s; vQ = position.xy;
         float tw = mix(pow(0.5 + 0.5 * sin(uTime * 7.0 + aS.w * 90.0), 6.0) * 1.3, 1.0, smoothstep(0.1, 0.3, uK));
-        float al = smoothstep(mix(2.2, 0.7, nv), mix(7.5, 3.0, nv), dist) * (1.0 - smoothstep(14.0, 22.0, max(abs(q.x), abs(q.z)))) * tw / (1.0 + L * 0.02);
-        vC = vec4((uSunCol * mountainSun(p.xz, 3.0) * 0.8 + mix(uBounce, uHor, 0.6)) * 0.95 + headlamp(p, normalize(uCam - p)), al * 0.85);
+        float al = smoothstep(mix(2.2, 0.6, nv), mix(7.5, 2.2, nv), dist) * (1.0 - smoothstep(0.36, 0.5, max(e.x, max(e.y, e.z)))) * mix(1.0, smoothstep(9.0, 20.0, dist) * 0.8, lejos) * tw / ((1.0 + L * 0.02) * (1.0 + min(vB, 1.0) * 3.0));
+        ivec2 c = clamp(ivec2((p.xz + 4096.0) / 4.0), ivec2(0), ivec2(2047)); float alto = p.y - texelFetch(uHeightT, c, 0).r; vec3 V = normalize(uCam - p); // la farola solo alumbra los copos que pasan bajo su cono
+        if (rf > 0.5) al = 0.34 * raf * smoothstep(5.0, 18.0, dist) * (1.0 - smoothstep(0.34, 0.5, max(e.x, max(e.y, e.z)))) * smoothstep(0.2 * s, 1.3 * s, alto) * smoothstep(26.0, 10.0, alto);
+        vC = vec4((uSunCol * mountainSun(p.xz, 3.0) * 0.8 + mix(uBounce, uHor, 0.6)) * (0.95 + 0.30 * cerrado()) + farolas(p, V) * 1.5 * smoothstep(9.0, 3.5, alto) + frontal(p, V), al * 0.9);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
-      fs: 'in vec2 vQ; in vec3 vW; in vec4 vC; void main(){ float a = vC.a * smoothstep(1.0, 0.35, length(vQ)); outColor = vec4(finish(vC.rgb, 1.0).rgb * a, a); }',
+      fs: 'in vec2 vQ; in vec3 vW; in vec4 vC; flat in float vB; void main(){ float r = length(vQ), a = vC.a; if (vB > 1.5) a *= smoothstep(1.0, 0.1, r) * smoothstep(0.34, 0.74, texture(uNoiseT, vQ.yx * vec2(0.22, 0.09) + vB * 7.3).g * 0.65 + texture(uNoiseT, vQ.yx * vec2(0.55, 0.20) + vB * 3.1).r * 0.35); else a *= smoothstep(1.0, mix(0.35, 0.72, vB), r); outColor = vec4(finish(vC.rgb, 1.0).rgb * a, a); }',
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 940; this.k = 1; this.pc = null;
   }
   update(dt, light, cam) {
-    const s = light.w.snow, B = [44, 30, 44], f = 1.1 + s * 1.4, d = this.uD.value, wx = light.windX * 0.75, wz = light.windZ * 0.75;
+    const s = light.w.snow, B = [104, 54, 104], f = 1.1 + s * 1.4, d = this.uD.value, wx = light.windX * 0.75, wz = light.windZ * 0.75;
     d.x = (d.x + wx * dt) % B[0]; d.y = (d.y - f * dt) % B[1]; d.z = (d.z + wz * dt) % B[2];
     if (this.pc && dt > 0) { const v = this.uV.value, k = 1 - Math.exp(-14 * dt); v.x += (wx - (cam.position.x - this.pc.x) / dt - v.x) * k; v.y += (-f - (cam.position.y - this.pc.y) / dt - v.y) * k; v.z += (wz - (cam.position.z - this.pc.z) / dt - v.z) * k; if (v.lengthSq() > 14000) v.setLength(118); }
     (this.pc ||= new THREE.Vector3()).copy(cam.position);
-    this.uK.value = s; this.mesh.geometry.instanceCount = Math.floor(this.n * this.k * Math.min(1, 0.05 + s)); 
+    this.uK.value = s; this.mesh.geometry.instanceCount = Math.floor(this.n * this.k * (0.012 + 0.988 * Math.min(1, s * 1.7)));
   }
 }
 

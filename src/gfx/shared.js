@@ -12,6 +12,7 @@ export const U = {
   uGlow: V3(1, 0.8, 0.5),
   uBounce: V3(0.5, 0.55, 0.62),
   uNight: { value: 0 },
+  uLuces: { value: 0 }, // farolas y ventanas: se encienden ya al anochecer o con el cielo cerrado
   uFog: { value: new THREE.Vector4(0.00004, 0.0012, 1000, 0.00003) }, // densidad en base, caída por metro, altura base, calima
   uWhite: { value: 0 }, // blanqueo por nevada/ventisca
   uHeightT: { value: null },
@@ -58,7 +59,7 @@ export const GLSL = /* glsl */ `
 precision highp float;
 precision highp int;
 precision highp sampler2DShadow;
-uniform float uTime, uShadMix, uNight, uWhite, uExposure, uLakeY;
+uniform float uTime, uShadMix, uNight, uLuces, uWhite, uExposure, uLakeY;
 uniform vec3 uCam, uSunDir, uSunCol, uSkyK, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
 uniform vec4 uFog, uSMp, uTrailR, uHead, uCloudS;
 uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uDrift, uAludK;
@@ -102,6 +103,8 @@ vec3 applyFog(vec3 c, vec3 wp){
   return c * ext + fogColor(dir) * (1.0 - ext);
 }
 
+// Con el cielo cerrado la luz llega de todas partes y las sombras se deshacen.
+float cerrado(){ return smoothstep(0.2, 0.75, uWhite); }
 // Sol que deja pasar la nube del alud. El terreno la calcula por vértice (va justo de texturas); lo que rodea al deportista toma la suya.
 float gAlud = -1.0;
 float aludSol(vec2 xz){ return gAlud >= 0.0 ? gAlud : uAludK.x > 0.0 && distance(xz, uAludK.zw) < 4.0 ? uAludK.y : 1.0; }
@@ -112,7 +115,7 @@ float mountainSun(vec2 xz, float above){
   // Sombras de nubes que cruzan las laderas.
   vec2 c = xz / 5200.0 + uCloudS.xy;
   float k = textureLod(uNoiseT, c, 0.0).r * 0.7 + textureLod(uNoiseT, c * 2.9 + 0.37, 0.0).g * 0.3;
-  return (1.0 - smoothstep(-5.0, 7.0, sh - above)) * (1.0 - uCloudS.w * smoothstep(uCloudS.z, uCloudS.z + 0.17, k)) * aludSol(xz);
+  return mix(1.0 - smoothstep(-5.0, 7.0, sh - above), 1.0, 0.7 * cerrado()) * (1.0 - uCloudS.w * smoothstep(uCloudS.z, uCloudS.z + 0.17, k)) * aludSol(xz);
 }
 #if SHADOWS > 0
 float pcf(sampler2DShadow m, vec3 c, float r){
@@ -123,7 +126,7 @@ float pcf(sampler2DShadow m, vec3 c, float r){
   return s / 6.0;
 }
 #endif
-float castShadow(vec3 wp, vec3 n){
+float sombraDura(vec3 wp, vec3 n){
 #if SHADOWS > 0
   vec3 off = n * 0.05;
   vec3 a = (uSV0 * vec4(wp + off, 1.0)).xyz;
@@ -145,6 +148,7 @@ float castShadow(vec3 wp, vec3 n){
 #endif
   return 1.0;
 }
+float castShadow(vec3 wp, vec3 n){ return mix(sombraDura(wp, n), 1.0, 0.86 * cerrado()); }
 vec3 ambient(vec3 n, float ao){
   // Con el sol bajo el horizonte se enciende, pero la cúpula que ilumina la nieve sigue siendo azul.
   float hl = dot(uHor, vec3(0.3, 0.55, 0.15)), warm = sat((uHor.r - uHor.b * 0.55) * 2.4 / max(hl, 0.05));
@@ -155,24 +159,28 @@ vec3 ambient(vec3 n, float ao){
   return mix(uBounce * 1.2, sky, n.y * 0.5 + 0.5) * ao * (1.0 + 0.45 * side) + uGlow * max(side, 0.0) * (0.035 + 0.055 * warm) * ao;
 }
 // Luz artificial nocturna: farolas (horneadas) + linterna frontal del jugador.
-vec3 headlamp(vec3 wp, vec3 n){
+vec3 farolas(vec3 wp, vec3 n){
   vec3 lamp = vec3(0.0);
-  if (uNight > 0.01) {
+  if (uLuces > 0.01) {
     // La luz viene de donde crece en el mapa: así marca surcos, pliegues y espaldas en vez de aplanarlo todo.
     vec2 uv = wp.xz / 8192.0 + 0.5; float l = textureLod(uLampT, uv, 0.0).r;
     if (l > 0.002) {
       const float e = 5.0 / 8192.0; vec2 g = vec2(textureLod(uLampT, uv + vec2(e, 0.0), 0.0).r - textureLod(uLampT, uv - vec2(e, 0.0), 0.0).r, textureLod(uLampT, uv + vec2(0.0, e), 0.0).r - textureLod(uLampT, uv - vec2(0.0, e), 0.0).r) / (l + 0.06);
       float gl = length(g); g *= min(1.0, 1.5 / max(gl, 1e-3)) * 2.2; vec3 ld = normalize(vec3(g.x, 1.0, g.y));
-      lamp = vec3(1.0, 0.80, 0.58) * l * uNight * 1.5 * (0.16 + 1.02 * sat((dot(n, ld) + 0.08) / 1.08));
+      lamp = vec3(1.0, 0.80, 0.58) * l * uLuces * 1.5 * (0.16 + 1.02 * sat((dot(n, ld) + 0.08) / 1.08));
     }
   }
-  if (uHead.w < 0.01) return lamp;
+  return lamp;
+}
+vec3 frontal(vec3 wp, vec3 n){
+  if (uHead.w < 0.01) return vec3(0.0);
   vec3 v = wp - uHead.xyz;
   float d = length(v);
   float c = dot(v / d, uHeadDir);
   float k = smoothstep(0.74, 0.985, c) * uHead.w * smoothstep(0.0, 9.0, d) * 0.85 / (1.0 + d * d / 620.0);
-  return lamp + vec3(1.0, 0.93, 0.8) * k * (0.35 + 0.65 * sat(-dot(v / d, n)));
+  return vec3(1.0, 0.93, 0.8) * k * (0.35 + 0.65 * sat(-dot(v / d, n)));
 }
+vec3 headlamp(vec3 wp, vec3 n){ return farolas(wp, n) + frontal(wp, n); }
 vec3 tonemap(vec3 x){
   // Curva por tramos: pie corto, zona lineal larga (el relieve de la nieve al sol no se aplasta) y hombro suave.
   x *= uExposure * 1.13;

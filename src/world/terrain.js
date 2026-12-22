@@ -52,22 +52,39 @@ float gFar = 0.0; // 1 = sierra exterior: allí el detalle inventado sobra
 float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
 uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuerza
 // Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
-vec4 trail(vec2 xz, out float occ){
-  occ = 0.0;
-  vec2 a = (xz - uTrailR.xy) * uTrailR.z;
-  vec2 e = abs(a);
-  if (max(e.x, e.y) < 0.49) {
-    float t = 1.0 / float(textureSize(uTrail0, 0).x);
-    vec2 uv = a + 0.5; vec3 c = texture(uTrail0, uv).rgb;
-    float f = 1.0 - smoothstep(0.42, 0.49, max(e.x, e.y)), k = uTrailR.z * 0.5 / t;
-    vec2 H = vec2(trailH(uv + vec2(t, 0)) - trailH(uv - vec2(t, 0)), trailH(uv + vec2(0, t)) - trailH(uv - vec2(0, t)));
-    occ = mix(texture(uTrail1, (xz - uTrailR.xy) * uTrailR.w + 0.5).b, c.b, f);
-    return vec4(c.r * f, clamp(H * k, -1.5, 1.5) * f, c.g * (1.0 - sat(c.r * 5.0)) * f);
+vec2 gEje = vec2(0.0); // lado largo de lo que abarca el píxel sobre el suelo (m): a ras de ladera, varias rodadas
+float surco(vec2 c){ return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }
+void huella(sampler2D T, vec2 uv, vec2 e, out vec3 c, out vec2 H){
+  c = textureLod(T, uv, 0.0).rgb;
+  H = vec2(surco(textureLod(T, uv + vec2(e.x, 0.0), 0.0).rg) - surco(textureLod(T, uv - vec2(e.x, 0.0), 0.0).rg), surco(textureLod(T, uv + vec2(0.0, e.y), 0.0).rg) - surco(textureLod(T, uv - vec2(0.0, e.y), 0.0).rg));
+}
+// Media a lo largo del píxel: la rodada que se aleja conserva el relieve y la que cruza se funde sin puntearse.
+void huellas(sampler2D T, vec2 uv, vec2 e, vec2 o, out vec3 c, out vec2 H){
+  huella(T, uv, e, c, H); float L = length(gEje);
+#if HQ
+  if (L > 0.05) { vec3 c1, c2; vec2 H1, H2; huella(T, uv + o, e, c1, H1); huella(T, uv - o, e, c2, H2); c = (c + c1 + c2) / 3.0; H = (H + H1 + H2) / 3.0; }
+  H *= 1.0 - smoothstep(0.25, 0.85, L);
+#else
+  H *= 1.0 - smoothstep(0.08, 0.34, L);
+#endif
+}
+vec4 trailLejos(vec2 d, out float occ){ // mitad izquierda del mapa: 180 m con píxeles de 18 cm; mitad derecha: 720 m
+  vec2 b = d * uTrailR.w, a = abs(b) * 4.0; float q = max(a.x, a.y), f = 1.0 - smoothstep(0.40, 0.485, q); vec4 r = vec4(0.0); occ = 0.0;
+  if (f < 1.0 && q < 1.96) { vec3 c = texture(uTrail1, vec2(b.x * 0.5 + 0.75, b.y + 0.5)).rgb; float g = 1.0 - smoothstep(1.60, 1.96, q); occ = c.b * g; r.x = c.r * 0.7 * g; }
+  if (f > 0.0) {
+    vec3 c; vec2 H; huellas(uTrail1, vec2(b.x * 2.0 + 0.25, b.y * 4.0 + 0.5), vec2(0.5, 1.0) / 1024.0, gEje * uTrailR.w * vec2(0.66, 1.32), c, H);
+    occ = mix(occ, c.b, f); r = mix(r, vec4(c.r * 0.85, clamp(H * uTrailR.w * 2048.0, -0.9, 0.9), c.g * (1.0 - sat(c.r * 5.0))), f);
   }
-  vec2 b = (xz - uTrailR.xy) * uTrailR.w;
-  e = abs(b);
-  if (max(e.x, e.y) < 0.49) { vec3 c = texture(uTrail1, b + 0.5).rgb; float f = 1.0 - smoothstep(0.40, 0.49, max(e.x, e.y)); occ = c.b * f; return vec4(c.r * 0.7 * f, 0.0, 0.0, 0.0); }
-  return vec4(0.0);
+  return r;
+}
+vec4 trail(vec2 xz, out float occ){
+  vec2 d = xz - uTrailR.xy, a = d * uTrailR.z, e = abs(a); float q = max(e.x, e.y), f = 1.0 - smoothstep(0.42, 0.49, q); vec4 r = vec4(0.0); occ = 0.0;
+  if (f < 1.0) r = trailLejos(d, occ);
+  if (f > 0.0) {
+    float t = 1.0 / float(textureSize(uTrail0, 0).x); vec3 c; vec2 H; huellas(uTrail0, a + 0.5, vec2(t), gEje * uTrailR.z * 0.33, c, H);
+    occ = mix(occ, c.b, f); r = mix(r, vec4(c.r, clamp(H * uTrailR.z * 0.5 / t, -1.5, 1.5), c.g * (1.0 - sat(c.r * 5.0))), f);
+  }
+  return r;
 }
 // Cristales: pocos, muy brillantes y agrupados hacia el reflejo del sol.
 vec3 sparkle(vec3 wp, vec3 n, vec3 V, float d){
@@ -125,6 +142,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
   if (d < 18.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7); float f4 = 1.0 - smoothstep(4.0, 18.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.22 * f4 * rgh; cav += (t4.b - 0.45) * 0.45 * f4 + (texture(uSnowT, wp.zx * 0.41).a - 0.5) * 0.55 * f4; }
 #endif
+  gEje = dot(dx.xz, dx.xz) > dot(dy.xz, dy.xz) ? dx.xz : dy.xz;
   float occ; vec4 tr = trail(wp.xz, occ);
   float band = 0.0;
   // Pisada de la máquina: surcos finos, cordón entre pasadas y zonas ya machacadas.

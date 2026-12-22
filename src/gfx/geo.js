@@ -224,7 +224,7 @@ export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, doub
         float ro = mix(${rough.toFixed(2)}, 1.0, s), sp = ${spec.toFixed(2)} * (1.0 - s), em = vM.x, ao = 1.0;
         ${surf ? 'if (vK > 0.5) { vec3 b = vC * uTintC; acabado(b, n, ro, sp, em, ao, vU, vK, vW, distance(vW, uCam)); a = mix(b, vec3(0.60, 0.62, 0.66), s); }' : ''}
         vec3 c = lit(a, n, vW, ${above.toFixed(1)}, ao, ro, sp, ${surf ? '(vK > 4.5 && vK < 5.5) || vK > 8.5 ? 0.30 : 0.0' : '0.0'});
-        c += ${surf ? '(vK > 9.5 ? vec3(1.0, 0.70, 0.38) * (0.35 + 0.65 * sat(0.5 - vU.x)) : vC)' : 'vC'} * em * mix(${day.toFixed(2)}, 1.0, uNight) * 3.2;
+        c += ${surf ? '(vK > 9.5 ? vec3(1.0, 0.70, 0.38) * (0.35 + 0.65 * sat(0.5 - vU.x)) : vC)' : 'vC'} * em * mix(${day.toFixed(2)}, 1.0, uLuces) * 3.2;
         outColor = finish(applyFog(c, vW), uFade);
       }`,
   });
