@@ -2,6 +2,7 @@
 import { THREE } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
 import { cone, ell, box, shape, nets } from './sdf.js';
+import { casco, correa, lente, marco, banda, gorro, vuelta, lana } from './casco.js';
 
 // Huesos: 0 pelvis, 1 abdomen, 2 pecho, 3 cabeza, 4-6 brazo izq., 7-9 brazo der., 10-12 pierna izq., 13-15 pierna der.
 export const BONES = 16;
@@ -60,15 +61,8 @@ function jacketFolds(x, y, z) {
   }
   return -h;
 }
-/** Visera: placa de planta elíptica con caída k y algo de bombeo a lo ancho. */
-const brim = (c, r, k) => ({ lo: [c[0] - r[0], c[1] - 0.05, c[2] - r[2]], hi: [c[0] + r[0], c[1] + 0.04, c[2] + r[2]], f: (x, y, z) => {
-  const X = x - c[0], Z = z - c[2], a = X / r[0], b = Z / r[2], k0 = Math.hypot(a, b), k1 = Math.hypot(a / r[0], b / r[2]) || 1e-6, d = (k0 * (k0 - 1)) / k1 + 0.004, e = Math.abs(y - c[1] + Z * k + X * X * 2.2) - r[1] + 0.004;
-  return Math.hypot(Math.max(d, 0), Math.max(e, 0)) + Math.min(Math.max(d, e), 0) - 0.004;
-} });
-/** Casco: calota, nuca, orejeras y visera; rejillas y borde de goma. */
-const HELMET = () => shape([ell([0, 1.699, -0.01], [0.117, 0.114, 0.137]), ell([0, 1.652, -0.064], [0.097, 0.078, 0.084]), ...both((s, m) => [ell(m([0.094, 1.63, -0.012]), [0.028, 0.06, 0.054])]), brim([0, 1.756, 0.092], [0.084, 0.0052, 0.066], 0.30)], 0.018, { warp: casco, cut: [ell([0, 1.6, 0.1], [0.094, 0.125, 0.086]), box([0, 1.53, 0.03], [0.2, 0.062, 0.24], 0.02), ...both((s, m) => [ell(m([0.034, 1.812, 0.018]), [0.0105, 0.03, 0.036]), ell(m([0.038, 1.81, -0.055]), [0.0105, 0.03, 0.03]), ell(m([0.079, 1.782, -0.02]), [0.02, 0.012, 0.036]), ell(m([0.05, 1.755, -0.13]), [0.012, 0.03, 0.026])])], cutK: 0.006 });
-/** Relieve del casco: nervio central y calota superior montada sobre la inferior. */
-const casco = (x, y, z) => -0.0042 * (1 - st(0.030, 0.037, Math.abs(x))) * st(1.70, 1.74, y) - 0.0032 * st(-0.003, 0.003, y - 1.650 + z * 0.10);
+/** Casco como volumen, para la oclusión de lo que tiene cerca. */
+const CASCO = () => shape([ell([0, 1.693, 0.003], [0.104, 0.112, 0.127])], 0.01, { cut: [ell([0, 1.6, 0.1], [0.086, 0.118, 0.086]), box([0, 1.52, 0.03], [0.2, 0.09, 0.24], 0.02)], cutK: 0.006 });
 /** Pliegues del pantalón: acordeón sobre la bota, corvas y tirones desde la entrepierna. */
 function pantsFolds(x, y, z) {
   const ax = Math.abs(x), s = x < 0 ? -1 : 1, xc = 0.095 + (0.9 - y) * 0.075, zc = y > 0.5 ? (0.9 - y) * 0.075 : 0.006 + (y - 0.2) * 0.08, az = Math.atan2(z - zc, ax - xc);
@@ -91,10 +85,11 @@ const GROUPS = () => [
   { zone: 14, soft: 0.02, fine: true, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.020, 0.027]), [0.0535, 0.018, 0.143], 0.010)]), 0.01, { warp: (x, y, z) => (y < 0.014 ? 0.006 * (Math.sin(z * 190) > 0 ? 1 : 0) : 0) }) },
   { zone: 3, soft: 0.022, bones: [5, 6, 8, 9], s: shape(both((s, m) => [cone(m(GA), m([0.594, 1.072, 0.051]), 0.0705, 0.049), torus(m(GA), m(GD), 0.067, 0.0062), ell(m([0.645, 1.026, 0.066]), [0.047, 0.053, 0.05]), ell(m([0.664, 0.988, 0.094]), [0.039, 0.035, 0.046]), cone(m([0.62, 1.035, 0.1]), m([0.644, 0.995, 0.122]), 0.019, 0.016)]), 0.014, { clip: (x, y, z) => -0.0062 - ((Math.abs(x) - GA[0]) * GD[0] + (y - GA[1]) * GD[1] + (z - GA[2]) * GD[2]) }) },
   { zone: 9, soft: 0.03, bones: [2, 3], s: shape([cone([0, 1.47, 0], [0, 1.55, 0.01], 0.079, 0.074), ell([0, 1.557, 0.036], [0.071, 0.034, 0.066]), ell([0, 1.583, 0.045], [0.074, 0.034, 0.069])], 0.03, { warp: (x, y, z) => 0.0045 * rdg(y * 105 + Math.sin(Math.atan2(x, z) * 3) * 0.8) }) },
-  { zone: 4, soft: 0.02, fine: 0.7, bones: [3], s: HELMET() },
-  { zone: 5, soft: 0.02, bones: [3], s: shape([band([0, 1.697, -0.01], [0.1225, 0.1195, 0.1425], 1.676, 0.0165)], 0.012), mesh: ring([0, 1.697, -0.012], HELMET(), 1.676, 0.0165, { a0: 0.68, a1: Math.PI * 2 - 0.68, t: 0.004 }) },
-  { zone: 5, soft: 0.02, fine: true, bones: [3], s: shape([box([0, 1.676, -0.154], [0.017, 0.0205, 0.0075], 0.005)], 0.01) },
-  { zone: 6, soft: 0.02, fine: 0.8, bones: [3], s: shape([ell([0, 1.665, 0.066], [0.092, 0.048, 0.064]), ell([0, 1.665, 0.076], [0.08, 0.04, 0.0615])], 0.012) }, // gafas: el sombreador separa lente y marco
+  { zone: 4, bones: [3], s: CASCO(), mesh: casco },
+  { zone: 15, bones: [3], s: shape([cone([-0.05, 1.555, 0.038], [0.05, 1.555, 0.038], 0.004, 0.004)], 0.01), mesh: correa },
+  { zone: 5, bones: [3], s: shape([band([0, 1.693, 0.003], [0.107, 0.114, 0.13], 1.674, 0.018)], 0.012), mesh: banda },
+  { zone: 5, bones: [3], s: shape([ell([0, 1.668, 0.075], [0.084, 0.046, 0.056])], 0.01), mesh: marco },
+  { zone: 6, bones: [3], s: shape([ell([0, 1.668, 0.08], [0.079, 0.042, 0.054])], 0.01), mesh: lente }, // gafas: el sombreador separa lente y marco
   { zone: 8, soft: 0.02, fine: true, bones: [2], s: shape([box([0, 1.27, -0.178], [0.122, 0.185, 0.064], 0.05), box([0, 1.2, -0.238], [0.09, 0.095, 0.032], 0.028), box([0, 1.435, -0.178], [0.112, 0.036, 0.07], 0.034), ...both((s, m) => [box(m([0.127, 1.2, -0.17]), [0.022, 0.08, 0.04], 0.02)])], 0.012) },
   { zone: 10, soft: 0.02, bones: [2, 3], s: shape([ell([0, 1.468, -0.098], [0.128, 0.072, 0.074]), ell([0, 1.425, -0.092], [0.105, 0.075, 0.06])], 0.03, { cut: [ell([0, 1.535, -0.075], [0.092, 0.06, 0.062])], cutK: 0.02, warp: (x, y, z) => 0.004 * rdg(Math.atan2(x, z + 0.05) * 7 + y * 30) }) },
 ];
@@ -111,9 +106,9 @@ const COSTUMES = {
     { zone: 19, fine: 0.8, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.013, 0.137]), [0.036, 0.012, 0.047], 0.008), box(m([0.15, 0.013, -0.077]), [0.036, 0.012, 0.042], 0.008)]), 0.006) },
   ],
   gorro: () => [
-    { zone: 11, fine: true, bones: [3], s: shape([ell([0, 1.715, -0.012], [0.117, 0.108, 0.135])], 0.02, { clip: (x, y, z) => 1.672 + z * 0.12 - y, warp: (x, y, z) => 0.0035 * rdg(Math.atan2(x, z + 0.012) * 17) }) },
-    { zone: 12, fine: true, bones: [3], s: shape([band([0, 1.715, -0.012], [0.124, 0.114, 0.142], 1.714, 0.021)], 0.01), mesh: ring([0, 1.715, -0.012], ell([0, 1.715, -0.012], [0.119, 0.112, 0.137]), 1.714, 0.0215, { n: 126, t: 0.0075, rib: 0.003, ribs: 42 }) },
-    { zone: 12, fine: true, bones: [3], s: shape([ell([0, 1.858, -0.022], [0.047, 0.045, 0.047])], 0.01, { warp: (x, y, z) => 0.009 * Math.sin(x * 210) * Math.sin(y * 190 + 1) * Math.sin(z * 205) }) },
+    { zone: 11, bones: [3], s: shape([ell([0, 1.69, 0.003], [0.092, 0.11, 0.118])], 0.02, { clip: (x, y, z) => 1.665 + z * 0.25 - y }), mesh: gorro },
+    { zone: 12, bones: [3], s: shape([band([0, 1.69, 0.003], [0.097, 0.112, 0.122], 1.70, 0.02)], 0.01), mesh: vuelta },
+    { zone: 12, fine: true, bones: [3], s: shape([ell([0, 1.822, -0.004], [0.040, 0.038, 0.040])], 0.01, { warp: (x, y, z) => 0.008 * Math.sin(x * 230) * Math.sin(y * 210 + 1) * Math.sin(z * 225) }) },
   ],
   coleta: () => [{ zone: 13, fine: true, soft: 0.05, bones: [3, 2], s: shape([ell([0, 1.605, -0.105], [0.07, 0.05, 0.05]), cone([0, 1.6, -0.125], [0.012, 1.5, -0.205], 0.036, 0.04), cone([0.012, 1.5, -0.205], [-0.006, 1.3, -0.262], 0.04, 0.012)], 0.03, { warp: (x, y, z) => 0.004 * Math.sin(Math.atan2(x, z + 0.19) * 9 + y * 24) }) }],
   melena: () => [{ zone: 13, fine: true, soft: 0.06, bones: [3, 2], s: shape([ell([0, 1.6, -0.075], [0.112, 0.075, 0.075]), ...both((s, m) => [cone(m([0.085, 1.61, -0.03]), m([0.105, 1.42, -0.06]), 0.036, 0.02), cone(m([0.05, 1.58, -0.12]), m([0.055, 1.36, -0.165]), 0.045, 0.018)])], 0.035, { warp: (x, y, z) => 0.005 * Math.sin(x * 95 + y * 22 + z * 60) }) }],

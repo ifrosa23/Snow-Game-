@@ -155,7 +155,6 @@ export class Skins {
         ${membrane ? 'float side = gl_FrontFacing ? 1.0 : -1.0;' : 'const float side = 1.0;'}
         int pt = int(pr.r * 255.0 + 0.5), num = int(pf.r * 255.0 + 0.5), fl = int(pf.g * 255.0 + 0.5);
         float rough = 0.95, spec = 0.035, sheen = 1.0, ax = abs(b.x), sd = b.x < 0.0 ? -1.0 : 1.0, an = atan(b.x, b.z);
-        float gl = z == 6 ? pow(ax / 0.0775, 2.5) + pow(abs(b.y - 1.667 + (b.y < 1.667 ? 0.013 * exp(-ax * ax * 2600.0) : 0.0)) / 0.0375, 2.5) + step(b.z, 0.07) * 9.0 : 9.0; // contorno de la lente, con el hueco de la nariz
         vec3 lente = vec3(0.0); float le = 0.0;
         bool cloth = z <= 1 || z == 3 || z == 8 || z == 9 || z == 10;
         if (cloth) {
@@ -241,34 +240,42 @@ export class Skins {
           float st = abs(t - 0.069) - 0.010; A = mix(A, vec3(0.020), 1.0 - edge(0.0, st)); seam(st, gd * sign(t - 0.069), 0.003, 1.0); A = mix(A, ac * 0.85, (1.0 - edge(0.0, abs(t - 0.069) - 0.0055)) * bar(0.055, 0.085, b.z));
           float k = clamp((t - 0.125) / 0.02, 0.0, 1.0); if (k > 0.0) { float q = (b.x * sd * 0.69 + b.y * 0.72) * 52.0, f = fract(q) - 0.5; seam((0.5 - abs(f)) / 52.0, vec3(0.69 * sd, 0.72, 0.0) * -sign(f), 0.0028, k * 0.8); }
         }
-        else if (z == 4) {
-          rough = 0.38; spec = 0.32; sheen = 0.0; vec3 hc = A, c2 = lin(pal(0).rgb); if (distance(c2, A) < 0.16) c2 = ac;
-          // Dibujo: nervio, dos filetes o cuadros según el estampado; la calota inferior va en oscuro
-          if (pt == 1) { A = mix(A, ac, 1.0 - edge(0.030, ax)); A = mix(A, c2, bar(0.044, 0.056, ax)); }
-          else if (pt == 0) { float q = ax - 0.052 - 0.10 * max(0.0, -b.z) + 0.16 * max(0.0, b.z); A = mix(A, c2, bar(0.0, 0.017, q)); A = mix(A, c2, bar(0.024, 0.028, q)); }
-          else if (pt == 9 || pt == 4) A = mix(A, c2, 1.0 - edge(0.030, ax));
-          else if (pt == 5) { vec2 q = vec2(an * 2.55, (b.y - 1.70) * 25.0), f = abs(fract(q * 0.5) - 0.5) * 2.0, k = clamp((f - 0.5) / max(px * 25.0, 0.02) + 0.5, 0.0, 1.0); A = mix(A, c2, (k.x + k.y - 2.0 * k.x * k.y) * bar(1.70, 1.74, b.y)); }
-          float ln = b.y - 1.650 + b.z * 0.10; A = mix(hc * 0.12 + 0.012, A, edge(0.0, ln)); rough = mix(0.8, rough, edge(0.0, ln)); spec *= mix(0.3, 1.0, edge(0.0, ln)); seam(ln, vec3(0, 1, 0), 0.0028, 1.0); seam(ax - 0.0335, vec3(sd, 0, 0), 0.003, step(1.73, b.y));
-          float ve = smoothstep(0.62, 0.30, vO.x) * step(1.74, b.y); A *= 1.0 - 0.9 * ve; spec *= 1.0 - ve; // rejillas
-          float ed = length((b - vec3(0.0, 1.6, 0.1)) / vec3(0.094, 0.125, 0.086)); A = mix(A, vec3(0.02), (1.0 - edge(0.0, (ed - 1.07) * 0.09)) * step(b.z, 0.2)); // goma del borde
+        else if (z == 15) { // correa del casco: cincha trenzada y hebilla de plástico
+          rough = 0.85; spec = 0.05; sheen = 0.5; float hb = step(0.0050, dot(g0, g0) - 1.0 + step(0.012, abs(b.x - 0.0565)) * 0.0); A = vec3(0.022, 0.023, 0.026) * (0.8 + 0.4 * sin((b.y + b.z) * 2400.0) * (1.0 - smoothstep(0.0004, 0.0012, px)));
         }
-        else if (z == 5) { rough = 0.6; spec = 0.12; sheen = 0.0; if (b.z < 0.055 && ax > 0.018) { float s = abs(b.y - 1.676); A = mix(A, ac, (1.0 - edge(0.0055, s))); G += vec3(0, 1, 0) * (b.y - 1.676) * 18.0; } }
+        else if (z == 4) {
+          rough = 0.42; spec = 0.26; sheen = 0.0; vec3 hc = A, c2 = lin(pal(0).rgb); if (distance(c2, A) < 0.16) c2 = ac; float azc = abs(atan(b.x, b.z - 0.003));
+          // Dibujo discreto: nervio, filete doble o cuadros según el estampado
+          if (pt == 1) { A = mix(A, ac, 1.0 - edge(0.026, ax)); A = mix(A, c2, bar(0.034, 0.042, ax)); }
+          else if (pt == 0) { float q = ax - 0.040 - 0.16 * max(0.0, b.z) + 0.05 * max(0.0, -b.z); A = mix(A, c2, bar(0.0, 0.0045, q) * step(1.70, b.y)); }
+          else if (pt == 9 || pt == 4) A = mix(A, A * 0.55, 1.0 - edge(0.0215, ax));
+          else if (pt == 5) { vec2 q = vec2(an * 2.55, (b.y - 1.70) * 25.0), f = abs(fract(q * 0.5) - 0.5) * 2.0, k = clamp((f - 0.5) / max(px * 25.0, 0.02) + 0.5, 0.0, 1.0); A = mix(A, c2, (k.x + k.y - 2.0 * k.x * k.y) * bar(1.715, 1.75, b.y)); }
+          // Calota dura arriba; abajo, orejeras y nuca de tela acolchada
+          float ln = b.y - (1.655 + 0.020 * smoothstep(1.05, 1.75, azc) - 0.030 * smoothstep(2.0, 3.0, azc)), du = edge(0.0, ln), so = (1.0 - du) * smoothstep(0.85, 1.05, azc); seam(ln, vec3(0, 1, 0), 0.0024, smoothstep(0.85, 1.0, azc));
+          A = mix(A, vec3(0.026, 0.028, 0.032) + hc * 0.05, so); rough = mix(rough, 0.95, so); spec *= 1.0 - 0.9 * so; sheen = so * 0.8;
+          if (so > 0.5) { float w = texture(uClothT, vec2(an * 0.12, b.y) * 14.0).a - 0.5; A *= 1.0 + 0.5 * w * (1.0 - smoothstep(1.2, 3.0, dc)); seam(length(vec2((b.z - 0.012) * 0.9, b.y - 1.640)) - 0.026, vec3(0, b.y - 1.640, b.z - 0.012) * 38.0, 0.0022, step(0.6, abs(g0.x))); }
+          // Rejillas: ranuras alargadas de delante a atrás, con su canto y el hueco oscuro
+          { float ve = 9.0; vec3 dv = vec3(0.0); for (int k = 0; k < 5; k++) { vec4 r = k == 0 ? vec4(0.030, 0.052, 0.0052, 0.017) : k == 1 ? vec4(0.031, -0.012, 0.0055, 0.022) : k == 2 ? vec4(0.030, -0.074, 0.0050, 0.017) : k == 3 ? vec4(0.066, 0.022, 0.0048, 0.018) : vec4(0.065, -0.040, 0.0048, 0.019); vec2 q = vec2(ax - r.x - 0.0008 * b.z / 0.1, b.z - r.y), a = vec2(q.x, q.y - clamp(q.y, -r.w, r.w)); float d = length(a) - r.z; if (d < ve) { ve = d; dv = vec3(sd * a.x, 0.0, a.y) / max(length(a), 1e-4); } }
+            float up = step(1.74, b.y), hu = (1.0 - edge(0.0, ve)) * up; A = mix(A, vec3(0.012), hu); spec *= 1.0 - hu; AO *= 1.0 - 0.6 * hu; float e = exp(-ve * ve / 4e-6) * up * step(0.0, ve); G -= dv * e * 0.7; }
+          float bo = b.y - 1.7145; if (azc < 0.8 && g0.y < 0.35) { float q = 1.0 - edge(0.0, bo); A = mix(A, vec3(0.018), q); spec *= 1.0 - 0.6 * q; } // ribete de goma sobre las gafas
+        }
+        else if (z == 5) { // gafas: cinta elástica con su dibujo, marco mate y espuma
+          sheen = 0.0; if (b.z < 0.082 && abs(b.y - 1.672) < 0.03 && g0.y < 0.9 && length(vec2(b.x, b.z - 0.003)) > 0.09) { rough = 0.9; spec = 0.04; sheen = 0.6; float s = b.y - 1.6705 - 0.010 * smoothstep(1.2, 2.6, abs(atan(b.x, b.z - 0.003))), ba = abs(s); vec3 bc = A; A = mix(A, ac, (1.0 - edge(0.0042, ba)) * step(0.02, ax)); A = mix(A, bc * 0.6, bar(0.0125, 0.0150, ba)); A *= 0.86 + 0.28 * smoothstep(-0.6, 0.6, sin(b.y * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); if (b.z < -0.12 && ax < 0.017) { A = vec3(0.02); rough = 0.4; spec = 0.3; } }
+          else { float es = smoothstep(0.0125, 0.016, 0.1365 - (0.093 - sqrt(max(0.0, 0.0086 - b.x * b.x))) - b.z); rough = mix(0.45, 1.0, es); spec = mix(0.18, 0.02, es); A = mix(A, vec3(0.020, 0.021, 0.024), es); AO *= mix(1.0, 0.6, es); }
+        }
         else if (z == 6) {
-          // Gafas: lente espejada dentro del marco
-          vec3 n = normalize(vN), V = normalize(uCam - vW), R = reflect(-V, n);
-          vec3 sk = skyBase(normalize(vec3(R.x, abs(R.y) * 0.8 + 0.04, R.z)));
-          sk = mix(sk, vec3(0.5, 0.52, 0.56) * dot(uHor, vec3(0.33)) * 1.3, smoothstep(0.05, -0.1, R.y + 0.05 * sin(R.x * 9.0)));
-          float f = 0.35 + 0.65 * pow(1.0 - max(dot(n, V), 0.0), 2.0);
-          vec3 c = sk * mix(A * 2.4, vec3(1.0), 0.15 + 0.5 * f) * (0.55 + f * 0.6) * (0.55 + 0.45 * AO) + uSunCol * pow(max(dot(R, uSunDir), 0.0), 300.0) * 9.0;
-          lente = c; le = clamp((1.0 - gl) / max(fwidth(gl), 0.02) + 0.5, 0.0, 1.0);
-          rough = 0.6; spec = 0.14; sheen = 0.0; A = lin(pal(5).rgb); AO *= 1.0 - 0.45 * smoothstep(1.35, 1.0, gl); G += vec3(b.x * 9.0, (b.y - 1.665) * 14.0, 0.0) * smoothstep(1.3, 1.05, gl) * 0.5;
+          // Pantalla espejada: refleja cielo, horizonte nevado y sol, con un velo del color de la lente
+          vec3 n = normalize(vN), V = normalize(uCam - vW), R = reflect(-V, n); float nv = max(dot(n, V), 0.0), f = 0.42 + 0.58 * pow(1.0 - nv, 3.0);
+          float hz = R.y + 0.030 * sin(atan(R.x, R.z) * 5.0 + 1.0) + 0.018 * sin(atan(R.x, R.z) * 13.0) - 0.05; vec3 sk = skyBase(normalize(vec3(R.x, max(R.y, 0.02), R.z))), nie = (uBounce * 1.05 + uSunCol * 0.10 * max(uSunDir.y, 0.0)) * (0.55 + 0.45 * smoothstep(-0.7, 0.0, R.y)); sk = mix(nie, sk, smoothstep(-0.012, 0.012, hz));
+          vec3 tin = A / max(max(A.r, max(A.g, A.b)), 0.05); tin = mix(tin, tin.brg, 0.35 * smoothstep(1.64, 1.70, b.y)); // el espejo vira de color de abajo arriba
+          lente = sk * mix(tin * 0.80, vec3(0.9), 0.30 * f) * f * (0.6 + 0.4 * AO) + A * 0.05 * uBounce + uSunCol * pow(max(dot(R, uSunDir), 0.0), 900.0) * 14.0 + uSunCol * pow(max(dot(R, uSunDir), 0.0), 60.0) * 0.12 * tin;
+          le = 1.0; rough = 0.2; spec = 0.0; sheen = 0.0;
         } else if (z == 8) {
           rough = 0.85; spec = 0.05; seam(b.y - 1.385, vec3(0, 1, 0), 0.004, 1.0);
           if (b.z < -0.2) { vec2 q = vec2(ax - 0.075, b.y - 1.2); float s = (1.0 - edge(0.009, abs(q.x))) * step(b.y, 1.42); A = mix(A, A * 0.45 + 0.006, s); seam(abs(q.x) - 0.009, vec3(sd * sign(q.x), 0, 0), 0.003, step(b.y, 1.42)); // correas verticales
             float bk = max(abs(q.x) - 0.015, abs(b.y - 1.36) - 0.011); A = mix(A, vec3(0.03), 1.0 - edge(0.0, bk)); spec = mix(spec, 0.4, 1.0 - edge(0.0, bk)); // hebillas
             float zp = (b.y - 1.268) + 0.02 * ax; seam(zp, vec3(0, 1, 0), 0.004, 1.0 - edge(0.085, ax)); A = mix(A, ac, (1.0 - edge(0.0, max(ax - 0.03, abs(b.y - 1.235) - 0.008))) * 0.9); }
-        } else if (z == 7) { rough = 0.6; spec = 0.10; sheen = 0.4; A *= vec3(1.0, 0.93, 0.9); }
-        else if (z >= 11) {
+        } else if (z >= 11) {
           rough = 0.8; spec = 0.06; if (z == 11 && pt == 3) A = mix(A, lin(pal(12).rgb), smoothstep(0.10, 0.13, vor(vec2(an * 1.7, b.y * 9.0)).x));
           float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w;
         }
