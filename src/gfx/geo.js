@@ -1,8 +1,23 @@
 // Constructor de mallas low-poly con color por vértice: cajas, cilindros, tejados, tubos, revoluciones.
 import { THREE, mat, LIT } from './shared.js';
+import { rng } from '../core/util.js';
 
 const v = new THREE.Vector3(), nm = new THREE.Matrix3(), e = new THREE.Euler();
 export const rgb = (hex) => { const c = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; return c.map((q) => Math.pow(q / 255, 2.2)); };
+
+/** Bloque irregular: esfera recortada por planos, con aristas gastadas y relieve menudo. Vale para piedras y para terrones de nieve. */
+export function rockGeometry(seed, detail = 5, { cuts = 10, hard = 0.94, flat = 0.8, bump = 1 } = {}) {
+  // Vértices compartidos: así las normales salen suaves y solo los planos marcan arista.
+  const src = new THREE.IcosahedronGeometry(1, detail).attributes.position, seen = new Map(), P = [], I = [];
+  for (let i = 0; i < src.count; i++) { const a = [src.getX(i), src.getY(i), src.getZ(i)], k = a.map((c) => Math.round(c * 5000)).join(); let j = seen.get(k); if (j === undefined) { seen.set(k, (j = P.length / 3)); P.push(...a); } I.push(j); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+  const p = g.attributes.position, r = rng(seed), q = new THREE.Vector3(), w = new THREE.Vector3(), pl = Array.from({ length: cuts }, () => [new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.3, r() - 0.5).normalize(), 0.52 + r() * 0.3]), o = r() * 50;
+  for (let i = 0; i < p.count; i++) {
+    q.fromBufferAttribute(p, i); w.copy(q); for (const [n, d] of pl) { const t = q.dot(n); if (t > d) q.addScaledVector(n, (d - t) * hard); }
+    const k = 1 + bump * (0.045 * Math.sin(w.x * 7 + o) * Math.sin(w.y * 8 + o * 1.7) * Math.sin(w.z * 7.5 + o * 0.6) + 0.022 * Math.sin(w.x * 17 + w.y * 13 + o) * Math.sin(w.z * 19 - w.y * 9)); q.multiplyScalar(k); p.setXYZ(i, q.x, q.y * flat, q.z);
+  }
+  g.computeVertexNormals(); return g;
+}
 
 export class GeoB {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.q = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; this.k = 0; this.any = false; }

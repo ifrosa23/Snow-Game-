@@ -11,7 +11,7 @@ function fail(t) { $('carga-txt').textContent = t; $('carga-txt').classList.add(
 async function start(data = {}) {
   const c = document.createElement('canvas'); let gl = null; try { gl = c.getContext('webgl2'); } catch { /* sin WebGL */ }
   if (!gl) { fail('Tu navegador no puede dibujar en 3D (falta WebGL 2). Prueba con uno actualizado.'); return; }
-  try { await Promise.all([document.fonts.load('italic 800 40px "Barlow Condensed"'), document.fonts.load('italic 900 40px "Barlow Condensed"'), document.fonts.load('600 16px Barlow')]); } catch { /* seguimos con la letra del sistema */ }
+  try { await Promise.all([document.fonts.load('italic 800 40px "Barlow Condensed"'), document.fonts.load('italic 900 40px "Barlow Condensed"'), document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('600 16px Barlow')]); } catch { /* seguimos con la letra del sistema */ }
   const ui = new UI($('ui')), audio = new Sound(), G = new Game($('lienzo'), ui, audio); window.ALUD = G; G.test = test; ui.attach(G);
   await G.load(step); G.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.lost = true; carga.classList.remove('fin'); fail('El navegador ha soltado la tarjeta gráfica. Recarga la página para seguir.'); });
   carga.classList.add('fin'); setTimeout(() => (carga.hidden = true), 900);

@@ -1,6 +1,6 @@
 // Todo lo construido: pueblo de Valdenieve, remontes, snowpark, raíles, rocas, globos, farolas y balizas de pista.
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
-import { GeoB, propMaterial, rgb, ACABADO as K } from '../gfx/geo.js';
+import { GeoB, propMaterial, rgb, rockGeometry, ACABADO as K } from '../gfx/geo.js';
 import { castShadow, SHADOW_LAYER, depthMaterial } from '../gfx/shadows.js';
 import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
@@ -17,17 +17,32 @@ const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan 
 
 const instDepth = () => mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
 
-/** Bloque de piedra: esfera recortada por planos, con aristas gastadas y relieve menudo. */
-function rockGeometry(seed, detail = 5) {
-  // Vértices compartidos: así las normales salen suaves y solo los planos marcan arista.
-  const src = new THREE.IcosahedronGeometry(1, detail).attributes.position, seen = new Map(), P = [], I = []; for (let i = 0; i < src.count; i++) { const a = [src.getX(i), src.getY(i), src.getZ(i)], k = a.map((c) => Math.round(c * 5000)).join(); let j = seen.get(k); if (j === undefined) { seen.set(k, (j = P.length / 3)); P.push(...a); } I.push(j); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const p = g.attributes.position, r = rng(seed), v = new THREE.Vector3(), w = new THREE.Vector3();
-  const pl = Array.from({ length: 10 }, () => [new THREE.Vector3(r() - 0.5, r() * 0.8 - 0.3, r() - 0.5).normalize(), 0.52 + r() * 0.3]), o = r() * 50;
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i); w.copy(v); for (const [n, d] of pl) { const t = v.dot(n); if (t > d) v.addScaledVector(n, (d - t) * 0.94); }
-    const k = 1 + 0.045 * Math.sin(w.x * 7 + o) * Math.sin(w.y * 8 + o * 1.7) * Math.sin(w.z * 7.5 + o * 0.6) + 0.022 * Math.sin(w.x * 17 + w.y * 13 + o) * Math.sin(w.z * 19 - w.y * 9); v.multiplyScalar(k); p.setXYZ(i, v.x, v.y * 0.8, v.z);
-  }
-  g.computeVertexNormals(); return g;
+/** Discos de baliza: el color de la pista, su nombre y un número que baja hasta el 1 según te acercas al final. */
+function discos() {
+  const N = 13, C = 104, R = 0.3, S = 22, p = [], n = [], u = [], c = [], ix = [], cells = new Map(), corto = { directa: 'DIRECTA', ibice: 'ÍBICE', bosque: 'UROGALLO', tobogan: 'TOBOGÁN', loma: 'LOMA', umbria: 'UMBRÍA' }, v = new THREE.Vector3();
+  return {
+    put(b, col, piste, num, h) {
+      const key = piste.id + num; if (!cells.has(key)) cells.set(key, [cells.size, corto[piste.id] || '', num]); const id = cells.get(key)[0], cx = id % N, cy = (id / N) | 0, z = -0.075, y = 1.85, back = 0.03;
+      b.push(0, y, 0, 0, 0, (h - 0.5) * 0.10); // ninguna queda clavada del todo recta
+      const o = p.length / 3, put = (x, yy, U, V) => { v.set(x, yy, z).applyMatrix4(b.M); p.push(v.x, v.y, v.z); v.set(0, 0, -1).transformDirection(b.M); n.push(v.x, v.y, v.z); u.push((cx + U) / N, (cy + V) / N); c.push(...col); };
+      put(0, 0, 0.5, 0.5); for (let k = 0; k <= S; k++) { const a = (k / S) * TAU, x = Math.cos(a), yy = Math.sin(a); put(x * R, yy * R, 0.5 - x * 0.48, 0.5 - yy * 0.48); } for (let k = 0; k < S; k++) ix.push(o, o + 2 + k, o + 1 + k);
+      const g = COL.steelD, k0 = b.p.length / 3; for (let k = 0; k <= S; k++) { const a = (k / S) * TAU, x = Math.cos(a), yy = Math.sin(a); b.vert(x * R, yy * R, z, x, yy, 0, col); b.vert(x * R, yy * R, z + back, x, yy, 0, col); b.vert(x * R, yy * R, z + back, 0, 0, 1, g); } const m = b.vert(0, 0, z + back, 0, 0, 1, g);
+      for (let k = 0; k < S; k++) { const a = k0 + k * 3; b.i.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, m, a + 2, a + 5); }
+      const w = 0.45 + 0.5 * h, P = Array.from({ length: 7 }, (_, k) => { const a = Math.PI / 2 + (k / 6 - 0.5) * 2 * w; return [Math.cos(a) * (R + 0.012), Math.sin(a) * (R + 0.012), z + back / 2]; }); b.tube(P, (t) => 0.006 + 0.034 * Math.sin(Math.PI * t) * (0.7 + 0.6 * h), 6, COL.snow); // la nieve que se queda arriba
+      b.pop();
+    },
+    mesh(props) {
+      const W = N * C, cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, W, W); g.fillStyle = g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = C * 0.05;
+      for (const [id, txt, num] of cells.values()) { const x = ((id % N) + 0.5) * C, y = (((id / N) | 0) + 0.5) * C; g.beginPath(); g.arc(x, y, C * 0.435, 0, TAU); g.stroke(); g.font = `700 ${(C * 0.165) | 0}px "Barlow Condensed", sans-serif`; g.fillText(txt, x, y - C * 0.225, C * 0.62); g.font = `italic 800 ${(C * 0.54) | 0}px "Barlow Condensed", sans-serif`; g.fillText(num, x - C * 0.01, y + C * 0.12); }
+      const d = g.getImageData(0, 0, W, W).data, r = new Uint8Array(W * W); for (let k = 0; k < r.length; k++) r[k] = d[k * 4]; const t = new THREE.DataTexture(r, W, W, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.unpackAlignment = 1; t.needsUpdate = true;
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); q.setAttribute('aC', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(ix);
+      // Color de esmalte, más el rebote de la nieve soleada de delante.
+      props._add(q, mat({
+        uniforms: { uTex: { value: t } }, vs: 'in vec3 aC; out vec2 vUv; out vec3 vW, vN, vC; void main(){ vUv = uv; vC = aC; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
+        fs: LIT + 'uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN, vC; void main(){ vec3 a = mix(vC, vec3(0.86, 0.88, 0.90), texture(uTex, vUv).r); vec3 c = lit(a, normalize(vN), vW, 1.8, 1.0, 0.45, 0.25, 0.15) + a * (uSunCol * mountainSun(vW.xz, 1.8) * 0.15 + uNight * 0.05); outColor = finish(applyFog(c, vW), 1.0); }',
+      }), false);
+    },
+  };
 }
 
 export class Props {
@@ -258,7 +273,7 @@ export class Props {
 
   _markers() {
     // Balizas de pista (discos de color cada 60 m a ambos lados) y luces nocturnas en dos pistas.
-    const { hf } = this, dif = { verde: COL.green, azul: COL.blue, roja: COL.red, negra: COL.black }, b = new GeoB(), lb = new GeoB();
+    const { hf } = this, dif = { verde: COL.green, azul: COL.blue, roja: COL.red, negra: COL.black }, b = new GeoB(), lb = new GeoB(), D = discos();
     for (const p of hf.world.pistes) {
       const t = new Track(p.pts);
       let i = 0;
@@ -267,7 +282,7 @@ export class Props {
         for (const sd of [-1, 1]) {
           const x = q.x + q.dz * sd * (p.w / 2 + 1.5), z = q.z - q.dx * sd * (p.w / 2 + 1.5), y = hf.at(x, z);
           b.push(x, y, z, a);
-          b.cyl(0.035, 0.03, 2.1, 5, 0, -0.2, 0, sd > 0 ? COL.orange : COL.black); b.cyl(0.24, 0.24, 0.05, 12, 0, 1.75, 0.02, dif[p.dif], { rx: Math.PI / 2 });
+          b.cyl(0.035, 0.03, 2.3, 6, 0, -0.2, 0, sd > 0 ? COL.orange : COL.black); D.put(b, dif[p.dif], p, Math.floor((t.length - 30 - s) / 58) + 1, hash2(i, sd + p.w));
           b.pop();
         }
         if ((p.id === 'directa' || p.id === 'tobogan') && i % 1 === 0) {
@@ -285,6 +300,7 @@ export class Props {
       this.lamps.push([x - dz * sd * 26, z + dx * sd * 26, 0.7, 34]); this.trees.add(x, y, z, 0.18, 12);
     }
     this._add(b.build(), this.solid, false); this._add(lb.build(), this.shiny);
+    if (DOM) D.mesh(this);
   }
 
   _bakeLamps() {
