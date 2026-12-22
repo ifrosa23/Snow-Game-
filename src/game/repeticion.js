@@ -2,6 +2,7 @@
 import { THREE } from '../gfx/shared.js';
 import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
 import { SPORTS } from './sports.js';
+import { HIDE } from '../world/course.js';
 
 const PASO = 0.05, LIBRE = 90, PRUEBA = 260, LEJOS = 230 * 230;
 const MODOS = ['ground', 'air', 'grind', 'fly', 'foot', 'crash'], DEP = Object.keys(SPORTS);
@@ -33,10 +34,13 @@ function curva(A, o, B, u, k, T, out) {
   for (let i = 0; i < 3; i++) if (Math.abs((B[u + i] - A[o + i]) / T - (A[o + 3 + i] + B[u + 3 + i]) / 2) > 5) bad = true;
   const f = (i) => (bad ? A[o + i] + (B[u + i] - A[o + i]) * k : m * A[o + i] + g * A[o + 3 + i] + (1 - m) * B[u + i] + h * B[u + 3 + i]); return out.set(f(0), f(1), f(2));
 }
+/** Copia de todo lo que cambia en un objeto (números, vectores y lo que cuelga de él); `pega` lo devuelve tal cual estaba. */
+const copia = (o, n = 2) => Object.keys(o).map((k) => { const v = o[k]; return [k, v, !v || typeof v !== 'object' ? null : v.isVector3 || v.isQuaternion ? v.clone() : n && (Array.isArray(v) || v.constructor === Object) ? copia(v, n - 1) : null]; });
+const pega = (o, L) => { for (const [k, v, c] of L) { o[k] = v; if (c) Array.isArray(c) ? pega(v, c) : v.copy(c); } };
 const trapo = (r) => { const x = r.rag.x, A = new Float32Array(45); for (let i = 0; i < 15; i++) x[i].toArray(A, i * 3); return A; };
 
 export class Repeticion {
-  constructor(G) { this.G = G; this.t = 0; this.acc = 0; this.F = []; this.M = []; this.on = false; this.plano = 'cine'; this.vel = 1; this.dof = 0; this.shot = null; this.look = V(); this.pos = V(); }
+  constructor(G) { this.G = G; this.t = 0; this.acc = 0; this.F = []; this.M = []; this.on = false; this.quieto = 0; this.plano = 'cine'; this.vel = 1; this.dof = 0; this.shot = null; this.look = V(); this.pos = V(); }
 
   // ---------------------------------------------------------------- Grabación
   clear() { this.F.length = this.M.length = 0; this.acc = PASO; this.corte = false; }
@@ -46,29 +50,33 @@ export class Repeticion {
   back(t) { while (this.F.length && this.F[this.F.length - 1].t > t) this.F.pop(); while (this.M.length && this.M[this.M.length - 1].t > t) this.M.pop(); this.t = t; this.cut(); }
   note(k, o) { if (!this.on) this.M.push({ t: this.t, k, o }); }
   rec(dt) {
+    const G = this.G, P = G.player.r; this.quieto = P.speed < 0.5 && P.mode !== 'crash' ? this.quieto + dt : 0; if (this.quieto > 2.5 || G.run?.endT > 6) { this.cut(); return; } // los ratos parados y lo que sigue a la meta no se graban
     this.t += dt; this.acc += dt; if (this.acc < PASO) return; this.acc = Math.min(this.acc - PASO, PASO * 0.5);
-    const G = this.G, P = G.player.r, who = [null]; for (const x of G.bots) if (!x.static && x.r.p.distanceToSquared(P.p) < LEJOS) who.push(x);
+    const who = [null]; for (const x of G.bots) if (!x.static && x.r.p.distanceToSquared(P.p) < LEJOS) who.push(x);
     const A = new Float32Array(who.length * N); let rag = null; who.forEach((x, i) => { const r = x ? x.r : P; guarda(r, A, i * N); if (r.mode === 'crash' && r.rag) (rag ||= []).push([i, trapo(r)]); });
     const L = G.run?.av, F = this.F, U0 = F[F.length - 1]?.A; if (U0 && Math.hypot(A[0] - U0[0], A[1] - U0[1], A[2] - U0[2]) > (Math.hypot(A[3], A[4], A[5]) + Math.hypot(U0[3], U0[4], U0[5])) * PASO + 3) this.corte = true; F.push({ t: this.t, A, who, rag, gr: P.mode === 'grind' ? P.gr : null, av: L ? [L.s, L.v, L.t, L.roll, L.F, L.rise, L.gap, L.on ? 1 : 0, G.run.s, G.run.d] : null, h: G.light.hour, tr: G.trails.t, cut: this.corte }); this.corte = false;
-    const lim = this.t - (G.run ? PRUEBA : LIBRE); let n = 0; while (n < F.length - 2 && F[n].t < lim) n++; if (n) F.splice(0, n);
+    const lim = this.t - (G.run ? PRUEBA : LIBRE); let n = 0; while (n < F.length - 2 && F[n].t < lim) n++; if (n) { F.splice(0, n); if (!G.run) { const M = this.M; for (n = 0; n < M.length && M[n].t < F[0].t; ) n++; if (n) M.splice(0, n); } }
   }
   get ready() { return this.F.length > 40; }
 
   // ---------------------------------------------------------------- Abrir y cerrar
   open() {
     const G = this.G, F = this.F; if (!this.ready) return false;
-    const who = [null, ...G.bots], A = new Float32Array(who.length * N); who.forEach((x, i) => guarda(x ? x.r : G.player.r, A, i * N));
-    this.vivo = { who, A, rag: who.map((x) => (x ? x.r : G.player.r).rag), gr: G.player.r.gr, hide: who.map((x) => (x ? x.slot : G.player.slot).hide), loose: who.map((x) => (x ? x.slot : G.player.slot).loose), orbit: G.cam.orbit, modo: G.cam.mode, tr: G.trails.t, hora: G.light.hour, rate: G.light.rate, men: G.run?.men?.list.map((o) => o.on), av: G.run?.av ? { ...G.run.av } : null };
+    const L = G.run?.av, M = G.run?.men;
+    this.vivo = { who: [G.player, ...G.bots].map((x) => [x, copia(x.r), copia(x.slot.av), x.slot.hide, x.slot.loose, x.slot.dy]), cam: copia(G.cam), st: G.fx.st, tr: G.trails.t, hora: G.light.hour, rate: G.light.rate, frost: G.frost, men: M && copia(M, 4), av: L && [copia(L), copia(L.nube, 0)], pt: [G.parts, G.est, L?.pt].map((p) => p && [p, p.a.slice(), p.i, p.t]) };
+    G.fx.st = new WeakMap();
     this.T0 = F[0].t; this.T1 = F[F.length - 1].t; this.on = true; this.play = true; this.vel = 1; this.slow = 1; this.fin = false; G.cam.orbit = null; if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.trails.hold = true; G.light.rate = 0; G.frost = 0;
     // Saltos y vuelos largos: el realizador los conoce de antemano y coloca la cámara antes de que pasen.
     this.aires = []; let s = null; const m = (f) => MODOS[f.A[N3 + 1]]; for (const f of F) { const up = m(f) === 'air' || m(f) === 'grind'; if (up && !s) s = f.t; if (!up && s) { if (f.t - s > 0.55 && m(f) !== 'fly') this.aires.push({ a: s, b: f.t, T: f.t - s }); s = null; } }
     this.seek(this.T0 + 0.01); return true;
   }
   close() {
-    const G = this.G, L = this.vivo; if (!this.on) return; this.on = false; const here = new Set(G.bots);
-    L.who.forEach((x, i) => { if (x && !here.has(x)) return; const r = x ? x.r : G.player.r, s = x ? x.slot : G.player.slot; pon(r, L.A, i * N, L.A, i * N, 0, 1); r.rag = L.rag[i]; s.hide = L.hide[i]; s.loose = L.loose[i]; s.av.first = true; s.dy = 0; G.fx.st.delete(s); }); G.player.r.gr = L.gr;
-    G.trails.hold = false; G.trails.t = L.tr; G.trails.dirty = 2; G.light.hour = L.hora; G.light.rate = L.rate; G.parts.clear(); G.est.clear(); if (L.men) this._menea(1e9, L.men); if (L.av) { const v = G.run.av; for (const k of ['s', 'v', 't', 'roll', 'F', 'rise', 'gap', 'on', 'vp', 'lp']) v[k] = L.av[k]; v.pt.clear(); v.nube.reset(); v.nube.update(); G.audio.rumble(0); }
-    G.cam.mode = L.modo; G.cam.orbit = L.orbit; if (L.orbit) L.orbit.t = undefined; G.cam.cut(); G.player.slot.fp = false; G.eyeCut = true; this.vivo = null; this.shot = null; this.dof = 0;
+    const G = this.G, L = this.vivo; if (!this.on) return; this.on = false;
+    for (const [x, r, av, hide, loose, dy] of L.who) { if (x !== G.player && !G.bots.includes(x)) continue; pega(x.r, r); pega(x.slot.av, av); Object.assign(x.slot, { hide, loose, dy, drawn: false }); }
+    G.fx.st = L.st; G.trails.hold = false; G.trails.t = L.tr; G.trails.dirty = 2; G.light.hour = L.hora; G.light.rate = L.rate; G.frost = L.frost; for (const p of L.pt) if (p) { const q = p[0]; q.a.set(p[1]); q.i = p[2]; q.t = p[3]; q.lo = 0; q.hi = q.max; }
+    if (L.men) { const M = G.run.men; pega(M, L.men); for (const o of M.list) M._set(o); M.m.instanceMatrix.needsUpdate = true; for (const P of M.pools) { P.it.forEach((b, i) => b || P.m.setMatrixAt(i, HIDE)); P.m.instanceMatrix.needsUpdate = true; } M.update(0); }
+    if (L.av) { const v = G.run.av; pega(v, L.av[0]); pega(v.nube, L.av[1]); v.bl.forEach((b, i) => b || v.balls.setMatrixAt(i, HIDE)); v._balls(0); v.balls.instanceMatrix.needsUpdate = true; v.nube.update(); G.audio.rumble(0); }
+    pega(G.cam, L.cam); if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.player.slot.fp = false; G.eyeCut = true; this.vivo = null; this.shot = null; this.dof = 0;
   }
 
   // ---------------------------------------------------------------- Reproducción
@@ -84,7 +92,7 @@ export class Repeticion {
     const G = this.G; this.now = clamp(t, this.T0 + 0.001, this.T1); this.fin = false; this.i = this._idx(this.now); this.mi = this.M.findIndex((x) => x.t > this.now); if (this.mi < 0) this.mi = this.M.length; this._corta(); G.parts.clear(); G.est.clear(); if (G.run?.av) { G.run.av.pt.clear(); G.run.av.nube.reset(); } if (this.vivo.men) this._menea(this.now); this._aplica(0);
   }
   /** Muñecos en pie o caídos según el momento. */
-  _menea(t, on = null) { const M = this.G.run?.men; if (!M) return; M.reset(); const down = on ? new Set(M.list.filter((o, i) => !on[i])) : new Set(this.M.filter((x) => x.k === 'muñeco' && x.t <= t).map((x) => x.o)); for (const o of down) { o.on = false; M._set(o); } M.m.instanceMatrix.needsUpdate = true; }
+  _menea(t) { const M = this.G.run.men; M.reset(); for (const x of this.M) if (x.k === 'muñeco' && x.t <= t) { x.o.on = false; M._set(x.o); } M.m.instanceMatrix.needsUpdate = true; }
   _corta() { const G = this.G; for (const s of G.riders.slots) { s.av.first = true; s.dy = 0; s.loose = null; G.fx.st.delete(s); } this.shot = null; G.trails.dirty = 2; G.eyeCut = true; G.cam.cut(); }
 
   update(dt) {
@@ -106,7 +114,7 @@ export class Repeticion {
       if (r.mode === 'crash') { const g = A.rag?.find((z) => z[0] === i)?.[1], h = Q.rag?.find((z) => z[0] === u)?.[1] || g; if (g) { const X = (s.trapo ||= { x: Array.from({ length: 15 }, V) }); for (let n = 0; n < 15; n++) { X.x[n].fromArray(g, n * 3).lerp(a.fromArray(h, n * 3), k); } r.rag = X; } else r.rag = null; } else r.rag = null;
     });
     for (const x of G.bots) if (!x.static && !seen.has(x.slot)) x.slot.hide = true;
-    G.trails.t = lerp(A.tr, B.cut ? A.tr : B.tr, k); G.light.hour = A.h + (B.h - A.h) * k; if (dt > 0) for (const s of G.riders.slots) if (!s.hide && !s.r.static) G.fx.rider(s, dt, s === G.player.slot);
+    G.trails.t = lerp(A.tr, B.cut ? A.tr : B.tr, k); { const h = B.h - A.h; G.light.hour = (A.h + (h - Math.round(h / 24) * 24) * k + 24) % 24; } if (dt > 0) for (const s of G.riders.slots) if (!s.hide && !s.r.static) G.fx.rider(s, dt, s === G.player.slot);
     if (G.run?.men) G.run.men.update(dt);
     const L = G.run?.av; if (L && A.av) { const f = (n) => A.av[n] + ((B.av || A.av)[n] - A.av[n]) * k; L.s = f(0); L.v = f(1); L.t = f(2); L.roll = f(3); L.F = f(4); L.rise = f(5); L.gap = f(6); L.on = A.av[7] > 0; if (L.on && dt > 0) L._emit(dt, f(8), false); L.nube.update(); L._balls(dt); L.pt.update(dt); const g = L.on ? clamp(1 - Math.max(0, f(8) - L.s - L.flank(f(9))) / 110) : 0; G.audio.rumble(this.play ? g : 0); }
   }

@@ -221,7 +221,7 @@ export class Snowmen {
   }
   /** El que revienta se lleva por delante a los que tiene pegados: bolos y muros caen en cadena. */
   _domino(o, v) { for (const b of this.list) if (b.on && !b.due) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz); if (d < 2.7 && dx * v.x + dz * v.z > -0.25 * d * Math.hypot(v.x, v.z)) { b.due = 0.05 + d * 0.035; b.dv = { x: v.x * 0.72 + (dx / d) * 5, z: v.z * 0.72 + (dz / d) * 5 }; } } }
-  reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; this.pools.forEach((P) => P.it.fill(null)); }
+  reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; for (const P of this.pools) { P.it.forEach((b, i) => b && P.m.setMatrixAt(i, HIDE)); P.it.fill(null); P.m.instanceMatrix.needsUpdate = true; } }
   update(dt) {
     for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
     for (const P of this.pools) {
