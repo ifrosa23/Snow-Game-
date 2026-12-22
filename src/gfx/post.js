@@ -1,5 +1,6 @@
-// Posprocesado: HDR con MSAA, resplandor, rayos de sol, desenfoque por velocidad y etalonaje.
+// Posprocesado: HDR con MSAA, desenfoque de fondo en las fotos, resplandor, rayos de sol, desenfoque por velocidad y etalonaje.
 import { THREE, U, mat } from './shared.js';
+import { clamp } from '../core/util.js';
 
 const VS = 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
@@ -32,6 +33,27 @@ export class Post {
     this.uBloom = { value: null }; this.uRays = { value: null };
     this.uTint = { value: new THREE.Vector4(1, 1, 1, 1) }; // rgb + saturación
     this.uFrost = { value: 0 };
+    // Desenfoque de lente (solo en fotos y vestuario): fuerza y distancia de enfoque. Mientras está a cero no se guarda la profundidad.
+    this.dof = 0; this.focus = 5; this.uDepth = { value: null }; this.uLen = { value: new THREE.Vector2(0.3, 3e4) }; this.uDof = { value: new THREE.Vector3() };
+    const ZV = `uniform highp sampler2D uDepth; uniform vec2 uLen; // cerca y lejos
+      float zv(vec2 uv){ return uLen.x * uLen.y / (uLen.y - textureLod(uDepth, uv, 0.0).r * (uLen.y - uLen.x)); }\n`;
+    // Desenfoque de lente en espiral: lo enfocado no se mancha con lo de detrás y los brillos se abren en discos.
+    this.lens = M(ZV + `
+      #if HQ
+        #define TOMAS 90
+      #else
+        #define TOMAS 48
+      #endif
+      uniform sampler2D uSrc; uniform vec2 uPx; uniform vec3 uDof; // distancia de enfoque, fuerza y radio máximo en píxeles
+      float coc(float z){ return min(abs(1.0 / uDof.x - 1.0 / z) * uDof.x * uDof.y, uDof.z); }
+      void main(){
+        float z = zv(vUv), c = coc(z), tot = 1.0, r = 1.0, an = hash12(gl_FragCoord.xy) * 0.8; vec3 s = min(texture(uSrc, vUv).rgb, vec3(24.0));
+        for (int i = 0; i < TOMAS; i++) {
+          if (r > uDof.z) break; an += 2.3999632; vec2 q = vUv + vec2(cos(an), sin(an)) * uPx * r; float zq = zv(q), cq = coc(zq); if (zq > z) cq = min(cq, c * 2.0);
+          float m = smoothstep(r - 0.75, r + 0.75, cq); s += mix(s / tot, min(textureLod(uSrc, q, 0.0).rgb, vec3(24.0)), m); tot += 1.0; r += uDof.z / float(TOMAS) * uDof.z / r * 0.56;
+        }
+        outColor = vec4(s / tot, 1.0);
+      }`, { uSrc: this.uSrc, uPx: this.uPx, uDepth: this.uDepth, uLen: this.uLen, uDof: this.uDof });
     this.down = M(`uniform sampler2D uSrc; uniform vec2 uPx; uniform float uFirst;
       void main(){
         vec3 a = texture(uSrc, vUv + uPx * vec2(-1., -1.)).rgb, b = texture(uSrc, vUv + uPx * vec2(1., -1.)).rgb;
@@ -107,25 +129,32 @@ export class Post {
     this.w = this.h = 0;
   }
   resize(w, h) {
-    if (w === this.w && h === this.h && this.rt && this.rt.samples === this.samples) return;
-    this.w = w; this.h = h;
+    const deep = this.dof > 0;
+    if (w === this.w && h === this.h && this.rt && this.rt.samples === this.samples && deep === this.deep) return;
+    this.w = w; this.h = h; this.deep = deep;
     if (this.rt) this.dispose();
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
-    this.rt = new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, samples: this.samples });
+    this.rt = new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: true, samples: this.samples, ...(deep ? { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) } : {}) });
+    this.lensRT = deep ? new THREE.WebGLRenderTarget(w, h, { ...o, depthBuffer: false }) : null;
     this.chain = [];
     let a = w >> 1, b = h >> 1;
     for (let i = 0; i < 6 && a > 8 && b > 8; i++) { this.chain.push(new THREE.WebGLRenderTarget(a, b, { ...o, depthBuffer: false })); a >>= 1; b >>= 1; }
     this.rayRT = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { ...o, depthBuffer: false });
   }
-  dispose() { [this.rt, this.rayRT, ...this.chain].forEach((r) => r && r.dispose()); this.rt = null; }
+  dispose() { if (this.rt?.depthTexture) this.rt.depthTexture.dispose(); [this.rt, this.rayRT, this.lensRT, ...this.chain].forEach((r) => r && r.dispose()); this.rt = this.lensRT = null; }
   _draw(m, target) {
     this.quad.material = m;
     this.renderer.setRenderTarget(target);
     this.renderer.render(this.scene, this.cam);
   }
-  render() {
+  render(cam) {
     const c = this.chain;
     let src = this.rt;
+    if (this.lensRT && cam) {
+      this.uDepth.value = this.rt.depthTexture; this.uLen.value.set(cam.near, cam.far); this.uSrc.value = this.rt.texture; this.uPx.value.set(1 / this.w, 1 / this.h);
+      const k = this.dof * this.h * 0.016; this.uDof.value.set(this.focus, k, clamp(k, 2, this.h * 0.014)); this.lens.uniformsNeedUpdate = true; this._draw(this.lens, this.lensRT); src = this.lensRT;
+    }
+    const full = src;
     for (let i = 0; i < c.length; i++) {
       this.uSrc.value = src.texture;
       this.uPx.value.set(1 / src.width, 1 / src.height);
@@ -144,7 +173,7 @@ export class Post {
       this._draw(this.up, c[i - 1]);
     }
     this.renderer.autoClear = auto;
-    this.uSrc.value = this.rt.texture;
+    this.uSrc.value = full.texture;
     this.uBloom.value = c[0].texture;
     this.uRays.value = this.rayRT.texture;
     this.uPx.value.set(1 / this.w, 1 / this.h);

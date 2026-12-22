@@ -37,9 +37,12 @@ export class Sky {
       }
       // Cirros: velo alto y deshilachado. x = opacidad, y = lejanía
       vec2 cirrus(vec3 d){
-        const float R = 6.371e6; float y = d.y, tc = R * (-y + sqrt(y * y + 14000.0 / R)); vec2 q = d.xz * tc / 52000.0 + uCielo * 0.7, wv = vec2(textureLod(uNoiseT, q * 0.9, 0.0).g, textureLod(uNoiseT, q * 0.9 + 0.4, 0.0).r) - 0.5;
-        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.05); float s1 = textureLod(uNoiseT, q * vec2(0.9, 2.0), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.3, 6.0) + wv * 0.07, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(2.2, 19.0) + wv * 0.10, 0.0).b, s4 = textureLod(uNoiseT, q * vec2(5.1, 47.0) + wv * 0.22, 0.0).a;
-        return vec2(smoothstep(0.50, 0.95, s1 * 0.60 + s2 * 0.30 + s3 * 0.16) * 0.55 * (0.42 + 0.72 * s3 + 0.26 * s4) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
+        const float R = 6.371e6; float y = d.y, tc = R * (-y + sqrt(y * y + 14000.0 / R)); vec2 q = d.xz * tc / 52000.0 + uCielo * 0.7;
+        vec2 wv = vec2(textureLod(uNoiseT, q * 0.31, 3.5).g + textureLod(uNoiseT, q * 0.83 + 0.21, 4.0).r * 0.5, textureLod(uNoiseT, q * 0.31 + 0.4, 3.5).r + textureLod(uNoiseT, q * 0.83 + 0.66, 4.0).b * 0.5) - 0.75; // solo curvas amplias: hebras largas, no onduladas
+        q = mat2(0.86, 0.5, -0.5, 0.86) * (q + wv * 0.12);
+        float s0 = textureLod(uNoiseT, q * vec2(0.55, 0.9) + 0.17, 0.0).g, s1 = textureLod(uNoiseT, q * vec2(0.8, 2.3), 0.0).r, s2 = textureLod(uNoiseT, q * vec2(1.0, 6.5) + wv * 0.05, 0.0).g, s3 = textureLod(uNoiseT, q * vec2(1.35, 19.0) + wv * 0.05, 0.0).b, s4 = textureLod(uNoiseT, q * vec2(2.3, 49.0) + wv * 0.09, 0.0).a;
+        float m = s0 * 0.34 + s1 * 0.36 + s2 * 0.24 + s3 * 0.14, h = smoothstep(0.5, 0.86, m);
+        return vec2(h * 0.62 * (0.50 + 0.62 * s3 + 0.30 * s4) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
       }
       void main(){
         vec3 d = normalize(vD);

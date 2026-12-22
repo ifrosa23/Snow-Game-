@@ -18,10 +18,12 @@ La calidad se ajusta sola a tu equipo. Se puede fijar a mano en **Ajustes**.
 
 - **Deportes:** esquí, snowboard, trineo, bici, moto de nieve, traje aéreo, traje cohete, parapente y speed riding. También puedes ir a pie.
 - **29 pruebas** con tres estrellas cada una: carreras contra rivales, estampidas de 32 corredores, carreras que mezclan deportes, snowpark, half-pipe, Gran Salto, vuelo rasante, diana, térmicas, guerra de muñecos, kilómetro lanzado y escapadas del alud.
-- **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche y cinco tipos de tiempo, incluido el mar de nubes que deja solo las cumbres fuera.
+- **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche (al anochecer se encienden ventanas, farolas y guirnaldas) y cinco tipos de tiempo, de la ventisca que no deja ver al mar de nubes que deja solo las cumbres fuera.
 - **Nieve viva:** surcos que se quedan marcados, polvo que salta de los cantos, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con una nube de polvo con volumen de verdad, que hierve, avanza y te deja a la sombra.
 - **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio.
 - **Ropa:** 16 conjuntos, de la equipación de la escuela al traje de yeti.
+- **Tres cámaras:** cercana, lejana y en primera persona, con tus brazos, tus tablas o el manillar delante.
+- **Modo foto:** gira alrededor de tu deportista, cambia la hora y el tiempo y desenfoca el fondo como con una cámara de verdad.
 - **Rebobinado:** si te caes, vuelves atrás unos segundos.
 
 ## Controles

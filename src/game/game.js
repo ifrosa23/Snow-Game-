@@ -142,6 +142,7 @@ export class Game {
     const e = R.ev, S = this.save, before = S.stars, n = S.setStars(e.id, R.res.stars), low = e.type === 'race'; let rec = false;
     if (R.res.ended) rec = e.type === 'race' ? S.record(e.id, R.res.time, true) : e.type === 'land' ? S.record(e.id, R.res.dist, true) : S.record(e.id, { speed: R.res.kmh, smash: R.res.hits, alud: R.res.run, climb: R.res.alt }[e.type] ?? R.res.score, false); void low;
     const xp = Math.round((R.res.ended ? 60 : 15) + n * 200 + Math.min(300, this.tricks.total / 60)); const open = EVENTS.filter((x) => x.star > before && x.star <= S.stars), wearNew = Object.values(OUTFITS).filter((o) => o.stars && o.stars > before && o.stars <= S.stars); S.d.done++; S.flush();
+    if (this.cam.orbit) { const tall = innerHeight > innerWidth; Object.assign(this.cam.orbit, tall ? { sideY: 0.31, dist: this.cam.orbit.dist * 1.5 } : { side: -0.21 }); } // el panel no tapa a quien acaba de llegar
     this.setState('results'); this.ui.results(R, { n, rec, xp, open, wear: wearNew }); this.xp(xp); if (n) this.audio.sting('estrella');
   }
   nextEvent(id) { const i = EVENTS.findIndex((e) => e.id === id), L = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i)]; return L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3 && !this.save.d.stars[e.id]) || L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3) || L[0]; }
@@ -303,11 +304,12 @@ export class Game {
     this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / innerWidth); this.forest.update(c.position); this.matas.update(c.position); this.props.update(U.uTime.value, c.position); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
     { const h = U.uHero.value, a = this.player.slot?.av.p[0]; if (this.state === 'map' || this.state === 'photo' || !a) h.set(0, -1e5, 0); else h.copy(a.distanceToSquared(r.p) < 9 ? a : r.p).y += 0.35; }
     if (st > 1e-4 && !this.rewOn) this.fx.air(this.riders.slots, this.state === 'event'); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, st, o.x + v.x * 11, o.z + v.z * 11); } if (this.blind) return;
-    this.shadows.r[0] = this.state === 'title' ? 60 : r.mode === 'fly' && r.agl > 30 ? 60 : 27; this.shadows.render(R, scene, f, L.sun); post.resize(this.pw, this.ph);
+    this.shadows.r[0] = this.state === 'title' ? 60 : r.mode === 'fly' && r.agl > 30 ? 60 : 27; this.shadows.render(R, scene, f, L.sun); post.focus = Math.max(0.6, c.position.distanceTo(this.player.slot.av.p[2])); post.dof = (this.state === 'photo' ? this.fotoK ?? 0.6 : this.state === 'wardrobe' ? 0.45 : this.state === 'results' ? 0.35 : 0) * Math.min(1, 7 / post.focus); // fondo desenfocado en fotos y vestuario
+    post.resize(this.pw, this.ph);
     // Sol en pantalla, desenfoque de velocidad y tinte
     const p = v.copy(L.sun).multiplyScalar(1e4).add(c.position).project(c), on = p.z < 1 && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 1.4 && L.elev > -3 && post.rays2 !== false; post.uSun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, on ? 0.065 * L.w.sun * (1 - smooth(0.5, 0.9, L.w.cloud)) : 0);
     const live = this.state === 'free' || this.state === 'event', sp = live ? clamp((r.speed - 17) / 38) : 0, still = matchMediaReduced(); this.blur = damp(this.blur || 0, still ? 0 : sp * 0.055 + (r.boosting && live ? 0.05 : 0), 5, dt); this.rwK = damp(this.rwK || 0, this.rewOn ? 1 : 0, 10, dt); post.uP.value.set(this.blur + this.rwK * 0.06, this.blur * 0.08 + this.rwK * 0.05 + (this.cam.kick || 0) * 0.012, 0.62 + (this.binoc ? 1.4 : 0), 0); post.uTint.value.set(1, 1, 1, lerp(1.1, 0.35, this.rwK)); post.uFrost.value = damp(post.uFrost.value, Math.max(this.frost, L.w.snow > 0.9 ? 0.25 : 0), 3, dt);
-    R.setRenderTarget(post.rt); R.render(scene, c); post.render();
+    R.setRenderTarget(post.rt); R.render(scene, c); post.render(c);
   }
 }
 const mq = matchMedia('(prefers-reduced-motion: reduce)'), matchMediaReduced = () => mq.matches;
