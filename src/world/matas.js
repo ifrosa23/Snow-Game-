@@ -30,9 +30,9 @@ export class Matas {
       return { g, P, R, o, max, n: 0 };
     };
     const hierba = mat({
-      uniforms: { uHero: U.uHero, uR: this.uR }, side: THREE.DoubleSide,
+      uniforms: { uR: this.uR }, side: THREE.DoubleSide,
       vs: /* glsl */ `
-      in vec3 aB; in vec4 aP; in vec2 aR; uniform vec3 uHero; uniform float uR; out vec3 vW; out vec3 vT;
+      in vec3 aB; in vec4 aP; in vec2 aR; uniform float uR; out vec3 vW; out vec3 vT;
       void main(){
         float a = aR.x * 6.283, c = cos(a), s = sin(a), t = aB.z, d = distance(aP.xyz, uCam), H = aP.w * smoothstep(uR, uR - 9.0, d);
         vec3 p = position * H; p.xz = mat2(c, -s, s, c) * p.xz;

@@ -266,7 +266,7 @@ export class ClimbRun extends Run {
 export class AludRun extends Run {
   build() {
     const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p ? p.pts : w.routes[this.ev.on]); this.s0 = this.ev.from; this.s1 = Math.min(this.track.length - 20, this.s0 + this.ev.len);
-    this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
+    this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k, vol: this.G.clouds.vol }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
   }
   place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
   begin(first) { super.begin(first); if (first) this.G.cam.setOrbit({ az: this.r.yaw + 0.3, el: -0.36, dist: 8.5, spin: -0.1, up: 2.9, fov: 58, side: innerWidth > 700 ? -0.12 : 0 }, true); }

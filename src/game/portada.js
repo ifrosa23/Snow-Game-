@@ -35,7 +35,7 @@ export class Portada {
     if (s.heroe) { r.place(s.heroe[0], s.heroe[1], s.heroe[2], 0); r.v.set(0, 0, 0); r.speed = 0; }
     if (s.alud) {
       const [id, s0, gap] = s.alud, W = G.hf.world, p = W.pistes.find((x) => x.id === id); this.tr = new Track(p ? p.pts : W.routes[id]); this.tr.at(s0, q); r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); r.v.x = Math.sin(r.yaw) * 19; r.v.z = Math.cos(r.yaw) * 19;
-      this.drv = new Driver(this.tr, { lane: 0, skill: 0.75, seed: 3, tricks: 0 }); this.drv.reset(s0); this.av = new Avalanche(G.world, this.tr, { density: G.parts.k }); G.scene.add(this.av.group); this.av.reset(s0 - gap); this.av.on = true; this.av.v = 20; this.av.rise = 1; this.av.F = gap + 40;
+      this.drv = new Driver(this.tr, { lane: 0, skill: 0.75, seed: 3, tricks: 0 }); this.drv.reset(s0); this.av = new Avalanche(G.world, this.tr, { density: G.parts.k, vol: G.clouds.vol }); G.scene.add(this.av.group); this.av.reset(s0 - gap); this.av.on = true; this.av.v = 20; this.av.rise = 1; this.av.F = gap + 40;
       this.yw = r.yaw; this.av.lazy = true; for (let i = 0; i < 75; i++) this._run(1 / 30); this.av.lazy = false; // arranca con la nube ya formada
     }
     G.settle(); this.yw = r.yaw;

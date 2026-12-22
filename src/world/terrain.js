@@ -1,5 +1,5 @@
 // Terreno: LOD continuo por cuadrantes (CDLOD) con la altura leída en la GPU y sombreado de nieve, roca y hielo.
-import { THREE, U, mat } from '../gfx/shared.js';
+import { THREE, U, mat, ALUD_GLSL } from '../gfx/shared.js';
 import { FAR_H } from '../gfx/textures.js';
 import { N, SIZE, HALF, CELL, CRAG, slopeTexels } from './height.js';
 
@@ -356,10 +356,10 @@ export class Terrain {
     this.setDetail(120);
     this.material = mat({
       uniforms: { uRange: this.uRange, uBlob: U.uBlob },
-      vs: HEIGHT_GLSL + TRAIL_H + /* glsl */ `
+      vs: HEIGHT_GLSL + TRAIL_H + ALUD_GLSL + /* glsl */ `
       in vec4 aI; // x, z, tamaño de celda, nivel
       uniform float uRange[${LEVELS}];
-      out vec3 vW;
+      out vec3 vW; out float vA;
       void main(){
         vec2 g = position.xz;
         vec2 p = aI.xy + g * aI.z;
@@ -386,12 +386,13 @@ export class Terrain {
             y += (trailH(tu + vec2(o, o)) + trailH(tu + vec2(-o, o)) + trailH(tu + vec2(o, -o)) + trailH(tu - vec2(o, o))) * 0.25 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
           }
         }
-        vW = vec3(p.x, y, p.y);
+        vW = vec3(p.x, y, p.y); vA = aludVer(p, 0.0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: HEIGHT_GLSL + GROUND_GLSL + /* glsl */ `
-      in vec3 vW;
+      in vec3 vW; in float vA;
       void main(){
+        gAlud = vA;
         vec2 uv = vW.xz / 8192.0 + 0.5;
         vec2 par = 1.0 - 2.0 * mod(floor(uv), 2.0);
         vec2 S = texture(uSlopeT, uv).rg * par;

@@ -1,5 +1,5 @@
 // Partículas sin estado: la CPU solo escribe el nacimiento; el movimiento entero se calcula en la GPU.
-import { THREE, U, mat } from './shared.js';
+import { THREE, U, mat, ALUD_GLSL } from './shared.js';
 
 export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, FUEGO: 6, VAHO: 7, CORTINA: 8 };
 //             rozamiento, gravedad, crece hasta ×, opacidad
@@ -19,7 +19,7 @@ export class Particles {
     this.mesh = new THREE.Mesh(g, mat({
       uniforms: { uNow: this.uNow }, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vs: /* glsl */ `
+      vs: ALUD_GLSL + /* glsl */ `
       in vec4 aP, aV, aS; uniform float uNow;
       const vec4 KI[9] = vec4[9](${KIND.map((k) => `vec4(${k.map((v) => v.toFixed(2)).join(',')})`).join(',')});
       out vec2 vQ; out vec3 vW; out vec4 vL; flat out vec4 vI; flat out vec3 vSd; out float vG; flat out float vSz;
@@ -48,9 +48,12 @@ export class Particles {
         { vec2 g = (p.xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(g)); vec2 f = g - floor(g);
           float ha = texelFetch(uHeightT, ivec2(mi(i.x), mi(i.y)), 0).r, hb = texelFetch(uHeightT, ivec2(mi(i.x + 1), mi(i.y)), 0).r, hc = texelFetch(uHeightT, ivec2(mi(i.x), mi(i.y + 1)), 0).r, hd = texelFetch(uHeightT, ivec2(mi(i.x + 1), mi(i.y + 1)), 0).r;
           vec2 sl = vec2(mix(hb - ha, hd - hc, f.y), mix(hc - ha, hd - hb, f.x)) / 4.0;
-          vG = (vW.y - mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y) - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); }
+          float gy = mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y); vG = (vW.y - gy - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); gAlud = aludVer(p.xz, p.y - gy); }
         float d = distance(p, uCam);
         float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : 3.2, d - sz * 0.4) * aS.w;
+        if (k == 0 || k == 8) { // el polvo que queda entre la cámara y el deportista se aclara para no taparle los colores
+          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) al *= 1.0 - 0.80 * smoothstep(1.7 + sz * 0.7, 0.5 + sz * 0.35, length(rp - hv * (hz / hl))) * smoothstep(0.3, -0.5, hz - hl);
+        }
         vL = vec4(uSunCol * mountainSun(p.xz, 2.0), al);
         vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a)); vSz = dot(uSunDir, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);

@@ -45,6 +45,9 @@ export const U = {
   uLakeC: { value: new THREE.Vector3(0, 0, 400) },
   uLampT: { value: null }, // luz de farolas horneada sobre el suelo
   uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, // frontal del jugador: posición + intensidad
+  uAludT: { value: null }, // mapa del alud: suelo, distancia al frente, altura de la nube y altura de su sombra
+  uAludC: { value: new THREE.Vector4(0, 0, 1, 0) }, // centro y eje del mapa
+  uAludK: { value: new THREE.Vector4(0, 1, 0, 0) }, // fuerza de la sombra (0 = no hay alud), sol que le llega al deportista y dónde está
   uHeadDir: V3(0, 0, 1),
 };
 
@@ -58,7 +61,7 @@ precision highp sampler2DShadow;
 uniform float uTime, uShadMix, uNight, uWhite, uExposure, uLakeY;
 uniform vec3 uCam, uSunDir, uSunCol, uSkyK, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
 uniform vec4 uFog, uSMp, uTrailR, uHead, uCloudS;
-uniform vec2 uWind; uniform vec4 uDrift;
+uniform vec2 uWind; uniform vec3 uHero; uniform vec4 uDrift, uAludK;
 uniform sampler2D uSlopeT, uMaskT, uDetSlopeT, uSnowT, uRockT, uNoiseT, uShadT, uTrail0, uTrail1, uLampT;
 #if SHADOWS > 0
 uniform sampler2DShadow uSM0;
@@ -99,6 +102,9 @@ vec3 applyFog(vec3 c, vec3 wp){
   return c * ext + fogColor(dir) * (1.0 - ext);
 }
 
+// Sol que deja pasar la nube del alud. El terreno la calcula por vértice (va justo de texturas); lo que rodea al deportista toma la suya.
+float gAlud = -1.0;
+float aludSol(vec2 xz){ return gAlud >= 0.0 ? gAlud : uAludK.x > 0.0 && distance(xz, uAludK.zw) < 4.0 ? uAludK.y : 1.0; }
 // Sombra proyectada por las montañas (barrido del horizonte solar). above = metros sobre el suelo.
 float mountainSun(vec2 xz, float above){
   vec2 s = texture(uShadT, xz / 8192.0 + 0.5).rg;
@@ -106,7 +112,7 @@ float mountainSun(vec2 xz, float above){
   // Sombras de nubes que cruzan las laderas.
   vec2 c = xz / 5200.0 + uCloudS.xy;
   float k = textureLod(uNoiseT, c, 0.0).r * 0.7 + textureLod(uNoiseT, c * 2.9 + 0.37, 0.0).g * 0.3;
-  return (1.0 - smoothstep(-5.0, 7.0, sh - above)) * (1.0 - uCloudS.w * smoothstep(uCloudS.z, uCloudS.z + 0.17, k));
+  return (1.0 - smoothstep(-5.0, 7.0, sh - above)) * (1.0 - uCloudS.w * smoothstep(uCloudS.z, uCloudS.z + 0.17, k)) * aludSol(xz);
 }
 #if SHADOWS > 0
 float pcf(sampler2DShadow m, vec3 c, float r){
@@ -182,6 +188,18 @@ vec4 finish(vec3 c, float a){
 #else
   return vec4(min(c, vec3(60.0)), a);
 #endif
+}
+`;
+
+/** Mapa del alud en el sombreador de vértices: 1 = a pleno sol, menos = a la sombra de la nube. */
+export const ALUD_LU = 268, ALUD_LV = 176;
+export const ALUD_GLSL = /* glsl */ `
+uniform highp sampler2D uAludT; uniform vec4 uAludC;
+float aludVer(vec2 xz, float above){
+  if (uAludK.x <= 0.0) return 1.0;
+  vec2 r = xz - uAludC.xy, q = vec2(dot(r, uAludC.zw), dot(r, vec2(-uAludC.w, uAludC.z))) / vec2(${ALUD_LU.toFixed(1)}, ${ALUD_LV.toFixed(1)});
+  float b = max(abs(q.x), abs(q.y)); if (b > 0.495) return 1.0;
+  return 1.0 - uAludK.x * smoothstep(-2.5, 3.5, textureLod(uAludT, q + 0.5, 0.0).a - above) * (1.0 - smoothstep(0.42, 0.49, b));
 }
 `;
 

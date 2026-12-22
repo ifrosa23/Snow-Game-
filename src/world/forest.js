@@ -171,7 +171,7 @@ export class Forest {
   /** Material de rama y su sombra; uLod decide a qué distancia se retira. */
   nearMaterials(uLod) {
     const m = mat({
-      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod, uHero: U.uHero }, side: THREE.DoubleSide, alphaToCoverage: true,
+      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod }, side: THREE.DoubleSide, alphaToCoverage: true,
       vs: /* glsl */ `
       in float aAo; in vec4 aP; in vec2 aR;
       uniform vec4 uLod;
@@ -190,7 +190,7 @@ export class Forest {
         gl_Position = vK >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + DITHER + ALPHA + /* glsl */ `
-      uniform sampler2D uBr, uBn; uniform vec4 uLod; uniform vec3 uHero;
+      uniform sampler2D uBr, uBn; uniform vec4 uLod;
       in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW;
       void main(){
         float g = ign(gl_FragCoord.xy), dc = distance(vW, uCam);
