@@ -22,14 +22,19 @@ function plank(b, z0, z1, n, wid, rise, th, top, bot, us = [-1, 1], zig = [0, 0]
   b.quad(P(0, -1, 0, 0), P(0, -1, 0, th), P(0, 1, 0, th), P(0, 1, 0, 0), STEEL); b.quad(P(1, 1, 0, 0), P(1, 1, 0, th), P(1, -1, 0, th), P(1, -1, 0, 0), STEEL);
 }
 /** Añade una pieza esculpida con distancia a un constructor de mallas. */
-function sculpt(b, s, h, col, em = 0) { const m = nets(s, h), o = b.p.length / 3; for (let i = 0; i < m.P.length; i += 3) { b.p.push(m.P[i], m.P[i + 1], m.P[i + 2]); b.n.push(m.N[i], m.N[i + 1], m.N[i + 2]); b.c.push(...col); b.m.push(em, 0); } for (const i of m.I) b.i.push(i + o); }
+function sculpt(b, s, h, col, em = 0) { const m = nets(s, h), o = b.p.length / 3, v = new THREE.Vector3(); for (let i = 0; i < m.P.length; i += 3) { v.set(m.P[i], m.P[i + 1], m.P[i + 2]).applyMatrix4(b.M); b.p.push(v.x, v.y, v.z); v.set(m.N[i], m.N[i + 1], m.N[i + 2]).transformDirection(b.M); b.n.push(v.x, v.y, v.z); b.c.push(...col); b.m.push(em, 0); } for (const i of m.I) b.i.push(i + o); }
 
-function ski() { // origen: suela de la bota
+function ski(far) { // origen: suela de la bota; far: versión sencilla para los que van lejos
   const b = new GeoB();
   // Dibujo: cresta de picos hacia la espátula, filete central y cola de color.
   const top = (t, u) => (t < 0.10 ? T2 : t < 0.125 ? DARK : t < 0.60 ? (Math.abs(u) < 0.5 && t > 0.15 && t < 0.31 ? T2D : T1) : t < 0.635 ? DARK : t < 0.72 ? T2 : t < 0.745 ? T1 : t < 0.80 ? T2D : t < 0.93 ? T1 : T2);
   plank(b, -0.8, 0.98, 44, (t) => (t < 0.04 ? 0.062 + t * 1.2 : t > 0.93 ? lerp(0.124, 0.03, smooth(0.93, 1, t)) : 0.088 + 0.033 * Math.pow(Math.abs(t - 0.44) / 0.5, 2)), (t) => -0.055 + 0.13 * Math.pow(smooth(0.8, 1.0, t), 1.4) + 0.025 * smooth(0.05, 0, t), 0.013, top, DARK, [-1, -0.5, 0, 0.5, 1], [0, 0.05, 0.012, 0.065, 0]);
-  b.box(0.075, 0.03, 0.1, 0, -0.028, 0.17, DARK); b.box(0.06, 0.05, 0.05, 0, -0.012, 0.2, GREY); b.box(0.075, 0.03, 0.12, 0, -0.028, -0.13, DARK); b.box(0.06, 0.075, 0.05, 0, 0.0, -0.155, GREY, { rx: 0.2 });
+  if (far) { b.box(0.075, 0.03, 0.13, 0, -0.028, 0.17, DARK); b.box(0.06, 0.045, 0.06, 0, -0.012, 0.19, T2D); b.box(0.075, 0.03, 0.14, 0, -0.028, -0.13, DARK); b.box(0.058, 0.065, 0.055, 0, 0.0, -0.165, T2D); return b.build(); }
+  // Fijación: alzas, puntera con sus alas, talonera con palanca y frenos
+  sculpt(b, shape([box([0, -0.031, 0.15], [0.034, 0.013, 0.078], 0.008), box([0, -0.031, -0.125], [0.036, 0.013, 0.08], 0.008)], 0.004), 0.013, DARK);
+  sculpt(b, shape([box([0, -0.012, 0.192], [0.030, 0.021, 0.034], 0.014), ...[1, -1].map((s) => box([s * 0.019, 0.010, 0.165], [0.0145, 0.0115, 0.017], 0.008))], 0.012), 0.0095, T2D);
+  sculpt(b, shape([box([0, -0.004, -0.166], [0.028, 0.029, 0.026], 0.014), box([0, 0.013, -0.138], [0.026, 0.010, 0.017], 0.008)], 0.012), 0.0095, T2D); sculpt(b, shape([box([0, 0.026, -0.193], [0.017, 0.0085, 0.032], 0.007, [0.45, 0, 0])], 0.004), 0.0095, GREY);
+  for (const s of [1, -1]) b.bar([s * 0.047, -0.03, -0.085], [s * 0.056, -0.046, -0.205], 0.0045, STEEL, 5);
   return b.build();
 }
 function pole() { // origen: empuñadura; apunta a −y
@@ -38,11 +43,19 @@ function pole() { // origen: empuñadura; apunta a −y
   b.cyl(0.038, 0.03, 0.012, 10, 0, -1.02, 0, T2); b.cyl(0.001, 0.0055, 0.03, 5, 0, -1.13, 0, STEEL);
   return b.build();
 }
-function board() { // origen: centro de la tabla, a la altura de las suelas
+function board(far) { // origen: centro de la tabla, a la altura de las suelas
   const b = new GeoB(), wid = (t) => { const u = Math.abs(t - 0.5) * 2; return u > 0.8 ? 0.298 * Math.sqrt(Math.max(0.02, 1 - Math.pow((u - 0.8) / 0.2, 2))) : 0.252 + 0.046 * Math.pow(u / 0.8, 2); };
   const top = (t, u) => (t < 0.13 ? T2 : t < 0.155 ? DARK : t < 0.20 ? T2D : t < 0.55 ? T1 : t < 0.575 ? DARK : t < 0.66 ? T2 : t < 0.70 ? T1 : t < 0.75 ? T2D : t < 0.90 ? T1 : T2);
   plank(b, -0.78, 0.78, 50, wid, (t) => -0.045 + 0.085 * Math.pow(smooth(0.76, 1, Math.abs(t - 0.5) * 2), 1.5), 0.012, top, DARK, [-1, -0.72, -0.4, -0.12, 0.2, 0.5, 0.76, 1], [0, 0.07, 0.02, 0.13, 0.05, 0.10, 0.015, 0]);
-  for (const s of [1, -1]) { b.push(0, 0, s * 0.255, s * 0.2); b.box(0.29, 0.02, 0.13, 0, -0.022, 0, DARK); b.box(0.025, 0.17, 0.14, 0.12, 0.06, 0, DARK, { rz: -0.22 }); b.box(0.16, 0.018, 0.03, -0.02, 0.075, 0.05, GREY, { rz: 0.35 }); b.pop(); }
+  if (far) { for (const s of [1, -1]) { b.push(0, 0, s * 0.255, s * 0.2); b.box(0.27, 0.02, 0.13, 0, -0.022, 0, DARK); b.box(0.02, 0.17, 0.14, 0.13, 0.07, 0, T2D, { rz: -0.22 }); b.pop(); } return b.build(); }
+  for (const s of [1, -1]) { b.push(0, 0, s * 0.255, s * 0.2); 
+    const arc = (P, r) => P.slice(1).map((q, i) => cone(P[i], q, r));
+    sculpt(b, shape([box([-0.005, -0.021, 0], [0.132, 0.0105, 0.056], 0.009), ...[1, -1].map((k) => box([0.045, 0.002, k * 0.069], [0.062, 0.022, 0.0075], 0.006))], 0.012), 0.012, DARK); // base y aletas
+    sculpt(b, { lo: [0.05, -0.02, -0.095], hi: [0.21, 0.19, 0.095], f: (x, y, z) => { const X = x - 0.028 - 0.24 * Math.max(0, y), a = Math.abs(Math.hypot(X, z) - 0.092) - 0.003, b = Math.max(0.05 - X, -0.01 - y, y - 0.172 + z * z * 9, 0.014 - Math.hypot((y - 0.085) * 0.5, z)); return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - 0.005; } }, 0.0095, T2D); // espóiler con su hueco
+    sculpt(b, shape([...arc([[0.045, 0.018, 0.071], [-0.005, 0.085, 0.064], [-0.04, 0.128, 0.03], [-0.04, 0.128, -0.03], [-0.005, 0.085, -0.064], [0.045, 0.018, -0.071]], 0.0125)], 0.01), 0.013, DARK); // correa del empeine
+    sculpt(b, shape([...arc([[-0.078, 0.0, 0.064], [-0.092, 0.07, 0.056], [-0.1, 0.098, 0.022], [-0.1, 0.098, -0.022], [-0.092, 0.07, -0.056], [-0.078, 0.0, -0.064]], 0.0115)], 0.01), 0.013, DARK); // correa de la puntera
+    sculpt(b, shape([box([0.006, 0.066, 0.079 * s], [0.017, 0.011, 0.006], 0.005, [0, 0, -0.95])], 0.004), 0.0085, GREY); b.pop(); // hebilla
+  }
   return b.build();
 }
 function sled() { // origen: suelo, bajo el asiento
@@ -239,7 +252,7 @@ function canopy(span, chord, up, arc, cells) {
 function harness() { const b = new GeoB(); sculpt(b, shape([box([0, -0.13, -0.02], [0.18, 0.045, 0.2], 0.04), box([0, 0.12, -0.2], [0.17, 0.22, 0.05], 0.045, [-0.15, 0, 0])], 0.06), 0.03, T2); return b.build(); }
 
 export function registerGear(R) {
-  R.add('ski', ski(), { max: 120 }).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
+  R.add('ski', ski(), { max: 120 }).add('ski1', ski(true), { max: 120 }).add('board1', board(true)).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
     .add('moto', moto()).add('motoBar', motoBar()).add('motoSki', motoSki(), { max: 120 }).add('jet', jet()).add('flame', flame(), { kind: 'glow', max: 120 })
     .add('para', canopy(8.6, 2.05, 5.6, 0.86, 34), { kind: 'cloth' }).add('speed', canopy(5.6, 1.75, 4.1, 0.72, 22), { kind: 'cloth' }).add('harness', harness());
 }

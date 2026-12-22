@@ -28,7 +28,7 @@ export class Riders {
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
     this.skins.add('b0', g0).add('b1', g1).add('fp', armsOnly(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
-    registerGear(this.rig);
+    registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
     this.near = 15; this.tick = 0; this.blobs = [];
@@ -45,7 +45,7 @@ export class Riders {
     for (const c of outfit.add || EMPTY) this._costume(c);
     if (outfit.costume) this._costume(outfit.costume);
   }
-  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0), s.num || 0); }
+  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, o.straps, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0), s.num || 0); }
   /** Dorsal de carrera (0 = sin dorsal). */
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
@@ -70,8 +70,8 @@ export class Riders {
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
-      const lo = d > this.near ? 1 : 0;
-      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
+      const lo = d > this.near ? 1 : 0, hard = r.sport === 'ski' || r.sport === 'speed'; if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
+      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (hard) S.push('botas' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); if (s.o.add) for (const c of s.o.add) S.push(c + lo, s.id); }
       if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
       this._gear(s, t, dt); r.p.y = y0;
       this._blob(s, d);
@@ -99,7 +99,7 @@ export class Riders {
       for (const [k, i] of [[0, 12], [1, 15]]) {
         q.copy(av.q[i]);
         if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
-        foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s);
+        foot(i, p); s.trail[k].copy(p); this._put(s.dist > this.near ? 'ski1' : 'ski', p, q, s);
       }
       if (sp === 'ski') for (const [i, sd] of [[6, 1], [9, -1]]) {
         p.set(GRIP.x * sd, GRIP.y, GRIP.z).applyQuaternion(av.q[i]).add(av.p[i]);
@@ -116,7 +116,7 @@ export class Riders {
       if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
         a.sub(b).normalize(); c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
       }
-      s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s);
+      s.trail[0].copy(p); s.trail[1].copy(p); this._put(s.dist > this.near ? 'board1' : 'board', p, q, s);
     } else if (sp === 'sled' || sp === 'bike' || sp === 'moto') {
       // El vehículo cuelga del marco raíz; tras una caída sigue su propio camino pegado al suelo.
       if (crash) {
