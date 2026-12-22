@@ -11,7 +11,7 @@ function periodicNoise(seed) {
     const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
     const X = ((xi % per) + per) % per, Y = ((yi % perY) + perY) % perY, X1 = (X + 1) % per, Y1 = (Y + 1) % perY;
     const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
-    const a = Y * P + X, b = Y * P + X1, c = Y1 * P + X, d = Y1 * P + X1;
+    const a = (Y * P + X) & 65535, b = (Y * P + X1) & 65535, c = (Y1 * P + X) & 65535, d = (Y1 * P + X1) & 65535; // con periodos mayores que la tabla se repite, pero nunca se sale
     const n0 = gx[a] * fx + gy[a] * fy, n1 = gx[b] * (fx - 1) + gy[b] * fy, n2 = gx[c] * fx + gy[c] * (fy - 1), n3 = gx[d] * (fx - 1) + gy[d] * (fy - 1);
     return (n0 + u * (n1 - n0) + v * (n2 + u * (n3 - n2) - n0 - u * (n1 - n0))) * 1.5;
   };

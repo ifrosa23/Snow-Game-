@@ -67,7 +67,7 @@ export class Riders {
       const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y;
-      if (d < 60) { const g = gr ? clamp(r.W.hf.at(r.p.x, r.p.z) - y0, -0.16, 0.2) - r.sf.pow * 0.085 - (1 - r.sf.ice) * (1 - r.sf.rock) * 0.012 : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
+      if (d < 60) { const g = gr ? clamp(r.W.hf.at(r.p.x, r.p.z) - y0, -0.16, 0.2) - r.sf.pow * 0.03 - (1 - r.sf.ice) * (1 - r.sf.rock) * 0.004 : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
       if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0, s.solid ? 0 : 1);
       const lo = d > this.near ? 1 : 0;

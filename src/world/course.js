@@ -51,7 +51,7 @@ function kit() {
     b.cyl(0.38, 0.38, 0.05, 14, 0, 2.08, 0, C.black); b.cyl(0.24, 0.22, 0.34, 14, 0, 2.1, 0, C.black); b.cyl(0.245, 0.24, 0.07, 14, 0, 2.13, 0, T_());
     b.tube(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * TAU; return [Math.cos(a) * 0.32, 1.6 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.32]; }), 0.075, 6, T_()); b.box(0.13, 0.5, 0.05, 0.2, 1.36, 0.36, T_(), { rx: -0.2 });
     for (const s of [1, -1]) b.bar([s * 0.38, 1.36, 0], [s * 0.95, 1.72, 0.12], 0.026, rgb(0x4a3020), 5); K.man = b.build(); }
-  { const b = new GeoB(); b.ball(1, 0, 0, 0, C.snow, { seg: 10 }); K.ball = b.build(); }
+  { const b = new GeoB(); b.ball(1, 0, 0, 0, C.snow, { seg: 18 }); K.ball = b.build(); }
   { const b = new GeoB(); b.cyl(0.38, 0.38, 0.05, 12, 0, -0.1, 0, C.black); b.cyl(0.24, 0.22, 0.34, 12, 0, -0.08, 0, C.black); K.hat = b.build(); }
   { const b = new GeoB(); b.cyl(0.055, 0.005, 0.4, 7, 0, -0.2, 0, C.orange); K.carrot = b.build(); }
   { const b = new GeoB(); // cencerro

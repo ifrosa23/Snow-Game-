@@ -27,7 +27,7 @@ export class Trails {
     this.rings = [new Ring(n, 95), new Ring(n >> 1, 26)]; // jugador, resto
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
     this.uRect = { value: new THREE.Vector4() }; this.uNow = { value: 0 };
-    this.old = new Ring(16000, 1e9); this.old.cells = new Map(); this.oc = ''; // huellas de otros días, por celdas
+    this.old = new Ring(26000, 1e9); this.old.cells = new Map(); this.oc = ''; // huellas de otros días, por celdas
     this.meshes = [...this.rings, this.old].map((r) => {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
@@ -91,9 +91,9 @@ export class Trails {
     const C = this.old.cells, put = (x0, z0, x1, z1, w, d, b) => { const k = Math.floor(x0 / 128) * 4096 + Math.floor(z0 / 128); let a = C.get(k); if (!a) C.set(k, (a = [])); a.push(x0, z0, x1, z1, w, d, b); };
     const q = {};
     for (const { track, w, n, deep } of list) for (let i = 0; i < n; i++) {
-      const L = track.length, s0 = rnd() * L * 0.75, s1 = Math.min(L - 4, s0 + (0.15 + rnd() * 0.6) * L), base = (rnd() - 0.5) * w * 0.62, A = 1.5 + rnd() * Math.min(9, w * 0.22), lam = 22 + rnd() * 44, ph = rnd() * 6.283, two = rnd() < 0.62, dp = deep * (0.55 + rnd() * 0.45);
+      const L = track.length, s0 = rnd() * L * 0.75, s1 = Math.min(L - 4, s0 + (0.15 + rnd() * 0.6) * L), base = (rnd() - 0.5) * w * 0.62, lam = 26 + rnd() * 48, A = Math.min(1.2 + rnd() * Math.min(9, w * 0.22), lam * 0.17), ph = rnd() * 6.283, two = rnd() < 0.62, dp = deep * (0.55 + rnd() * 0.45);
       let px = 0, pz = 0, on = false;
-      for (let s = s0; s < s1; s += 2.2) {
+      for (let s = s0; s < s1; s += 1.25) {
         const e = s + Math.sin(s * 0.021 + ph) * 9, o = base + A * Math.sin((e / lam) * 6.283 + ph) + Math.sin(s * 0.013 + ph * 2) * w * 0.1; track.at(s, q);
         const x = q.x - q.dz * o, z = q.z + q.dx * o;
         if (on) {

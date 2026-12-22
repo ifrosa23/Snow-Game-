@@ -294,13 +294,13 @@ export class Terrain {
         float hc = baseH(p);
         int L = int(aI.w + 0.5);
         float r = uRange[L];
-        float k = sat((distance(vec3(p.x, hc, p.y), uCam) - r * 0.72) / (r * 0.24));
+        float k = sat((distance(vec3(p.x, hc, p.y), uCam) - r * 0.80) / (r * 0.18));
         vec2 odd = fract(g * 0.5) * 2.0;
         if (k > 0.0 && (odd.x + odd.y) > 0.0) {
           p -= odd * aI.z * k;
           hc = baseH(p);
         }
-        float y = hc + farH(p, max(0.0, log2(aI.z * (1.0 + k) / 26.0))).x;
+        float y = hc + farH(p, max(0.0, log2(distance(p, uCam.xz) / uRange[3] * 1.4 / 26.0))).x; // el nivel sale de la distancia: sin saltos entre cuadrantes
         float dc = distance(p, uCam.xz);
         if (dc < 260.0) {
           vec4 m = textureLod(uMaskT, p / 8192.0 + 0.5, 0.0);

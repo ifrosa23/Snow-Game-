@@ -9,7 +9,7 @@ import { goalMet, RIVALS } from './events.js';
 import { randomOutfit, OUTFITS } from '../rider/outfits.js';
 import { THERMALS } from './world.js';
 
-const q = {}, q2 = {};
+const q = {}, q2 = {}, q3 = {};
 export const BRUJA = { start: [-2752, 636, -Math.PI / 2] };
 const ARCH = { ski: 'ESQUÍS', board: 'TABLA', sled: 'TRINEO', bike: 'BICI', moto: 'MOTO', wing: 'TRAJE AÉREO', rocket: 'COHETE', para: 'PARAPENTE', speed: 'SPEED RIDING' };
 
@@ -82,12 +82,13 @@ class Run {
   }
   hud() { return { }; }
   marker() { return null; }
-  dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.c?.dispose(); this.G.cam.setOrbit(null); }
+  dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.G.riders.number(this.P.slot, 0); this.c?.dispose(); this.G.cam.setOrbit(null); }
 
   // ----- utilidades
   addBots(n, sport, seed = 1) {
     const { ev, G } = this, r = rng(seed * 131 + 7), names = [...RIVALS].sort(() => r() - 0.5);
-    for (let i = 0; i < n; i++) { const boss = ev.boss && i === 0, o = boss ? OUTFITS[ev.boss] : randomOutfit(r, ev.silly ?? 0.14), b = G.spawnBot(boss ? 'El Yeti' : names[i % names.length], o, sport); if (!b) break; b.skill = clamp((ev.skill ?? 0.6) + (r() - 0.55) * 0.3 + (i === 0 ? 0.1 : 0), 0.15, 1.05); b.pace = 1 + (r() - 0.5) * 0.09; b.seed = i * 17 + 3; b.boss = boss; this.bots.push(b); }
+    for (let i = 0; i < n; i++) { const boss = ev.boss && i === 0, o = boss ? OUTFITS[ev.boss] : randomOutfit(r, ev.silly ?? 0.14), b = G.spawnBot(boss ? 'El Yeti' : names[i % names.length], o, sport); if (!b) break; b.skill = clamp((ev.skill ?? 0.6) + (r() - 0.55) * 0.3 + (i === 0 ? 0.1 : 0), 0.15, 1.05); b.pace = 1 + (r() - 0.5) * 0.09; b.seed = i * 17 + 3; b.boss = boss; this.bots.push(b); G.riders.number(b.slot, boss ? 1 : 2 + ((i * 7 + seed * 5) % 97)); }
+    if (n) G.riders.number(this.P.slot, 23);
   }
   /** Parrilla: filas a partir de s0, con el jugador en el centro de la segunda. */
   grid(tr, s0, list, per = 6, gap = 2.3) {
@@ -267,16 +268,28 @@ export class AludRun extends Run {
     const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p ? p.pts : w.routes[this.ev.on]); this.s0 = this.ev.from; this.s1 = Math.min(this.track.length - 20, this.s0 + this.ev.len);
     this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
   }
-  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.s = this.s0; }
-  go() { const r = this.r; r.v.x += Math.sin(r.yaw) * 7; r.v.z += Math.cos(r.yaw) * 7; this.av.on = true; this.av.v = 9; this.G.audio.boom(1); this.G.cam.bump(0.9); this.G.ui.toast('¡CORRE!', 'warn'); }
-  view(dt) { const go = this.state === 'go'; if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - (this.s - this.av.s) / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; } }
-  tick() {
-    const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s;
+  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
+  begin(first) { super.begin(first); if (first) this.G.cam.setOrbit({ az: this.r.yaw + 0.3, el: -0.36, dist: 8.5, spin: -0.1, up: 2.9, fov: 58, side: innerWidth > 700 ? -0.12 : 0 }, true); }
+  go() { const r = this.r; r.v.x += Math.sin(r.yaw) * 7; r.v.z += Math.cos(r.yaw) * 7; this.av.on = true; this.av.v = 11; this.G.audio.boom(0.8); this.G.cam.bump(0.9); this.G.ui.toast('¡CORRE!', 'warn'); }
+  view(dt) {
+    const go = this.state === 'go'; this.gap = Math.max(0, this.s - this.av.s - this.av.flank(this.d));
+    // En la presentación la placa se rompe a la espalda y empieza a hincharse.
+    if (this.hold && (this.t > 0.25 || this.state === 'count')) { if (!this.broke) { this.broke = true; this.av.on = true; this.av.v = 6; this.G.audio.boom(1); this.G.cam.bump(0.8); } this.av.update(dt, this.s, 0, true); this.av.s += dt * 1.5; }
+    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; }
+  }
+  tick(dt) {
+    const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; this.d = q.d; this.track.at(this.s, q3);
     if (this.av.hit(r.p)) { r.stab -= 18; this.G.cam.bump(0.5); this.G.fx.burst(r.p.x, r.p.y + 0.6, r.p.z, r.v.x, r.v.z, 0.6); this.G.audio.thud(0.6); r.v.multiplyScalar(0.94); }
     if (this.s >= this.s1) { this.finish({ run: this.s - this.s0 }); this.G.fx.confetti(r.p.x, r.p.y + 1, r.p.z); return; }
-    if (this.s - this.av.s < 1.5) { this.G.fx.burst(r.p.x, r.p.y + 1, r.p.z, r.v.x, r.v.z, 2.2, 1, 3); this.G.cam.bump(1.2); this.finish({ ended: false, run: this.s - this.s0, fail: 'El alud te ha alcanzado. Agáchate más y arriesga en las palas.' }); if (r.mode !== 'crash') r.crash('alud'); }
+    const c = this.s - this.av.s, e = c - this.av.flank(this.d);
+    if (c < 1.5 || e < -13) {
+      this.G.fx.burst(r.p.x, r.p.y + 1, r.p.z, r.v.x, r.v.z, 2.2, 1, 3); this.G.cam.bump(1.2); this.finish({ ended: false, run: this.s - this.s0, fail: c < 1.5 ? 'El alud te ha alcanzado. Agáchate más y arriesga en las palas.' : 'Te ha tragado un brazo del alud. Quédate por el centro del valle.' }); if (r.mode !== 'crash') r.crash('alud');
+    } else if (e < 2 && r.mode !== 'crash') {
+      // Roce con un brazo: zarandea y empuja hacia dentro, pero deja escapar.
+      const k = 1 - Math.max(0, e) / 2, s = this.d > 0 ? 1 : -1, f = 17 * k * dt; r.v.x += q3.dz * s * f; r.v.z -= q3.dx * s * f; r.stab -= 26 * k * dt; r.v.multiplyScalar(1 - 0.12 * k * dt); this.G.cam.shake = Math.max(this.G.cam.shake, 0.7 * k); if (Math.random() < dt * 9) this.G.fx.burst(r.p.x, r.p.y + 0.5, r.p.z, r.v.x, r.v.z, 0.5);
+    }
   }
-  hud() { return { kind: 'alud', gap: Math.max(0, this.s - this.av.s), run: this.s - this.s0, prog: (this.s - this.s0) / (this.s1 - this.s0), near: this.near }; }
+  hud() { return { kind: 'alud', gap: this.gap, left: this.s1 - this.s, run: this.s - this.s0, prog: (this.s - this.s0) / (this.s1 - this.s0), near: this.near }; }
   marker() { this.track.at(this.s1, q); return { x: q.x, y: this.hf.at(q.x, q.z) + 8, z: q.z, fin: true }; }
   dispose() { this.av.dispose(); this.G.audio.rumble(0); this.G.frost = 0; super.dispose(); }
 }
