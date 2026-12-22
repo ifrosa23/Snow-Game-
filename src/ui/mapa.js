@@ -5,6 +5,7 @@ import { EVENTS, EV, goalText } from '../game/events.js';
 import { SPORTS } from '../game/sports.js';
 import { el, $, $$, txt, html, cls, show, esc, num, dec, clock, dist } from './dom.js';
 import { icon, disc, stars } from './icons.js';
+import { VP, dedoX, dedoY, caja } from '../core/pantalla.js';
 
 const v = new THREE.Vector3(), DIF = { verde: 'Verde', azul: 'Azul', roja: 'Roja', negra: 'Negra' };
 const KIND = { race: 'carrera', score: 'truco', bigair: 'truco', prox: 'vuelo', land: 'vuelo', climb: 'vuelo', alud: 'locura', smash: 'locura', speed: 'carrera' };
@@ -37,9 +38,9 @@ export class Mapa {
   }
   _gestures(p) {
     const P = new Map(), G = this.G; let d0 = 0, a0 = 0, turn = false;
-    p.addEventListener('pointerdown', (e) => { P.set(e.pointerId, [e.clientX, e.clientY]); this.moved = false; this.mv = 0; turn = e.button === 2 || e.ctrlKey; try { p.setPointerCapture(e.pointerId); } catch { /* sin captura */ } if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); a0 = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
+    p.addEventListener('pointerdown', (e) => { P.set(e.pointerId, [dedoX(e), dedoY(e)]); this.moved = false; this.mv = 0; turn = e.button === 2 || e.ctrlKey; try { p.setPointerCapture(e.pointerId); } catch { /* sin captura */ } if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); a0 = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
     p.addEventListener('pointermove', (e) => {
-      const o = P.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; o[0] = e.clientX; o[1] = e.clientY; this.mv += Math.abs(dx) + Math.abs(dy); if (this.mv > 6) this.moved = true;
+      const o = P.get(e.pointerId); if (!o) return; const dx = dedoX(e) - o[0], dy = dedoY(e) - o[1]; o[0] = dedoX(e); o[1] = dedoY(e); this.mv += Math.abs(dx) + Math.abs(dy); if (this.mv > 6) this.moved = true;
       if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.atan2(b[1] - a[1], b[0] - a[0]); G.map.D = clamp(G.map.D * (d0 / Math.max(20, d)), 260, 5200); G.map.Y += n - a0; d0 = d; a0 = n; G.mapDrag(dx / 2, dy / 2); } else if (turn) G.mapTurn(dx, dy); else G.mapDrag(dx, dy);
     });
     const up = (e) => { P.delete(e.pointerId); if (!this.moved && P.size === 0 && this.sel) this.back(); setTimeout(() => (this.moved = false), 0); };
@@ -74,8 +75,8 @@ export class Mapa {
   /** Tecla de acción: abre lo que haya bajo la mira, o arranca la ficha abierta. */
   use() { const b = this.sel && $('#f-ir', this.ficha); if (b) { b.click(); return; } const o = this.near; if (o) this.pick(o, true); }
   update(dt) {
-    const G = this.G, c = G.camera, W = innerWidth, H = innerHeight, L = [], far = G.map.d; let best = null, bd = 90; const I = G.input; if (I.hit('use') || I.hit('jump')) this.use(); if (I.hit('g2') || I.hit('back')) { if (this.sel) this.back(); else G.closeMap(); }
-    const cx = W / 2, cy = H / 2, R = (this.box ||= []); if (!((this.fr = (this.fr || 0) + 1) % 12) || !R.length) { R.length = 0; for (const n of [this.side, $('.m-top', this.root), $('.m-pie', this.root)]) { const r = n.getBoundingClientRect(); if (r.width) R.push([r.left - 26, r.top - 26, r.right + 26, r.bottom + 34]); } } // nada de marcas bajo los paneles
+    const G = this.G, c = G.camera, W = VP.w, H = VP.h, L = [], far = G.map.d; let best = null, bd = 90; const I = G.input; if (I.hit('use') || I.hit('jump')) this.use(); if (I.hit('g2') || I.hit('back')) { if (this.sel) this.back(); else G.closeMap(); }
+    const cx = W / 2, cy = H / 2, R = (this.box ||= []); if (!((this.fr = (this.fr || 0) + 1) % 12) || !R.length) { R.length = 0; for (const n of [this.side, $('.m-top', this.root), $('.m-pie', this.root)]) { const r = caja(n); if (r.width) R.push([r.left - 26, r.top - 26, r.right + 26, r.bottom + 34]); } } // nada de marcas bajo los paneles
     for (const o of this.items) {
       v.set(o.x, o.y, o.z).project(c); const vis = v.z < 1 && Math.abs(v.x) < 1.08 && Math.abs(v.y) < 1.08 && !o.off && (o.t === 'ev' || far > 0); if (!vis) { show(o.b, false); continue; } o.px = (v.x * 0.5 + 0.5) * W; o.py = (0.5 - v.y * 0.5) * H - 14; o.z1 = v.z; if (o !== this.sel && R.some((r) => o.px > r[0] && o.px < r[2] && o.py > r[1] && o.py < r[3])) { show(o.b, false); continue; } L.push(o);
     }

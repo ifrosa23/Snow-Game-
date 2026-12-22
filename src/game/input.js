@@ -1,5 +1,6 @@
 // Entrada unificada: teclado, ratón, mando y pantalla táctil acaban en las mismas acciones.
 import { clamp, damp } from '../core/util.js';
+import { dedoX, dedoY } from '../core/pantalla.js';
 
 const KEYS = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
@@ -35,8 +36,8 @@ export class Input {
     const clear = () => { this.keys.clear(); this.touch.clear(); this.tx = this.ty = 0; this.ptr = null; };
     addEventListener('blur', clear); document.addEventListener('visibilitychange', () => document.hidden && clear());
     // Ratón: arrastrar gira la cámara, la rueda acerca.
-    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; this.ptr = [e.pointerId, e.clientX, e.clientY]; try { canvas.setPointerCapture(e.pointerId); } catch { /* sin captura */ } });
-    canvas.addEventListener('pointermove', (e) => { if (!this.ptr || this.ptr[0] !== e.pointerId) return; this.camX -= (e.clientX - this.ptr[1]) * 0.0048; this.camY += (e.clientY - this.ptr[2]) * 0.0038; this.ptr[1] = e.clientX; this.ptr[2] = e.clientY; });
+    canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; this.ptr = [e.pointerId, dedoX(e), dedoY(e)]; try { canvas.setPointerCapture(e.pointerId); } catch { /* sin captura */ } });
+    canvas.addEventListener('pointermove', (e) => { if (!this.ptr || this.ptr[0] !== e.pointerId) return; this.camX -= (dedoX(e) - this.ptr[1]) * 0.0048; this.camY += (dedoY(e) - this.ptr[2]) * 0.0038; this.ptr[1] = dedoX(e); this.ptr[2] = dedoY(e); });
     const end = (e) => { if (this.ptr && this.ptr[0] === e.pointerId) this.ptr = null; };
     canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end);
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); this.zoom += Math.sign(e.deltaY) * Math.min(1, Math.abs(e.deltaY) / 60); }, { passive: false });

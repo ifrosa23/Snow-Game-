@@ -3,6 +3,7 @@ import { THREE } from '../gfx/shared.js';
 import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
 import { SPORTS } from './sports.js';
 import { HIDE } from '../world/course.js';
+import { VP } from '../core/pantalla.js';
 
 const PASO = 0.05, LIBRE = 90, PRUEBA = 260, LEJOS = 230 * 230;
 const MODOS = ['ground', 'air', 'grind', 'fly', 'foot', 'crash'], DEP = Object.keys(SPORTS);
@@ -168,8 +169,8 @@ export class Repeticion {
 
   /** dt = tiempo real; ds = tiempo de la repetición. */
   camera(dt, I) {
-    const G = this.G, C = G.cam, r = G.player.r, s = G.player.slot, hf = G.hf, ds = Math.max(this.dt, 1e-4), first = () => { const k = !this.listo; this.listo = true; return k; }, tall = innerHeight > innerWidth * 1.15, alza = tall ? 0.07 : innerHeight < 480 ? 0.1 : 0, K = G.camera; // en el móvil la imagen sube un poco para que la barra no tape las tablas; en vertical, además, se abre el plano
-    if (alza) K.setViewOffset(innerWidth, innerHeight, 0, innerHeight * alza, innerWidth, innerHeight); else if (K.view?.enabled) K.clearViewOffset();
+    const G = this.G, C = G.cam, r = G.player.r, s = G.player.slot, hf = G.hf, ds = Math.max(this.dt, 1e-4), first = () => { const k = !this.listo; this.listo = true; return k; }, tall = VP.h > VP.w * 1.15, alza = tall ? 0.07 : VP.h < 480 ? 0.1 : 0, K = G.camera; // en el móvil la imagen sube un poco para que la barra no tape las tablas; en vertical, además, se abre el plano
+    if (alza) K.setViewOffset(VP.w, VP.h, 0, VP.h * alza, VP.w, VP.h); else if (K.view?.enabled) K.clearViewOffset();
     if (Math.abs(I.camX) + Math.abs(I.camY) > 0.0015 && this.plano !== 'libre') { this.setPlano('libre'); G.ui.rep?.pinta(); }
     if (this.plano === 'libre') {
       s.fp = false; if (!this.lib) this.lib = { el: 0.16, dist: 6.5, up: 1, fov: 52, k: 9 }; const O = this.lib; if (O.az === undefined) { O.az = Math.atan2(this.pos.x - r.p.x, this.pos.z - r.p.z); O.dist = clamp(this.pos.distanceTo(r.p), 4, 14); } if (!this.listo) { O.t = undefined; this.listo = true; } O.az += I.camX * 1.2; O.el = clamp(O.el + I.camY, -0.35, 1.2); O.sideY = C.sy = alza; O.fov = tall ? 68 : 52; O.dist = clamp(O.dist * (1 + I.zoom * 0.1), 1.8, 80);

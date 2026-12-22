@@ -38,6 +38,7 @@ import { Penachos } from '../world/penachos.js';
 import { Aves } from '../world/aves.js';
 import { Repeticion } from './repeticion.js';
 import { Fantasma } from './fantasma.js';
+import { VP } from '../core/pantalla.js';
 
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
 const wait = () => new Promise((r) => setTimeout(r, 12));
@@ -47,14 +48,14 @@ export class Game {
 
   async load(step, base = 'assets/world/') {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false }));
-    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(innerWidth, innerHeight);
-    this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.3, 30000); this.scene = new THREE.Scene();
+    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h);
+    this.camera = new THREE.PerspectiveCamera(60, VP.w / VP.h, 0.3, 30000); this.scene = new THREE.Scene();
     await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
     await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra);
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props);
-    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: innerWidth > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
+    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.quality = new Quality(this); this.rep = new Repeticion(this); this.fan = new Fantasma(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;
@@ -150,7 +151,7 @@ export class Game {
 
   openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.cam.setOrbit({ who: this.player.slot, az: this.player.r.yaw + 0.5, el: 0.1, dist: 4.1, up: 0.95, fov: 36, spin: 0, k: 5, t: 0 }); this._encuadre(); this.player.slot.fp = false; }
   /** Deja al deportista en el hueco libre junto al panel; se recalcula si se gira el móvil con la pantalla abierta. */
-  _encuadre() { const O = this.cam.orbit, S = this.state, tall = innerHeight > innerWidth, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; }
+  _encuadre() { const O = this.cam.orbit, S = this.state, tall = VP.h > VP.w, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; }
   closeWardrobe() { this.cam.setOrbit(null); this.resume(); }
   photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
 
@@ -285,7 +286,7 @@ export class Game {
     const y = this.hf.base(M.x, M.z); M.y = M.y === undefined ? y : damp(M.y, y, 4, dt); const ce = Math.cos(M.el), C = this.camera; C.position.set(M.x - Math.sin(M.yaw) * ce * M.d, M.y + Math.sin(M.el) * M.d, M.z - Math.cos(M.yaw) * ce * M.d); const g = this.hf.base(C.position.x, C.position.z) + 60; if (C.position.y < g) C.position.y = g; C.fov = 46; C.up.set(0, 1, 0); C.lookAt(M.x, M.y + M.d * 0.03, M.z); if (C.view?.enabled) C.clearViewOffset(); C.updateProjectionMatrix(); C.updateMatrixWorld(true);
   }
   /** Arrastre del mapa en píxeles. */
-  mapDrag(dx, dy) { const M = this.map, k = (M.d * 0.85) / innerHeight, s = Math.sin(M.yaw), c = Math.cos(M.yaw); M.x = clamp(M.x + c * dx * k + s * dy * k * 1.25, -3900, 3900); M.z = clamp(M.z - s * dx * k + c * dy * k * 1.25, -3900, 3900); }
+  mapDrag(dx, dy) { const M = this.map, k = (M.d * 0.85) / VP.h, s = Math.sin(M.yaw), c = Math.cos(M.yaw); M.x = clamp(M.x + c * dx * k + s * dy * k * 1.25, -3900, 3900); M.z = clamp(M.z - s * dx * k + c * dy * k * 1.25, -3900, 3900); }
   mapTurn(dx, dy) { this.map.Y -= dx * 0.006; this.map.E = clamp(this.map.E + dy * 0.004, 0.28, 1.45); }
 
   _camera(dt, st, live) {
@@ -296,7 +297,7 @@ export class Game {
       if (!this.bi) { this.bi = { yaw: this.cam.yaw + this.cam.az, el: 0, fov: 24 }; } const b = this.bi, I = this.input; b.yaw += I.camX * 0.35 + (I.vx ? -I.vx * dt * 0.35 : 0); b.el = clamp(b.el - I.camY * 0.35 + I.vy * dt * 0.25, -0.8, 0.8); b.fov = clamp(b.fov * (1 + I.zoom * 0.12), 7, 34); const c = this.camera; c.position.copy(s.av.p[3]).y += 0.35; c.fov = b.fov; c.up.set(0, 1, 0); c.lookAt(v.set(Math.sin(b.yaw) * Math.cos(b.el), Math.sin(b.el), Math.cos(b.yaw) * Math.cos(b.el)).add(c.position)); c.updateProjectionMatrix(); c.updateMatrixWorld(true); s.fp = true; this._spy(dt); return;
     }
     if (this.bi) { this.bi = null; this.cam.cut(); }
-    if (live || this.state === 'pause') this.cam.update(this.state === 'pause' ? 0.0001 : dt, r, s, this.input, { portrait: innerHeight > innerWidth * 1.15, noFirst: this.run && this.run.state === 'end' }); void st;
+    if (live || this.state === 'pause') this.cam.update(this.state === 'pause' ? 0.0001 : dt, r, s, this.input, { portrait: VP.h > VP.w * 1.15, noFirst: this.run && this.run.state === 'end' }); void st;
   }
   _spy(dt) {
     let best = null, bd = 0.09; for (const id in this.spots) { const s = this.spots[id]; if (this.save.d.places.includes(id)) continue; v.set(s.px, s.y ?? this.hf.base(s.px, s.pz) + 20, s.pz); const d = v.distanceTo(this.camera.position); if (d > 5200 || d < 60) continue; v.project(this.camera); if (v.z > 1) continue; const e = Math.hypot(v.x * this.camera.aspect, v.y); if (e < bd * 3) { bd = e / 3; best = [id, s, d]; } } this.spy = best; if (best && this.spyId === best[0]) { this.spyT += dt; if (this.spyT > 0.75) { this.discover(best[0]); this.spyT = 0; } } else { this.spyId = best?.[0]; this.spyT = 0; }
@@ -310,7 +311,7 @@ export class Game {
     c.getWorldDirection(v); const f = v2; if (this.state === 'title' || this.state === 'map') { f.copy(c.position).addScaledVector(v, 60); f.y = this.hf.base(f.x, f.z); } else { f.copy(r.p).addScaledVector(v, 7); }
     // Frontal de noche
     const n = L.night; if (n > 0.05 && this.state !== 'map' && this.state !== 'title') { const h = this.player.slot.av.p[3]; U.uHead.value.set(h.x, h.y + 0.15, h.z, n * 1.0); const d = U.uHeadDir.value; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); } else U.uHead.value.w = 0;
-    this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / innerWidth); this.forest.update(c.position); this.matas.update(c.position); this.props.update(U.uTime.value, c.position); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
+    this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / VP.w); this.forest.update(c.position); this.matas.update(c.position); this.props.update(U.uTime.value, c.position); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
     { const h = U.uHero.value, a = this.player.slot?.av.p[0]; if (this.state === 'map' || this.state === 'photo' || !a) h.set(0, -1e5, 0); else h.copy(a.distanceToSquared(r.p) < 9 ? a : r.p).y += 0.35; }
     if (st > 1e-4 && !this.rewOn) this.fx.air(this.riders.slots, this.state === 'event' || (this.rep.on && !!this.run)); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, this.rep.on ? 0 : st, o.x + v.x * 11, o.z + v.z * 11); } if (this.blind) return;
     this.shadows.r[0] = this.state === 'title' ? 60 : r.mode === 'fly' && r.agl > 30 ? 60 : 27; this.shadows.render(R, scene, f, L.sun); post.focus = Math.max(0.6, c.position.distanceTo(this.player.slot.av.p[2])); post.dof = this.rep.on ? (this.quality.q.hq > 1 ? this.rep.dof : 0) : (this.state === 'photo' ? this.fotoK ?? 0.6 : this.state === 'wardrobe' ? 0.45 : this.state === 'results' ? 0.35 : 0) * Math.min(1, 7 / post.focus); // fondo desenfocado en fotos y vestuario

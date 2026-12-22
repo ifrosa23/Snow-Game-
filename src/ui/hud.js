@@ -7,6 +7,7 @@ import { LABEL } from '../game/input.js';
 import { Save } from '../game/save.js';
 import { el, $, txt, html, sty, cls, show, esc, pulse, num, dec, clock, dist } from './dom.js';
 import { icon, disc } from './icons.js';
+import { VP } from '../core/pantalla.js';
 
 const v = new THREE.Vector3(), CARD = ['N', 'NO', 'O', 'SO', 'S', 'SE', 'E', 'NE'];
 const WEATHER = { despejado: 'Despejado', mar: 'Mar de nubes', nubes: 'Nubes', nevada: 'Nevando', ventisca: 'Ventisca' };
@@ -84,7 +85,7 @@ export class Hud {
     }
     // Clasificación y recorrido, a menor ritmo
     if (h.list && (this.slow <= 0 || h.pos !== this.pos0)) { this.pos0 = h.pos;
-      const L = h.list, me = L.findIndex((a) => a.me), n = L.length, rows = innerHeight < 480 || innerWidth < 620 ? 3 : 6, pick = new Set([0]); let a = me; pick.add(a); for (let d = 1; pick.size < Math.min(rows, n); d++) { if (me - d >= 0) pick.add(me - d); if (pick.size < rows && me + d < n) pick.add(me + d); }
+      const L = h.list, me = L.findIndex((a) => a.me), n = L.length, rows = VP.h < 480 || VP.w < 620 ? 3 : 6, pick = new Set([0]); let a = me; pick.add(a); for (let d = 1; pick.size < Math.min(rows, n); d++) { if (me - d >= 0) pick.add(me - d); if (pick.size < rows && me + d < n) pick.add(me + d); }
       const P = L[me]; html(this.e.rank, [...pick].sort((x, y) => x - y).map((i) => { const b = L[i], g = b.prog - P.prog, t = i === me ? '' : b.done && P.done ? `${b.done > P.done ? '+' : '−'}${dec(Math.abs(b.done - P.done))} s` : b.done ? 'meta' : `${g > 0 ? '+' : '−'}${Math.abs(Math.round(g))} m`; return `<li class="${b.me ? 'yo' : ''}"><b>${i + 1}</b><span>${esc(b.name)}</span><i>${t}</i></li>`; }).join(''));
     }
     if (h.dots) { const R = this.e.ruta; if (R._n !== h.dots.length) { R._n = h.dots.length; R.innerHTML = h.dots.map((d) => `<i class="${d[0] === 2 ? 'fan' : d[0] ? 'yo' : ''}"></i>`).join(''); } h.dots.forEach((d, i) => sty(R.children[i], '--k', clamp(d[1]).toFixed(4))); }
@@ -122,7 +123,7 @@ export class Hud {
   }
   /** Flecha hacia el siguiente objetivo; si queda fuera de cuadro se pega al borde. */
   _marker(m, dt) {
-    const E = this.e.mk; if (!m || this.G.rewOn) { show(E, false); return; } const c = this.G.camera, W = innerWidth, H = innerHeight, p = this.G.player.r.p, d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); v.set(m.x, m.y, m.z).project(c); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -Math.abs(y) - 0.4; }
+    const E = this.e.mk; if (!m || this.G.rewOn) { show(E, false); return; } const c = this.G.camera, W = VP.w, H = VP.h, p = this.G.player.r.p, d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); v.set(m.x, m.y, m.z).project(c); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -Math.abs(y) - 0.4; }
     const lx = 1 - 74 / W, ly = 1 - 150 / H, out = behind || Math.abs(x) > lx || Math.abs(y) > ly; let a = 0; if (out) { const k = Math.min(lx / Math.max(1e-3, Math.abs(x)), ly / Math.max(1e-3, Math.abs(y))); a = Math.atan2(-y * H, x * W) - Math.PI / 2; x *= k; y *= k; }
     show(E, d > 7); const X = (x * 0.5 + 0.5) * W, Y = (0.5 - y * 0.5) * H; E.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; this.mkS.style.transform = out ? `rotate(${a.toFixed(2)}rad)` : ''; txt(this.mkT, m.label ? `${m.label} · ${dist(d)}` : dist(d)); cls(E, 'fin', m.fin); void dt;
   }

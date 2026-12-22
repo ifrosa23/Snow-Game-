@@ -1,6 +1,7 @@
 // Niveles de calidad y resolución adaptable: el juego se ajusta solo hasta ir fluido.
 import { setDefines, U } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
+import { VP } from '../core/pantalla.js';
 
 export const TIERS = {
   baja: { name: 'Baja', dpr: 1, min: 0.55, msaa: 0, r0: 70, fine: 0, near: 42, far: 1250, matas: [26, 0.6], trees: 0.55, shadow: 1024, casc: 1, parts: 0.4, snow: 2200, trail: 1024, hq: 0, crowd: 0.4, amb: 5, rays: false, cloud: [1024, 256, 40] },
@@ -31,7 +32,7 @@ export class Quality {
     G.clouds.setSize(...q.cloud); G.trails.dirty = 2; setDefines({ HQ: q.hq, SHADOWS: q.casc }); G.riders.near = q.hq ? 16 : 9; this.resize(); void U;
   }
   resize() {
-    const G = this.G, w = innerWidth, h = innerHeight, d = clamp(Math.min(devicePixelRatio || 1, this.q.dpr), 0.5, 2) * this.scale; G.renderer.setPixelRatio(d); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.pw = Math.max(2, Math.floor(w * d)); G.ph = Math.max(2, Math.floor(h * d));
+    const G = this.G, w = VP.w, h = VP.h, d = clamp(Math.min(devicePixelRatio || 1, this.q.dpr), 0.5, 2) * this.scale; G.renderer.setPixelRatio(d); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.pw = Math.max(2, Math.floor(w * d)); G.ph = Math.max(2, Math.floor(h * d));
   }
   /** Mide el tiempo real entre fotogramas y ajusta primero la resolución y luego el nivel. */
   tick(ms) {

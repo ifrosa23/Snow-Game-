@@ -8,9 +8,12 @@ import { TIERS } from '../game/quality.js';
 import { el, $, $$, txt, html, sty, cls, show, esc, num, dec, clock, dist } from './dom.js';
 import { icon, disc, stars } from './icons.js';
 import { bestText, legsText } from './mapa.js';
+import { cabe, caja, completa, dedoX, dedoY, llena, tactil } from '../core/pantalla.js';
 
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 /** Cartel de dirección: un botón con forma de flecha de pista. */
+/** Lista con flechas en vez del menú del navegador: se maneja igual con dedo, ratón, teclado y mando, y no sale de lado con el móvil girado. */
+const paso = (at, op) => `<span class="paso"><button type="button" class="pa-b" tabindex="-1" aria-label="Anterior">${icon('back')}</button><select ${at}>${op}</select><button type="button" class="pa-b sig" tabindex="-1" aria-label="Siguiente">${icon('next')}</button></span>`;
 const sign = (id, text, dif, ic, cl = '') => `<li><button type="button" class="senal ${cl}" data-a="${id}">${dif ? disc(dif, ic) : icon(ic)}<span>${text}</span></button></li>`;
 
 export class Pantallas {
@@ -27,7 +30,7 @@ export class Pantallas {
     const P = add('pausa', 'Pausa', `<div class="caja panel pausa"><h1>Pausa</h1><ul class="poste" id="pa-l"></ul></div><div class="pa-f" id="pa-f"></div>`);
     P.addEventListener('click', (e) => {
       const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; G.audio.tick();
-      if (a === 'seguir') G.resume(); else if (a === 'repetir') G.restart(); else if (a === 'mapa') G.openMap(); else if (a === 'salir') G.quit(); else if (a === 'vestuario') G.openWardrobe(); else if (a === 'foto') { G.state = G.run ? 'event' : 'free'; G.photo(); } else if (a === 'repe') G.openReplay(); else if (a === 'portada') { G.quit(true); G.amb.clear(); G.title(); } else this.open(a);
+      if (a === 'seguir') { ui.llena(); G.resume(); } else if (a === 'repetir') G.restart(); else if (a === 'mapa') G.openMap(); else if (a === 'salir') G.quit(); else if (a === 'vestuario') G.openWardrobe(); else if (a === 'foto') { G.state = G.run ? 'event' : 'free'; G.photo(); } else if (a === 'repe') G.openReplay(); else if (a === 'portada') { G.quit(true); G.amb.clear(); G.title(); } else this.open(a);
     });
 
     // ----- Resultados
@@ -42,12 +45,12 @@ export class Pantallas {
     // ----- Ajustes
     const range = (k, t, max = 1) => `<label class="aj"><span>${t}</span><input type="range" min="0" max="${max}" step="0.05" data-c="${k}"></label>`, tog = (k, t, d = '') => `<label class="aj"><span>${t}${d ? `<small>${d}</small>` : ''}</span><input type="checkbox" class="sw" data-c="${k}"></label>`;
     const A = add('ajustes', 'Ajustes', `<div class="caja panel aju"><h1>Ajustes</h1><div class="aj-g">
-      <fieldset><legend>Imagen</legend><label class="aj"><span>Calidad<small id="aj-q"></small></span><select data-c="q"><option value="auto">Automática</option>${Object.entries(TIERS).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('')}</select></label>${range('shake', 'Temblor de cámara', 1.5)}${tog('hud', 'Mostrar indicadores')}</fieldset>
+      <fieldset><legend>Imagen</legend><div class="aj"><span>Calidad<small id="aj-q"></small></span>${paso('data-c="q" aria-label="Calidad"', `<option value="auto">Automática</option>${Object.entries(TIERS).map(([k, t]) => `<option value="${k}">${t.name}</option>`).join('')}`)}</div>${cabe() ? tog('full', 'Pantalla completa') : ''}${range('shake', 'Temblor de cámara', 1.5)}${tog('hud', 'Mostrar indicadores')}</fieldset>
       <fieldset><legend>Sonido</legend>${range('music', 'Música')}${range('sfx', 'Efectos')}</fieldset>
       <fieldset><legend>Manejo</legend>${tog('assist', 'Ayuda en los saltos', 'Frena el giro para caer recto')}${tog('ghost', 'Fantasma', 'Tu mejor bajada corre contigo en las pruebas')}${tog('invert', 'Invertir el morro al volar')}${tog('vib', 'Vibración')}</fieldset>
       <fieldset><legend>Partida</legend><div class="aj" id="aj-b"><span>Borrar el progreso<small>Estrellas, nivel, récords y sitios</small></span><button type="button" class="bt mal" id="aj-w">Borrar</button></div></fieldset></div>
       <button type="button" class="bt" data-a="volver">${icon('back')} Volver</button></div>`);
-    A.addEventListener('input', (e) => { const k = e.target.dataset.c; if (!k) return; G.setCfg(k, e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value); this._q(); });
+    A.addEventListener('input', (e) => { const k = e.target.dataset.c; if (!k) return; if (k === 'full') completa(e.target.checked); if (k === 'q') { clearTimeout(this.qT); this.qT = setTimeout(() => { G.setCfg(k, e.target.value); this._q(); }, 450); return; } G.setCfg(k, e.target.type === 'checkbox' ? e.target.checked : e.target.type === 'range' ? +e.target.value : e.target.value); this._q(); });
     A.addEventListener('click', (e) => { if (e.target.closest('[data-a]')) this.close(); const w = e.target.closest('#aj-w'); if (w) { if (w.dataset.ok) { G.save.wipe(); G.fan.id = null; G.amb.reset(); G.wear('valle'); this.title(); $('#pa-f', this.p.pausa).innerHTML = this.card(); w.textContent = 'Borrado'; w.disabled = true; delete w.dataset.ok; } else { w.dataset.ok = 1; w.textContent = 'Sí, borrar todo'; } } });
 
     // ----- Controles
@@ -55,16 +58,18 @@ export class Pantallas {
       <li><b>Coge velocidad.</b> Hacia delante te agachas. Inclinarte de más o derrapar frena.</li><li><b>Carga el salto.</b> Mantén saltar mientras te acercas al borde y suelta justo al final.</li><li><b>Gira y agarra.</b> En el aire, lados para rotar y arriba o abajo para voltear. Agarra a la vez para puntuar más.</li><li><b>Suelta antes de caer.</b> Aterriza mirando hacia donde vas. Si encadenas trucos, el combo multiplica.</li><li><b>Gasta el impulso.</b> Se llena con trucos, puertas y pegándote a la estela de otros.</li><li><b>Rebobina.</b> ¿Tortazo? Mantén rebobinar y vuelve al momento justo. El crono no perdona.</li></ol></div><button type="button" class="bt" data-a="volver">${icon('back')} Volver</button></div>`);
     C.addEventListener('click', (e) => { if (e.target.closest('[data-a]')) this.close(); const d = e.target.closest('[data-d]'); if (d) this.keys(d.dataset.d); });
 
+    ui.root.addEventListener('click', (e) => { const p = e.target.closest('.paso'); if (!p) return; const n = $('select', p), k = n.options.length; n.selectedIndex = (n.selectedIndex + (e.target.closest('.pa-b:not(.sig)') ? k - 1 : 1)) % k; G.audio.tick(); for (const t of ['input', 'change']) n.dispatchEvent(new Event(t, { bubbles: true })); });
+
     // ----- Foto
-    const F = add('foto', 'Modo foto', `<div class="fo panel" id="fo-p"><label><span>Hora</span><input type="range" id="fo-h" min="6.4" max="22" step="0.05"></label><label><span>Tiempo</span><select id="fo-w"><option value="despejado">Despejado</option><option value="mar">Mar de nubes</option><option value="nubes">Nubes</option><option value="nevada">Nevada</option><option value="ventisca">Ventisca</option></select></label><label><span>Zoom</span><input type="range" id="fo-f" min="16" max="95" step="1"></label><label><span>Desenfoque</span><input type="range" id="fo-d" min="0" max="1" step="0.05"></label><button type="button" class="bt" id="fo-o">${icon('eye')} Ocultar</button><button type="button" class="bt" id="fo-x">${icon('back')} Volver</button></div><p class="fo-a" id="fo-a"></p>`);
+    const F = add('foto', 'Modo foto', `<div class="fo panel" id="fo-p"><label><span>Hora</span><input type="range" id="fo-h" min="6.4" max="22" step="0.05"></label><div class="fo-c"><span>Tiempo</span>${paso('id="fo-w" aria-label="Tiempo"', '<option value="despejado">Despejado</option><option value="mar">Mar de nubes</option><option value="nubes">Nubes</option><option value="nevada">Nevada</option><option value="ventisca">Ventisca</option>')}</div><label><span>Zoom</span><input type="range" id="fo-f" min="16" max="95" step="1"></label><label><span>Desenfoque</span><input type="range" id="fo-d" min="0" max="1" step="0.05"></label><button type="button" class="bt" id="fo-o">${icon('eye')} Ocultar</button><button type="button" class="bt" id="fo-x">${icon('back')} Volver</button></div><p class="fo-a" id="fo-a"></p>`);
     $('#fo-h', F).addEventListener('input', (e) => { G.light.setHour(+e.target.value); G.eyeCut = true; }); $('#fo-w', F).addEventListener('change', (e) => { G.light.setWeather(e.target.value, true); G.eyeCut = true; }); $('#fo-f', F).addEventListener('input', (e) => { if (G.cam.orbit) G.cam.orbit.fov = +e.target.value; }); $('#fo-d', F).addEventListener('input', (e) => { G.fotoK = +e.target.value; });
     const hide = (on) => { $('#fo-p', F).hidden = on; $('#fo-a', F).hidden = on; }; $('#fo-o', F).addEventListener('click', () => { hide(true); }); $('#fo-x', F).addEventListener('click', () => G.endPhoto()); this._orbit(F, () => { if ($('#fo-p', F).hidden) hide(false); });
     this.sub = null;
   }
   /** Arrastre sobre una pantalla transparente: gira la cámara de presentación. */
   _orbit(n, tap) {
-    const P = new Map(); let d0 = 0, mv = 0; n.addEventListener('pointerdown', (e) => { if (e.target !== n) return; P.set(e.pointerId, [e.clientX, e.clientY]); mv = 0; try { n.setPointerCapture(e.pointerId); } catch { /* sin captura */ } if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
-    n.addEventListener('pointermove', (e) => { const o = P.get(e.pointerId); if (!o) return; const dx = e.clientX - o[0], dy = e.clientY - o[1]; o[0] = e.clientX; o[1] = e.clientY; mv += Math.abs(dx) + Math.abs(dy); if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); this.G.input.zoom += (d0 - d) * 0.03; d0 = d; } else { this.G.input.camX -= dx * 0.006; this.G.input.camY += dy * 0.005; } });
+    const P = new Map(); let d0 = 0, mv = 0; n.addEventListener('pointerdown', (e) => { if (e.target !== n) return; P.set(e.pointerId, [dedoX(e), dedoY(e)]); mv = 0; try { n.setPointerCapture(e.pointerId); } catch { /* sin captura */ } if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+    n.addEventListener('pointermove', (e) => { const o = P.get(e.pointerId); if (!o) return; const dx = dedoX(e) - o[0], dy = dedoY(e) - o[1]; o[0] = dedoX(e); o[1] = dedoY(e); mv += Math.abs(dx) + Math.abs(dy); if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); this.G.input.zoom += (d0 - d) * 0.03; d0 = d; } else { this.G.input.camX -= dx * 0.006; this.G.input.camY += dy * 0.005; } });
     const up = (e) => { if (P.delete(e.pointerId) && mv < 8) tap?.(); }; n.addEventListener('pointerup', up); n.addEventListener('pointercancel', up); n.addEventListener('wheel', (e) => { if (e.target !== n) return; e.preventDefault(); this.G.input.zoom += Math.sign(e.deltaY); }, { passive: false });
   }
   /** Forfait: la ficha del jugador. */
@@ -80,7 +85,7 @@ export class Pantallas {
   pause() {
     const R = this.G.run; $('#pa-l', this.p.pausa).innerHTML = sign('seguir', 'Seguir', '', 'play', 'pri') + (R ? sign('repetir', 'Empezar de nuevo', '', 'restart') + sign('salir', 'Dejar la prueba', '', 'exit') : sign('mapa', 'Vista de Montaña', '', 'map') + sign('vestuario', 'Vestuario', '', 'jacket')) + (this.G.rep.ready ? sign('repe', 'Ver la repetición', '', 'rewind') : '') + sign('foto', 'Modo foto', '', 'camera') + sign('controles', 'Cómo se juega', '', 'keys') + sign('ajustes', 'Ajustes', '', 'gear') + (R ? '' : sign('portada', 'Salir a la portada', '', 'exit')); $('#pa-f', this.p.pausa).innerHTML = this.card();
   }
-  settings() { const c = this.G.save.d.cfg; for (const i of $$('[data-c]', this.p.ajustes)) { const k = i.dataset.c; if (i.type === 'checkbox') i.checked = !!c[k]; else i.value = c[k]; } const w = $('#aj-w', this.p.ajustes); w.textContent = 'Borrar'; w.disabled = false; delete w.dataset.ok; txt($('#aj-b small', this.p.ajustes), this.G.save.ok ? 'Estrellas, nivel, récords y sitios' : 'Este navegador no deja guardar: al cerrar se pierde'); this._q(); }
+  settings() { const c = this.G.save.d.cfg; for (const i of $$('[data-c]', this.p.ajustes)) { const k = i.dataset.c; if (i.type === 'checkbox') i.checked = k === 'full' && !tactil() ? llena() : !!c[k]; else i.value = c[k]; } const w = $('#aj-w', this.p.ajustes); w.textContent = 'Borrar'; w.disabled = false; delete w.dataset.ok; txt($('#aj-b small', this.p.ajustes), this.G.save.ok ? 'Estrellas, nivel, récords y sitios' : 'Este navegador no deja guardar: al cerrar se pierde'); this._q(); }
   _q() { const q = this.G.quality; txt($('#aj-q', this.p.ajustes), q.auto ? `Ahora: ${TIERS[q.id].name.toLowerCase()}, al ${Math.round(q.scale * 100)} %` : ''); }
   keys(d) {
     for (const b of $$('[data-d]', this.p.controles)) b.setAttribute('aria-pressed', b.dataset.d === d); const L = LABEL[d], rows = [['Girar', 'steer'], ['Coger velocidad', 'fwd'], ['Frenar', 'brake'], ['Saltar', 'jump'], ['Agarres en el aire', 'g'], ['Impulso', 'boost'], ['Mirar alrededor', 'cam'], ['Cambiar de deporte', 'wheel'], ['Usar o empezar', 'use'], ['Rebobinar', 'rewind'], ['Empezar de nuevo', 'restart'], ['Vista de Montaña', 'map'], ['Cambiar de cámara', 'camera'], ['Mirar atrás', 'back'], ['Prismáticos', 'binoc'], ['Saludar', 'shout'], ['Modo foto', 'photo'], ['Pausa', 'pause']];

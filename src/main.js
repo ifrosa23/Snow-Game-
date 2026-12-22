@@ -1,4 +1,5 @@
 // Arranque: carga con avance real, interfaz, sonido y bucle.
+import './core/pantalla.js';
 import { Game } from './game/game.js';
 import { UI } from './ui/ui.js';
 import { Sound } from './audio/sound.js';

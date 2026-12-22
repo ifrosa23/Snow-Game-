@@ -8,6 +8,7 @@ import { Mapa, legsText } from './mapa.js';
 import { Pantallas } from './pantallas.js';
 import { Tactil } from './tactil.js';
 import { Repe } from './repe.js';
+import { VP, caja, completa, dedoX, dedoY, tactil } from '../core/pantalla.js';
 
 const FOC = 'button:not([disabled]):not([hidden]), input:not([disabled]), select, [href], [tabindex="0"]';
 const SCREEN = { title: 'portada', pause: 'pausa', map: 'mapa', results: 'resultados', wardrobe: 'vestuario', photo: 'foto', replay: 'repe' };
@@ -22,7 +23,7 @@ export class UI {
       `<div class="u-rueda" id="u-rueda" role="dialog" aria-label="Elegir deporte" hidden></div>`,
     ].map(el));
     const q = (i) => $('#' + i, this.root); this.e = { cine: q('u-cine'), flash: q('u-flash'), cuenta: q('u-cuenta'), intro: q('u-intro'), dep: q('u-dep'), avisos: q('u-avisos'), rueda: q('u-rueda') }; this._wheel();
-    addEventListener('pointermove', (e) => { if (!this.wheelOpen || this.sticky) return; const x = e.clientX - innerWidth / 2, y = e.clientY - innerHeight / 2; if (Math.hypot(x, y) > 40) this._pick(Math.atan2(x, -y)); });
+    addEventListener('pointermove', (e) => { if (!this.wheelOpen || this.sticky) return; const x = dedoX(e) - VP.w / 2, y = dedoY(e) - VP.h / 2; if (Math.hypot(x, y) > 40) this._pick(Math.atan2(x, -y)); });
   }
   _lazy() { if (this.scr) return; this.scr = new Pantallas(this); this.rep = new Repe(this, (n, f) => this.scr._orbit(n, f)); this.map = new Mapa(this); this.touch = new Tactil(this); const dev = (this.G.input.onDevice = () => { this.tipK = null; document.documentElement.dataset.mando = this.G.input.device; }); dev(); }
 
@@ -42,9 +43,11 @@ export class UI {
   _move(d) {
     const n = $('#' + (this.scr.sub || this.cur), this.root); if (!n) return; const a = document.activeElement, L = $$(FOC, n).filter((x) => x.offsetParent); if (!L.length) return; if (!L.includes(a)) { L[0].focus(); return; }
     if ((a.type === 'range' || a.tagName === 'SELECT') && (d === 'left' || d === 'right')) { if (a.type === 'range') { a.value = +a.value + (d === 'left' ? -1 : 1) * (+a.max - +a.min) * 0.05; } else a.selectedIndex = Math.max(0, Math.min(a.options.length - 1, a.selectedIndex + (d === 'left' ? -1 : 1))); a.dispatchEvent(new Event('input', { bubbles: true })); a.dispatchEvent(new Event('change', { bubbles: true })); return; }
-    const r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; let best = null, bd = 1e9; for (const b of L) { if (b === a) continue; const q = b.getBoundingClientRect(), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y, f = d === 'left' ? -dx : d === 'right' ? dx : d === 'up' ? -dy : dy, s = d === 'left' || d === 'right' ? Math.abs(dy) : Math.abs(dx); if (f < 6) continue; const k = f + s * 2.2; if (k < bd) { bd = k; best = b; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.G.audio.tick(0.4); }
+    const r = caja(a), x = r.left + r.width / 2, y = r.top + r.height / 2; let best = null, bd = 1e9; for (const b of L) { if (b === a) continue; const q = caja(b), dx = q.left + q.width / 2 - x, dy = q.top + q.height / 2 - y, f = d === 'left' ? -dx : d === 'right' ? dx : d === 'up' ? -dy : dy, s = d === 'left' || d === 'right' ? Math.abs(dy) : Math.abs(dx); if (f < 6) continue; const k = f + s * 2.2; if (k < bd) { bd = k; best = b; } } if (best) { best.focus(); best.scrollIntoView({ block: 'nearest' }); this.G.audio.tick(0.4); }
   }
-  start() { const G = this.G; G.audio.unlock(); G.audio.sting('sitio'); this.flash(); G.play(); this._tutorial(); }
+  /** En el móvil, jugar es a pantalla completa y en horizontal (si el navegador deja). */
+  llena() { if (tactil() && this.G.save.d.cfg.full) completa(); }
+  start() { const G = this.G; this.llena(); G.audio.unlock(); G.audio.sting('sitio'); this.flash(); G.play(); this._tutorial(); }
   select(sel) { if (sel) { this.map.open(sel); } }
 
   // ----- Avisos

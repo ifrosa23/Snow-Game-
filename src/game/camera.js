@@ -1,6 +1,7 @@
 // Cámara de seguimiento: persecución, primera persona, vuelo, caída, a pie, órbita y tomas de presentación.
 import { Vector3, Quaternion } from '../../vendor/three/three.module.min.js';
 import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
+import { VP } from '../core/pantalla.js';
 
 const V = () => new Vector3(), d = V(), t = V(), u = V(), a = V(), b = V(), Y = new Vector3(0, 1, 0), q = new Quaternion(), qr = new Quaternion(), Z = new Vector3(0, 0, 1), nn = V();
 
@@ -119,7 +120,7 @@ export class Camera {
     // Desplaza el encuadre para dejar sitio a la interfaz.
     this._place(this.pos, this.look, O.fov || 45, 0, dt);
     const f = k === 1 ? 1 : 1 - Math.exp(-4 * dt), sx = (this.sx = lerp(this.sx || 0, O.side || 0, f)), sy = (this.sy = lerp(this.sy || 0, O.sideY || 0, f));
-    if (Math.abs(sx) + Math.abs(sy) > 0.001) c.setViewOffset(innerWidth, innerHeight, sx * innerWidth, sy * innerHeight, innerWidth, innerHeight); else if (c.view && c.view.enabled) c.clearViewOffset();
+    if (Math.abs(sx) + Math.abs(sy) > 0.001) c.setViewOffset(VP.w, VP.h, sx * VP.w, sy * VP.h, VP.w, VP.h); else if (c.view && c.view.enabled) c.clearViewOffset();
   }
   setOrbit(o, cut = false) { this.orbit = o; if (!o) this.sx = this.sy = 0; if (!o && this.c.view && this.c.view.enabled) this.c.clearViewOffset(); if (cut && o) o.t = undefined; if (!o) this.ready = false; }
 }
