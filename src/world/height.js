@@ -128,7 +128,8 @@ export class HeightField {
   /** Mapa de pisada: distancia lateral (m, con signo) al eje de la pista más cercana y avance por ella. */
   pisteMap() {
     const out = new Float32Array(N * N * 2).fill(900), best = new Float32Array(N * N).fill(1e9);
-    for (const p of this.world.pistes) {
+    const pk = this.world.park, kx = (pk.to[0] - pk.from[0]) / 12, kz = (pk.to[1] - pk.from[1]) / 12; // el snowpark también lo pisa la máquina
+    for (const p of [...this.world.pistes, { w: pk.width + 20, pts: [[pk.from[0] - kx, pk.from[1] - kz], [pk.to[0] + kx, pk.to[1] + kz]] }]) {
       const P = p.pts, R = Math.ceil((p.w / 2 + 14) / CELL); let s0 = 0;
       for (let k = 0; k + 1 < P.length; k++) {
         const [ax, az] = P[k], bx = P[k + 1][0] - ax, bz = P[k + 1][1] - az, L = Math.hypot(bx, bz) || 1;

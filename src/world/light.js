@@ -133,7 +133,7 @@ export class Light {
     }
     // Nieve de cara al sol: se cierra el diafragma para que conserve el relieve.
     const lit = smooth(0.02, 0.6, s / n) * clamp(this.w.sun), front = s > 0.01 ? q / s : 0;
-    this.eyeT = this.elev > -3 ? lerp(1.62, lerp(1.06, 0.86, smooth(0.30, 0.92, front)), lit) : 1;
+    this.eyeT = this.elev > -3 ? lerp(1.62, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit) : 1;
     this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
     U.uExposure.value = this.ex * this.eye;
   }
@@ -176,6 +176,7 @@ export class Light {
     U.uZen.value.lerp(new THREE.Vector3(L * lerp(0.62, 0.36, nb), L * lerp(0.70, 0.60, nb), L * lerp(0.82, 1.16, nb)), g);
     U.uHor.value.lerp(new THREE.Vector3(L * lerp(0.98, 0.66, nb), L * lerp(1.02, 0.90, nb), L * lerp(1.08, 1.50, nb)), g);
     U.uBounce.value.lerp(new THREE.Vector3(L * 0.62, L * 0.66, L * 0.72), g);
+    const az = smooth(4, 18, el) * (1 - g); U.uSkyK.value.set(lerp(1.2, 1.12, az), lerp(1.2, 1.46, az), lerp(1.2, 1.74, az)); // azul limpio de alta montaña, sin teñir más las sombras
     this.ex = lerp(a.ex, b.ex, t); U.uExposure.value = this.ex * this.eye;
     U.uFog.value.set(w.fog, w.fogK, w.fogY, w.haze);
     U.uWhite.value = w.white;

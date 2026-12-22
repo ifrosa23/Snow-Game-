@@ -9,6 +9,7 @@ import { Clouds } from '../world/clouds.js';
 import { Light } from '../world/light.js';
 import { Forest, TreeIndex } from '../world/forest.js';
 import { Props } from '../world/props.js';
+import { carteles } from '../world/carteles.js';
 import { Lineas } from '../world/lineas.js';
 import { Shadows } from '../gfx/shadows.js';
 import { Post } from '../gfx/post.js';
@@ -30,6 +31,7 @@ import { Quality } from './quality.js';
 import { Ambient } from './ambient.js';
 import { Portada } from './portada.js';
 import { Penachos } from '../world/penachos.js';
+import { Aves } from '../world/aves.js';
 
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
 const wait = () => new Promise((r) => setTimeout(r, 12));
@@ -45,7 +47,7 @@ export class Game {
     await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra);
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
-    await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees); this.lines = new Lineas(hf); this.scene.add(this.props.group, this.lines.mesh); this.world = new World(hf, this.trees, this.props);
+    await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.scene.add(this.props.group, this.lines.mesh); this.world = new World(hf, this.trees, this.props);
     await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: innerWidth > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => this.trees.around(x, z, R, put); this.parts = new Particles(9000); this.snow = new Snowfall(6000); this.sea = new CloudSea(); this.pen = new Penachos(hf); this.fx = new Fx(this.trails, this.parts); this.scene.add(this.riders.group, this.parts.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.quality = new Quality(this);
@@ -68,7 +70,7 @@ export class Game {
   _spots() {
     const { hf } = this, w = hf.world, S = (this.spots = {}), T = (id, s) => { const p = w.pistes.find((x) => x.id === id), t = new Track(p ? p.pts : w.routes[id]); t.at(s, q); return { x: q.x, z: q.z, yaw: Math.atan2(q.dx, q.dz) }; }, near = (id, x, z) => { const t = new Track(w.pistes.find((p) => p.id === id)?.pts || w.routes[id]); t.nearest(x, z, -1, 0, q); return T(id, q.s); };
     const fix = { cima: T('corredor', 8), aguja: T('circo', 10), queb: T('roya', 10), hermanas: T('hermanas', 10), alta: T('directa', 6), media: T('bosque', 4), loma: T('loma', 6), collado: T('collado', 206), circo: near('circo', -1350, -300), lobo: T('lobo', 10), bruja: { x: BRUJA.start[0], z: BRUJA.start[1], yaw: BRUJA.start[2] }, roya: near('roya', 1300, 540), urogallo: near('bosque', -330, 1250), umbria: T('umbria', 6), norte: near('alud', 150, -2350), pueblo: { x: -97.5, z: 2115.6, yaw: -2.1 }, lago: { x: 640, z: 2190, yaw: 1 }, garganta: near('hermanas', 2060, 500) };
-    { const P = w.park; fix.park = { x: P.from[0] - 6, z: P.from[1] - 14, yaw: Math.atan2(P.to[0] - P.from[0], P.to[1] - P.from[1]) }; }
+    { const P = w.park, a = Math.atan2(P.to[0] - P.from[0], P.to[1] - P.from[1]); fix.park = { x: P.from[0] - Math.sin(a) * 15, z: P.from[1] - Math.cos(a) * 15, yaw: a }; }
     for (const p of w.places) { const f = fix[p.id]; let s = f; if (!s) { const e = 6, gx = hf.base(p.x + e, p.z) - hf.base(p.x - e, p.z), gz = hf.base(p.x, p.z + e) - hf.base(p.x, p.z - e); s = { x: p.x, z: p.z, yaw: Math.atan2(-gx, -gz) }; } S[p.id] = { ...s, id: p.id, name: p.name, px: p.x, pz: p.z, r: p.r, place: true }; }
     for (const b of this.props.balloons) S[b.id] = { id: b.id, name: b.name, x: b.x, z: b.z, px: b.x, pz: b.z, y: b.y + 1.2, yaw: Math.atan2(-b.x, -b.z), r: 90, balloon: true };
     // Punto de salida de cada evento, para el mapa y para arrancarlos en el sitio.
@@ -76,6 +78,7 @@ export class Game {
       let p; if (e.legs) { const l = buildLeg(e.legs[0], hf, e, 0); if (e.legs[0].base) p = { x: BRUJA.start[0], z: BRUJA.start[1] }; else if (l.fly) p = { x: l.pts[0][0], z: l.pts[0][2] }; else { l.track.at(l.s0, q); p = { x: q.x, z: q.z }; } } else if (e.on === 'park') { const P = w.park, L = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / L, dz = (P.to[1] - P.from[1]) / L, o = e.lat || 0, s = e.s0 ?? 6; p = { x: P.from[0] + dx * s - dz * o, z: P.from[1] + dz * s + dx * o }; } else if (e.on) p = T(e.on, e.from); else if (e.mesa !== undefined) { const f = w.features[e.mesa]; p = { x: f.x - Math.sin(f.a) * 96, z: f.z - Math.cos(f.a) * 96 }; } else if (Array.isArray(e.from)) p = { x: e.from[0], z: e.from[1] }; else p = { x: S[e.from].x, z: S[e.from].z };
       e.x = p.x; e.z = p.z; e.y = hf.at(p.x, p.z);
     }
+    carteles(this.props, S); this.props._bakeLamps(); this.aves = new Aves(hf, S); this.scene.add(this.aves.mesh); // las señales van delante de cada salida; con todas las farolas puestas se hornea su luz
   }
   known(id) { const s = this.spots[id]; return !!s && (s.balloon ? this.save.d.places.length >= 6 || this.save.d.places.includes(id) : ['media', 'alta', 'loma', 'pueblo', 'umbria', 'cima'].includes(id) || this.save.d.places.includes(id)); }
   unlocked(e) { return this.save.stars >= (e.star || 0); }
@@ -86,7 +89,7 @@ export class Game {
     const s = this.spots[id] || this.spots.media, r = this.player.r; r.rag = null; if (r.mode === 'crash') r.mode = 'ground'; this.tricks.reset(); this.clearRewind();
     if (s.balloon) { this.forceSport(r, 'wing'); r.place(s.x + Math.sin(s.yaw) * 4, s.z + Math.cos(s.yaw) * 4, s.yaw, 11, s.y); r.flyT = 0.4; } else { if (r.S.kind === 'fly' && !r.S.ski) this.forceSport(r, SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); if (id === 'pueblo') this.forceSport(r, 'foot'); else if (r.sport === 'foot') this.forceSport(r, 'ski'); if (id === 'bruja') this.forceSport(r, 'wing'); r.place(s.x, s.z, s.yaw, 0); }
     this.still = !s.balloon && r.sport !== 'wing' && !this.run;
-    this.at = id; if (!s.balloon) { this.save.d.spot = id; this.save.soon(); } this.cam.setOrbit(null); this.cam.cut(); this.settle(); if (!quiet) this.discover(id);
+    this.at = id; if (!s.balloon) { this.save.d.spot = id; this.save.soon(); } this.cam.setOrbit(null); this.cam.cut(); this.settle(); this.amb?.sweep(s.x, s.z); if (!quiet) this.discover(id);
   }
   settle() { const s = this.player.slot; s.dy = 0; s.loose = null; this.fx.st.delete(s); for (const b of this.bots) this.fx.st.delete(b.slot); this.trails.dirty = 2; this.eyeCut = true; this.safe = null; this.pushT = 0; }
   discover(id) { const s = this.spots[id]; if (!s || this.save.d.places.includes(id)) return; this.save.d.places.push(id); this.save.soon(); if (this.save.d.places.length > 1) { this.ui.discover(s.name, this.save.d.places.length, Object.keys(this.spots).length); this.audio.sting('sitio'); this.xp(150); } }
@@ -287,14 +290,14 @@ export class Game {
 
   // ---------------------------------------------------------------- Dibujo
   _render(dt, st) {
-    if (this.blind) return; // solo en pruebas: simula sin dibujar
+    if (this.blind === true) return; // solo en pruebas: simula sin dibujar (2 = todo salvo la imagen)
     const { renderer: R, camera: c, light: L, post, scene } = this, r = this.player.r; U.uTime.value += st; U.uCam.value.copy(c.position);
     const sea = L.w.sea; L.under = sea > 0.02 ? smooth(1515, 1425, c.position.y) : 0; L.update(st); L.adapt(c, this.eyeCut ? 0 : dt); this.eyeCut = false;
     c.getWorldDirection(v); const f = v2; if (this.state === 'title' || this.state === 'map') { f.copy(c.position).addScaledVector(v, 60); f.y = this.hf.base(f.x, f.z); } else { f.copy(r.p).addScaledVector(v, 7); }
     // Frontal de noche
     const n = L.night; if (n > 0.05 && this.state !== 'map' && this.state !== 'title') { const h = this.player.slot.av.p[3]; U.uHead.value.set(h.x, h.y + 0.15, h.z, n * 1.0); const d = U.uHeadDir.value; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); } else U.uHead.value.w = 0;
     this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / innerWidth); this.forest.update(c.position); this.props.update(U.uTime.value, c.position); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c);
-    this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, st, o.x + v.x * 11, o.z + v.z * 11); }
+    this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, st, o.x + v.x * 11, o.z + v.z * 11); } if (this.blind) return;
     this.shadows.r[0] = this.state === 'title' ? 60 : r.mode === 'fly' && r.agl > 30 ? 60 : 27; this.shadows.render(R, scene, f, L.sun); post.resize(this.pw, this.ph);
     // Sol en pantalla, desenfoque de velocidad y tinte
     const p = v.copy(L.sun).multiplyScalar(1e4).add(c.position).project(c), on = p.z < 1 && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 1.4 && L.elev > -3 && post.rays2 !== false; post.uSun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, on ? 0.065 * L.w.sun * (1 - smooth(0.5, 0.9, L.w.cloud)) : 0);

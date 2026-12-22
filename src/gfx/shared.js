@@ -7,7 +7,7 @@ export const U = {
   uCam: V3(0, 0, 0),
   uSunDir: V3(0, 1, 0),
   uSunCol: V3(3, 2.8, 2.5),
-  uZen: V3(0.1, 0.26, 0.66),
+  uZen: V3(0.1, 0.26, 0.66), uSkyK: V3(1.2, 1.2, 1.2),
   uHor: V3(0.55, 0.7, 0.9),
   uGlow: V3(1, 0.8, 0.5),
   uBounce: V3(0.5, 0.55, 0.62),
@@ -55,7 +55,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2DShadow;
 uniform float uTime, uShadMix, uNight, uWhite, uExposure, uLakeY;
-uniform vec3 uCam, uSunDir, uSunCol, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
+uniform vec3 uCam, uSunDir, uSunCol, uSkyK, uZen, uHor, uGlow, uBounce, uFocus, uLakeC, uHeadDir;
 uniform vec4 uFog, uSMp, uTrailR, uHead, uCloudS;
 uniform vec2 uWind; uniform vec4 uDrift;
 uniform sampler2D uSlopeT, uMaskT, uDetSlopeT, uSnowT, uRockT, uNoiseT, uShadT, uTrail0, uTrail1, uLampT;
@@ -76,7 +76,7 @@ vec3 hash32(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q 
 vec3 skyBase(vec3 d){
   float y = max(d.y, 0.0);
   float t = pow(1.0 - y, 3.6);
-  vec3 c = mix(uZen, uHor, t) * 1.2;
+  vec3 c = mix(uZen, uHor, t) * uSkyK;
   float s = max(dot(normalize(vec3(d.x, d.y * 0.6, d.z)), uSunDir), 0.0);
   float low = 1.0 - sat(uSunDir.y * 2.2);
   c += vec3(0.095, 0.115, 0.075) * low * exp(-pow((y - 0.20) / 0.15, 2.0)) * uHor.g * 1.5;

@@ -75,6 +75,14 @@ export class Fx {
       const p = C[R() < 0.5 ? 0 : 1], side = out * (0.18 + R() * 0.4) * sp * (0.5 + carve), fw = sp * (0.45 + R() * 0.4) * (r.S.engine ? -0.1 : 1);
       pt.emit(P.GRANO, p.x + S() * 0.25, p.y + 0.05, p.z + S() * 0.25, sx * fw + cx * side + S() * 1.5, 0.8 + R() * (1.2 + sp * (0.11 + sk * 0.12)), cx * fw - sx * side + S() * 1.5, 0.0035 + R() * R() * R() * 0.011, 0.35 + R() * 0.6, 0.55 + R() * 0.45);
     }
+    // Cortina: nieve apelmazada que sale pegada al canto, a lo largo de todo el esquí, y cae en arco
+    o.ac3 = (o.ac3 || 0) + dt * snow * (carve * (1 + pow * 0.4) + sk * 1.5) * (60 + sp * 11) * d * pt.k * (me ? 1 : 0.35);
+    const vx = r.v.x / sp, vz = r.v.z / sp;
+    while (o.ac3 > 1) {
+      o.ac3--;
+      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve), fw = sp * (0.88 - 0.4 * u);
+      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.10 + sk * 0.10) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.045 + R() * 0.05 + pow * 0.02, 0.26 + R() * 0.36, 0.9);
+    }
     void n;
   }
   _sparks(s, o, dt, d) {

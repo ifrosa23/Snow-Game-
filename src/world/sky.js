@@ -90,7 +90,7 @@ export class Sky {
         if (k.a > 0.0) {
           float s = max(dot(d, uSunDir), 0.0), hg = 0.55 + 0.75 * pow(s, 5.0) + 2.6 * pow(s, 60.0) * (1.0 - k.a * 0.85), grey = smoothstep(0.45, 0.95, uCloud);
           vec3 amb = mix(mix(uHor, uZen, 0.25) * 0.92 + uBounce * 0.25, vec3(dot(uHor, vec3(0.33))) * vec3(1.50, 1.54, 1.60), grey * 0.9);
-          vec3 cc = uSunCol * k.r * hg * 0.50 + uGlow * k.r * pow(s, 9.0) * 0.8 + amb * k.g * 0.95;
+          vec3 cc = uSunCol * k.r * hg * mix(0.66, 0.50, grey) + uGlow * k.r * pow(s, 9.0) * 0.8 + amb * k.g * mix(1.18, 0.95, grey);
           float z = k.b / max(fade, 1e-3), hz = 1.0 - exp(-z * 1.9 - z * z * 3.0); c = c * (1.0 - k.a) + mix(cc, skyBase(d) * k.a, hz * 0.85);
         }
         c = mix(c, fogColor(d), uWhite * 0.85 * smoothstep(0.9, 0.0, up));

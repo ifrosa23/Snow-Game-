@@ -17,6 +17,8 @@ export class Ambient {
   /** Mantiene n paseantes cerca de la cámara, siempre aparecidos fuera de la vista. */
   fill(n) { while (this.list.length > n) this.G.removeBot(this.list.pop()); while (this.list.length < n) { const b = this.G.spawnBot('', randomOutfit(R, 0.1), this._sport()); if (!b) break; b.amb = true; b.skill = 0.25 + R() * 0.55; this.list.push(b); this._put(b, true); } }
   clear() { this.fill(0); }
+  /** Aparta a quien esté encima de donde va a aparecer el jugador. */
+  sweep(x, z) { for (const b of this.list) if (Math.hypot(b.r.p.x - x, b.r.p.z - z) < 40) this._put(b, true); }
   _put(b, first = false) {
     const c = this.G.player.r.p, L = this.lines.map((l) => { l.t.nearest(c.x, c.z, -1, 0, q); return [Math.abs(q.d), l, q.s]; }).sort((a, z) => a[0] - z[0]).slice(0, 3), [, l, s0] = L[(R() * R() * L.length) | 0];
     let k = 0, S = 0; do { S = clamp(s0 + (R() - (first ? 0.5 : 0.62)) * 900, 4, l.t.length - 60); l.t.at(S, q); } while (Math.hypot(q.x - c.x, q.z - c.z) < (first ? 45 : 110) && ++k < 8);

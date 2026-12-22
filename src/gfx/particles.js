@@ -1,9 +1,9 @@
 // Partículas sin estado: la CPU solo escribe el nacimiento; el movimiento entero se calcula en la GPU.
 import { THREE, U, mat } from './shared.js';
 
-export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, FUEGO: 6, VAHO: 7 };
+export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, FUEGO: 6, VAHO: 7, CORTINA: 8 };
 //             rozamiento, gravedad, crece hasta ×, opacidad
-const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.13]];
+const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.13], [1.3, 8.0, 3.0, 0.70]];
 
 export class Particles {
   constructor(max = 9000) {
@@ -21,7 +21,7 @@ export class Particles {
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vs: /* glsl */ `
       in vec4 aP, aV, aS; uniform float uNow;
-      const vec4 KI[8] = vec4[8](${KIND.map((k) => `vec4(${k.map((v) => v.toFixed(2)).join(',')})`).join(',')});
+      const vec4 KI[9] = vec4[9](${KIND.map((k) => `vec4(${k.map((v) => v.toFixed(2)).join(',')})`).join(',')});
       out vec2 vQ; out vec3 vW; out vec4 vL; flat out vec4 vI; flat out vec3 vSd; out float vG; flat out float vSz;
       uniform highp sampler2D uHeightT;
       int mi(int i){ i &= 4095; return i < 2048 ? i : 4095 - i; }
@@ -38,6 +38,7 @@ export class Particles {
         vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Uu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         float a = aS.z * 6.283 + (k == 4 ? t * 5.0 : (aS.z - 0.5) * t * 1.2), c = cos(a), s = sin(a);
         vec2 q = position.xy; vec3 off;
+        if (k == 8) { vec2 d = vec2(dot(vel, R), dot(vel, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1); c = d.y; s = -d.x; q.y *= 1.0 + min(L * 0.16, 2.2); } // nieve lanzada: se alarga en el sentido en que vuela
         if (k == 1 || k == 3) { // estelas cortas en el sentido del movimiento
           vec3 vv = vel - (k == 1 ? vec3(0.0) : vec3(0.0)); vec2 d = vec2(dot(vv, R), dot(vv, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1);
           float len = sz + L * (k == 3 ? 0.022 : 0.0045); off = (R * d.x + Uu * d.y) * q.y * len + (R * -d.y + Uu * d.x) * q.x * sz;
@@ -49,7 +50,7 @@ export class Particles {
           vec2 sl = vec2(mix(hb - ha, hd - hc, f.y), mix(hc - ha, hd - hb, f.x)) / 4.0;
           vG = (vW.y - mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y) - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); }
         float d = distance(p, uCam);
-        float al = K.w * smoothstep(0.0, 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : 3.2, d - sz * 0.4) * aS.w;
+        float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : 3.2, d - sz * 0.4) * aS.w;
         vL = vec4(uSunCol * mountainSun(p.xz, 2.0), al);
         vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a)); vSz = dot(uSunDir, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -66,6 +67,7 @@ export class Particles {
           vec2 o = vec2(vI.y * 13.7, vI.y * 7.3);
           float nz = texture(uNoiseT, vQ * 0.17 + o).g * 0.62 + texture(uNoiseT, vQ * 0.43 + o.yx).r * 0.38;
           a = smoothstep(1.0, 0.0, r + (nz - 0.5) * 1.35) * smoothstep(1.0, 0.8, r);
+          if (k == 8) a *= smoothstep(0.30, 0.58, texture(uSnowT, vQ * vec2(0.26, 0.40) + o).b * 0.6 + texture(uNoiseT, vQ * 0.9 + o).g * 0.4 + 0.22 * (1.0 - vI.z)); // granulada, no de algodón
           a = pow(a, k == 5 ? 0.65 : 1.0) * vL.a * smoothstep(-0.12, 0.62, vG);
           if (a < 0.004) discard;
           // Volumen: normal de esfera en el espacio de la cámara, girada con la partícula
@@ -93,7 +95,7 @@ export class Particles {
   clear() { for (let i = 0; i < this.max; i++) this.a[i * 12 + 3] = -1e3; this.lo = 0; this.hi = this.max; }
   update(dt) {
     this.t += dt; this.uNow.value = this.t;
-    if (this.hi > this.lo) { this.buf.clearUpdateRanges(); this.buf.addUpdateRange(this.lo * 12, (this.hi - this.lo) * 12); this.buf.needsUpdate = true; this.lo = this.max; this.hi = 0; }
+    if (this.hi > this.lo) { this.buf.addUpdateRange(this.lo * 12, (this.hi - this.lo) * 12); this.buf.needsUpdate = true; this.lo = this.max; this.hi = 0; }
   }
 }
 

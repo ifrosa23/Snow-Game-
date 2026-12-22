@@ -150,7 +150,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
   alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.9)); // la luz que entra en los huecos sale azul
   float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
-  if (d < 90.0) for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; ao *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); }
+  if (d < 90.0) { float bl = 1.0; for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; bl *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); } ao *= mix(1.0, bl, 0.5); alb *= mix(vec3(0.80, 0.86, 0.96), vec3(1.0), bl); } // al tapar el cielo el sol solo dejaría un cerco pardo: se compensa el tono
   float glit = 1.0 - groom * 0.35, spec = 0.05;
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve

@@ -18,7 +18,7 @@ const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan 
 const instDepth = () => mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
 
 export class Props {
-  constructor(hf, trees) {
+  constructor(hf, trees, late = false) {
     this.hf = hf; this.trees = trees;
     this.group = new THREE.Group();
     this.solid = propMaterial({ rough: 0.8, spec: 0.12, surf: true });
@@ -28,7 +28,7 @@ export class Props {
     this.smoke = [];
     this.rails = [];
     pueblo(this); this._lifts(); this._features(); this._rails(); this._rocks(); this._balloons(); this._markers();
-    this._bakeLamps();
+    if (!late) this._bakeLamps();
   }
   _add(g, m, shadow = true) { const o = new THREE.Mesh(g, m); if (shadow) castShadow(o); this.group.add(o); return o; }
   _block(x, z, a, w, d, y0, y1) { this.boxes.push({ x, z, s: Math.sin(a), c: Math.cos(a), w: w / 2, d: d / 2, y0, y1, r: Math.hypot(w, d) / 2 }); }
