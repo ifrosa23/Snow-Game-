@@ -1,0 +1,138 @@
+// Reparto de personajes en pantalla: jugador, rivales y paseantes comparten piel, prendas y material.
+import { THREE } from '../gfx/shared.js';
+import { clamp, smooth, lerp, TAU } from '../core/util.js';
+import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
+import { Skins, Rigids } from './skin.js';
+import { registerGear, BIKE, JETS } from './gear.js';
+import { Avatar } from './pose.js';
+import { OUTFITS } from './outfits.js';
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
+const M = new THREE.Matrix4(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
+const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
+const SOLE = V(0, -0.085, 0.02), GRIP = V(0.035, -0.045, 0.03);
+
+/** Índices de solo antebrazos y manos, para la cámara en primera persona. */
+function armsOnly(g) {
+  const k = g.attributes.aK.array, w = g.attributes.aW.array, out = [], ok = (i) => { let m = 0, bst = 0; for (let j = 0; j < 4; j++) if (w[i * 4 + j] > m) { m = w[i * 4 + j]; bst = k[i * 4 + j]; } return bst === 5 || bst === 6 || bst === 8 || bst === 9 || bst >= 11; };
+  const I = g.index.array;
+  for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]);
+  const o = new THREE.BufferGeometry(); for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setIndex(out);
+  return o;
+}
+
+export class Riders {
+  constructor(max = 52, { hq = true } = {}) {
+    this.max = max; this.group = new THREE.Group(); this.hq = hq;
+    this.skins = new Skins(max); this.rig = new Rigids(max + 8);
+    const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
+    this.skins.add('b0', g0).add('b1', g1).add('fp', armsOnly(g0), { shadow: false }).add('sh', g0, { main: false }).add('w', gw, { membrane: true });
+    registerGear(this.rig);
+    this.group.add(this.skins.group, this.rig.group);
+    this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
+    this.near = 15; this.tick = 0;
+  }
+  add(rider, outfit = OUTFITS.valle) {
+    if (!this.free.length) return null;
+    const s = { id: this.free.pop(), r: rider, av: new Avatar(), o: null, fp: false, hide: false, dist: 0, seen: true, acc: 0, gearK: 1, trail: [V(), V()] };
+    rider.joints = s.av.joints;
+    this.slots.push(s); this.dress(s, outfit);
+    return s;
+  }
+  dress(s, outfit) {
+    s.o = outfit; this.skins.setPalette(s.id, outfit.cols, outfit.pattern, outfit.quilt, outfit.straps);
+    if (outfit.costume) this._costume(outfit.costume);
+  }
+  _costume(id) {
+    if (this.skins.has(id + '0')) return;
+    this.skins.add(id + '0', costumeGeometry(id, this.hq ? 0.024 : 0.03)); this.skins.add(id + '1', costumeGeometry(id, 0.05));
+  }
+  remove(s) { const i = this.slots.indexOf(s); if (i >= 0) { this.slots.splice(i, 1); this.free.push(s.id); s.r.joints = null; } }
+
+  update(dt, t, cam) {
+    const S = this.skins, R = this.rig; S.begin(); R.begin(); this.tick++;
+    cam.getWorldDirection(c);
+    for (const s of this.slots) {
+      if (s.hide) continue;
+      const r = s.r, av = s.av;
+      a.copy(r.p).sub(cam.position); const d = (s.dist = a.length()), front = a.dot(c);
+      s.seen = d < 1500 && (front > -12);
+      if (!s.seen) { s.acc += dt; continue; }
+      // De lejos basta con animar en fotogramas alternos.
+      const every = d > 260 ? 4 : d > 90 ? 2 : 1; s.acc += dt;
+      if (every === 1 || (this.tick + s.id) % every === 0 || !s.drawn) { av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; }
+      S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), 0);
+      const lo = d > this.near ? 1 : 0;
+      if (s.fp) { S.push('fp', s.id); S.push('sh', s.id); } else { S.push('b' + lo, s.id); if (s.o.costume) S.push(s.o.costume + lo, s.id); }
+      if ((r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash') S.push('w', s.id);
+      this._gear(s, t, dt);
+    }
+    S.end(); R.end();
+  }
+  _put(key, pos, rot, s, scale = one) { this.rig.push(key, M.compose(pos, rot, scale), s.o.g1, s.o.g2, s.agl); }
+
+  _gear(s, t, dt) {
+    const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
+    const foot = (i, out) => out.copy(SOLE).applyQuaternion(av.q[i]).add(av.p[i]);
+    if (sp === 'ski' || sp === 'speed') {
+      for (const [k, i] of [[0, 12], [1, 15]]) {
+        q.copy(av.q[i]);
+        if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
+        foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s);
+      }
+      if (sp === 'ski') for (const [i, sd] of [[6, 1], [9, -1]]) {
+        p.set(GRIP.x * sd, GRIP.y, GRIP.z).applyQuaternion(av.q[i]).add(av.p[i]);
+        if (crash) q.copy(av.q[i]); else {
+          a.copy(sd > 0 ? av.P.pdL : av.P.pdR).normalize().applyQuaternion(R);
+          // La punta no se clava bajo la nieve.
+          const h = r.W.h(p.x + a.x * 1.1, p.z + a.z * 1.1) - 0.05, y = p.y + a.y * 1.12; if (y < h) { a.y += (h - y) / 1.12; a.normalize(); }
+          q.setFromUnitVectors(DN, a);
+        }
+        this._put('pole', p, q, s);
+      }
+    } else if (sp === 'board') {
+      foot(12, a); foot(15, b); p.copy(a).add(b).multiplyScalar(0.5);
+      if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
+        a.sub(b).normalize(); c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
+      }
+      s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s);
+    } else if (sp === 'sled' || sp === 'bike' || sp === 'moto') {
+      // El vehículo cuelga del marco raíz; tras una caída sigue su propio camino pegado al suelo.
+      if (crash) {
+        if (!s.loose) { s.loose = { p: av.O.clone(), v: r.v.clone(), q: r.q.clone(), w: 3 + Math.random() * 3 }; s.loose.p.copy(r.p); }
+        const L = s.loose; L.v.y -= 9.8 * dt; L.p.addScaledVector(L.v, dt); const h = r.W.h(L.p.x, L.p.z);
+        if (L.p.y < h) { L.p.y = h; L.v.y = Math.max(0, -L.v.y * 0.25); L.v.multiplyScalar(Math.exp(-1.2 * dt)); L.w *= Math.exp(-2 * dt); }
+        L.q.multiply(q2.setFromAxisAngle(a.set(0.6, 0.5, 0.6).normalize(), L.w * dt)); p.copy(L.p).addScaledVector(Yv, 0.1); r0.copy(L.q);
+      } else { s.loose = null; p.copy(o); r0.copy(R); }
+      const base = b.copy(p);
+      if (sp === 'sled') { this._put('sled', base, r0, s); for (const k of [0, 1]) s.trail[k].set(k ? -0.21 : 0.21, 0, 0).applyQuaternion(r0).add(base); }
+      else if (sp === 'bike') {
+        this._put('bike', base, r0, s);
+        q.copy(r0).multiply(q2.setFromAxisAngle(AXIS, av.steer)); p.copy(HEAD).applyQuaternion(r0).add(base); this._put('fork', p, q, s);
+        p.addScaledVector(a.copy(FA).applyQuaternion(q), 1); q.multiply(q2.setFromAxisAngle(Xv, av.wheel % TAU)); this._put('wheel', p, q, s); s.trail[0].copy(p); s.trail[0].y -= 0.36;
+        p.copy(RA).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2); this._put('wheel', p, q, s); s.trail[1].copy(p); s.trail[1].y -= 0.36;
+        p.copy(BB).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Xv, av.crank)); this._put('crank', p, q, s);
+      } else {
+        this._put('moto', base, r0, s);
+        for (const k of [1, -1]) { p.set(k * 0.42, 0.3, 0.62).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Yv, av.steer * 0.8)); this._put('motoSki', p, q, s); s.trail[k > 0 ? 0 : 1].copy(p); s.trail[k > 0 ? 0 : 1].y -= 0.3; }
+        p.set(0, 0.98, 0.26).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Yv, av.steer)); this._put('motoBar', p, q, s);
+      }
+    } else for (const [k, i] of [[0, 12], [1, 15]]) foot(i, s.trail[k]);
+
+    if (sp === 'rocket' && !crash) {
+      this._put('jet', p.set(0, 0.1, 0).applyQuaternion(av.q[2]).add(av.p[2]), av.q[2], s);
+      if (r.mode === 'fly') { const k = r.boosting ? 1.5 : 0.6; for (const j of JETS) { a.set(j[0], j[1] + 0.1, j[2]).applyQuaternion(av.q[2]).add(av.p[2]); q.copy(av.q[2]).multiply(q2.setFromAxisAngle(Xv, Math.PI)); this._put('flame', a, q, s, sc.set(k > 1 ? 1.25 : 0.9, k * (0.85 + 0.3 * Math.sin(t * 61 + j[0] * 20)), k > 1 ? 1.25 : 0.9)); } }
+    }
+    const S = r.S;
+    if (S.canopy && !crash) {
+      const k = s.can = lerp(s.can ?? 0, r.canopy, 1 - Math.exp(-9 * dt)), up = smooth(0.15, 0.85, k);
+      p.copy(av.p[0]).addScaledVector(a.set(0, 0.1, 0.08).applyQuaternion(R), 1); q.copy(av.p[0].y > -1e9 ? r.q : r.q);
+      if (sp === 'para') this._put('harness', p, av.q[0], s);
+      if (k > 0.05) {
+        // Vela: se infla desde atrás y se adelanta o retrasa con el frenado.
+        q.multiply(q2.setFromAxisAngle(Xv, -(1 - up) * 1.25 + clamp(r.accel * 0.02, -0.18, 0.2)));
+        this._put(sp === 'para' ? 'para' : 'speed', p, q, s, sc.set(lerp(0.35, 1, up), lerp(0.75, 1, up), lerp(0.5, 1, up)));
+      }
+    } else s.can = 0;
+  }
+}

@@ -1,0 +1,597 @@
+// Físicas del jugador y de los rivales: nieve, aire, raíl, vuelo y a pie. Independiente del render (también corre en Node).
+import { Vector3, Quaternion, Matrix4 } from '../../vendor/three/three.module.min.js';
+import { clamp, lerp, smooth, damp, wrapPi, approach, PI, TAU } from '../core/util.js';
+import { SPORTS, G } from './sports.js';
+import { Ragdoll } from './ragdoll.js';
+
+const Y = new Vector3(0, 1, 0), f = new Vector3(), r = new Vector3(), n2 = new Vector3(), t1 = new Vector3(), t2 = new Vector3(), t3 = new Vector3(), A = new Vector3();
+const M = new Matrix4(), qa = new Quaternion(), qb = new Quaternion(), H = { nx: 0, nz: 0, d: 0 };
+export const AIR_K = 0.0011;
+
+/** Cuaternión con +z = adelante y +y = arriba. */
+export function frame(fwd, up, out) {
+  t1.copy(up).normalize();
+  t2.copy(fwd).addScaledVector(t1, -fwd.dot(t1));
+  if (t2.lengthSq() < 1e-6) t2.set(0, 0, 1).addScaledVector(t1, -t1.z);
+  t2.normalize(); t3.crossVectors(t1, t2);
+  M.makeBasis(t3, t1, t2);
+  return out.setFromRotationMatrix(M);
+}
+
+export class Rider {
+  constructor(world, { ai = false, sport = 'ski' } = {}) {
+    this.W = world; this.ai = ai;
+    this.p = new Vector3(); this.v = new Vector3(); this.n = new Vector3(0, 1, 0);
+    this.q = new Quaternion(); // orientación del cuerpo (sin inclinación de giro)
+    this.yaw = 0; this.w = 0; this.yawOff = 0; this.sw = false;
+    this.pitch = 0; this.roll = 0; this.cl = 1;
+    this.F0 = new Quaternion(); this.F1 = new Quaternion(); this.B = new Quaternion();
+    this.in = { steer: 0, fwd: 0, jump: false, boost: false, grab: 0, mx: 0, mz: 0, flare: false };
+    this.sf = { groom: 0, rock: 0, ice: 0, pow: 1 };
+    this.pred = { T: 0, n: new Vector3(0, 1, 0), v: new Vector3(), p: new Vector3(), h: 0 };
+    this.sport = sport; this.S = SPORTS[sport];
+    this.mode = 'ground';
+    this.t = 0; this.airT = 0; this.stab = 100; this.charge = 0; this.fuel = 1;
+    this.spin = 0; this.flip = 0; this.spinV = 0; this.flipV = 0; this.grab = 0; this.grabT = 0;
+    this.lean = 0; this.skid = 0; this.comp = 0; this.compV = 0; this.tuck = 0; this.beta = 0; this.accel = 0; this.dist = 0;
+    this.dragK = 1; this.pushK = 1; this.assist = true; this.speed = 0; this.prox = 99; this.phase = 0; this.step3 = 0;
+    this.last = 'ski'; this.flyT = 0; this.hop = 0; this.canopy = 0; this.invul = 0;
+    this.onEvent = null;
+    this.rag = null;
+  }
+  emit(type, d = {}) { if (this.onEvent) this.onEvent(type, d, this); }
+
+  place(x, z, yaw, speed = 0, y = null) {
+    const h = this.W.h(x, z);
+    this.p.set(x, y ?? h, z); this.yaw = yaw;
+    this.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
+    this.w = this.spin = this.flip = this.spinV = this.flipV = this.lean = this.skid = this.comp = this.compV = this.charge = this.yawOff = this.roll = this.pitch = 0;
+    this.sw = false; this.grab = 0; this.airT = 0; this.flyT = 0; this.hop = 0; this.stab = 100; this.rag = null; this.cl = 1; this.fuel = 1; this.invul = 1.5; this.accel = 0;
+    this.W.normal(x, z, h, Math.sin(yaw), Math.cos(yaw), 0.6, false, this.n);
+    const S = this.S;
+    if (y !== null && y > h + 1.5) {
+      if (S.kind === 'fly') { this.mode = 'fly'; this.canopy = S.canopy ? 1 : 0; this.q.setFromAxisAngle(Y, yaw); } else { this.mode = 'air'; this._f0(); this.popped = true; this.lockS = this.lockF = 0; this.predict(); }
+    } else {
+      this.mode = S.kind === 'snow' || S.ski ? 'ground' : 'foot';
+      if (this.mode === 'ground') { f.set(Math.sin(yaw), 0, Math.cos(yaw)); f.addScaledVector(this.n, -f.dot(this.n)).normalize(); this.v.copy(f).multiplyScalar(speed); }
+      this.canopy = S.canopy ? 1 : 0;
+      this._groundQ(0);
+    }
+    this.speed = speed;
+    return this;
+  }
+
+  setSport(id) {
+    if (id === this.sport || this.mode === 'crash') return false;
+    const B = SPORTS[id], from = this.sport, was = this.mode;
+    if (this.S.kind !== 'fly') this.last = this.sport;
+    this.sport = id; this.S = B; this.grab = 0; this.charge = 0; this.skid = 0;
+    if (was === 'grind') this.mode = 'air';
+    const airborne = this.mode === 'air' || this.mode === 'fly';
+    if (B.kind === 'fly') {
+      if (airborne) this._startFly();
+      else if (B.ski) { this.mode = 'ground'; this.canopy = 0; }
+      else {
+        this.mode = 'foot'; this.canopy = 0;
+        // Con velocidad de sobra el cambio es un salto directo al vuelo.
+        if (this.speed > 11) { this.v.addScaledVector(this.n, 5.5); this.v.y += 1.5; this.p.y += 0.3; this._startFly(); }
+      }
+    } else if (airborne) {
+      this.mode = 'air'; this.F0.copy(this.q); this.spin = this.flip = this.spinV = this.flipV = 0; this.airT = Math.min(this.airT, 0.4); this.popped = true;
+      this.lockS = Math.sign(this.in.steer); this.lockF = Math.sign(this.in.fwd); this.sw = false; this.yaw = Math.atan2(this.v.x, this.v.z); this.predict(); this.T0 = this.airT + this.pred.T; this.airT0 = this.airT;
+    } else {
+      this.mode = B.kind === 'foot' ? 'foot' : 'ground'; if (!B.two) this.sw = false;
+    }
+    this.emit('sport', { from, to: id });
+    return true;
+  }
+  _startFly() {
+    this.mode = 'fly'; this.flyT = 0; this.cl = 1; this.lockF = Math.sign(Math.round(this.in.fwd)); this.roll = 0; this.fuel = 1; this.canopy = 0; this.sw = false;
+    if (this.v.lengthSq() > 1) this.yaw = Math.atan2(this.v.x, this.v.z);
+  }
+
+  // ---------- Bucle
+  step(dt) {
+    this.t += dt; this.step3++;
+    if (this.invul > 0) this.invul -= dt;
+    this.stab = Math.min(100, this.stab + dt * (this.stab < 100 ? 11 : 0));
+    // Compresión de piernas: muelle amortiguado, solo visual.
+    this.compV += (-this.comp * 170 - this.compV * 19) * dt; this.comp += this.compV * dt;
+    const sp0 = this.v.length();
+    switch (this.mode) {
+      case 'ground': this._ground(dt); break;
+      case 'air': this._air(dt); break;
+      case 'grind': this._grind(dt); break;
+      case 'fly': this._fly(dt); break;
+      case 'foot': this._foot(dt); break;
+      case 'crash': this._crash(dt); break;
+    }
+    this.speed = this.v.length();
+    this.accel = damp(this.accel, (this.speed - sp0) / dt, 6, dt);
+    this.dist += this.speed * dt;
+    this.phase += dt * this.speed;
+  }
+
+  // ---------- Sobre la nieve
+  _ground(dt) {
+    const { S, W, p, v, n } = this, I = this.in, sf = W.surf(p.x, p.z, this.sf);
+    const hs = Math.hypot(v.x, v.z), sp = v.length(), mv = hs > 1.2;
+    let dx = mv ? v.x / hs : Math.sin(this.yaw), dz = mv ? v.z / hs : Math.cos(this.yaw);
+    const e = 0.35 + Math.min(0.5, sp * 0.012);
+    W.normal(p.x, p.z, p.y, dx, dz, e, mv, n);
+    let sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    f.set(sy, -(n.x * sy + n.z * cy) / n.y, cy).normalize(); r.crossVectors(f, n);
+    let vf = v.dot(f), vr = v.dot(r);
+    if (vf < -1.4 && S.two) { this.yaw = wrapPi(this.yaw + PI); this.sw = !this.sw; f.negate(); r.negate(); vf = -vf; vr = -vr; }
+
+    // Giro: el canto decide cuánto se puede cerrar a esta velocidad.
+    const fwd = this.charge > 0 && I.fwd < 0 ? 0 : I.fwd, brk = Math.max(0, -fwd), tk = Math.max(0, fwd);
+    const air = this.hop > 0 ? 0.35 : 1; // botes cortos: casi sin contacto, pero sin perder el control
+    const canopyLoad = S.canopy ? 0.75 : 1, grip = (1 - 0.72 * sf.ice) * (1 - 0.12 * sf.pow) * canopyLoad * air;
+    let wm = Math.min(S.turn, (S.aC * grip) / Math.max(sp, 1));
+    if (brk) wm = Math.min(S.turn * 1.15, wm * (1 + 0.6 * brk));
+    wm *= 1 - 0.28 * tk * smooth(9, 18, sp);
+    if (S.engine || S.wheels) wm *= smooth(0, 3.5, sp);
+    this.w = damp(this.w, -I.steer * wm, S.resp, dt);
+    this.yaw = wrapPi(this.yaw + this.w * dt);
+    this.tuck = damp(this.tuck, tk * (1 - 0.5 * Math.abs(I.steer)), 5, dt);
+
+    // Agarre lateral
+    const beta = (this.beta = Math.atan2(Math.abs(vr), Math.abs(vf) + 0.01));
+    const lim = lerp(S.aC * 1.15, S.slide, smooth(0.22, 0.75, beta)) * grip;
+    v.addScaledVector(r, -clamp(vr * S.k * dt, -lim * dt, lim * dt));
+
+    // Rozamiento, aire, freno y empuje
+    let mu = S.mu[0] * sf.groom + S.mu[1] * sf.pow + S.mu[2] * sf.ice + S.mu[3] * sf.rock * (1 - sf.ice);
+    const Kd = lerp(S.drag, S.tuck, this.tuck) * this.dragK;
+    let dec = mu * G * n.y * canopyLoad * air + Kd * sp * sp + brk * S.brake * (1 - 0.6 * sf.ice) * smooth(-0.5, 3, sp);
+    if (!S.two && vf < 0) dec += 7; // no se deja ir hacia atrás
+    if (S.canopy) dec += 0.0016 * sp * sp;
+    if (sp > 0.01) v.multiplyScalar(Math.max(0, 1 - (dec * dt) / sp));
+    if (tk > 0 && sp < S.pushV) {
+      const up = Math.max(0, f.y), k = clamp(1 - up / S.climb, 0, 1);
+      v.addScaledVector(f, S.push * this.pushK * tk * (1 - Math.max(0, vf) / S.pushV) * (0.35 + 0.65 * k) * dt);
+      if (up > 0 && k > 0) v.addScaledVector(f, G * up * 0.85 * k * tk * dt * (S.engine ? 1.1 : 0.8));
+    }
+    if (I.boost && S.engine === true) v.addScaledVector(f, 5 * dt);
+
+    v.y -= G * dt;
+    let vn = v.dot(n);
+    if (vn < 0 && !(this.hop > 0)) v.addScaledVector(n, -vn);
+    if (brk > 0.3 && v.lengthSq() < 0.5) v.set(0, 0, 0);
+    if (!tk && v.lengthSq() < 0.09 && n.y > 0.985) v.set(0, 0, 0);
+
+    // Salto: mantener carga, soltar salta.
+    if (I.jump) { if (this.charge === 0) this.fwd0 = I.fwd; this.charge = Math.min(1, this.charge + dt / 0.55); }
+    else if (this.charge > 0) { this._leave(lerp(S.pop[0], S.pop[1], this.charge)); return; }
+
+    const sp1 = v.length();
+    p.addScaledVector(v, dt);
+    const h = W.h(p.x, p.z), hs2 = Math.hypot(v.x, v.z);
+    if (hs2 > 1.2) { dx = v.x / hs2; dz = v.z / hs2; }
+    W.normal(p.x, p.z, h, dx, dz, e, hs2 > 1.2, n2);
+    vn = v.dot(n2);
+    const gap = p.y - h;
+    if (this.hop > 0 && gap > 0) {
+      this.hop += dt;
+      if (this.hop > 0.42) { this._leave(0); return; }
+    } else if (gap <= 0 || (vn < (S.absorb * (1 + 0.5 * this.charge)) * dt + 0.02 && gap < 0.35)) {
+      p.y = h; this.hop = 0;
+      if (vn < -5.5) { this._impact(-vn, n2); if (this.mode !== 'ground') return; }
+      v.addScaledVector(n2, -vn);
+      const l = v.length();
+      if (vn > -4 && l > 0.01) v.multiplyScalar(sp1 / l);
+      if (vn < -0.35) this.compV += -vn * 0.35;
+    } else if (this.predict().T < 0.3) this.hop = dt;
+    else { this._leave(0); return; }
+
+    if (sf.rock > 0.35 && sp > 7) {
+      this.stab -= sf.rock * sp * 2.1 * dt * (this.ai ? 0.3 : 1);
+      if (this.step3 % 7 === 0) this.emit('scrape', { k: sf.rock });
+      if (this.stab <= 0) { this.crash('roca'); return; }
+    }
+    this._collide();
+    if (this.mode !== 'ground') return;
+    if (sp > 3 && this.rails(0.55, 0.35, 0.12)) return;
+
+    // Estado visual
+    const lat = clamp((-this.w * sp) / G, -1.6, 1.6); // + = se inclina a la derecha
+    this.lean = damp(this.lean, Math.atan(lat), 9, dt);
+    const sk = brk * smooth(2, 6, sp) * (I.steer < -0.15 ? 1 : I.steer > 0.15 ? -1 : this.skidS || 1);
+    if (Math.abs(I.steer) > 0.15) this.skidS = I.steer < 0 ? 1 : -1;
+    this.skid = damp(this.skid, sk, 7, dt);
+    this.yawOff = damp(this.yawOff, 0, 9, dt);
+    this._groundQ(dt);
+    if (this.sport === 'speed') { this.canopy = approach(this.canopy, sp > 4 ? 1 : 0.35, dt * 1.4); if (I.fwd < -0.4 && sp > 10.5) this._leave(2.6); }
+  }
+  _groundQ(dt) {
+    const a = this.yaw + (this.sw ? PI : 0) + this.yawOff;
+    f.set(Math.sin(a), 0, Math.cos(a));
+    frame(f, this.n, qa);
+    if (dt) this.q.slerp(qa, 1 - Math.exp(-22 * dt)); else this.q.copy(qa);
+  }
+
+  _impact(vn, nn, soft = 1) {
+    const k = vn * soft;
+    this.compV += Math.min(9, vn) * 0.6;
+    if (k > 8) this.stab -= (k - 8) * 7;
+    if (this.stab <= 0 || k > 17.5) this.crash('impacto');
+    else this.emit('impact', { v: vn, n: nn });
+  }
+
+  _collide() {
+    if (this.step3 & 1) return;
+    const { p, v, W } = this, h = W.hit(p.x, p.y + 0.35, p.z, 0.34, H);
+    if (!h) return;
+    const vn = v.x * h.nx + v.z * h.nz;
+    p.x += h.nx * h.d; p.z += h.nz * h.d;
+    if (vn >= 0) return;
+    if (-vn > (h.kind === 'casa' ? 9 : 6.5) && this.invul <= 0) { this.crash(h.kind); return; }
+    v.x -= 1.5 * vn * h.nx; v.z -= 1.5 * vn * h.nz; v.multiplyScalar(0.8);
+    this.yaw = Math.atan2(v.x, v.z); this.stab -= -vn * 5;
+    this.emit('bump', { kind: h.kind, v: -vn });
+  }
+
+  // ---------- Aire
+  _f0() {
+    if (this.v.lengthSq() > 4) f.copy(this.v); else f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    frame(f, this.n, this.F0);
+  }
+  _leave(pop) {
+    const { S, W, p, v, n } = this, I = this.in;
+    this._f0();
+    const q = W.hf.features.length ? W.hf.featureAt(p.x, p.z) : null;
+    if (pop > 0) { v.addScaledVector(n, pop * 0.6); v.y += pop * 0.42; }
+    // En el half-pipe el salto vuelve dentro del tubo.
+    if (q && q.f.t === 'pipe' && n.y < 0.75) {
+      const F = q.f, wall = Math.sign(q.v), lat = v.x * F.ca - v.z * F.sa, T = Math.max(0.5, (2 * v.y) / G), want = (-wall * Math.max(0.5, 0.9 + Math.abs(q.v) - F.W / 2)) / T, d = want - lat;
+      v.x += F.ca * d; v.z -= F.sa * d;
+    }
+    this.popped = pop > 0; this.charge = 0; this.hop = 0;
+    this.lockS = pop > 0 ? 0 : Math.sign(Math.round(I.steer)); this.lockF = pop > 0 && Math.abs(I.fwd - (this.fwd0 ?? 0)) > 0.5 ? 0 : Math.sign(Math.round(I.fwd));
+    this.mode = 'air'; this.airT = this.airT0 = 0; this.spin = 0; this.flip = 0; this.grab = 0; this.grabT = 0; this.grabs = [];
+    this.spinV = pop > 0 ? -I.steer * S.spin * 0.45 : 0; this.flipV = pop > 0 && !this.lockF ? I.fwd * S.flip * 0.35 : 0;
+    this.swT = this.sw; this.y0 = p.y; this.yMax = p.y; this.vT = v.length(); this.feat = q ? q.f : null;
+    this.predict(); this.T0 = this.pred.T;
+    this.emit('leave', { pop, T: this.pred.T, feat: this.feat });
+  }
+
+  /** Dónde y cuándo se toca nieve si nadie hace nada más. */
+  predict() {
+    const { p, v, W, pred } = this;
+    let x = p.x, y = p.y + 0.02, z = p.z, vx = v.x, vy = v.y, vz = v.z, t = 0, g0 = 0.02;
+    const dt = 0.055;
+    for (let i = 0; i < 220; i++) {
+      const s = Math.sqrt(vx * vx + vy * vy + vz * vz), k = 1 - AIR_K * s * dt;
+      vy -= G * dt; vx *= k; vy *= k; vz *= k;
+      const nx = x + vx * dt, ny = y + vy * dt, nz = z + vz * dt, g = ny - W.h(nx, nz);
+      if (g < 0 && (i > 1 || g < -0.1)) {
+        const u = clamp(g0 / (g0 - g)); t += dt * u;
+        pred.p.set(lerp(x, nx, u), lerp(y, ny, u), lerp(z, nz, u)); break;
+      }
+      x = nx; y = ny; z = nz; g0 = Math.max(0.001, g); t += dt;
+      if (i === 219) pred.p.set(x, y, z);
+    }
+    pred.T = t; pred.v.set(vx, vy, vz);
+    const hs = Math.hypot(vx, vz) || 1;
+    W.normal(pred.p.x, pred.p.z, W.h(pred.p.x, pred.p.z), vx / hs, vz / hs, 0.8, false, pred.n);
+    if (hs > 0.5) f.set(vx, vy, vz).addScaledVector(pred.n, -(vx * pred.n.x + vy * pred.n.y + vz * pred.n.z)); else f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    frame(f, pred.n, this.F1);
+    pred.h = p.y - pred.p.y;
+    return pred;
+  }
+
+  _air(dt) {
+    const { S, W, p, v } = this, I = this.in;
+    this.airT += dt;
+    if (this.step3 % (this.ai ? 9 : 6) === 0) this.predict(); else this.pred.T = Math.max(0, this.pred.T - dt);
+    const T = this.pred.T, sp = v.length();
+    v.y -= G * dt; v.multiplyScalar(1 - AIR_K * sp * dt);
+    p.addScaledVector(v, dt);
+    if (p.y > this.yMax) this.yMax = p.y;
+
+    // Salto con margen: soltar justo después del labio también cuenta.
+    if (I.jump && !this.popped && this.airT < 0.05) this.late = this.charge = 0.001;
+    if (this.late) { if (!I.jump && this.airT < 0.22) { this.popped = true; v.y += lerp(S.pop[0], S.pop[1], 0.7); this.predict(); this.T0 = this.airT + this.pred.T; this.late = 0; this.emit('pop', {}); } else if (this.airT >= 0.22) this.late = 0; }
+
+    // Rotación
+    const st = Math.abs(I.steer) < 0.2 ? 0 : I.steer, fw = Math.abs(I.fwd) < 0.2 ? 0 : I.fwd;
+    if (this.lockS && Math.sign(st) !== this.lockS) this.lockS = 0;
+    if (this.lockF && Math.sign(fw) !== this.lockF) this.lockF = 0;
+    const on = this.popped || T + this.airT > 0.75, gk = this.grab ? 1.18 : 1;
+    const ts = on && !this.lockS ? -st * S.spin * gk : 0, tf = on && !this.lockF ? fw * S.flip * gk : 0;
+    if (this.assist) {
+      // Al soltar, el cuerpo termina el giro en la postura de aterrizaje siguiente y se queda ahí.
+      this.spinV = ts && T > 0.2 ? damp(this.spinV, ts, 5.5, dt) : this._settle(this.spin, this.spinV, S.two ? PI : TAU, S.spin * 1.05, dt);
+      this.flipV = tf && T > 0.2 ? damp(this.flipV, tf, 5.5, dt) : this._settle(this.flip, this.flipV, TAU, S.flip * 1.1, dt);
+    } else { this.spinV = damp(this.spinV, ts, ts ? 5.5 : 3.2, dt); this.flipV = damp(this.flipV, tf, tf ? 5.5 : 3.2, dt); }
+    this.spin += this.spinV * dt; this.flip += this.flipV * dt;
+    this.lean = damp(this.lean, 0, 4, dt); this.skid = damp(this.skid, 0, 6, dt); this.tuck = damp(this.tuck, 0, 3, dt); this.yawOff = damp(this.yawOff, 0, 9, dt);
+    // Agarres
+    if (I.grab && this.airT > 0.12 && T > 0.12) { if (this.grab !== I.grab) { this.grab = I.grab; this.grabT = 0; this.emit('grab', { id: I.grab }); } this.grabT += dt; }
+    else if (this.grab) { this.grabs?.push([this.grab, this.grabT]); this.grab = 0; }
+    this._airQ();
+
+    if (S.kind === 'fly') { if (this.airT > 0.3) { this._startFly(); return; } }
+    if (this.rails(0.8, 0.45, 0.35)) return;
+    const h = W.h(p.x, p.z);
+    if (p.y <= h) this._land(h);
+    else if (!(this.step3 & 1)) {
+      const c = W.hit(p.x, p.y + 0.35, p.z, 0.32, H);
+      if (c) {
+        const vn = v.x * c.nx + v.z * c.nz;
+        p.x += c.nx * c.d; p.z += c.nz * c.d;
+        if (vn < 0) { if (-vn > 6.5 && this.invul <= 0) this.crash(c.kind); else { v.x -= 1.4 * vn * c.nx; v.z -= 1.4 * vn * c.nz; this.stab += vn * 4; this.emit('bump', { kind: c.kind, v: -vn }); } }
+      }
+    }
+  }
+  /** Velocidad de giro que lleva `x` al múltiplo de `m` más natural: el siguiente si hay inercia, el más cercano si no. */
+  _settle(x, xv, m, max, dt) {
+    const near = Math.round(x / m) * m;
+    let o = near;
+    if (Math.abs(xv) > 1.2) { const s = Math.sign(xv), nx = (s > 0 ? Math.ceil((x - 0.12) / m) : Math.floor((x + 0.12) / m)) * m; if (Math.abs(nx - x) < m * 0.8 || Math.abs(xv) > 3.2) o = nx; }
+    return damp(xv, clamp((o - x) * 6.5, -max, max), 9, dt);
+  }
+  _airQ() {
+    const tot = Math.max(0.05, this.airT + this.pred.T), u = clamp((this.airT - (this.airT0 || 0)) / Math.max(0.05, tot - (this.airT0 || 0))), k = u * u * (3 - 2 * u);
+    this.B.slerpQuaternions(this.F0, this.F1, k);
+    this.q.copy(this.B).multiply(qa.setFromAxisAngle(Y, this.spin + (this.sw ? PI : 0) + this.yawOff)).multiply(qb.setFromAxisAngle(t1.set(1, 0, 0), this.flip));
+  }
+
+  _land(h) {
+    const { S, W, p, v, n } = this, sf = W.surf(p.x, p.z, this.sf);
+    if (this.grab) { this.grabs?.push([this.grab, this.grabT]); }
+    p.y = h;
+    const hs = Math.hypot(v.x, v.z), dx = hs > 0.5 ? v.x / hs : Math.sin(this.yaw), dz = hs > 0.5 ? v.z / hs : Math.cos(this.yaw);
+    W.normal(p.x, p.z, h, dx, dz, 0.7, false, n);
+    const vn = v.dot(n), imp = Math.max(0, -vn) * (1 - 0.28 * sf.pow), sp = v.length();
+    t1.set(0, 1, 0).applyQuaternion(this.q);
+    const tilt = Math.acos(clamp(t1.dot(n), -1, 1));
+    const rel = wrapPi(this.spin + (this.sw ? PI : 0) + this.yawOff), back = Math.abs(rel) > PI / 2, ye = S.two ? Math.min(Math.abs(rel), PI - Math.abs(rel)) : Math.abs(rel);
+    const big = this.airT > 0.35 || Math.abs(this.spin) > 0.6 || Math.abs(this.flip) > 0.5, a = this.assist ? 1 : 0.7, foot = S.kind === 'foot';
+    const ok = S.kind === 'fly' ? 3 : (
+      tilt > 1.2 * a || (ye > 1.12 * a && sp > 6 && !foot) || imp > 21 ? 0
+        : tilt > 0.8 * a || (ye > 0.72 * a && !foot) || imp > 16 ? 1
+          : tilt > 0.45 * a || (ye > 0.36 * a && !foot) || imp > 11.5 || (this.grab && S.kind !== 'foot') ? 2 : 3);
+    const d = { q: ok, imp, air: this.airT, spin: this.spin, flip: this.flip, grabs: this.grabs || [], sw0: this.swT, big, vT: this.vT, drop: this.yMax - p.y, feat: this.feat, tilt, ye };
+    this.grab = 0; this.late = 0;
+    if (big && (ok === 0 || this.stab - Math.max(0, imp - 11) * 6 <= 0) && this.invul <= 0.5) { this.crash(imp > 16 ? 'impacto' : 'caída', d); return; }
+    v.addScaledVector(n, -vn);
+    if (big) {
+      this.stab -= Math.max(0, imp - 11) * 6 + (ok === 1 ? 26 : 0);
+      if (ok === 1) v.multiplyScalar(0.78); else if (ok === 2) v.multiplyScalar(0.96); else if (S.kind === 'snow') v.multiplyScalar(1.02);
+    }
+    this.compV += Math.min(12, imp) * 0.75 + 0.6;
+    const nyaw = v.lengthSq() > 1 ? Math.atan2(v.x, v.z) : this.yaw;
+    const body = Math.atan2(2 * (this.q.x * this.q.z + this.q.w * this.q.y), 1 - 2 * (this.q.x * this.q.x + this.q.y * this.q.y));
+    this.yaw = nyaw; this.sw = S.two ? back : false;
+    this.yawOff = clamp(wrapPi(body - nyaw - (this.sw ? PI : 0)), -1, 1);
+    d.sw1 = this.sw;
+    this.w = 0; this.spin = this.flip = 0; this.spinV = this.flipV = 0;
+    this.mode = foot || (S.kind === 'fly' && !S.ski) ? 'foot' : 'ground';
+    this.emit('land', d);
+    this.airT = 0;
+  }
+
+  // ---------- Raíles
+  rails(rx, up, dn) {
+    const S = this.S;
+    if (!this.W.rails.length || S.kind !== 'snow' || S.engine || (this.railLock || 0) > this.t || this.v.y > 2.2) return false;
+    const h = this.W.rail(this.p, rx, up, dn);
+    if (!h) return false;
+    const { r: R, t } = h, bx = R.b.x - R.a.x, by = R.b.y - R.a.y, bz = R.b.z - R.a.z, d = (this.v.x * bx + this.v.y * by + this.v.z * bz) / R.len;
+    if (Math.abs(d) < 2.5 || Math.abs(d) < 0.55 * this.v.length()) return false;
+    const air = this.mode === 'air';
+    if (air) {
+      // Al enganchar cuenta lo girado; hay que llegar de pie.
+      const o = Math.round(this.flip / TAU) * TAU;
+      if (Math.abs(this.flip - o) > 1.1) return false;
+      this.emit('land', { q: 3, imp: 1, air: this.airT, spin: this.spin, flip: this.flip, grabs: this.grabs || [], sw0: this.swT, big: this.airT > 0.35, rail: true, drop: 0 });
+    }
+    this.gr = { R, s: t * R.len, v: d, len: 0, rel: wrapPi(this.spin + (this.sw ? PI : 0)), t: 0 };
+    const a = this.gr.rel, q = Math.round(a / (PI / 2)) * (PI / 2);
+    this.gr.rel0 = a; this.gr.relT = q; this.mode = 'grind'; this.flip = 0; this.charge = 0; this.airT = 0;
+    this.emit('grind', { on: true, k: R.k });
+    return true;
+  }
+  _grind(dt) {
+    const g = this.gr, R = g.R, I = this.in, ux = (R.b.x - R.a.x) / R.len, uy = (R.b.y - R.a.y) / R.len, uz = (R.b.z - R.a.z) / R.len, dir = Math.sign(g.v);
+    g.v -= G * uy * dt + dir * 0.35 * dt; g.s += g.v * dt; g.len += Math.abs(g.v) * dt; g.t += dt;
+    // Girar en el raíl cambia la postura de 90 en 90 grados.
+    if (Math.abs(I.steer) > 0.6 && !g.turn) { g.turn = 1; g.relT += -Math.sign(I.steer) * PI / 2; g.turns = (g.turns || 0) + 1; }
+    if (Math.abs(I.steer) < 0.3) g.turn = 0;
+    g.rel = damp(g.rel, g.relT, 11, dt);
+    this.p.set(R.a.x + ux * g.s, R.a.y + uy * g.s + 0.03, R.a.z + uz * g.s); this.v.set(ux * g.v, uy * g.v, uz * g.v);
+    this.yaw = Math.atan2(this.v.x, this.v.z); this.n.set(0, 1, 0);
+    frame(this.v, Y, this.B); this.q.slerp(qa.copy(this.B).multiply(qb.setFromAxisAngle(Y, g.rel)), 1 - Math.exp(-16 * dt));
+    this.lean = Math.sin(g.t * 5) * 0.06; this.tuck = 0.3;
+    if (I.jump) this.charge = Math.min(1, this.charge + dt / 0.4);
+    const out = g.s <= 0.02 || g.s >= R.len - 0.02 || Math.abs(g.v) < 0.6, jump = !I.jump && this.charge > 0;
+    if (out || jump) {
+      this.railLock = this.t + 0.35;
+      this.emit('grind', { on: false, len: g.len, k: R.k, turns: g.turns || 0, board: Math.abs(Math.sin(g.rel)) > 0.6 });
+      const c = this.charge; this.sw = false;
+      this.p.y += 0.06; this._leave(jump ? lerp(this.S.pop[0], this.S.pop[1], c) * 0.85 : 0.9);
+      this.popped = true; this.lockS = jump ? 0 : Math.sign(Math.round(I.steer)); this.spinV *= jump ? 1 : 0;
+      this.spin = wrapPi(g.rel); this.swT = false;
+    }
+  }
+
+  // ---------- Vuelo
+  _fly(dt) {
+    const { S, W, p, v } = this, I = this.in;
+    this.flyT += dt; this.airT += dt;
+    if (S.canopy) this.canopy = approach(this.canopy, 1, dt / 0.9); else this.canopy = 0;
+    const open = S.canopy ? smooth(0.1, 1, this.canopy) : smooth(0, 0.5, this.flyT);
+    W.air(p.x, p.y, p.z, A);
+    if (!S.canopy) A.multiplyScalar(0.6);
+    // Velocidad respecto al aire
+    f.copy(v).sub(A); const va = Math.max(0.5, f.length()); f.multiplyScalar(1 / va);
+    t1.copy(Y).addScaledVector(f, -f.y);
+    if (t1.lengthSq() < 0.01) t1.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); t1.normalize();
+    r.crossVectors(f, t1);
+    this.roll = damp(this.roll, I.steer * S.roll, S.rollR, dt);
+    const cr = Math.cos(this.roll), sr = Math.sin(this.roll);
+    // Si se venía agachado, hay que soltar antes de que "adelante" signifique picar.
+    if (this.lockF && Math.sign(Math.round(I.fwd)) !== this.lockF) this.lockF = 0;
+    const fw = this.lockF ? 0 : I.fwd, want = fw > 0 ? lerp(1, S.clMin, fw) : lerp(1, S.clMax, -fw);
+    this.cl = damp(this.cl, want, S.clR, dt);
+    // Picar o tirar solo si hay velocidad para ello.
+    const stall = S.canopy ? smooth(3, 8, va) : smooth(8, 22, va);
+    let kLift, side = 0;
+    if (S.pull) {
+      // Mando asistido del cohete: sin tocar nada mantiene el rumbo y tiende a un planeo suave.
+      kLift = Math.sqrt(1 - f.y * f.y) * G - fw * S.pull * smooth(12, 38, va) * (fw < 0 ? 1 - smooth(0.55, 0.85, f.y) : 1 - smooth(0.7, 0.93, -f.y)) + (Math.abs(fw) < 0.15 ? clamp((S.trim - f.y) * va * 0.3, -7, 7) : 0);
+      side = Math.min(S.gmax, G * Math.tan(this.roll) * S.turnK) * open; kLift *= open;
+    } else {
+      // Amortigua el cabeceo: si cae más de la cuenta, algo más de sustentación, y al revés.
+      const ph = 1 + S.damp * clamp(S.trim - f.y, -0.45, 0.6) * (1 - Math.abs(fw));
+      kLift = Math.min(S.kL * this.cl * ph * (1 + S.turnK * Math.abs(sr) * Math.min(1, this.cl)) * va * va * open, S.gmax) * lerp(0.5, 1, stall);
+    }
+    const Dg = Math.min((S.kD0 + S.kDi * this.cl * this.cl * (1 + 0.35 * Math.abs(sr))) * va * va * lerp(0.35, 1, open) * this.dragK, S.canopy ? 26 : 40);
+    t2.copy(t1).multiplyScalar(cr).addScaledVector(r, sr);
+    if (S.pull) v.addScaledVector(t1, kLift * dt).addScaledVector(r, side * dt); else v.addScaledVector(t2, kLift * dt);
+    v.addScaledVector(f, -Dg * dt); v.y -= G * dt;
+    if (S.thrust) {
+      const bo = I.boost && this.fuel > 0.02;
+      this.fuel = clamp(this.fuel + (bo ? -0.17 : 0.11) * dt); this.boosting = bo;
+      v.addScaledVector(f, ((bo ? S.boost : S.thrust) * this.pushK * smooth(0, 0.6, this.flyT)) * dt);
+    } else this.boosting = false;
+    // Arranque: un traje recién abierto planea un poco mejor.
+    if (!S.canopy && this.flyT < 2.4) v.addScaledVector(f, 7 * (1 - this.flyT / 2.4) * dt), v.y += 3.4 * (1 - this.flyT / 2.4) * dt;
+    const sp = v.length();
+    p.addScaledVector(v, dt);
+    const yaw0 = this.yaw;
+    if (Math.hypot(v.x, v.z) > 1.5) this.yaw = Math.atan2(v.x, v.z);
+    this.w = damp(this.w, wrapPi(this.yaw - yaw0) / dt, 8, dt);
+    this.lean = this.roll;
+    // Orientación del cuerpo
+    if (S.canopy) { f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); t2.copy(Y).addScaledVector(t3.crossVectors(f, Y), Math.tan(this.roll * 0.8)).normalize(); f.y = clamp(-this.accel * 0.03, -0.35, 0.35); frame(f, t2, qa); }
+    else { t2.copy(t1).multiplyScalar(cr).addScaledVector(r, sr); frame(f, t2, qa); }
+    this.q.slerp(qa, 1 - Math.exp(-(S.canopy ? 4 : 9) * dt));
+    this._proximity();
+
+    const h = W.h(p.x, p.z);
+    if (p.y <= h) { this._touch(h, sp); return; }
+    if (!(this.step3 & 1)) {
+      const c = W.hit(p.x, p.y + 0.4, p.z, S.canopy ? 0.5 : 0.8, H);
+      if (c && this.invul <= 0) {
+        const vn = v.x * c.nx + v.z * c.nz;
+        if (vn < -5) { this.crash(c.kind); return; }
+        p.x += c.nx * c.d; p.z += c.nz * c.d; if (vn < 0) { v.x -= 1.5 * vn * c.nx; v.z -= 1.5 * vn * c.nz; }
+      }
+    }
+  }
+  /** Distancia aproximada a la montaña en varias direcciones, para puntuar el vuelo rasante. */
+  _proximity() {
+    if (this.step3 & 3) return;
+    const { p, W, v } = this, hs = Math.hypot(v.x, v.z) || 1, rx = -v.z / hs, rz = v.x / hs;
+    let m = 60;
+    const g0 = p.y - W.h(p.x, p.z), e = 3, gx = (W.hf.base(p.x + e, p.z) - W.hf.base(p.x - e, p.z)) / (2 * e), gz = (W.hf.base(p.x, p.z + e) - W.hf.base(p.x, p.z - e)) / (2 * e);
+    m = Math.min(m, g0 / Math.sqrt(1 + gx * gx + gz * gz)); this.agl = g0;
+    for (const sd of [-1, 1]) for (const d of [3, 6, 11, 18]) { const g = p.y - W.hf.base(p.x + rx * d * sd, p.z + rz * d * sd); if (g < 0) { m = Math.min(m, d - 0.5); break; } }
+    this.prox = m;
+  }
+  _touch(h, sp) {
+    const { S, W, p, v, n } = this, hs = Math.hypot(v.x, v.z) || 1;
+    p.y = h; W.normal(p.x, p.z, h, v.x / hs, v.z / hs, 0.8, false, n);
+    const vn = -v.dot(n);
+    if (S.canopy) {
+      if (vn > (S.ski ? 11 : 9) || (!S.ski && sp > 21)) { this.crash('impacto'); return; }
+      v.addScaledVector(n, vn); this.compV += vn * 0.7; this.yaw = Math.atan2(v.x, v.z); this.roll = 0;
+      const d = { q: vn < 3.2 ? 3 : vn < 6 ? 2 : 1, imp: vn, air: this.flyT, spin: 0, flip: 0, grabs: [], big: false, fly: true };
+      if (S.ski) this.mode = 'ground';
+      else { this.mode = 'foot'; v.multiplyScalar(0.7); }
+      this.airT = 0; this.emit('land', d);
+      if (!S.ski) this.setSport('foot');
+      return;
+    }
+    // Roce al despegar: se vuelve al deporte anterior sin castigo.
+    if (this.flyT < 2.2 && vn < 7) {
+      v.addScaledVector(n, vn); this.airT = 0;
+      const back = SPORTS[this.last].kind === 'snow' && sp > 5 ? this.last : 'foot', from = this.sport;
+      this.sport = back; this.S = SPORTS[back]; this.mode = back === 'foot' ? 'foot' : 'ground'; this.yaw = Math.atan2(v.x, v.z); this.sw = false;
+      this.emit('sport', { from, to: back, auto: true }); return;
+    }
+    this.crash('impacto');
+  }
+
+  // ---------- A pie
+  _foot(dt) {
+    const { W, p, v, n, S } = this, I = this.in, F = SPORTS.foot, sf = W.surf(p.x, p.z, this.sf);
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    W.normal(p.x, p.z, p.y, sy, cy, 0.5, false, n);
+    let mx = I.mx, mz = I.mz; const m = Math.min(1, Math.hypot(mx, mz));
+    if (S.canopy) this.canopy = approach(this.canopy, v.length() > 2.5 ? 1 : 0.25, dt);
+    if (m > 0.08) {
+      const a = Math.atan2(mx, mz);
+      this.w = clamp(wrapPi(a - this.yaw) * 10, -9, 9); this.yaw = wrapPi(this.yaw + this.w * dt);
+      const up = -(n.x * Math.sin(a) + n.z * Math.cos(a)) / n.y; // pendiente hacia donde se camina
+      let sp = lerp(F.walk, F.run, smooth(0.35, 0.95, m)) * (I.boost ? 1.25 : 1) * clamp(1 - Math.max(0, up) * 0.75, 0.25, 1) * (1 - 0.22 * sf.pow) * (1 + clamp(-up * 0.4, 0, 0.5));
+      if (S.kind === 'fly') sp *= 1.25;
+      const k = 1 - Math.exp(-7 * dt), dirx = Math.sin(this.yaw), dirz = Math.cos(this.yaw);
+      v.x += (dirx * sp - v.x) * k; v.z += (dirz * sp - v.z) * k;
+    } else { const k = Math.exp(-9 * dt); v.x *= k; v.z *= k; this.w = 0; }
+    // Ladera demasiado empinada: resbala.
+    if (n.y < 0.62) { const s = (0.62 - n.y) * 60; v.x += n.x * s * dt; v.z += n.z * s * dt; }
+    if (I.jump && !this.jumpHeld && n.y > 0.4) {
+      this.jumpHeld = true;
+      const fly = S.kind === 'fly', hs = Math.hypot(v.x, v.z), k = fly ? Math.max(1, 13 / Math.max(3, hs)) : 1;
+      v.x *= k; v.z *= k; if (fly && hs < 1) { v.x = sy * 11; v.z = cy * 11; }
+      v.y = fly ? 6.2 : F.jump + Math.max(0, v.y * 0.3); this.p.y += 0.05; this._footAir(); this.emit('leave', { pop: 1, T: this.pred.T, foot: true }); return;
+    }
+    if (!I.jump) this.jumpHeld = false;
+    p.x += v.x * dt; p.z += v.z * dt;
+    const h = W.h(p.x, p.z), dy = h - p.y;
+    if (dy < -0.45 - Math.hypot(v.x, v.z) * dt * 1.7) { v.y = Math.min(0, v.y); this._footAir(); this.emit('leave', { pop: 0, T: this.pred.T, foot: true }); return; }
+    v.y = clamp(dy / dt, -8, 8) * 0.5; p.y = h;
+    this._collide();
+    this.lean = damp(this.lean, clamp(-this.w * 0.05, -0.25, 0.25), 6, dt); this.tuck = 0; this.skid = 0; this.yawOff = 0; this.sw = false;
+    f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); frame(f, t3.copy(n).lerp(Y, 0.86), qa); this.q.slerp(qa, 1 - Math.exp(-14 * dt));
+  }
+  _footAir() {
+    this.n.set(0, 1, 0); this._f0(); this.mode = 'air'; this.airT = this.airT0 = 0; this.spin = this.flip = this.spinV = this.flipV = 0; this.grabs = []; this.grab = 0; this.sw = false; this.swT = false;
+    this.popped = false; this.lockS = Math.sign(Math.round(this.in.steer)); this.lockF = Math.sign(Math.round(this.in.fwd)); this.y0 = this.yMax = this.p.y; this.vT = this.v.length(); this.feat = null;
+    f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); frame(f, Y, this.F0); this.predict(); this.T0 = this.pred.T;
+  }
+
+  // ---------- Caídas
+  crash(why, d = {}) {
+    if (this.mode === 'crash') return;
+    const sp = this.v.length();
+    this.mode = 'crash'; this.crashT = 0; this.why = why; this.stab = 0; this.boosting = false; this.grab = 0; this.charge = 0;
+    this.rag = new Ragdoll(this); this.canopy = 0;
+    this.emit('crash', { why, v: sp, ...d });
+  }
+  _crash(dt) {
+    this.crashT += dt;
+    this.rag.step(dt);
+    this.p.copy(this.rag.center); this.p.y = Math.max(this.W.h(this.p.x, this.p.z), this.p.y - 0.25);
+    this.v.copy(this.rag.vel);
+    const still = this.v.length() < 0.8;
+    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.5) || this.crashT > 6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
+    if (!this.in.jump) this.jumpHeld = false;
+  }
+  recover() {
+    const y = Math.atan2(this.v.x, this.v.z), a = this.v.length() > 1 ? y : this.yaw;
+    if (this.S.kind === 'fly' && !this.S.ski) { this.sport = SPORTS[this.last].kind === 'snow' ? this.last : 'foot'; this.S = SPORTS[this.sport]; }
+    // Mira cuesta abajo para arrancar.
+    const { p, W } = this, e = 3, gx = W.h(p.x + e, p.z) - W.h(p.x - e, p.z), gz = W.h(p.x, p.z + e) - W.h(p.x, p.z - e);
+    this.place(p.x, p.z, Math.hypot(gx, gz) > 0.4 ? Math.atan2(-gx, -gz) : a, this.S.kind === 'snow' ? 3 : 0);
+    this.stab = 60;
+    this.emit('recover');
+  }
+
+  // ---------- Rebobinado y guardado
+  snap() {
+    const { p, v, q } = this;
+    return { p: [p.x, p.y, p.z], v: [v.x, v.y, v.z], q: [q.x, q.y, q.z, q.w], yaw: this.yaw, sw: this.sw, sport: this.sport, mode: this.mode === 'crash' || this.mode === 'grind' ? 'air' : this.mode, spin: this.spin, flip: this.flip, spinV: this.spinV, flipV: this.flipV, airT: this.airT, lean: this.lean, roll: this.roll, cl: this.cl, flyT: this.flyT, canopy: this.canopy, fuel: this.fuel, F0: this.F0.toArray(), T0: this.T0, last: this.last };
+  }
+  restore(o) {
+    this.p.fromArray(o.p); this.v.fromArray(o.v); this.q.fromArray(o.q); this.F0.fromArray(o.F0);
+    this.sport = o.sport; this.S = SPORTS[o.sport];
+    for (const k of ['yaw', 'sw', 'mode', 'spin', 'flip', 'spinV', 'flipV', 'airT', 'lean', 'roll', 'cl', 'flyT', 'canopy', 'fuel', 'T0', 'last']) this[k] = o[k];
+    this.stab = 100; this.rag = null; this.charge = 0; this.grab = 0; this.grabs = []; this.popped = true; this.lockS = this.lockF = 0; this.swT = this.sw; this.yMax = this.p.y; this.invul = 0.6; this.speed = this.v.length(); this.feat = null; this.late = 0;
+    if (this.mode === 'air') this.predict();
+  }
+}

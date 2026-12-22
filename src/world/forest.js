@@ -105,6 +105,26 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
   return g;
 }
 
+const HEIGHTS = [12.5, 10.5, 14.5];
+/** Siembra el bosque según la máscara: por celda de 256 m, [x, y, z, altura, tipo, azar]. No necesita GPU. */
+export function sowTrees(hf) {
+  const cells = Array.from({ length: NC * NC }, () => []), M = (SIZE / STEP) | 0;
+  let count = 0;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+    const h1 = hash2(i, j), h2 = hash2(i + 9001, j), h3 = hash2(i, j + 7717);
+    const x = -HALF + (i + 0.12 + 0.76 * h1) * STEP, z = -HALF + (j + 0.12 + 0.76 * h2) * STEP;
+    const xi = ((x + HALF) / 4) | 0, zi = ((z + HALF) / 4) | 0, t = hf.masks[(zi * 2048 + xi) * 4 + 2] / 255;
+    if (t < 0.12 || h3 > t * 1.05 - 0.06) continue;
+    const y = hf.at(x, z), alt = clamp((y - 1500) / 520), h4 = hash2(i * 3 + 1, j * 5 + 2);
+    const s = lerp(1.12, 0.62, alt * alt) * (0.62 + 0.62 * Math.pow(h4, 0.8)) * (t < 0.5 ? 0.82 : 1);
+    const kind = h4 < 0.42 ? 0 : h4 < 0.74 ? 1 : 2;
+    const c = Math.min(NC - 1, ((z + HALF) / CH) | 0) * NC + Math.min(NC - 1, ((x + HALF) / CH) | 0);
+    cells[c].push(x, y - 0.18, z, s * HEIGHTS[kind], kind, h1);
+    count++;
+  }
+  return { cells, count };
+}
+
 const DITHER = /* glsl */ `float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 const ALPHA = /* glsl */ `
 float alphaFix(sampler2D t, vec2 uv, float a, float size){
@@ -120,34 +140,16 @@ export class Forest {
     this.group = new THREE.Group();
     this.uLod = { value: new THREE.Vector4(this.near, 14, this.far, 420) };
     this.kinds = [
-      { h: 12.5, geo: treeGeometry(3, { whorls: 17, per: 8, radius: 0.215, droop: 0.66, top: 0.02 }) },
-      { h: 10.5, geo: treeGeometry(11, { whorls: 14, per: 9, radius: 0.265, droop: 0.55, top: 0.0 }) },
-      { h: 14.5, geo: treeGeometry(27, { whorls: 19, per: 7, radius: 0.175, droop: 0.8, top: 0.02 }) },
+      { h: HEIGHTS[0], geo: treeGeometry(3, { whorls: 17, per: 8, radius: 0.215, droop: 0.66, top: 0.02 }) },
+      { h: HEIGHTS[1], geo: treeGeometry(11, { whorls: 14, per: 9, radius: 0.265, droop: 0.55, top: 0.0 }) },
+      { h: HEIGHTS[2], geo: treeGeometry(27, { whorls: 19, per: 7, radius: 0.175, droop: 0.8, top: 0.02 }) },
     ];
     this.tex = branchTexture();
-    this._scatter();
+    const sown = sowTrees(hf);
+    this.cells = sown.cells; this.count = sown.count;
     this._impostors(renderer);
     this._near();
     this._far();
-  }
-
-  _scatter() {
-    const { hf } = this, cells = (this.cells = Array.from({ length: NC * NC }, () => []));
-    const M = SIZE / STEP | 0;
-    let n = 0;
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-      const h1 = hash2(i, j), h2 = hash2(i + 9001, j), h3 = hash2(i, j + 7717);
-      const x = -HALF + (i + 0.12 + 0.76 * h1) * STEP, z = -HALF + (j + 0.12 + 0.76 * h2) * STEP;
-      const xi = (x + HALF) / 4 | 0, zi = (z + HALF) / 4 | 0, t = hf.masks[(zi * 2048 + xi) * 4 + 2] / 255;
-      if (t < 0.12 || h3 > t * 1.05 - 0.06) continue;
-      const y = hf.at(x, z), alt = clamp((y - 1500) / 520), h4 = hash2(i * 3 + 1, j * 5 + 2);
-      const s = lerp(1.12, 0.62, alt * alt) * (0.62 + 0.62 * Math.pow(h4, 0.8)) * (t < 0.5 ? 0.82 : 1);
-      const kind = h4 < 0.42 ? 0 : h4 < 0.74 ? 1 : 2;
-      const c = Math.min(NC - 1, (z + HALF) / CH | 0) * NC + Math.min(NC - 1, (x + HALF) / CH | 0);
-      cells[c].push(x, y - 0.18, z, s * this.kinds[kind].h, kind, h1);
-      n++;
-    }
-    this.count = n;
   }
 
   /** Retrata cada abeto en un atlas para las siluetas lejanas. */

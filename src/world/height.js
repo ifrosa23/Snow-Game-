@@ -103,6 +103,13 @@ export class HeightField {
     if (this.features.length) y += this.sculpt(x, z);
     return y;
   }
+  /** Superficie que siente el cuerpo: igual que `at` pero con el microrrelieve absorbido por las piernas. */
+  ride(x, z) {
+    let y = this.base(x, z);
+    if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) y += 0.28 * this.amp(x, z) * this.det(x, z);
+    if (this.features.length) y += this.sculpt(x, z);
+    return y;
+  }
   onLake(x, z) {
     const L = this.world.lake, dx = x - L.x, dz = z - L.z;
     return dx * dx + dz * dz < 400 * 400;
@@ -138,6 +145,15 @@ export class HeightField {
         this.grid.get(k).push(f);
       }
     return f;
+  }
+  /** Elemento esculpido bajo un punto, o null. */
+  featureAt(x, z) {
+    const l = this.grid.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32));
+    if (l) for (const f of l) {
+      const dx = x - f.x, dz = z - f.z, u = dx * f.sa + dz * f.ca, v = dx * f.ca - dz * f.sa;
+      if (u >= 0 && u <= f.len && Math.abs(v) <= f.hw) return { f, u, v };
+    }
+    return null;
   }
   sculpt(x, z) {
     const l = this.grid.get(Math.floor(x / 32) * 65536 + Math.floor(z / 32));
