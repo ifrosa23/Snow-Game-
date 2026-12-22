@@ -86,10 +86,12 @@ function fork() { // origen: tubo de dirección
   return b.build();
 }
 function wheel() {
-  const b = new GeoB(), R = 0.3, r = 0.062, N = 36, M = 9, col = (j, i) => RUB;
+  const b = new GeoB(), R = 0.3, r = 0.060, N = 44, M = 10, col = (j, i) => RUB, TACO = rgb(0x202226);
   const k = b.p.length / 3;
-  for (let j = 0; j <= N; j++) for (let i = 0; i <= M; i++) { const a = (j / N) * TAU, c = (i / M) * TAU, q = 1 + (j & 1 ? 0.05 : 0), rr = R + Math.cos(c) * r * q; b.vert(Math.sin(c) * r, Math.sin(a) * rr, Math.cos(a) * rr, Math.sin(c), Math.sin(a) * Math.cos(c), Math.cos(a) * Math.cos(c), col()); }
+  for (let j = 0; j <= N; j++) for (let i = 0; i <= M; i++) { const a = (j / N) * TAU, c = (i / M) * TAU, q = 1, rr = R + Math.cos(c) * r * q; b.vert(Math.sin(c) * r, Math.sin(a) * rr, Math.cos(a) * rr, Math.sin(c), Math.sin(a) * Math.cos(c), Math.cos(a) * Math.cos(c), col()); }
   for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const a = k + j * (M + 1) + i, c = a + M + 1; b.i.push(a, a + 1, c, a + 1, c + 1, c); }
+  // Tacos: dos filas en el centro y otras dos en los hombros, al tresbolillo
+  for (const [c, w, l, n, o] of [[0.27, 0.026, 0.020, 27, 0], [-0.27, 0.026, 0.020, 27, 0.5], [0.86, 0.022, 0.026, 27, 0.5], [-0.86, 0.022, 0.026, 27, 0]]) for (let k = 0; k < n; k++) { const a = ((k + o) / n) * TAU, q = R + Math.cos(c) * r; b.push(Math.sin(c) * r, Math.sin(a) * q, Math.cos(a) * q, 0, Math.PI / 2 - a, -c); b.box(w, 0.016, l, 0, 0.003, 0, TACO, { taper: 0.8 }); b.pop(); }
   b.push(0, 0, 0, 0, 0, Math.PI / 2); b.lathe([[0.268, -0.040], [0.236, -0.034], [0.236, 0.034], [0.268, 0.040]], 28, (j, i) => (i === 0 || i === 3 ? T2 : DARK)); b.lathe([[0.268, 0.040], [0.240, 0.036]], 28, T2); b.lathe([[0.240, -0.036], [0.268, -0.040]], 28, T2); b.cyl(0.03, 0.03, 0.13, 10, 0, -0.065, 0, DARK); b.cyl(0.082, 0.082, 0.004, 20, 0, 0.066, 0, STEEL); b.pop();
   for (let i = 0; i < 14; i++) { const a = (i / 14) * TAU; b.bar([i & 1 ? 0.03 : -0.03, 0, 0], [0, Math.sin(a) * 0.25, Math.cos(a) * 0.25], 0.0025, STEEL, 3, { cap: false }); }
   return b.build();
@@ -101,16 +103,45 @@ function crank() { // origen: eje de pedalier; brazo izquierdo hacia +z
   b.box(0.1, 0.018, 0.09, 0.135, 0, 0.17, DARK); b.box(0.1, 0.018, 0.09, -0.135, 0, -0.17, DARK);
   return b.build();
 }
-/** Carrocería en facetas: secciones a lo largo de z, cada una con medio perfil de arriba abajo; col(i, j) = color del panel. */
-function loft(b, Z, col, caps = true) {
-  const m = ([x, y, z]) => [-x, y, z], P = Z.map(([z, ...q]) => q.map(([x, y]) => [x, y, z])), put = (q, c) => (Array.isArray(c[0]) ? b.quad(...q, c[0], c[1]) : b.quad(...q, c));
-  for (let i = 0; i + 1 < P.length; i++) for (let j = 0; j + 1 < P[i].length; j++) { const A = P[i][j], B = P[i][j + 1], C = P[i + 1][j + 1], D = P[i + 1][j], c = col(i, j); put([C, B, A, D], c); put([m(B), m(C), m(D), m(A)], c); }
-  if (caps) for (const [k, f] of [[P.length - 1, 1], [0, 0]]) for (let j = 0; j + 1 < P[k].length; j++) { const A = P[k][j], B = P[k][j + 1], c = col(f ? P.length - 2 : 0, j); put(f ? [m(B), B, A, m(A)] : [B, m(B), m(A), A], c); }
+/**
+ * Carrocería por secciones: z y medio perfil de arriba abajo en cada una; col(i, j) = color del panel. La superficie pasa suave de una
+ * sección a otra y los cantos del perfil van redondeados (r = cuánto se come cada arista). Devuelve F(t, v) → punto y normal, para pegar piezas encima.
+ */
+function loft(b, Z, col, { caps = true, nz = 4, r = 0.26 } = {}) {
+  const S = Z.length, J = Z[0].length - 2, cr = (a, p, q, d, t) => 0.5 * (2 * p + (q - a) * t + (2 * a - 5 * p + 4 * q - d) * t * t + (3 * p - a - 3 * q + d) * t * t * t), mix = (a, c, t) => [lerp(a[0], c[0], t), lerp(a[1], c[1], t)];
+  const P = (t, v) => {
+    const i = clamp(Math.floor(t), 0, S - 2), f = t - i, A = Z[Math.max(0, i - 1)], B = Z[i], C = Z[i + 1], D = Z[Math.min(S - 1, i + 2)], at = (k) => [cr(A[k + 1][0], B[k + 1][0], C[k + 1][0], D[k + 1][0], f), cr(A[k + 1][1], B[k + 1][1], C[k + 1][1], D[k + 1][1], f)];
+    const j = clamp(Math.floor(v), 0, J - 1), w = v - j, corner = (k, s) => { const p = at(k), q = k > 0 ? at(k - 1) : [-at(1)[0], at(1)[1]], n = k < J ? at(k + 1) : [-at(J - 1)[0], at(J - 1)[1]]; if (k === J && Math.abs(p[0]) > 1e-4) return p; const a = mix(p, q, r), c = mix(p, n, r); return mix(mix(a, p, s), mix(p, c, s), s); };
+    const e = w < 0.25 ? corner(j, 0.5 + w * 2) : w > 0.75 ? corner(j + 1, (w - 0.75) * 2) : mix(corner(j, 1), corner(j + 1, 0), (w - 0.25) * 2); return [e[0], e[1], cr(A[0], B[0], C[0], D[0], f)];
+  };
+  const F = (t, v) => {
+    const h = 0.02, a = P(Math.min(S - 1, t + h), v), c = P(Math.max(0, t - h), v), d = P(t, Math.min(J, v + h)), e = P(t, Math.max(0, v - h)), u = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], w = [d[0] - e[0], d[1] - e[1], d[2] - e[2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1; return { p: P(t, v), n: n.map((q) => q / l) };
+  };
+  const V = [0, 0.09, 0.18, 0.25, 0.75, 0.82, 0.91, 1];
+  for (let i = 0; i + 1 < S; i++) for (let j = 0; j < J; j++) { const c = col(i, j), [k, em] = Array.isArray(c[0]) ? c : [c, 0]; patch(b, F, (x, y) => [i + x, j + V[Math.round(y * 7)]], 0, k, em, nz, 7); }
+  if (caps) for (const t of [0, S - 1]) { const f = t ? 1 : -1, z = P(t, 0)[2], q = []; for (let j = 0; j < J; j++) for (let k = 0; k < 7; k++) q.push(P(t, j + V[k])); q.push(P(t, J)); const c = col(t ? S - 2 : 0, 1), k = Array.isArray(c[0]) ? c[0] : c, o = [0, (q[0][1] + q[q.length - 1][1]) / 2, z]; for (let i = 0; i + 1 < q.length; i++) { const a = q[i], d = q[i + 1], m = (p) => [-p[0], p[1], p[2]]; f > 0 ? (b.tri(o, d, a, k), b.tri(o, m(a), m(d), k)) : (b.tri(o, a, d, k), b.tri(o, m(d), m(a), k)); } }
+  return F;
+}
+/** Pieza pegada a los dos costados de una carrocería: fn(x, y) → [t, v] con x, y en 0..1; off = cuánto sobresale. */
+function patch(b, F, fn, off, col, em = 0, nx = 4, ny = 4) {
+  for (const s of [1, -1]) {
+    const o = b.p.length / 3; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const { p, n } = F(...fn(i / nx, j / ny)); b.vert(s * (p[0] + n[0] * off), p[1] + n[1] * off, p[2] + n[2] * off, s * n[0], n[1], n[2], col, em); }
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const A = o + i * (ny + 1) + j, B = A + 1, D = A + ny + 1, C = D + 1; s > 0 ? b.i.push(C, B, A, C, A, D) : b.i.push(B, C, D, B, D, A); }
+  }
+}
+const cuatro = (a, c, d, e) => (x, y) => [lerp(lerp(a[0], c[0], x), lerp(e[0], d[0], x), y), lerp(lerp(a[1], c[1], x), lerp(e[1], d[1], x), y)]; // cuadrilátero en coordenadas de la carrocería
+/** Lámina curva con las dos caras: fn(u, h) → punto; la de delante mira a +z. */
+function sheet(b, fn, [u0, u1], [h0, h1], front, back, nu, nh) {
+  for (const s of [1, -1]) {
+    const o = b.p.length / 3; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nh; j++) { const u = lerp(u0, u1, i / nu), h = lerp(h0, h1, j / nh), p = fn(u, h), a = fn(u + 0.02, h), c = fn(u - 0.02, h), d = fn(u, h + 0.02), e = fn(u, h - 0.02), x = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], y = [d[0] - e[0], d[1] - e[1], d[2] - e[2]]; b.vert(p[0], p[1], p[2] - (s < 0 ? 0.004 : 0), s * (x[1] * y[2] - x[2] * y[1]), s * (x[2] * y[0] - x[0] * y[2]), s * (x[0] * y[1] - x[1] * y[0]), s > 0 ? front : back); }
+    for (let i = 0; i < nu; i++) for (let j = 0; j < nh; j++) { const A = o + i * (nh + 1) + j, B = A + nh + 1, C = B + 1, D = A + 1; s > 0 ? b.i.push(A, B, C, A, C, D) : b.i.push(A, C, B, A, D, C); }
+  }
 }
 function moto() { // origen: suelo bajo el centro
-  const b = new GeoB(), LAMP = [[1, 0.95, 0.82], 1.7], TAIL = [1, 0.05, 0.03], VENT = rgb(0x0d0e10), GLASS = rgb(0x24333f), T1D = [-0.62, 0, 0];
+  const b = new GeoB(), LAMP = [[0.92, 0.90, 0.82], 0.75], TAIL = [1, 0.05, 0.03], VENT = rgb(0x0d0e10), GLASS = rgb(0x24333f), T1D = [-0.62, 0, 0];
   // Capó: lomo, bisel con faros, panel lateral de color, quilla oscura
-  loft(b, [
+  const H = loft(b, [
     [0.06, [0, 0.80], [0.10, 0.79], [0.17, 0.71], [0.20, 0.55], [0.15, 0.36], [0, 0.35]],
     [0.30, [0, 0.86], [0.14, 0.845], [0.27, 0.74], [0.335, 0.57], [0.22, 0.31], [0, 0.30]],
     [0.56, [0, 0.80], [0.15, 0.785], [0.30, 0.68], [0.36, 0.535], [0.23, 0.28], [0, 0.27]],
@@ -118,12 +149,11 @@ function moto() { // origen: suelo bajo el centro
     [1.00, [0, 0.61], [0.10, 0.60], [0.205, 0.53], [0.235, 0.45], [0.15, 0.31], [0, 0.30]],
     [1.14, [0, 0.515], [0.05, 0.51], [0.10, 0.475], [0.115, 0.43], [0.07, 0.35], [0, 0.345]],
   ], (i, j) => (j === 0 ? (i > 0 && i < 4 ? T1 : DARK) : j === 1 ? (i > 2 ? DARK : T1) : j === 2 ? (i === 1 ? T2 : i === 2 ? T2 : i === 3 ? T1 : i === 0 ? DARK : T1D) : DARK));
+  // Faros rasgados con su cerco, tomas de aire, vivos de color y junta de los paneles
+  patch(b, H, cuatro([3.06, 1.20], [4.20, 1.34], [3.98, 2.02], [3.02, 1.98]), 0.004, DARK); patch(b, H, cuatro([3.16, 1.30], [4.04, 1.42], [3.86, 1.90], [3.12, 1.86]), 0.008, LAMP[0], LAMP[1]);
+  for (let k = 0; k < 4; k++) patch(b, H, cuatro([1.42 + k * 0.05, 2.20 + k * 0.17], [2.10 + k * 0.03, 2.22 + k * 0.17], [2.06 + k * 0.03, 2.30 + k * 0.17], [1.46 + k * 0.05, 2.29 + k * 0.17]), 0.005, VENT, 0, 4, 2);
+  patch(b, H, cuatro([1.0, 0.52], [3.4, 0.30], [3.4, 0.62], [1.0, 0.88]), 0.003, T2, 0, 10, 3); patch(b, H, cuatro([0.1, 1.94], [4.9, 1.97], [4.9, 2.04], [0.1, 2.05]), 0.003, DARK, 0, 20, 1); patch(b, H, cuatro([2.55, 2.30], [3.75, 2.24], [3.55, 2.72], [2.35, 2.86]), 0.003, WHITE, 0, 6, 3);
   for (const s of [1, -1]) {
-    // Faros rasgados con ceja
-    const F1 = [[0.232, 0.600, 0.842], [0.150, 0.668, 0.842], [0.125, 0.600, 0.985], [0.186, 0.553, 0.978]].map(([x, y, z]) => [s * (x + 0.006), y + 0.008, z]); b.quad(...(s > 0 ? F1 : [F1[1], F1[0], F1[3], F1[2]]), LAMP[0], LAMP[1]);
-    // Tomas de aire, filete y aletas
-    for (let k = 0; k < 3; k++) b.box(0.012, 0.028, 0.15, s * 0.334, 0.585 + k * 0.045 - 0.02, 0.44 + k * 0.02, VENT, { rx: 0.12, rz: s * 0.38, ry: s * -0.06 });
-    b.quad(...(s > 0 ? [[0.125, 0.79, 0.62], [0.125, 0.835, 0.38], [0.045, 0.842, 0.40], [0.03, 0.752, 0.74]] : [[-0.03, 0.752, 0.74], [-0.045, 0.842, 0.40], [-0.125, 0.835, 0.38], [-0.125, 0.79, 0.62]]).map(([x, y, z]) => [x, y + 0.006, z]), T2);
     // Trapecios, amortiguador y estribo con su puntera
     b.bar([s * 0.18, 0.36, 0.50], [s * 0.42, 0.31, 0.60], 0.013, STEEL, 6); b.bar([s * 0.17, 0.35, 0.80], [s * 0.42, 0.30, 0.64], 0.013, STEEL, 6); b.bar([s * 0.22, 0.47, 0.66], [s * 0.42, 0.40, 0.62], 0.012, STEEL, 6);
     b.bar([s * 0.22, 0.60, 0.70], [s * 0.385, 0.36, 0.63], 0.011, STEEL, 6); b.bar([s * 0.24, 0.57, 0.695], [s * 0.355, 0.405, 0.64], 0.028, T2, 8);
@@ -140,9 +170,9 @@ function moto() { // origen: suelo bajo el centro
     [-0.20, [0, 0.775], [0.095, 0.765], [0.15, 0.70], [0.15, 0.56]], [0.10, [0, 0.79], [0.07, 0.785], [0.12, 0.72], [0.15, 0.56]],
   ], (i, j) => (j === 2 ? (i < 2 ? T2 : DARK) : i === 1 && j === 0 ? GREY : DARK));
   // Parabrisas curvo, cuadro de mandos y asidero trasero
-  const W = [-1, -0.58, 0, 0.58, 1].map((u) => [[u * 0.235, 0.80 - Math.abs(u) * 0.035, 0.47 - u * u * 0.17], [u * 0.17, 1.10 - u * u * 0.04, 0.27 - u * u * 0.10]]);
-  for (let k = 0; k < 4; k++) { const [a, d] = W[k], [c, e] = W[k + 1]; b.quad(a, c, e, d, k === 1 || k === 2 ? GLASS : T1D); b.quad(c, a, d, e, k === 1 || k === 2 ? GLASS : DARK); }
-  b.box(0.17, 0.09, 0.03, 0, 0.885, 0.24, DARK, { rx: -0.5 }); b.box(0.13, 0.06, 0.008, 0, 0.893, 0.223, [0.10, 0.45, 0.62], { rx: -0.5, em: 0.35 });
+  const W = (u, h) => { const q = u * u, k = Math.sin(h * Math.PI) * 0.018; return [u * lerp(0.232, 0.165, h * h), lerp(0.79 - q * 0.05, 1.12 - q * 0.05 - q * q * 0.03, h), lerp(0.50 - q * 0.19, 0.27 - q * 0.12, h) + k]; };
+  sheet(b, W, [-0.80, 0.80], [0.0, 0.86], GLASS, DARK, 12, 5); sheet(b, W, [-1, -0.80], [0, 1], T1, DARK, 3, 5); sheet(b, W, [0.80, 1], [0, 1], T1, DARK, 3, 5); sheet(b, W, [-0.80, 0.80], [0.86, 1], T1, DARK, 12, 1);
+  b.box(0.15, 0.08, 0.03, 0, 0.885, 0.215, DARK, { rx: -0.6 }); b.box(0.12, 0.055, 0.008, 0, 0.893, 0.197, [0.10, 0.45, 0.62], { rx: -0.6, em: 0.35 });
   b.bar([0, 0.76, 0.32], [0, 0.98, 0.26], 0.026, DARK, 8); b.box(0.24, 0.035, 0.02, 0, 0.70, -1.008, TAIL, { em: 1.2 });
   b.tube([[0.15, 0.60, -0.92], [0.17, 0.66, -1.06], [0.10, 0.68, -1.13], [-0.10, 0.68, -1.13], [-0.17, 0.66, -1.06], [-0.15, 0.60, -0.92]], 0.013, 6, GREY); b.tube([[0.12, 0.40, 1.02], [0.13, 0.45, 1.16], [0.06, 0.50, 1.22], [-0.06, 0.50, 1.22], [-0.13, 0.45, 1.16], [-0.12, 0.40, 1.02]], 0.014, 6, STEEL);
   // Oruga con tacos
@@ -150,8 +180,8 @@ function moto() { // origen: suelo bajo el centro
   for (let k = 0; k <= 8; k++) { const a = -Math.PI / 2 - (k / 8) * Math.PI; O.push([E[0] + Math.cos(a) * E[2], E[1] + Math.sin(a) * E[2]]); }
   for (let k = 0; k <= 7; k++) { const a = Math.PI / 2 - (k / 7) * Math.PI * 0.86; O.push([F[0] + Math.cos(a) * F[2], F[1] + Math.sin(a) * F[2]]); }
   O.push([0.20, 0.03]); const at = [], N = O.length; let L = 0; for (let k = 0; k < N; k++) { const a = O[k], c = O[(k + 1) % N], l = Math.hypot(c[0] - a[0], c[1] - a[1]); at.push([L, a, c, l]); L += l; }
-  for (const [, a, c] of at) { b.quad([0.17, a[1], a[0]], [-0.17, a[1], a[0]], [-0.17, c[1], c[0]], [0.17, c[1], c[0]], RUB); b.quad([-0.17, a[1], a[0]], [0.17, a[1], a[0]], [0.17, c[1], c[0]], [-0.17, c[1], c[0]], RUB); }
-  const nl = Math.round(L / 0.088); for (let k = 0; k < nl; k++) { const d = ((k + 0.5) / nl) * L, q = at.find((x) => d >= x[0] && d < x[0] + x[3]); if (!q) continue; const t = (d - q[0]) / q[3], z = lerp(q[1][0], q[2][0], t), y = lerp(q[1][1], q[2][1], t), an = Math.atan2(q[2][1] - q[1][1], q[2][0] - q[1][0]); b.box(0.345, 0.05, 0.02, 0, y, z, RUB, { rx: -an }); }
+  for (const [, a, c] of at) { b.quad([0.15, a[1], a[0]], [-0.15, a[1], a[0]], [-0.15, c[1], c[0]], [0.15, c[1], c[0]], RUB); b.quad([-0.15, a[1], a[0]], [0.15, a[1], a[0]], [0.15, c[1], c[0]], [-0.15, c[1], c[0]], RUB); }
+  const nl = Math.round(L / 0.088); for (let k = 0; k < nl; k++) { const d = ((k + 0.5) / nl) * L, q = at.find((x) => d >= x[0] && d < x[0] + x[3]); if (!q) continue; const t = (d - q[0]) / q[3], z = lerp(q[1][0], q[2][0], t), y = lerp(q[1][1], q[2][1], t), an = Math.atan2(q[2][1] - q[1][1], q[2][0] - q[1][0]); b.box(0.305, 0.05, 0.02, 0, y, z, RUB, { rx: -an }); }
   return b.build();
 }
 function motoBar() { const b = new GeoB(); b.bar([-0.36, 0.02, -0.04], [-0.14, 0, 0], 0.014, DARK, 7); b.bar([0.36, 0.02, -0.04], [0.14, 0, 0], 0.014, DARK, 7); b.bar([-0.15, 0, 0], [0.15, 0, 0], 0.02, GREY, 7); b.box(0.12, 0.05, 0.08, 0, 0.02, 0.02, DARK); return b.build(); }

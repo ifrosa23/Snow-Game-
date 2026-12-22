@@ -74,12 +74,12 @@ export class Particles {
           vec3 n = vec3(vQ.x * vI.w - vQ.y * vSd.z, vQ.x * vSd.z + vQ.y * vI.w, sqrt(max(0.0, 1.0 - r * r)));
           vec3 S = vec3(vSd.xy, vSz);
           float wr = sat((dot(n, S) + 0.7) / 1.7), bk = pow(max(dot(-V, uSunDir), 0.0), 5.0);
-          float alb = k == 2 ? 0.16 : 0.88;
+          float alb = k == 2 ? 0.30 : k == 6 ? 0.74 : 0.88;
           // La luz del cielo entra azul en las sombras del polvo; los pliegues profundos se oscurecen.
           vec3 wn = normalize(vec3(n.x * viewMatrix[0][0] + n.y * viewMatrix[0][1] + n.z * viewMatrix[0][2], n.x * viewMatrix[1][0] + n.y * viewMatrix[1][1] + n.z * viewMatrix[1][2], n.x * viewMatrix[2][0] + n.y * viewMatrix[2][1] + n.z * viewMatrix[2][2]));
           vec3 amS = k == 2 || k == 6 ? amb * (0.72 + 0.28 * n.y) : ambient(normalize(wn + vec3(0.0, 0.5, 0.0)), 0.78 + 0.34 * nz);
           c = alb * vec3(0.97, 0.985, 1.0) * (vL.rgb * vec3(0.92, 0.98, 1.08) * (0.40 + 0.64 * wr * wr + bk * 0.9 * (1.0 - a)) + amS + headlamp(vW, V) * 0.8);
-          if (k == 6) { float f = 1.0 - vI.z; vec3 hot = mix(vec3(1.6, 0.35, 0.05), vec3(2.4, 1.6, 0.8), f * f) * f * f * 5.0; c = c * 0.5 + hot; add = f * 0.9; }
+          if (k == 6) { float f = 1.0 - vI.z, h = pow(f, 11.0); c += mix(vec3(1.6, 0.35, 0.05), vec3(2.4, 1.6, 0.8), h) * h * 7.0; add = h * 0.9; } // llama al salir de la tobera y, enseguida, vapor blanco
         }
         vec3 o3 = finish(applyFog(c, vW), 1.0).rgb;
         outColor = vec4(o3 * a, a * (1.0 - add));
