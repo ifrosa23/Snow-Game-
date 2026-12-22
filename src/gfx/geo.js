@@ -97,12 +97,12 @@ export class GeoB {
   }
   /** Superficie de revolución; prof = [[r, y], ...]; col puede ser función(j, i). */
   lathe(prof, seg, col, { em = 0, sn = 0 } = {}) {
-    const k = this.p.length / 3, R = prof.length;
+    const k = this.p.length / 3, R = prof.length, RM = Math.max(...prof.map((q) => q[0]));
     for (let j = 0; j <= seg; j++) {
       const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       for (let i = 0; i < R; i++) {
         const p = prof[Math.max(0, i - 1)], q = prof[Math.min(R - 1, i + 1)], dr = q[0] - p[0], dy = q[1] - p[1], l = Math.hypot(dr, dy) || 1;
-        this.vert(prof[i][0] * c, prof[i][1], prof[i][0] * s, (c * dy) / l, -dr / l, (s * dy) / l, typeof col === 'function' ? col(j, i) : col, em, sn);
+        this.vert(prof[i][0] * c, prof[i][1], prof[i][0] * s, (c * dy) / l, -dr / l, (s * dy) / l, typeof col === 'function' ? col(j, i) : col, em, sn, a * RM, prof[i][1]);
       }
     }
     for (let j = 0; j < seg; j++) for (let i = 0; i + 1 < R; i++) { const a = k + j * R + i, b = a + R; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -115,6 +115,13 @@ export class GeoB {
       this.vert(x + n[0] * r * sx, y + n[1] * r * sy, z + n[2] * r * sz, n[0] / sx, n[1] / sy, n[2] / sz, col, em, sn);
     }
     for (let j = 0; j < seg; j++) for (let i = 0; i < R; i++) { const a = k + j * (R + 1) + i, b = a + R + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this;
+  }
+  /** Bombilla o gota: casquillo arriba y punta redonda abajo, con pocas caras y normales suaves. */
+  gota(r, h, x, y, z, col, { em = 0, seg = 5 } = {}) {
+    const k = this.p.length / 3, R = [[0.42, 0, 0.25], [1, -0.55, 0.15], [0.62, -0.88, -0.75]], S = seg + 1;
+    for (const [q, dy, ny] of R) for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(x + c * q * r, y + dy * h, z + s * q * r, c, ny, s, col, em, 0); } const f = this.vert(x, y - h, z, 0, -1, 0, col, em, 0);
+    for (let i = 0; i < 2; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); } for (let j = 0; j < seg; j++) this.i.push(k + 2 * S + j, k + 2 * S + j + 1, f);
     return this;
   }
   /** Carcasa redondeada (superelipse) alargada en Z; col puede ser función(ny, u) con ny = −1..1 de abajo arriba. */
@@ -139,11 +146,24 @@ export class GeoB {
     for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k0 + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
     return this;
   }
+  /** Paño de pared mirando a +z con color por vértice: som(x, y) oscurece zócalos, aleros y rincones. ys = alturas de corte. */
+  pared(x0, x1, ys, z, col, som, nx = 4) {
+    const k = this.p.length / 3, m = ys.length, S = nx + 1, X = (i) => { const u = i / nx; return x0 + (x1 - x0) * (nx > 2 ? u + 0.11 * Math.sin(u * Math.PI * 2) * -1 : u); };
+    for (let j = 0; j < m; j++) for (let i = 0; i <= nx; i++) { const x = X(i), q = som(x, ys[j]), c = Array.isArray(q) ? q : [q, q, q]; this.vert(x, ys[j], z, 0, 0, 1, [col[0] * c[0], col[1] * c[1], col[2] * c[2]], 0, 0, x - x0, ys[j] - ys[0]); }
+    for (let j = 0; j + 1 < m; j++) for (let i = 0; i < nx; i++) { const a = k + j * S + i; this.i.push(a, a + 1, a + S + 1, a, a + S + 1, a + S); }
+    return this;
+  }
+  /** Arco de dovelas mirando a +z: corona circular entre r0 y r1, de ángulo a0 a a1, con grosor d hacia atrás. */
+  arco(r0, r1, d, x, y, z, col, { a0 = 0, a1 = Math.PI, seg = 12, em = 0, sn = 0, alt = 0 } = {}) {
+    const P = (r, a, q) => [x + Math.cos(a) * r, y + Math.sin(a) * r, z - q];
+    for (let i = 0; i < seg; i++) { const a = a0 + ((a1 - a0) * i) / seg, b = a0 + ((a1 - a0) * (i + 1)) / seg, c = alt && i & 1 ? [col[0] * alt, col[1] * alt, col[2] * alt] : col; this.quad(P(r1, a, 0), P(r1, b, 0), P(r0, b, 0), P(r0, a, 0), c, em, sn); this.quad(P(r1, a, d), P(r1, b, d), P(r1, b, 0), P(r1, a, 0), c, em, sn); if (r0 > 0.01) this.quad(P(r0, a, 0), P(r0, b, 0), P(r0, b, d), P(r0, a, d), c, em, sn); }
+    return this;
+  }
   /** Rejilla: fn(u, v) → [x, y, z] con u, v en 0..1. Las normales salen de la propia superficie y miran hacia up. */
-  grid(nu, nv, fn, col, { em = 0, sn = 0, up = [0, 1, 0], flat = null } = {}) {
+  grid(nu, nv, fn, col, { em = 0, sn = 0, up = [0, 1, 0], flat = null, uv = null } = {}) {
     const k = this.p.length / 3, e = 2e-3, N = (u, v) => { const a = fn(Math.min(1, u + e), v), b = fn(Math.max(0, u - e), v), c = fn(u, Math.min(1, v + e)), d = fn(u, Math.max(0, v - e)), x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; };
     const m = N(0.5, 0.5), s = m[0] * up[0] + m[1] * up[1] + m[2] * up[2] < 0 ? -1 : 1;
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, n = N(u, v), l = Math.hypot(...n) < 1e-12 ? [0, s, 0] : n; if (flat) { const q = Math.hypot(...l) || 1, w = flat(u, v); for (let c = 0; c < 3; c++) l[c] = (l[c] / q) * (1 - w) + (c === 1 ? s * w : 0); } this.vert(...fn(u, v), l[0] * s, l[1] * s, l[2] * s, typeof col === 'function' ? col(u, v) : col, em, sn); }
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, n = N(u, v), l = Math.hypot(...n) < 1e-12 ? [0, s, 0] : n; if (flat) { const q = Math.hypot(...l) || 1, w = flat(u, v); for (let c = 0; c < 3; c++) l[c] = (l[c] / q) * (1 - w) + (c === 1 ? s * w : 0); } const p = fn(u, v), w = uv ? uv(p, u, v) : [0, 0]; this.vert(...p, l[0] * s, l[1] * s, l[2] * s, typeof col === 'function' ? col(u, v) : col, em, sn, w[0], w[1]); }
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = k + i * (nv + 1) + j, b = a + nv + 1; if (s > 0) this.i.push(a, b, a + 1, a + 1, b, b + 1); else this.i.push(a, a + 1, b, b, a + 1, b + 1); }
     return this;
   }
@@ -160,35 +180,65 @@ export class GeoB {
   }
 }
 
-/** Tipos de acabado: tablas tumbadas, tablas de pie, mampostería, revoco, nieve mullida, lajas, cristal, leña, hielo. */
-export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9, LIBREA: 10 };
+/** Tipos de acabado: tablas tumbadas, tablas de pie, mampostería, revoco, nieve mullida, lajas, cristal, leña, hielo, librea de estación, barandilla calada, troncos, hormigón, chapa, esmalte brillante, malla. */
+export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9, LIBREA: 10, CALADO: 11, TRONCO: 12, HORMIGON: 13, CHAPA: 14, ESMALTE: 15, MALLA: 16 };
 const SURF = /* glsl */ `
   // Relieve a partir de una altura cualquiera (derivadas de pantalla).
-  vec3 bump(vec3 n, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g + n * 1e-9); }
+  vec3 bump(vec3 n, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); g *= min(1.0, 0.75 * abs(det) / max(length(g), 1e-12)); return normalize(abs(det) * n - g + n * 1e-9); }
+  // Madera vieja: veta fina, nudos y zonas que el sol ha dejado grises. p.x a lo largo de la tabla, p.y a lo ancho, en metros.
+  vec3 madera(vec3 a, vec2 p, float id, float gr, vec3 wp, float near){
+    float fi = texture(uNoiseT, vec2(p.x * 0.55 + id * 9.1, p.y * 7.0 + id * 3.0)).g, vj = texture(uNoiseT, wp.xz * 0.045 + wp.y * 0.09 + 0.3).r, l = dot(a, vec3(0.3, 0.55, 0.15));
+    a = mix(a, vec3(1.06, 1.0, 0.93) * l * 1.15, sat(vj * 1.5 - 0.42) * 0.55); a *= mix(0.84, 1.14, id) * (0.70 + 0.58 * gr) * mix(1.0, 0.74 + 0.52 * fi, near);
+    vec2 k = vec2(p.x / 0.85 + id * 13.0, 0.0); float c = floor(k.x), hk = hash12(vec2(c, id * 91.0)); if (hk > 0.62) { vec2 o = vec2((fract(k.x) - 0.5) * 0.85, p.y - mix(0.05, 0.14, hash12(vec2(id * 37.0, c)))); float r = length(o * vec2(0.7, 1.0)); a *= mix(1.0, 0.42 + 0.35 * sin(r * 900.0) * sin(r * 900.0), (1.0 - smoothstep(0.010, 0.022, r)) * near); }
+    return a;
+  }
   void acabado(inout vec3 a, inout vec3 n, inout float rough, inout float spec, inout float em, inout float ao, vec2 q, float k, vec3 wp, float d){
     float near = 1.0 - smoothstep(25.0, 90.0, d), h = 0.0;
     if (k < 2.5) { // tablas: veta, juntas y tono propio de cada una
       vec2 p = k < 1.5 ? q : q.yx; float w = 0.19, y = p.y / w, i = floor(y), f = y - i, aa = fwidth(y), id = hash12(vec2(i, floor(p.x / 3.4 + hash12(vec2(i, 3.0)) * 5.0)));
       float gr = texture(uNoiseT, vec2(p.x * 0.09 + id * 3.7, p.y * 1.3 + id)).r, gap = smoothstep(0.0, 0.07 + aa, min(f, 1.0 - f)), z = sat(aa * 1.6 - 0.25);
-      a *= mix(0.74, 1.22, id) * (0.66 + 0.68 * gr) * mix(mix(0.30, 1.0, gap), 0.88, z); h = (gap * 0.014 + gr * 0.006) * (1.0 - z);
+      a = madera(a, vec2(p.x, f * w), id, gr, wp, near) * mix(mix(0.24, 1.0, gap), 0.86, z); h = (gap * 0.014 + gr * 0.005 + 0.006 * (1.0 - f)) * (1.0 - z);
+      float tx = p.x / 3.4 + hash12(vec2(i, 3.0)) * 5.0, tj = abs(fract(tx + 0.5) - 0.5) * 3.4; a *= 1.0 - 0.6 * (1.0 - smoothstep(0.004, 0.010 + fwidth(p.x), tj)) * (1.0 - z); // testa de cada tabla
     } else if (k < 3.5) { // piedra vista: hiladas irregulares con mortero claro
       float r = q.y / 0.36 + (texture(uNoiseT, q * 0.09).r - 0.5) * 0.7, i = floor(r), f = r - i, L = 0.52 + 0.35 * hash12(vec2(i, 9.0)), c = q.x / L + hash12(vec2(i, 1.0)) * 7.0 + (texture(uNoiseT, q * 0.21 + 0.4).g - 0.5) * 0.35, j = floor(c), g = c - j;
       float id = hash12(vec2(i, j)), aa = fwidth(r), e = min(min(f, 1.0 - f) * 0.36, min(g, 1.0 - g) * L), st = smoothstep(0.012, 0.045 + aa * 0.3, e), z = sat(aa * 1.3 - 0.2), gr = texture(uRockT, q * 0.45).b;
       vec3 s = a * mix(0.62, 1.30, id) * (0.62 + 0.76 * gr); s = mix(s, s * vec3(1.12, 0.98, 0.82), step(0.72, hash12(vec2(j, i + 4.0)))); a = mix(mix(a * 0.80 + 0.035, s, st), a * 0.92, z); h = (st * 0.035 + gr * 0.012) * (1.0 - z);
-    } else if (k < 4.5) { float s = texture(uNoiseT, q * 0.11).r, t = texture(uNoiseT, q * 0.9).g; a *= 0.86 + 0.22 * s + 0.08 * t; a *= mix(vec3(0.74, 0.70, 0.66), vec3(1.0), smoothstep(-0.1, 1.1, q.y + (s - 0.5) * 1.6)); h = t * 0.006; }
-    else if (k < 5.5) { vec4 t = texture(uSnowT, wp.xz * 0.38), u = texture(uSnowT, wp.zx * 1.7); vec4 g = texture(uSnowT, wp.xz * 0.105); float cv = (t.b - 0.45) * 0.7 + (u.b - 0.45) * 0.5 * near + (g.b - 0.45) * 0.5; a = vec3(0.585, 0.61, 0.645) * (1.0 + 0.18 * cv); a = mix(a, a * vec3(0.82, 0.95, 1.10), sat(-cv * 1.9)); n = normalize(n + vec3(g.r - 0.5, 0.0, g.g - 0.5) * 0.45 * near); n = normalize(n + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.55 * near + vec3(u.r - 0.5, 0.0, u.g - 0.5) * 0.30 * near); rough = 1.0; spec = 0.0; ao *= 0.80 + 0.26 * t.b; }
+    } else if (k < 4.5) { // revoco a la llana: aguas suaves, regueros bajo la lluvia y bajos manchados
+      float s = texture(uNoiseT, q * 0.11).r, t = texture(uNoiseT, q * 0.9).g, g = texture(uNoiseT, q * vec2(3.1, 4.3)).r, rg = texture(uNoiseT, vec2(q.x * 0.75, q.y * 0.05)).g; a *= 0.84 + 0.22 * s + 0.08 * t + 0.10 * (g - 0.5) * near; a *= 1.0 - 0.20 * smoothstep(0.55, 0.78, rg); a *= mix(vec3(0.70, 0.66, 0.61), vec3(1.0), smoothstep(-0.1, 1.1, q.y + (s - 0.5) * 1.6)); h = t * 0.006 + g * 0.0022; }
+    else if (k < 5.5) { // nieve mullida: proyección desde arriba y, en los costados, de lado para que no se estire
+      vec3 an = abs(n); float lado = 1.0 - smoothstep(0.42, 0.78, an.y); bool ex = an.x > an.z; vec2 s2 = ex ? wp.zy : wp.xy; vec4 t = texture(uSnowT, wp.xz * 0.38), u = texture(uSnowT, wp.zx * 1.7), g = texture(uSnowT, wp.xz * 0.105); vec3 d1 = vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.55 + vec3(u.r - 0.5, 0.0, u.g - 0.5) * 0.30 + vec3(g.r - 0.5, 0.0, g.g - 0.5) * 0.45;
+      if (lado > 0.01) { vec4 t2 = texture(uSnowT, s2 * 0.38), u2 = texture(uSnowT, s2.yx * 1.7), g2 = texture(uSnowT, s2 * 0.105); vec2 e = (t2.rg - 0.5) * 0.55 + (u2.gr - 0.5) * 0.30 + (g2.rg - 0.5) * 0.45; d1 = mix(d1, ex ? vec3(0.0, e.y, e.x) : vec3(e.x, e.y, 0.0), lado); t = mix(t, t2, lado); u = mix(u, u2, lado); g = mix(g, g2, lado); }
+      float cv = (t.b - 0.45) * 0.7 + (u.b - 0.45) * 0.5 * near + (g.b - 0.45) * 0.5; a = vec3(0.585, 0.61, 0.645) * (1.0 + 0.18 * cv); a = mix(a, a * vec3(0.82, 0.95, 1.10), sat(-cv * 1.9)); n = normalize(n + d1 * near); rough = 1.0; spec = 0.0; ao *= 0.80 + 0.26 * t.b; }
     else if (k < 6.5) { vec2 p = q / vec2(0.34, 0.26); float i = floor(p.y), c = p.x + mod(i, 2.0) * 0.5, j = floor(c), f = p.y - i, g = c - j, aa = fwidth(p.y), id = hash12(vec2(i, j)), z = sat(aa * 1.5 - 0.3); a *= mix(mix(0.6, 1.35, id) * smoothstep(0.0, 0.10 + aa, min(g, 1.0 - g)) * mix(0.55, 1.0, smoothstep(0.0, 0.18 + aa, f)), 0.9, z); h = (1.0 - f) * 0.02 * (1.0 - z); }
     else if (k < 7.5) { // cristal: refleja el cielo; dentro hay visillos y luz de hogar
-      vec2 p = q; float c = smoothstep(0.30, 0.20, p.x) + smoothstep(0.52, 0.62, p.x), fold = 0.75 + 0.25 * sin(p.x * 95.0); em *= mix(0.55 + 0.75 * smoothstep(0.0, 0.9, p.y), 0.65 * fold, sat(c)); a = mix(vec3(0.020, 0.024, 0.032), vec3(0.32, 0.30, 0.27) * fold, sat(c) * 0.55); rough = 0.03; spec = 0.95; n = normalize(n + (texture(uNoiseT, q * 0.13 + wp.xz * 0.02).rgb - 0.5) * 0.05);
+      vec2 p = q; float c = smoothstep(0.30, 0.20, p.x) + smoothstep(0.52, 0.62, p.x), fold = 0.75 + 0.25 * sin(p.x * 95.0); em *= mix(0.55 + 0.75 * smoothstep(0.0, 0.9, p.y), 0.65 * fold, sat(c)); if (near > 0.0) { // habitación detrás del cristal: suelo, techo, paredes y una lámpara
+        vec3 V = normalize(wp - uCam), R = normalize(cross(vec3(0.0, 1.0, 0.0), n)), D = vec3(dot(V, R), V.y, max(0.05, -dot(V, n))), o = vec3(q.x - 0.41, q.y - 0.50, 0.0), B = vec3(1.35, 1.20, 2.6), S = vec3(D.x < 0.0 ? -1.0 : 1.0, D.y < 0.0 ? -1.0 : 1.0, 1.0), t3 = (S * B - o) / (abs(D) * S + vec3(1e-4) * S); float th = min(t3.x, min(t3.y, B.z / D.z)); vec3 H = o + D * th, Lp = H - vec3(0.25, 0.75, 1.35);
+        float w = 0.42 + 1.05 / (0.55 + dot(Lp, Lp) * 1.3), lp = smoothstep(0.24, 0.10, length(cross(D, vec3(0.25, 0.75, 1.35) - o))); w *= H.y < -1.19 ? 0.50 : H.y > 1.19 ? 1.15 : B.z / D.z <= th + 1e-3 ? (abs(H.x + 0.35) < 0.42 && abs(H.y - 0.2) < 0.3 ? 0.45 : 0.95) : 0.72; em *= mix(1.0, mix(w + lp * 3.0, 0.95, sat(c) * 0.85), near); }
+      a = mix(vec3(0.020, 0.024, 0.032), vec3(0.32, 0.30, 0.27) * fold, sat(c) * 0.55); rough = 0.03; spec = 0.95; n = normalize(n + (texture(uNoiseT, q * 0.13 + wp.xz * 0.02).rgb - 0.5) * 0.05);
     } else if (k < 8.5) { vec2 p = q / vec2(0.17, 0.148); float i = floor(p.y); p.x += mod(i, 2.0) * 0.5; vec2 j = vec2(floor(p.x), i), f = fract(p) - 0.5; float id = hash12(j), r = length(f * vec2(1.0, 0.87)), R = 0.40 + 0.08 * id, aa = fwidth(p.x), z = sat(aa * 1.4 - 0.2), in0 = smoothstep(R + aa, R - 0.04, r); a = mix(mix(vec3(0.012), mix(vec3(0.30, 0.19, 0.10), vec3(0.46, 0.33, 0.19), id) * (0.75 + 0.25 * sin(r * 75.0 + id * 9.0)) * mix(0.45, 1.0, smoothstep(R, R - 0.09, r)), in0), vec3(0.19, 0.125, 0.07), z); h = in0 * 0.03 * (1.0 - z); }
-    else if (k < 9.5) { a = vec3(0.42, 0.56, 0.68); rough = 0.12; spec = 0.75; }
-    else { // librea de estación: bandas nítidas, juntas de panel y cristalera corrida; q = altura y largo relativos
+    else if (k < 9.5) { float s = texture(uNoiseT, wp.xy * 1.7 + wp.z * 1.1).r, t = texture(uNoiseT, vec2(wp.x + wp.z, wp.y * 0.35) * 3.1).g; a = mix(vec3(0.34, 0.45, 0.53), vec3(0.64, 0.68, 0.72), sat(s * 1.1 + t * 0.5 - 0.35)); rough = 0.14; spec = 0.70; n = normalize(n + (vec3(s, t, 1.0 - s) - 0.5) * 0.22 * near); }
+    else if (k < 10.5) { // librea de estación: bandas nítidas, juntas de panel y cristalera corrida; q = altura y largo relativos
       float t = abs(q.y), fy = fwidth(q.x) * 0.8 + 1e-4, ft = fwidth(t) * 0.8 + 1e-4; vec3 W = vec3(0.70, 0.72, 0.75), V = vec3(0.012, 0.017, 0.026), R = a;
 #define CORTE(e, x, w) smoothstep((e) - (w), (e) + (w), x)
       a = mix(vec3(0.085, 0.095, 0.11), W, CORTE(-0.62, q.x, fy)); a = mix(a, V, CORTE(-0.40, q.x, fy)); a = mix(a, W, CORTE(0.17, q.x, fy)); a = mix(a, R, CORTE(0.25, q.x, fy)); a = mix(a, W, CORTE(0.60, q.x, fy) * (1.0 - CORTE(0.66, q.x, fy)));
       float vi = CORTE(-0.40, q.x, fy) * (1.0 - CORTE(0.17, q.x, fy)) * (1.0 - CORTE(0.945, t, ft)), fr = CORTE(0.978, t, ft); a = mix(a, W, CORTE(0.945, t, ft)); a = mix(a, V, fr); vi = max(vi, fr);
       float j = abs(fract(q.y * 7.0) - 0.5) / 7.0, fj = fwidth(q.y), ju = 1.0 - smoothstep(0.0012, 0.0012 + fj * 1.2, j); a *= 1.0 - 0.55 * ju * (1.0 - fr) / (1.0 + fj * 260.0); a = mix(a, W * 0.55, vi * ju * (1.0 - fr) * 0.55);
       em *= vi; rough = mix(rough, 0.04, vi); spec = mix(spec, 0.95, vi);
+    } else if (k < 11.5) { // barandilla de tablas caladas: corazones y rombos recortados en las juntas
+      float w = 0.17, x = q.x / w, i = floor(x), f = x - i, aa = fwidth(x), id = hash12(vec2(i, 5.0)), z = sat(aa * 1.7 - 0.3), gr = texture(uNoiseT, vec2(q.y * 0.09 + id * 3.7, q.x * 1.3)).r; vec2 u = vec2((abs(fract(x + 0.5) - 0.5)) * w, q.y - 0.40);
+      float r = min(length(u - vec2(0.0, 0.115)) - 0.036, max(u.x * 1.5 + abs(u.y + 0.02) * 0.62 - 0.060, -0.2)); r = min(r, length(u - vec2(0.0, -0.165)) - 0.028); float px = fwidth(q.y) + 1e-4, ho = (1.0 - smoothstep(-px, px, r)) * (1.0 - z * 0.6), gap = smoothstep(0.0, 0.05 + aa, min(f, 1.0 - f));
+      a = madera(a, vec2(q.y, f * w), id, gr, wp, near) * mix(mix(0.30, 1.0, gap), 0.88, z); a = mix(a, vec3(0.010, 0.009, 0.009), ho * 0.93); h = (gap * 0.010 + (1.0 - ho) * 0.012 + gr * 0.004) * (1.0 - z); spec *= 1.0 - ho;
+    } else if (k < 12.5) { // troncos: cañas redondas con la junta calafateada
+      float w = 0.245, y = q.y / w, i = floor(y), f = y - i, aa = fwidth(y), id = hash12(vec2(i, 7.0)), c = (f - 0.5) * 2.0, pr = sqrt(max(0.0, 1.0 - c * c)), z = sat(aa * 1.7 - 0.3), gr = texture(uNoiseT, vec2(q.x * 0.07 + id * 3.7, f * 0.35 + id)).r;
+      a = madera(a, vec2(q.x, f * w), id, gr, wp, near) * mix(mix(0.16, 1.08, smoothstep(0.0, 0.62, pr)) * (0.86 + 0.14 * f), 0.80, z); h = (pr * 0.085 + gr * 0.006) * (1.0 - z);
+    } else if (k < 13.5) { // hormigón encofrado
+      float s = texture(uNoiseT, q * 0.17).r, t = texture(uNoiseT, q * 1.3).g, rg = texture(uNoiseT, vec2(q.x * 0.6, q.y * 0.06)).g; vec2 e = abs(fract(q / vec2(1.2, 0.6) + 0.5) - 0.5) * vec2(1.2, 0.6); float j = 1.0 - smoothstep(0.003, 0.010 + fwidth(q.y), min(e.x, e.y)); a *= (0.78 + 0.34 * s + 0.10 * (t - 0.5)) * (1.0 - 0.22 * smoothstep(0.52, 0.75, rg)) * (1.0 - 0.35 * j * near); h = (t * 0.003 - j * 0.006); rough = 0.9; spec *= 0.5;
+    } else if (k < 14.5) { // chapa pintada con pliegues
+      float x = q.x / 0.24, f = abs(fract(x) - 0.5) * 2.0, aa = fwidth(x), z = sat(aa * 1.6 - 0.3), s = texture(uNoiseT, q * 0.21).r; float pl = smoothstep(0.55, 0.75, f); a *= mix(mix(0.80, 1.05, pl), 0.94, z) * (0.88 + 0.22 * s); h = pl * 0.022 * (1.0 - z); rough = 0.42; spec = 0.35;
+    } else if (k < 15.5) { // esmalte brillante: carrocerías, bolas de adorno
+      float s = texture(uNoiseT, wp.xz * 0.9 + wp.y * 0.7).g; rough = 0.10; spec = 0.62; a *= 0.92 + 0.12 * s;
+    } else { // malla de obra: rombos, y por los huecos se ve la nieve
+      vec2 u = vec2(q.x + q.y, q.x - q.y) / 0.085, f = abs(fract(u) - 0.5), aa = fwidth(u); float z = sat(max(aa.x, aa.y) * 1.3 - 0.2), t = max(smoothstep(0.30, 0.36 + aa.x, f.x), smoothstep(0.30, 0.36 + aa.y, f.y)), bd = smoothstep(0.030, 0.020, min(q.y, abs(0.62 - q.y))); a = mix(vec3(0.42, 0.44, 0.48) * 0.62, a, mix(max(t, bd), 0.62, z * (1.0 - bd)));
     }
     if (h != 0.0 && near > 0.0) n = bump(n, wp, h * near);
   }
@@ -222,9 +272,10 @@ export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, doub
         float s = vM.y * smoothstep(0.35, 0.7, n.y + (texture(uNoiseT, vW.xz * 0.13).g - 0.5) * 0.5);
         a = mix(a, vec3(0.60, 0.62, 0.66), s);
         float ro = mix(${rough.toFixed(2)}, 1.0, s), sp = ${spec.toFixed(2)} * (1.0 - s), em = vM.x, ao = 1.0;
+        if (vM.x > 1.2) { a = mix(a, vec3(0.52, 0.51, 0.48), 0.55); ro = 0.12; sp = 0.6; } // bombillas y faroles: cristal claro cuando están apagados
         ${surf ? 'if (vK > 0.5) { vec3 b = vC * uTintC; acabado(b, n, ro, sp, em, ao, vU, vK, vW, distance(vW, uCam)); a = mix(b, vec3(0.60, 0.62, 0.66), s); }' : ''}
-        vec3 c = lit(a, n, vW, ${above.toFixed(1)}, ao, ro, sp, ${surf ? '(vK > 4.5 && vK < 5.5) || vK > 8.5 ? 0.30 : 0.0' : '0.0'});
-        c += ${surf ? '(vK > 9.5 ? vec3(1.0, 0.70, 0.38) * (0.35 + 0.65 * sat(0.5 - vU.x)) : vC)' : 'vC'} * em * mix(${day.toFixed(2)}, 1.0, uLuces) * 3.2;
+        vec3 c = lit(a, n, vW, ${above.toFixed(1)}, ao, ro, sp, ${surf ? '(vK > 4.5 && vK < 5.5) || (vK > 8.5 && vK < 10.5) ? 0.30 : 0.0' : '0.0'});
+        c += ${surf ? '(vK > 9.5 && vK < 10.5 ? vec3(1.0, 0.70, 0.38) * (0.35 + 0.65 * sat(0.5 - vU.x)) : vC)' : 'vC'} * em * mix(${day.toFixed(2)}, 1.0, uLuces) * 3.2;
         outColor = finish(applyFog(c, vW), uFade);
       }`,
   });
