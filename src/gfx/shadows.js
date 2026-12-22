@@ -23,7 +23,7 @@ export class Shadows {
   }
   setSize(size) {
     if (this.rt) this.rt.forEach((r) => { r.depthTexture.dispose(); r.dispose(); });
-    this.size = size; this.hecha1 = false;
+    this.size = size; this.nueva = true; // recién creadas hay que pintar las dos antes de que nadie las lea
     this.rt = [0, 1].map(() => {
       const d = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
       d.compareFunction = THREE.LessEqualCompare;
@@ -39,7 +39,7 @@ export class Shadows {
     this.x.crossVectors(ARRIBA, sun).normalize(); this.y.crossVectors(sun, this.x);
     for (let i = 0; i < 2; i++) {
       const v = vista.sombra[i]; v.on = false; if (i >= this.enabled) continue;
-      if (i === 1 && this.frame % 2 && this.frame > 3) { this.toca1 = false; continue; } // la amplia, en fotogramas alternos
+      if (i === 1 && this.frame % 2 && !this.nueva) { this.toca1 = false; continue; } // la amplia, en fotogramas alternos
       if (i) this.toca1 = true;
       const r = this.r[i], c = this.cam[i], D = 800;
       c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = D * 2; c.updateProjectionMatrix();
@@ -52,7 +52,7 @@ export class Shadows {
   }
   render(renderer, scene) {
     for (let i = 0; i < this.enabled; i++) {
-      if (i === 1 && !this.toca1 && this.hecha1) continue; if (i) this.hecha1 = true; // recién creada no puede quedarse sin dibujar
+      if (i) { if (!this.toca1) continue; this.nueva = false; }
       const c = this.cam[i]; renderer.setRenderTarget(this.rt[i]); renderer.render(scene, c);
       (i ? U.uSV1 : U.uSV0).value.multiplyMatrices(this.bias, PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     }

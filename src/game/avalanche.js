@@ -64,7 +64,7 @@ export class Avalanche {
   }
   /** Bola que toca al deportista, si la hay. */
   hit(p) { for (let i = 0; i < NB; i++) { const b = this.bl[i]; if (b && b.x !== undefined && (b.x - p.x) ** 2 + (b.z - p.z) ** 2 < (b.r + 0.4) ** 2 && Math.abs(b.y - p.y - 0.6) < b.r + 1) { this.bl[i] = null; this.balls.setMatrixAt(i, HIDE); return b; } } return null; }
-  dispose() { this.group.removeFromParent(); this.nube.dispose(); this.bg.dispose(); this.pt.mesh.geometry.dispose(); }
+  dispose() { this.group.removeFromParent(); for (const o of [this.nube.mesh, this.balls, this.pt.mesh]) o.material.dispose(); this.nube.dispose(); this.bg.dispose(); this.pt.mesh.geometry.dispose(); }
 }
 /** Bloque de nieve: terrón compacto con caras rotas; la superficie grumosa la pone el sombreador. */
 const clod = () => rockGeometry(91, 4, { cuts: 7, hard: 0.8, flat: 0.9, bump: 2.2 });

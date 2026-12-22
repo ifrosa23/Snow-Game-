@@ -39,7 +39,7 @@ export class Light {
     const h = hf.h, e = (this.e = new Float32Array(G * G));
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * 2 * N + i * 2; e[j * G + i] = (h[k] + h[k + 1] + h[k + N] + h[k + N + 1]) * 0.25; }
     this.A = new Float32Array(G * G); this.B = new Float32Array(G * G); this.C = new Float32Array(G * G);
-    this.half = new Uint16Array(G * G * 2);
+    this.half = new Uint16Array(G * G * 2); this.media = new Uint16Array(G * G);
     const t = (this.tex = new THREE.DataTexture(this.half, G, G, THREE.RGFormat, THREE.HalfFloatType));
     t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
     t.minFilter = t.magFilter = THREE.LinearFilter;
@@ -71,9 +71,9 @@ export class Light {
     Light.lightDir(hour, d);
     return { hour, d, line: 0, prev: new Float32Array(G), cur: new Float32Array(G) };
   }
-  /** Barre `count` líneas. Con `can`, deja además el resultado en ese canal de la textura: así no hay que convertirla entera de golpe. */
-  _lines(job, out, count, can = -1) {
-    const { d } = job, e = this.e, H = this.half, F = THREE.DataUtils.toHalfFloat, ax = Math.abs(d.x) >= Math.abs(d.z);
+  /** Barre `count` líneas. En `H` las deja ya convertidas para la textura: así no hay que hacerlo con todas de golpe. */
+  _lines(job, out, count, H = null) {
+    const { d } = job, e = this.e, F = THREE.DataUtils.toHalfFloat, ax = Math.abs(d.x) >= Math.abs(d.z);
     const major = ax ? d.x : d.z, minor = ax ? d.z : d.x;
     const off = minor / Math.abs(major), len = GC * Math.sqrt(1 + off * off), hl = Math.hypot(d.x, d.z), drop = (d.y / hl) * len;
     const oi = Math.floor(off), of = off - oi;
@@ -89,7 +89,7 @@ export class Light {
           s = prev[a0] * (1 - of) + prev[a1] * of - drop;
         }
         const h = e[k];
-        out[k] = Math.max(-60, Math.min(900, s - h)); if (can >= 0) H[k * 2 + can] = F(out[k]);
+        out[k] = Math.max(-60, Math.min(900, s - h)); if (H) H[k] = F(out[k]);
         cur[q] = s > h ? s : h;
       }
       const t = prev; prev = cur; cur = t;
@@ -106,7 +106,7 @@ export class Light {
     this.job = null;
     this.ready = false;
     for (let i = 0, F = THREE.DataUtils.toHalfFloat; i < G * G; i++) this.half[i * 2] = this.half[i * 2 + 1] = F(this.A[i]);
-    this.tex.needsUpdate = true; this.can = 0; this.k = U.uShadMix.value = 0; // can: canal de la textura donde está A; el otro es B
+    this.tex.needsUpdate = true; this.can = 0; this.k = U.uShadMix.value = 0; // can: canal de la textura donde está A; en el otro, B
     this.apply();
   }
   setWeather(id, instant = false) {
@@ -143,10 +143,11 @@ export class Light {
       if (this.hour >= 24) { this.setHour(this.hour); return; }
       const STEP = 0.09;
       if (!this.job && !this.ready) this.job = this._begin(this.h1 + STEP);
-      if (this.job && this._lines(this.job, this.C, 24, this.can)) { this.next = this.job.hour; this.job = null; this.ready = true; }
+      if (this.job && this._lines(this.job, this.C, 24, this.media)) { this.next = this.job.hour; this.job = null; this.ready = true; }
       if (this.hour >= this.h1 && this.ready) {
         const a = this.A; this.A = this.B; this.B = this.C; this.C = a;
         this.h0 = this.h1; this.h1 = this.next; this.ready = false;
+        for (let i = 0, H = this.half, q = this.can; i < G * G; i++, q += 2) H[q] = this.media[i];
         this.can ^= 1; this.tex.needsUpdate = true;
       }
       this.k = this.h1 > this.h0 ? clamp((this.hour - this.h0) / (this.h1 - this.h0)) : 0; U.uShadMix.value = this.can ? 1 - this.k : this.k;
