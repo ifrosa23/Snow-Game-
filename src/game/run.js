@@ -32,13 +32,13 @@ export function buildLeg(L, hf, ev, i) {
       o.pts = P.map((p, k) => [p[0], ys[k], p[1]]);
     } else o.pts = WALL.map((p) => [...p]);
     o.track = new Track(o.pts.map((p) => [p[0], p[2]])); o.s0 = 0; o.s1 = o.track.length; o.w = 24;
-    o.pts.forEach((p, k) => { if (k === 0 && !L.base) return; const a = o.pts[Math.max(0, k - 1)], b = o.pts[Math.min(o.pts.length - 1, k + 1)], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d); if (k < o.pts.length - 1) o.gates.push({ s: o.track.s[k], ring: true, x: p[0], y: p[1], z: p[2], r: L.sport === 'rocket' ? 12 : 10.5, dir: d.map((v) => v / l) }); });
+    o.pts.forEach((p, k) => { if (k === 0 && !L.base) return; const a = o.pts[Math.max(0, k - 1)], b = o.pts[Math.min(o.pts.length - 1, k + 1)], d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d); if (k < o.pts.length - 1) o.gates.push({ s: o.track.s[k], ring: true, x: p[0], y: p[1], z: p[2], r: L.sport === 'rocket' ? 14 : 12.5, dir: d.map((v) => v / l) }); });
     o.end = o.pts[o.pts.length - 1];
   }
   o.len = o.s1 - o.s0; return o;
 }
 /** Aros del Muro de la Bruja, sacados de un vuelo real del simulador: pegado a la pared, por encima del collado y en picado al valle. */
-export let WALL = [[-2776, 2110, 636], [-2847, 2084, 656], [-2805, 2028, 757], [-2804, 1956, 868], [-2793, 1880, 974], [-2759, 1803, 1074], [-2750, 1732, 1180], [-2804, 1690, 1291], [-2810, 1672, 1420], [-2797, 1661, 1548], [-2798, 1624, 1673], [-2801, 1540, 1777], [-2801, 1454, 1878], [-2800, 1374, 1984], [-2800, 1304, 2096]];
+export let WALL = [[-2816, 2097, 636], [-2868, 2066, 651], [-2874, 2022, 714], [-2839, 1980, 787], [-2814, 1936, 875], [-2794, 1890, 969], [-2760, 1834, 1089], [-2707, 1780, 1207], [-2657, 1744, 1326], [-2671, 1725, 1443], [-2690, 1702, 1546], [-2709, 1656, 1645], [-2731, 1599, 1753], [-2753, 1540, 1871], [-2778, 1481, 1995], [-2800, 1276, 2150]];
 export const setWall = (w) => { WALL = w; };
 
 class Run {

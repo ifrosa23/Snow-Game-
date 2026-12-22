@@ -132,6 +132,39 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
   each((k, d) => { const w = (1 - smooth(12, R, d)) * (1 - groomed[k]); h[k] = lerp(h[k], y, w); depth[k] = Math.max(depth[k], 2.5 * (1 - smooth(14, 24, d))); if (d < 18) groomed[k] = Math.max(groomed[k], 1 - smooth(13, 18, d)); });
 }
 
+// ---------- Crestas y paredes: lo alto y empinado se talla en espolones, canales y repisas
+{
+  const guard = new Float32Array(M).fill(1); // 0 = terreno de juego, no se toca
+  const keep = (line, r0, r1) => { const { cells, D } = near(line, r1); for (const k of cells) guard[k] = Math.min(guard[k], smooth(r0, r1, D[k])); };
+  const spot = (cx, cz, r0, r1) => { for (let j = Math.max(1, Math.floor(toCell(cz - r1))); j < Math.min(N - 1, toCell(cz + r1)); j++) for (let i = Math.max(1, Math.floor(toCell(cx - r1))); i < Math.min(N - 1, toCell(cx + r1)); i++) guard[j * N + i] = Math.min(guard[j * N + i], smooth(r0, r1, Math.hypot(toWorld(i) - cx, toWorld(j) - cz))); };
+  for (const p of pistes) keep(p.pts, p.w / 2 + 34, p.w / 2 + 120);
+  for (const q of ROUTES) keep(routes[q.id], (q.w || 26) / 2 + 30, (q.w || 26) / 2 + 95);
+  for (const l of LIFTS) keep(resample([l.from, l.to], 10), 22, 60);
+  keep(parkLine, PARK.width / 2 + 60, PARK.width / 2 + 160);
+  for (const p of PLACES) spot(p.x, p.z, 45, 110);
+  for (const q of SITES) spot(q.x, q.z, 45, 110);
+  spot(LAKE.x, LAKE.z, 330, 520); spot(-2745, 636, 60, 130); // y el borde del Muro de la Bruja, de donde se salta
+  const S4 = blur(h, N, 3.2), W9 = blur(h, N, 10), d = new Float32Array(M), T = 27;
+  for (let j = 2; j < N - 2; j++) for (let i = 2; i < N - 2; i++) {
+    const k = j * N + i; if (guard[k] <= 0) continue;
+    const y = h[k], sl = Math.hypot(S4[k + 2] - S4[k - 2], S4[k + 2 * N] - S4[k - 2 * N]) / (4 * CELL), alt = smooth(1500, 2350, y);
+    const w = guard[k] * smooth(0.50, 0.92, sl) * lerp(0.35, 1, alt); if (w <= 0.003) continue;
+    const x = toWorld(i), z = toWorld(j), wx = x + 34 * n1.fbm(x / 140, z / 140, 3), wz = z + 34 * n2.fbm(x / 140 + 7, z / 140, 3);
+    let e = clamp(y - W9[k], -34, 46) * 0.62; // crestas más afiladas y canales más hondos
+    e += (n3.ridged(wx / 165, wz / 165, 5) - 0.42) * lerp(20, 44, alt); // espolones
+    e += (n2.ridged(wx / 58 + 3, wz / 58, 3) - 0.45) * lerp(5, 11, alt);
+    // Repisas: escalones de grosor irregular, algo tumbados, que se pierden, reaparecen y se cortan en los canales.
+    const yy = y + e * w + 0.16 * x - 0.09 * z + 34 * n1.fbm(x / 310, z / 310, 4), q = (yy + 17 * Math.sin(yy / 43) + 9.5 * Math.sin(yy / 23.7 + 1.3)) / T, f = q - Math.floor(q);
+    const hard = smooth(-0.10, 0.34, n2.fbm(x / 230 + 31, z / 230, 4)) * smooth(-11, 3, y - W9[k] + 9 * n3.n(x / 37, z / 37)) * smooth(0.66, 1.05, sl);
+    const step = smooth(0.36, 0.74, f); e += (step - f) * T * hard;
+    d[k] = e * w;
+  }
+  let mx = 0; for (let k = 0; k < M; k++) { h[k] += d[k]; if (d[k] > mx) mx = d[k]; }
+  // Se reposa la nieve: las repisas la guardan y los escalones la pierden.
+  for (let k = N + 1; k < M - N - 1; k++) { const a = Math.min(1, Math.abs(d[k]) / 4); if (a > 0) { const sl = slopeAt(k); depth[k] = lerp(depth[k], 2.6 * (1 - smooth(0.62, 0.98, sl)), a * 0.85); } }
+  log('crestas, hasta +' + mx.toFixed(0) + ' m');
+}
+
 // ---------- Máscaras
 const rock = new Float32Array(M), trees = new Float32Array(M);
 // Los taludes de las pistas guardan nieve: sin esto quedan ribeteados de piedra.
