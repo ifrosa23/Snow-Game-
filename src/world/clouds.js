@@ -80,7 +80,8 @@ export class Clouds {
   }
   /** Tras un salto de hora o de tiempo: se recalcula entera de una vez. */
   cut() { this.cutNow = true; }
-  _begin(L) { const c = L.w.cloud; this.uCov.value = lerp(0.72, 0.05, Math.pow(c, 1.6)); this.uTop.value = lerp(700, 2100, Math.min(1, c * 1.35)); this.uDir.value.copy(L.sun); if (this.uDir.value.y < 0.06) { this.uDir.value.y = 0.06; this.uDir.value.normalize(); } this.uOff.value.copy(this.wind); this.uJit.value = (this.uJit.value + 0.618034) % 1; this.tile = 0; }
+  _begin(L) { const c = L.w.cloud; this.uCov.value = lerp(0.72, 0.05, Math.pow(c, 1.6)) - 0.45 * Math.min(1, Math.max(0, (c - 0.8) / 0.14)); // nevando, el cielo se cierra del todo
+     this.uTop.value = lerp(700, 2100, Math.min(1, c * 1.35)); this.uDir.value.copy(L.sun); if (this.uDir.value.y < 0.06) { this.uDir.value.y = 0.06; this.uDir.value.normalize(); } this.uOff.value.copy(this.wind); this.uJit.value = (this.uJit.value + 0.618034) % 1; this.tile = 0; }
   _tiles(rt, n) {
     const R = this.R, a = R.autoClear, w = this.w / TILES; R.autoClear = false; rt.scissor.set(Math.floor(this.tile * w), 0, Math.ceil(w * n) + 1, this.h); rt.viewport.set(0, 0, this.w, this.h);
     R.setRenderTarget(rt); R.render(this.scene, this.cam); R.autoClear = a; this.tile += n;
