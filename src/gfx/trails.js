@@ -16,6 +16,8 @@ class Ring {
     a[o] = x0; a[o + 1] = z0; a[o + 2] = x1; a[o + 3] = z1; a[o + 4] = w; a[o + 5] = d; a[o + 6] = b; a[o + 7] = t;
     if (k < this.lo) this.lo = k; if (k + 1 > this.hi) this.hi = k + 1;
   }
+  /** Olvida lo pintado después de una hora (al rebobinar). */
+  undo(t) { const a = this.a; for (let k = 0; k < this.n; k++) if (a[k * 8 + 7] > t) a[k * 8 + 7] = -1e4; this.lo = 0; this.hi = this.n; }
   flush() {
     if (this.hi <= this.lo) return false;
     this.buf.clearUpdateRanges(); this.buf.addUpdateRange(this.lo * 8, (this.hi - this.lo) * 8); this.buf.needsUpdate = true; this.lo = this.n; this.hi = 0; return true;
@@ -24,7 +26,7 @@ class Ring {
 
 export class Trails {
   constructor(size = 2048, n = 14000) {
-    this.t = 0; this.frame = 0; this.cx = 1e9; this.cz = 1e9; this.dirty = 0;
+    this.t = 0; this.hold = false; this.frame = 0; this.cx = 1e9; this.cz = 1e9; this.dirty = 0;
     this.rings = [new Ring(n, 95), new Ring(n >> 1, 26)]; // jugador, resto
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
     this.uRect = { value: new THREE.Vector4() }; this.uNow = { value: 0 };
@@ -86,6 +88,7 @@ export class Trails {
     U.uTrail0.value = this.rt[0].texture; U.uTrail1.value = this.rt[1].texture; this.cx = 1e9;
   }
   clear() { this.rings.forEach((r) => r.reset()); this.dirty = 2; }
+  undo(t) { this.rings[0].undo(t); this.dirty = 2; }
 
   /** Siembra bajadas ya hechas: eses de esquí y tabla por pistas y rutas. list = [{ pts: Track, w, n, deep }] */
   seed(list, rnd) {
@@ -117,6 +120,7 @@ export class Trails {
 
   /** Continúa una cinta hasta (x,z). rb = objeto con memoria del último punto. */
   line(rb, x, z, w, d, b, step = 0.4, ring = 0) {
+    if (this.hold) return; // en la repetición las huellas ya están: aparecen según su hora
     if (!rb.on) { rb.x = x; rb.z = z; rb.on = true; return; }
     const L = Math.hypot(x - rb.x, z - rb.z);
     if (L < step) return;
@@ -124,12 +128,12 @@ export class Trails {
     rb.x = x; rb.z = z;
   }
   lift(rb) { rb.on = false; }
-  stamp(x, z, dx, dz, len, w, d, b, ring = 0) { const h = len / 2; this.rings[ring].push(x - dx * h, z - dz * h, x + dx * h, z + dz * h, w, d, b, this.t); }
+  stamp(x, z, dx, dz, len, w, d, b, ring = 0) { if (this.hold) return; const h = len / 2; this.rings[ring].push(x - dx * h, z - dz * h, x + dx * h, z + dz * h, w, d, b, this.t); }
 
   update(renderer, dt, x, z) {
     this.t += dt; this.frame++; this.uNow.value = this.t;
     const cx = Math.round(x / SNAP) * SNAP, cz = Math.round(z / SNAP) * SNAP, moved = cx !== this.cx || cz !== this.cz;
-    let fresh = false; for (const r of this.rings) fresh = r.flush() || fresh;
+    let fresh = this.hold; for (const r of this.rings) fresh = r.flush() || fresh;
     if (!moved && !fresh && !this.dirty && this.frame % 30) return;
     this.cx = cx; this.cz = cz; this._old(cx, cz); this._occ(cx, cz);
     const old = renderer.getRenderTarget(), cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();

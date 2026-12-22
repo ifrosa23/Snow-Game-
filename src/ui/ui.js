@@ -7,9 +7,10 @@ import { Hud, key } from './hud.js';
 import { Mapa, legsText } from './mapa.js';
 import { Pantallas } from './pantallas.js';
 import { Tactil } from './tactil.js';
+import { Repe } from './repe.js';
 
 const FOC = 'button:not([disabled]):not([hidden]), input:not([disabled]), select, [href], [tabindex="0"]';
-const SCREEN = { title: 'portada', pause: 'pausa', map: 'mapa', results: 'resultados', wardrobe: 'vestuario', photo: 'foto' };
+const SCREEN = { title: 'portada', pause: 'pausa', map: 'mapa', results: 'resultados', wardrobe: 'vestuario', photo: 'foto', replay: 'repe' };
 
 export class UI {
   constructor(root) { this.root = root; this.wheelOpen = false; this.target = null; this.tips = []; this.tipT = 0; }
@@ -23,17 +24,17 @@ export class UI {
     const q = (i) => $('#' + i, this.root); this.e = { cine: q('u-cine'), flash: q('u-flash'), cuenta: q('u-cuenta'), intro: q('u-intro'), dep: q('u-dep'), avisos: q('u-avisos'), rueda: q('u-rueda') }; this._wheel();
     addEventListener('pointermove', (e) => { if (!this.wheelOpen || this.sticky) return; const x = e.clientX - innerWidth / 2, y = e.clientY - innerHeight / 2; if (Math.hypot(x, y) > 40) this._pick(Math.atan2(x, -y)); });
   }
-  _lazy() { if (this.scr) return; this.scr = new Pantallas(this); this.map = new Mapa(this); this.touch = new Tactil(this); const dev = (this.G.input.onDevice = () => { this.tipK = null; document.documentElement.dataset.mando = this.G.input.device; }); dev(); }
+  _lazy() { if (this.scr) return; this.scr = new Pantallas(this); this.rep = new Repe(this, (n, f) => this.scr._orbit(n, f)); this.map = new Mapa(this); this.touch = new Tactil(this); const dev = (this.G.input.onDevice = () => { this.tipK = null; document.documentElement.dataset.mando = this.G.input.device; }); dev(); }
 
   // ----- Pantallas
   state(s, prev) {
     this._lazy(); this.scr.sub = null; this.wheel(false); this.cur = SCREEN[s] || null; if (s === 'title') this.scr.title(); if (s === 'pause') this.scr.pause(); if (s === 'wardrobe') this.scr.wardrobe(); if (s === 'photo') setTimeout(() => this.scr.photoIn(), 0); if (s === 'map') this.map.open(); document.body.dataset.estado = s; this.refresh(); void prev;
-    if (this.cur && this.cur !== 'mapa' && this.cur !== 'foto') setTimeout(() => { const n = $('#' + this.cur, this.root); (n && ($('.pri', n) || $(FOC, n)))?.focus({ preventScroll: true }); }, 40); else if (!this.cur) document.activeElement?.blur?.();
+    if (this.cur && this.cur !== 'mapa' && this.cur !== 'foto' && this.cur !== 'repe') setTimeout(() => { const n = $('#' + this.cur, this.root); (n && ($('.pri', n) || $(FOC, n)))?.focus({ preventScroll: true }); }, 40); else if (!this.cur) document.activeElement?.blur?.();
   }
   refresh() { this.show(this.scr.sub || this.cur); }
   show(id) {
     for (const n of $$('.pant', this.root)) show(n, n.id === id); const I = this.G.input; if (!id) { I.nav = null; return; }
-    if (id === 'mapa' || id === 'foto') { I.nav = null; return; }
+    if (id === 'mapa' || id === 'foto' || id === 'repe') { I.nav = null; return; }
     I.nav = { move: (d) => this._move(d), ok: () => document.activeElement?.click?.(), back: () => this.goBack(), key: () => {} }; if (this.scr.sub) setTimeout(() => $(FOC, $('#' + id, this.root))?.focus({ preventScroll: true }), 30);
   }
   goBack() { const G = this.G, S = G.state; if (this.scr.sub) this.scr.close(); else if (S === 'pause') G.resume(); else if (S === 'wardrobe') G.closeWardrobe(); else if (S === 'results') G.quit(); }
@@ -95,7 +96,7 @@ export class UI {
   results(R, x) { this.scr.results(R, x); }
   cut() { this.flash(); }
   update(dt) {
-    const G = this.G; this.hud.update(dt); this.touch?.update(); this._tips(dt); if (G.state === 'map') this.map.update(dt);
+    const G = this.G; this.hud.update(dt); this.touch?.update(); this._tips(dt); if (G.state === 'map') this.map.update(dt); if (G.state === 'replay') this.rep.update(dt);
     const R = G.run, intro = G.state === 'event' && R && R.state === 'intro'; if (!intro) show(this.e.intro, false); cls(this.e.cine, 'on', !!(intro || (R && R.state === 'end' && G.state === 'event')) || G.state === 'title'); if (G.state !== 'event' && this.e.cuenta.className !== 'u-cuenta') this.e.cuenta.className = 'u-cuenta';
     void EVENTS;
   }

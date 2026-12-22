@@ -54,7 +54,7 @@ class Run {
   /** Coloca a todo el mundo en la salida. */
   begin(first = false) {
     const { G, r } = this; this.state = first ? 'intro' : 'count'; this.t = 0; this.time = 0; this.pen = 0; this.falls = 0; this.missed = 0; this.score = 0; this.gi = 0; this.away = 0; this.res = null; this.beep = 4; this.endT = 0;
-    G.tricks.reset(); G.tricks.on = true; G.flow = 0.35; G.trails.clear(); G.est.clear(); G.clearRewind(); r.dragK = 1; r.pushK = 1; if (r.mode === 'crash') { r.mode = 'ground'; r.rag = null; }
+    G.tricks.reset(); G.tricks.on = true; G.flow = 0.35; G.trails.clear(); G.est.clear(); G.clearRewind(); G.rep.clear(); r.dragK = 1; r.pushK = 1; if (r.mode === 'crash') { r.mode = 'ground'; r.rag = null; }
     this.place(); G.cam.setOrbit(null); G.cam.cut(); G.settle();
     if (first) { const y = r.yaw; G.cam.setOrbit({ az: y + 2.5, el: 0.2, dist: 7.5, spin: 0.62, up: 1.1, fov: 50 }, true); }
   }
