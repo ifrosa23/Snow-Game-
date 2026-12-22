@@ -1,4 +1,4 @@
-// Braga de cuello (bajada y subida) y capucha caída: superficies trazadas a medida del cuello de la chaqueta simulada, con pliegues de tela y bordes limpios.
+// Braga de cuello (bajada y subida), capucha caída y mochila: superficies trazadas a medida de la chaqueta simulada, con pliegues de tela y bordes limpios.
 import { clamp } from '../core/util.js';
 
 const PI = Math.PI, G = PI / 180, st = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); }, mez = (a, b, t) => a + (b - a) * t;
@@ -51,4 +51,13 @@ export function capucha(res) {
     r += h; y += h * 0.4 + bo * (0.0050 * Math.sin(a * 3.1 + 0.9) + 0.0028 * Math.sin(a * 7.3) - 0.003 * a); const o = s < 0.5 ? mez(1, 0.34, st(0.46, 0.22, s) * pun) : clamp(0.9 + h * 45, 0.45, 1);
     return [Math.sin(a) * r, y, EJE - Math.cos(a) * r, o * clamp(0.95 + h * 30, 0.6, 1)];
   })); return rejilla(F, false);
+}
+
+// --- Mochila --- de montaña, de unos veinte litros: espalda plana, cuerpo que se estrecha arriba y bolsillo delantero con su bulto. Columna 0 en el centro del lomo, 0.5 en el centro de la cara de fuera.
+export function mochila(res) {
+  const lejos = res > 0.03, m = lejos ? 16 : 44, n = lejos ? 8 : 26, F = [], Y0 = 0.975, Y1 = 1.432;
+  for (let j = 0; j <= n; j++) {
+    const v = (j / n) * 2 - 1, t = 0.5 + 0.275 * Math.sin((v * PI) / 2) + 0.225 * v, c = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 4.2)), 1 / 3.4), w = (0.124 + 0.010 * st(0, 0.35, t) - 0.024 * st(0.55, 1, t)) * c, d0 = 0.060 + 0.006 * st(0.1, 0.4, t) - 0.018 * st(0.5, 1, t), d = d0 * c, zc = -0.132 - 0.022 * st(0.95, 0.35, t) - d0;
+    F.push(Array.from({ length: m }, (_, i) => { const a = (i / m) * 2 * PI, sn = Math.sin(a), cs = Math.cos(a), e = cs > 0 ? 5 : 2.9, r = Math.pow(Math.pow(Math.abs(sn), e) + Math.pow(Math.abs(cs), e), -1 / e), fu = st(0.2, -0.75, cs), bo = lejos ? 0 : 0.014 * fu * st(0.08, 0.15, t) * st(0.56, 0.46, t) * st(0.84, 0.68, Math.abs(sn * r)), ar = lejos ? 0 : 0.0042 * fu * pliegue(t * 13 + sn * 2.6, sn * 3.2 + 1) + 0.0034 * pliegue(t * 8 - 1, a * 2.4) * (1 - st(0.4, 0.9, cs)); return [sn * r * (w + ar * c), mez(Y0, Y1, t) - 0.010 * fu * (1 - t), zc + cs * r * (d + (bo + ar) * c), clamp(0.92 + ar * 40, 0.6, 1)]; }));
+  } return rejilla(F, true);
 }

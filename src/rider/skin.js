@@ -115,6 +115,22 @@ void parche(vec2 p, vec2 h, float r, vec3 ex, vec3 ey, vec3 col, float k){
   vec2 q = abs(p) - h + r, s = sign(p); float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; if (d > 0.03) return; vec2 g = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y); vec3 gd = ex * g.x + ey * g.y;
   float den = 1.0 - edge(0.0, d), w = max(0.0022, px), e = exp(-d * d / (w * w)) * 0.0022 / w; A = mix(A, col, den); AO *= 1.0 - k * 0.42 * exp(-max(d, 0.0) / 0.006) * (1.0 - den) * smoothstep(0.5, -1.0, p.y / h.y); G += gd * e * 0.55 * k - ey * den * 0.10 * k * smoothstep(0.2, -1.0, p.y / h.y); A *= 1.0 - 0.12 * e; cost(d + 0.005, gd, abs(g.x) > 0.5 ? p.y : p.x, 0.5);
 }
+/** Tirante izquierdo de la mochila sobre la chaqueta en reposo: punto y medio ancho. Hombrera acolchada hasta el pecho y, desde la hebilla, cincha que vuelve por debajo de la axila. */
+const vec4 TIR[15] = vec4[](vec4(0.082, 1.395, -0.123, 0.026), vec4(0.098, 1.442, -0.103, 0.026), vec4(0.109, 1.464, -0.085, 0.026), vec4(0.114, 1.470, 0.000, 0.026), vec4(0.113, 1.452, 0.039, 0.026), vec4(0.113, 1.407, 0.085, 0.026), vec4(0.113, 1.346, 0.119, 0.026), vec4(0.115, 1.279, 0.131, 0.025), vec4(0.126, 1.216, 0.132, 0.017), vec4(0.149, 1.153, 0.121, 0.0085), vec4(0.184, 1.089, 0.084, 0.0085), vec4(0.205, 1.055, 0.000, 0.0085), vec4(0.197, 1.041, -0.051, 0.0085), vec4(0.165, 1.043, -0.105, 0.0085), vec4(0.085, 1.056, -0.150, 0.0085));
+/** Tirantes y cinta del pecho. Aplastan la tela que pisan; devuelve cuánto es plástico (hebillas). */
+float correajes(vec3 b, vec3 col){
+  float sd = b.x < 0.0 ? -1.0 : 1.0, d = 9.0, w = 1.0, s = 0.0; vec3 p = vec3(abs(b.x), b.yz), v = vec3(0.0);
+  for (int i = 0; i < 14; i++) { vec3 a = TIR[i].xyz, e = TIR[i + 1].xyz - a, q = p - a; float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0), h = mix(TIR[i].w, TIR[i + 1].w, t); q -= e * t; float l = length(q) - h; if (l < d) { d = l; w = h; s = float(i) + t; v = q; } }
+  float pla = 0.0; vec3 g = normalize(v * vec3(sd, 1, 1) + 1e-6);
+  if (d < 0.03) {
+    float u = 1.0 + d / w, den = 1.0 - edge(0.0, d), al = s < 8.5 ? 1.0 : 0.0, c = length(v); AO *= 1.0 - 0.5 * exp(-max(d, 0.0) / 0.007) * (1.0 - den); A = mix(A, col, den); G = normalize(mix(G, N0, 0.75 * den)) + g * den * mix(0.25 * u, 0.95 * smoothstep(0.55, 1.0, u), al); AO *= 1.0 - 0.25 * den * smoothstep(0.7, 1.0, u);
+    float ci = al * den * (1.0 - edge(0.0095, c)), ta = 1.0 - smoothstep(0.0015, 0.0035, abs(fract(b.y * 27.0) - 0.5) / 27.0); A *= 1.0 + 0.30 * ci - 0.35 * ci * ta; AO *= 1.0 - 0.3 * al * den * exp(-(c - 0.0095) * (c - 0.0095) / 4e-6); // cinta cosida a lo largo de la hombrera, con sus presillas
+    pla = (1.0 - edge(0.0145, c)) * bar(8.25, 8.72, s); A = mix(A, vec3(0.016), pla); G += g * pla * smoothstep(0.009, 0.0145, c) * 0.8;
+  }
+  float q = b.y - 1.298 + 0.006 * (1.0 - p.x * p.x * 78.0), k = (1.0 - edge(0.0068, abs(q))) * (1.0 - edge(0.092, p.x)) * step(0.3, N0.z), he = (1.0 - edge(0.0095, abs(q))) * (1.0 - edge(0.017, p.x)) * step(0.3, N0.z);
+  if (N0.z > 0.3 && p.x < 0.1) AO *= 1.0 - 0.4 * exp(-max(abs(q) - 0.0068, 0.0) / 0.005) * (1.0 - k);
+  A = mix(A, col, k); G = normalize(mix(G, N0, 0.8 * max(k, he))); G += vec3(0, 1, 0) * sign(q) * smoothstep(0.004, 0.0068, abs(q)) * k * 0.5; A = mix(A, vec3(0.016), he); return max(pla, he);
+}
 /** Estampados que van por toda la tela: 2 camuflaje, 3 manchas, 5 damero, 6 cebra. */
 void estampa(int pt, vec3 b, vec3 ac){
   float an = atan(b.x, b.z), ax = abs(b.x);
@@ -248,11 +264,7 @@ export class Skins {
               A = mix(A, bib, w); spec *= 1.0 - 0.5 * w; cost(ax - 0.128, vec3(sd, 0, 0), b.y, step(1.095, b.y) * step(b.y, 1.345));
             }
           }
-          if (pr.b > 0.5 && (fl & 1) == 0 && b.y > 1.10 && ax < 0.19) { // tirantes de la mochila
-            float x0 = 0.112 + 0.02 * smoothstep(1.4, 1.2, b.y), d = abs(ax - x0) - 0.021, s = (1.0 - edge(0.0, d)) * step(-0.5, g0.z); vec3 sc = lin(pal(8).rgb) * 0.75;
-            A = mix(A, sc, s); G += vec3(sd, 0, 0) * clamp((ax - x0) / 0.021, -1.0, 1.0) * s * 0.5; AO *= 1.0 - 0.4 * smoothstep(0.02, 0.0, abs(d)) * (1.0 - s);
-            if (g0.z > 0.2) { float cb = (1.0 - edge(0.007, abs(b.y - 1.285))) * (1.0 - edge(x0, ax)); A = mix(A, sc, cb); }
-          }
+          if ((fl & 1) == 0 && !mga && b.y > 0.98) { float p = correajes(b, lin(pal(8).rgb) * 0.8 + 0.003); rough = mix(rough, 0.4, p); spec = mix(spec, 0.25, p); } // tirantes de la mochila
         } else if (z == 1) {
           rough = 0.88; spec = 0.014; sheen = 0.7; float lat = ropa ? abs(cu.x - 0.5) * 0.62 : (1.0 - smoothstep(0.72, 0.8, g0.x * sd)) * 0.1; vec3 ey = vec3(0, 1, 0), tela = A;
           if (pt == 1) A = mix(A, ac, (1.0 - edge(0.030, lat)) * bar(0.10, 0.92, b.y));
@@ -324,10 +336,15 @@ export class Skins {
           lente = sk * mix(tin * 0.80, vec3(0.9), 0.30 * f) * f * (0.6 + 0.4 * AO) + A * 0.05 * uBounce + uSunCol * pow(max(dot(R, uSunDir), 0.0), 900.0) * 14.0 + uSunCol * pow(max(dot(R, uSunDir), 0.0), 60.0) * 0.12 * tin;
           le = 1.0; rough = 0.2; spec = 0.0; sheen = 0.0;
         } else if (z == 8) {
-          rough = 0.85; spec = 0.05; seam(b.y - 1.385, vec3(0, 1, 0), 0.004, 1.0);
-          if (b.z < -0.2) { vec2 q = vec2(ax - 0.075, b.y - 1.2); float s = (1.0 - edge(0.009, abs(q.x))) * step(b.y, 1.42); A = mix(A, A * 0.45 + 0.006, s); seam(abs(q.x) - 0.009, vec3(sd * sign(q.x), 0, 0), 0.003, step(b.y, 1.42)); // correas verticales
-            float bk = max(abs(q.x) - 0.015, abs(b.y - 1.36) - 0.011); A = mix(A, vec3(0.03), 1.0 - edge(0.0, bk)); spec = mix(spec, 0.4, 1.0 - edge(0.0, bk)); // hebillas
-            float zp = (b.y - 1.268) + 0.02 * ax; seam(zp, vec3(0, 1, 0), 0.004, 1.0 - edge(0.085, ax)); A = mix(A, ac, (1.0 - edge(0.0, max(ax - 0.03, abs(b.y - 1.235) - 0.008))) * 0.9); }
+          // Mochila: panel de fuera con cremallera en U, bolsillo con solapa, cinchas laterales y parche
+          rough = 0.88; spec = 0.022; sheen = 0.6; float s = vT.x - 0.5, f = abs(s) * 0.62, y = b.y; vec3 ex = normalize(vec3(g0.z, 0, -g0.x)) * -sign(s), ey = vec3(0, 1, 0), tela = A, ci = A * 0.45 + 0.004; ex *= sign(dot(ex, vec3(sd, 0, 0)) + 1e-4);
+          cost(f - 0.108, ex, y, 1.0); cost(f - 0.255, ex, y, 1.0); A = mix(A, tela * 0.72, bar(0.108, 0.255, f));
+          if (f < 0.108) {
+            vec2 q = vec2(f, y - 1.225) - vec2(0.084, 0.165) + 0.05; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.05, up = step(1.19, y); vec3 gd = q.x > q.y ? ex : ey; cost(abs(d) - 0.0055, gd * sign(d), q.x > q.y ? y : f, up); float k = (1.0 - edge(0.0022, abs(d))) * up; A = mix(A, vec3(0.012), k); spec = mix(spec, 0.2, k);
+            parche(vec2(s * 0.62, y - 1.085), vec2(0.090, 0.082), 0.018, ex * sign(s), ey, tela, 0.8); parche(vec2(s * 0.62, y - 1.150), vec2(0.093, 0.024), 0.010, ex * sign(s), ey, tela * 0.80, 1.0);
+            float lo = max(abs(s * 0.62) - 0.019, abs(y - 1.300) - 0.0075); A = mix(A, distance(ac, tela) < 0.05 ? vec3(0.35) : ac, 1.0 - edge(0.0, lo)); cost(lo, ey, f, 0.6);
+          }
+          for (int i = 0; i < 2; i++) { float yc = i == 0 ? 1.345 : 1.035, c = abs(y - yc) - 0.0075, k = (1.0 - edge(0.0, c)) * bar(0.060, 0.262, f), h = (1.0 - edge(0.0, max(abs(y - yc) - 0.0115, abs(f - 0.088) - 0.014))); if (f > 0.05 && f < 0.27) AO *= 1.0 - 0.35 * exp(-max(c, 0.0) / 0.005) * (1.0 - k); A = mix(A, ci, k); G += ey * sign(y - yc) * smoothstep(0.004, 0.0075, abs(y - yc)) * k * 0.6; A = mix(A, vec3(0.014), h); spec = mix(spec, 0.25, h); rough = mix(rough, 0.4, h); }
         } else if (z >= 11) {
           rough = 0.8; spec = 0.06; if (z == 11 && pt == 3) A = mix(A, lin(pal(12).rgb), smoothstep(0.10, 0.13, vor(vec2(an * 1.7, b.y * 9.0)).x));
           float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w;
@@ -371,11 +388,11 @@ export class Skins {
     this.tB.needsUpdate = true;
   }
   /** cols: color por zona. flags: 1 sin mochila, 2 sin casco. */
-  setPalette(id, cols, pattern = 0, quilt = 0, straps = 1, flags = 0, num = 0) {
+  setPalette(id, cols, pattern = 0, quilt = 0, flags = 0, num = 0) {
     const o = id * 64;
     for (let z = 0; z < 14; z++) { const c = cols[z] ?? 0x808080; this.pal[o + z * 4] = (c >> 16) & 255; this.pal[o + z * 4 + 1] = (c >> 8) & 255; this.pal[o + z * 4 + 2] = c & 255; this.pal[o + z * 4 + 3] = 255; }
     this.pal[o + 56] = num; this.pal[o + 57] = flags; this.pal[o + 58] = 0; this.pal[o + 59] = 255;
-    this.pal[o + 60] = pattern; this.pal[o + 61] = quilt ? 255 : 0; this.pal[o + 62] = straps ? 255 : 0; this.pal[o + 63] = 255;
+    this.pal[o + 60] = pattern; this.pal[o + 61] = quilt ? 255 : 0; this.pal[o + 62] = 0; this.pal[o + 63] = 255;
     this.tP.needsUpdate = true;
   }
   data(id, agl, snow, wind, fade = 0) { const o = (id * W + DAT) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = wind; this.bones[o + 3] = fade; dobleces(this.bones, id * W * 4, o + 12); }
