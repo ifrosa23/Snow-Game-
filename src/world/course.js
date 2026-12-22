@@ -8,7 +8,7 @@ const C = { red: rgb(0xd8232a), blue: rgb(0x1f6fd6), white: rgb(0xf2f4f5), black
 export const TINT = { rojo: C.red, azul: C.blue, amarillo: C.yellow, verde: C.green, naranja: C.orange, gris: rgb(0x8b95a0) };
 
 /** Material con textura (letreros). Las caras traseras muestran el mismo rótulo sin invertir. */
-function signMat(tex, { alpha = 1 } = {}) {
+export function signMat(tex, { alpha = 1 } = {}) {
   return mat({
     side: THREE.DoubleSide, uniforms: { uTex: { value: tex }, uAl: { value: alpha } }, transparent: alpha < 1,
     vs: 'out vec2 vUv; out vec3 vW, vN; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }',

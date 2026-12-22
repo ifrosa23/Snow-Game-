@@ -25,12 +25,13 @@ export const ROUTES = [
   { id: 'hermanas', pts: ['hermanas', [2420, -1180], [2120, -700]], grade: 0.45, sigma: 50 },
 ];
 
+// Las estaciones quedan fuera de las pistas; el generador allana una explanada bajo cada una.
 export const LIFTS = [
-  { id: 'tk1', name: 'Telesilla del Bosque', from: [20, 1985], to: [205, 425], kind: 'silla' },
-  { id: 'tk2', name: 'Telesilla de la Reina', from: [395, 290], to: [205, -950], kind: 'silla' },
-  { id: 'tk3', name: 'Telesilla Loma Blanca', from: [130, 395], to: [-505, 345], kind: 'silla' },
-  { id: 'cab', name: 'Teleférico del Alud', from: [75, -1030], to: 'cima', kind: 'cabina' },
-  { id: 'cab2', name: 'Teleférico de Umbría', from: [-260, 2290], to: 'umbria', kind: 'cabina' },
+  { id: 'tk1', name: 'Telesilla del Bosque', from: [59, 1997], to: [148, 332], kind: 'silla' },
+  { id: 'tk2', name: 'Telesilla de la Reina', from: [265, 358], to: [270, -921], kind: 'silla' },
+  { id: 'tk3', name: 'Telesilla Loma Blanca', from: [196, 326], to: [-538, 357], kind: 'silla' },
+  { id: 'cab', name: 'Teleférico del Alud', from: [130, -1029], to: [-1, -1758], kind: 'cabina' },
+  { id: 'cab2', name: 'Teleférico de Umbría', from: [-266, 2275], to: [-939, 3602], kind: 'cabina' },
 ];
 
 export const PLACES = [

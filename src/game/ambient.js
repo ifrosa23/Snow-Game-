@@ -44,6 +44,8 @@ export class Ambient {
     const { hf, save } = this.G, r = rng(77), P = []; for (const [k, l] of [...this.lines.map((x) => [x.id, x]), ...Object.entries(hf.world.routes).filter(([k]) => k !== 'circo' && k !== 'sendero').map(([k, p]) => [k, { t: new Track(p), w: 26 }])]) for (let i = 0; i < (l.t.length > 2000 ? 2 : 1); i++) { l.t.at(l.t.length * (0.2 + 0.6 * r()), q); const o = (l.w * 0.5 + 5 + r() * 12) * (r() < 0.5 ? 1 : -1), x = q.x - q.dz * o, z = q.z + q.dx * o; if (Math.max(Math.abs(x), Math.abs(z)) < 3900) P.push({ id: `${k}${i}`, x, z }); }
     this.bells = P; P.forEach((b, i) => { b.i = i; b.y = hf.at(b.x, b.z) + 1.1; b.on = !save.d.bells.includes(b.id); }); const g = kit().bell.clone(); this.bm = inst(g, kit().mRing, P.length, true); P.forEach((b, i) => this.bm.tint.setXYZ(i, ...TINT.amarillo)); this.G.scene.add(this.bm);
   }
+  /** Vuelve a esconder los cencerros al borrar la partida. */
+  reset() { for (const b of this.bells) { b.on = !this.G.save.d.bells.includes(b.id); b.vis = undefined; } }
   update(dt, t) {
     const G = this.G, p = G.player.r.p; for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); if (b.slot) b.slot.av.wave = d < 60 ? 1 : 0.0; }
     for (const b of this.bells) {

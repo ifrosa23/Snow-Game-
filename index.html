@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Alud</title>
+<meta name="claude:search" content="Juego 3D de deportes de nieve en mundo abierto para jugar en el navegador. Baja una montaña entera con esquís, tabla, trineo, bici, moto de nieve, traje aéreo, traje cohete, parapente o speed riding. Incluye carreras masivas, trucos, saltos BASE y huir de un alud. Funciona con teclado, mando y pantalla táctil.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Deportes de nieve en mundo abierto: esquí, tabla, trineo, bici, moto, traje aéreo, cohete, parapente y un alud detrás de ti.">
+<meta name="theme-color" content="#0d1420">
+<link rel="icon" href="assets/icono.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/barlow-condensed-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="lienzo" aria-label="Escena del juego"></canvas>
+
+<div id="carga" role="status" aria-live="polite">
+  <div class="carga-in">
+    <p class="logo" aria-hidden="true">ALUD</p>
+    <div class="cable" aria-hidden="true"><span class="cabina" id="cabina"></span></div>
+    <p class="carga-t"><span id="carga-txt">Abriendo pistas</span> <b id="carga-n">0 %</b></p>
+  </div>
+</div>
+<noscript><p class="aviso">Alud necesita JavaScript para dibujar la montaña. Actívalo y vuelve a cargar la página.</p></noscript>
+
+<div id="ui"></div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

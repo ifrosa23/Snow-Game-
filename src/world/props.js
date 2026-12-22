@@ -4,6 +4,7 @@ import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
 import { castShadow, SHADOW_LAYER, depthMaterial } from '../gfx/shadows.js';
 import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
+import { label, signMat } from './course.js';
 import { HeightField, HALF, SIZE } from './height.js';
 
 const COL = {
@@ -114,23 +115,36 @@ export class Props {
   _lifts() {
     const { hf } = this, b = new GeoB();
     this.lifts = [];
-    const station = (x, z, a, big) => {
-      const y = hf.at(x, z);
+    // Estación moderna: carcasa redondeada sobre pilares, polea a la vista, caseta, vallas, esquíes apoyados y plano de pistas.
+    const station = (x, z, a, big, name, r) => {
+      const y = hf.at(x, z), w = big ? 10.5 : 7.4, d = big ? 19 : 15.5, h = big ? 5.2 : 3.5, yc = big ? 6.4 : 5.5;
       b.push(x, y, z, a);
-      const w = big ? 11 : 7.5, d = big ? 16 : 13, h = big ? 7.5 : 5.2;
-      b.box(w, 1.6, d, 0, -0.1, 0, COL.steelD); b.box(w * 0.96, h * 0.55, d * 0.97, 0, h * 0.72 + 0.6, 0, COL.red, { sn: 1 });
-      b.box(w * 0.98, h * 0.14, d * 0.985, 0, h * 0.53 + 0.6, 0, COL.white, { em: 0.12 });
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(0.55, h * 0.6, 0.55, sx * w * 0.38, h * 0.3 + 0.4, sz * d * 0.4, COL.steelD);
-      b.box(w * 0.94, 0.45, d * 0.95, 0, h + 0.72, 0, COL.snow, { taper: 0.95 });
-      b.box(3, 2.7, 3, w * 0.5 + 2, 1.3, -d * 0.2, COL.wood); b.box(3.5, 0.4, 3.5, w * 0.5 + 2, 2.85, -d * 0.2, COL.snow, { taper: 0.9 }); b.box(1.6, 1, 0.1, w * 0.5 + 2, 1.6, -d * 0.2 + 1.52, COL.warm, { em: 0.8 });
+      b.box(w * 0.9, 1.6, d * 0.98, 0, -0.62, 0, COL.steelD, { sn: 1 });
+      const skin = (ny) => (ny < -0.62 ? [COL.steelD, 0, 0] : ny < -0.42 ? [COL.white, 0.05, 0] : ny < 0.16 ? [COL.glass, big ? 0.16 : 0.05, 0] : ny < 0.24 ? [COL.white, 0, 0.6] : [COL.red, 0, 1]);
+      b.hull(w, h, d, 0, yc, 0, skin, { rows: 16, seg: 40, e: 0.5 });
+      for (const sz of [-1, 1]) { b.box(1.5, yc - h * 0.3, 1.1, 0, (yc - h * 0.3) / 2, sz * d * 0.26, COL.steel, { taper: 0.72 }); b.box(2.6, 0.5, 1.9, 0, 0.35, sz * d * 0.26, COL.steelD, { sn: 1 }); }
+      const wr = big ? 3.4 : 2.7, wy = yc - h * 0.5 - 0.32; b.cyl(wr, wr, 0.2, 28, 0, wy, -d * 0.2, COL.yellow, { cap: false }); b.cyl(wr - 0.22, wr - 0.22, 0.12, 24, 0, wy + 0.04, -d * 0.2, COL.steelD); b.cyl(0.5, 0.5, 0.7, 12, 0, wy, -d * 0.2, COL.steel);
+      if (big) { for (const sx of [-1, 1]) { b.box(0.22, yc - h * 0.42, d * 0.7, sx * w * 0.43, (yc - h * 0.42) / 2, 0, COL.wood); b.box(0.3, 1.5, d * 0.62, sx * w * 0.43, 2.2, 0, COL.glass, { em: 0.3 }); } }
+      // Caseta de control
+      const cx = -(w * 0.5 + 2.1), cz = d * 0.12; b.box(3, 2.8, 3.6, cx, 1.25, cz, COL.wood); b.box(3.6, 0.2, 4.3, cx, 2.76, cz, COL.dark); b.box(3.5, 0.42, 4.2, cx, 3.0, cz, COL.snow, { taper: 0.92 }); b.box(3.06, 1, 2.6, cx, 1.65, cz, COL.warm, { em: 0.7 }); for (const q of [-0.45, 0.45]) b.box(3.1, 1.04, 0.09, cx, 1.65, cz + q * 1.1, COL.dark); b.box(0.95, 2, 0.1, cx, 1, cz + 1.83, COL.dark);
+      // Pasillos de espera: vallas de tubo con redes de colores
+      for (let i = 0; i < 4; i++) { const px = (i - 1.5) * 1.9, zz = d * 0.5; for (let k = 0; k < 4; k++) b.cyl(0.035, 0.035, 1.15, 5, px, 0, zz + 0.4 + k * 1.7, COL.steel, { cap: false }); b.box(0.05, 0.07, 5.2, px, 1.12, zz + 2.95, COL.steel); b.box(0.03, 0.62, 5.1, px, 0.68, zz + 2.95, i & 1 ? COL.blue : COL.orange); }
+      // Esquíes y tablas apoyados
+      const rx = w * 0.5 + 1.7, rz = -d * 0.05; b.bar([rx, 0.86, rz - 2.4], [rx, 0.86, rz + 2.4], 0.045, COL.steel, 6); for (const q of [-2.3, 2.3]) for (const e of [-0.42, 0.42]) b.bar([rx + e, -0.1, rz + q], [rx, 0.9, rz + q], 0.035, COL.steel, 5);
+      const pal = [COL.red, COL.blue, COL.yellow, COL.white, COL.green, COL.orange, COL.black]; for (let i = 0; i < 9; i++) { const zz = rz - 2 + i * 0.5, c = pal[(r() * 7) | 0], sd = i & 1 ? 1 : -1; if (r() < 0.3) b.box(0.07, 1.56, 0.29, rx + sd * 0.2, 0.74, zz, c, { rz: sd * 0.22 }); else for (const e of [-0.06, 0.06]) b.box(0.05, 1.72, 0.095, rx + sd * 0.22, 0.82, zz + e, c, { rz: sd * 0.22 }); }
       b.pop();
+      const S = Math.sin(a), C = Math.cos(a), put = (g, m, lx, ly, lz, ry) => { const o = this._add(g, m); o.position.set(x + lx * C + lz * S, y + ly, z - lx * S + lz * C); o.rotation.y = a + ry; return o; };
+      if (name) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
+      // Plano de pistas
+      this.planoMat ||= signMat(this._plano()); const bx = w * 0.5 + 4.4, bz = d * 0.36; put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); const fr = new GeoB(); fr.box(4.9, 3.3, 0.14, 0, 0, -0.1, COL.wood); fr.box(5.2, 0.24, 0.5, 0, 1.78, -0.1, COL.snow, { taper: 0.9 }); for (const q of [-2.1, 2.1]) fr.box(0.2, 3.6, 0.2, q, -1.3, -0.14, COL.dark); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
       this.lamps.push([x, z, 0.9, 22]);
-      this._block(x, z, a, w, d, y - 2, y + h * 0.35);
+      this._block(x, z, a, w * 0.72, d * 0.86, y - 2, y + yc - h * 0.4); this._block(x + cx * C + cz * S, z - cx * S + cz * C, a, 3.2, 3.8, y - 2, y + 3.2); this._block(x + bx * C + bz * S, z - bx * S + bz * C, a + 0.5, 5, 0.5, y - 2, y + 4);
       return y;
     };
+    const sr = rng(31);
     for (const l of hf.world.lifts) {
       const [x0, z0] = l.from, [x1, z1] = l.to, L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0), cab = l.kind === 'cabina', hp = cab ? 17 : 9.5;
-      const off = cab ? 3.4 : 2.7, ya = station(x0, z0, a, cab), yb = l.id === 'cab' || l.id === 'cab2' ? station(x1, z1, a, false) : station(x1, z1, a, cab);
+      const off = cab ? 3.4 : 2.7, ya = station(x0, z0, a + Math.PI, cab, l.name, sr), yb = station(x1, z1, a, false, l.name, sr);
       const n = Math.max(2, Math.round(L / (cab ? 210 : 88))), pts = [];
       pts.push([0, ya + 5.6]);
       for (let i = 1; i < n; i++) {
@@ -165,6 +179,16 @@ export class Props {
     const im = propMaterial({ instanced: true, rough: 0.5, spec: 0.3, above: 9 }), dm = instDepth();
     const make = (g, n) => { const m = new THREE.InstancedMesh(g, im, n), s = new THREE.InstancedMesh(g, dm, n); s.instanceMatrix = m.instanceMatrix; m.frustumCulled = s.frustumCulled = false; s.layers.set(SHADOW_LAYER); this.group.add(m, s); return m; };
     this.chairs = make(c.build(), total(false)); this.cabins = make(k.build(), total(true));
+  }
+
+  /** Plano de pistas dibujado a partir de la propia montaña. */
+  _plano() {
+    const W = 512, H = 334, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), I = g.createImageData(W, H), hf = this.hf, X = (i) => -2900 + (i / W) * 6200, Z = (j) => -2250 + (j / H) * 6200 * (H / W) * 1.55;
+    for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = X(i), z = Z(j), e = 12, gx = hf.base(x + e, z) - hf.base(x - e, z), gz = hf.base(x, z + e) - hf.base(x, z - e), l = 1 / Math.hypot(gx, 2 * e, gz), d = clamp((-gx * -0.6 + 2 * e * 0.62 - gz * -0.5) * l), f = hf.mask(x, z, 2) > 0.35, k = (j * W + i) * 4, y = clamp((hf.base(x, z) - 1000) / 2200); I.data[k] = (f ? 60 : 150 + y * 40) + d * (f ? 60 : 85); I.data[k + 1] = (f ? 96 : 176 + y * 30) + d * (f ? 60 : 62); I.data[k + 2] = (f ? 84 : 214) + d * 40; I.data[k + 3] = 255; }
+    g.putImageData(I, 0, 0); const P = (p) => [((p[0] + 2900) / 6200) * W, ((p[1] + 2250) / (6200 * (H / W) * 1.55)) * H], line = (pts, col, w, dash = []) => { g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = w; g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); };
+    g.lineJoin = g.lineCap = 'round'; for (const k in hf.world.routes) line(hf.world.routes[k], '#e07a1c', 1.6, [4, 4]); for (const l of hf.world.lifts) line([l.from, l.to], '#15181d', 2.2); for (const p of hf.world.pistes) { line(p.pts, '#ffffff', 6); line(p.pts, { verde: '#1f9d4d', azul: '#1c6fd0', roja: '#d8232a', negra: '#0b0d11' }[p.dif], 3.6); }
+    g.fillStyle = '#0d1420'; g.fillRect(0, 0, W, 34); g.fillStyle = '#ffcc00'; g.font = 'italic 800 25px "Barlow Condensed", sans-serif'; g.textBaseline = 'middle'; g.fillText('VALDENIEVE', 12, 18); g.fillStyle = '#fff'; g.font = '700 18px "Barlow Condensed", sans-serif'; g.textAlign = 'right'; g.fillText('PLANO DE PISTAS', W - 12, 18);
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
   }
 
   _features() {

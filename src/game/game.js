@@ -138,6 +138,8 @@ export class Game {
   closeWardrobe() { this.cam.setOrbit(null); this.resume(); }
   photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
 
+  endPhoto() { this.cam.setOrbit(null); this.resume(); }
+
   setSport(id) {
     if (this.run) { this.ui.toast('En los eventos el deporte lo pone la prueba'); return; } const r = this.player.r; if (r.sport === id) return; if (r.mode === 'grind') return;
     if (r.setSport(id)) { this.cam.kick = 0.6; }
@@ -225,7 +227,7 @@ export class Game {
 
   _keys() {
     const I = this.input, S = this.state; if (S === 'title' || S === 'load') return;
-    if (S === 'map') { if (I.hit('map') || I.hit('pause')) this.closeMap(); return; } if (S === 'photo') { if (I.hit('photo') || I.hit('pause') || I.hit('use')) { this.cam.setOrbit(null); this.resume(); } return; }
+    if (S === 'map') { if (I.hit('map') || I.hit('pause')) this.closeMap(); return; } if (S === 'photo') { if (I.hit('photo') || I.hit('pause') || I.hit('use')) this.endPhoto(); return; }
     if (S === 'wardrobe') { if (I.hit('pause')) this.closeWardrobe(); return; } if (S === 'pause') { if (I.hit('pause')) this.resume(); return; } if (S === 'results') { if (I.hit('restart')) this.restart(); return; }
     if (I.hit('pause')) { this.pause(); return; } if (I.hit('map')) { if (this.run) this.pause(); else this.openMap(); return; } if (I.hit('photo')) { this.photo(); return; }
     if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % 3; this.cam.cut(); this.ui.toast(['Cámara cercana', 'Cámara lejana', 'Primera persona'][this.cam.mode]); } if (I.hit('restart')) this.restart(); if (I.hit('use')) this._use(); if (I.hit('music')) this.ui.toast(this.audio.toggleMusic() ? 'Música encendida' : 'Música apagada');
@@ -283,6 +285,7 @@ export class Game {
 
   // ---------------------------------------------------------------- Dibujo
   _render(dt, st) {
+    if (this.blind) return; // solo en pruebas: simula sin dibujar
     const { renderer: R, camera: c, light: L, post, scene } = this, r = this.player.r; U.uTime.value += st; U.uCam.value.copy(c.position);
     const sea = L.w.sea; L.under = sea > 0.02 ? smooth(1515, 1425, c.position.y) : 0; L.update(st); L.adapt(c, this.eyeCut ? 0 : dt); this.eyeCut = false;
     c.getWorldDirection(v); const f = v2; if (this.state === 'title' || this.state === 'map') { f.copy(c.position).addScaledVector(v, 60); f.y = this.hf.base(f.x, f.z); } else { f.copy(r.p).addScaledVector(v, 7); }

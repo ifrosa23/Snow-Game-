@@ -22,7 +22,8 @@ export class Ragdoll {
   constructor(rider, joints = null) {
     this.W = rider.W;
     this.x = []; this.o = []; this.center = new Vector3(); this.vel = new Vector3();
-    const w = new Vector3(rider.flipV || 0, rider.spinV || 0, 0).applyQuaternion(rider.q), src = joints || rider.joints, dt = 1 / 120;
+    const w = new Vector3(rider.flipV || 0, rider.spinV || 0, 0).applyQuaternion(rider.q), dt = 1 / 120; let src = joints || rider.joints;
+    if (src && src[0].distanceToSquared(rider.p) > 6) src = null; // fuera de cámara la pose no se actualiza
     const vel = rider.v.clone(); if (rider.n && vel.dot(rider.n) < 0) vel.addScaledVector(rider.n, -vel.dot(rider.n) * 1.25);
     w.x += (Math.random() - 0.5) * 5; w.y += (Math.random() - 0.5) * 5; w.z += (Math.random() - 0.5) * 5;
     REST.forEach((r, i) => {

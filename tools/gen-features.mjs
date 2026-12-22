@@ -125,6 +125,13 @@ for (const r of ROUTES) {
   }
 }
 
+// ---------- Explanadas de los remontes
+for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
+  let y = 0, n = 0; const R = 34, each = (f) => { for (let j = Math.floor(toCell(cz - R)); j <= toCell(cz + R); j++) for (let i = Math.floor(toCell(cx - R)); i <= toCell(cx + R); i++) f(j * N + i, Math.hypot(toWorld(i) - cx, toWorld(j) - cz)); };
+  each((k, d) => { if (d < 12) { y += h[k]; n++; } }); y /= n;
+  each((k, d) => { const w = (1 - smooth(12, R, d)) * (1 - groomed[k]); h[k] = lerp(h[k], y, w); depth[k] = Math.max(depth[k], 2.5 * (1 - smooth(14, 24, d))); if (d < 18) groomed[k] = Math.max(groomed[k], 1 - smooth(13, 18, d)); });
+}
+
 // ---------- Máscaras
 const rock = new Float32Array(M), trees = new Float32Array(M);
 const clear = new Float32Array(M).fill(1);
