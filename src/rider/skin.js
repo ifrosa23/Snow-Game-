@@ -26,7 +26,8 @@ void skin(int id){
 float dob; // cuánto se ha ido la tela hacia la postura flexionada en este punto
 /** Posición de reposo con los pliegues que tocan según lo dobladas que estén sus articulaciones. */
 vec3 forma(int id){
-  dob = 0.0; if (aT.w > 0.5) return position;
+  dob = 0.0; if (aT.w > 1.5) { int m = int(texelFetch(uBones, ivec2(DAT_ + 5, id), 0).w + 0.5); dob = 1.0 - float((aT.z > 0.5 ? m >> 8 : m >> 2) & 63) / 63.0; return position + aD * dob; } // guante: del puño cerrado a la mano suelta
+  if (aT.w > 0.5) return position;
   vec4 a = texelFetch(uBones, ivec2(DAT_ + 3, id), 0), b = texelFetch(uBones, ivec2(DAT_ + 4, id), 0); int p = int(aT.z + 0.5);
   dob = p == 0 ? dot(aF, vec4(a.y, b.y, a.w, b.w)) : dot(aF.xy, p == 1 ? a.xy : p == 2 ? b.xy : p == 3 ? a.zw : b.zw); return position + aD * dob;
 }
@@ -112,6 +113,33 @@ void cost(float d, vec3 g, float t, float k){
 void parche(vec2 p, vec2 h, float r, vec3 ex, vec3 ey, vec3 col, float k){
   vec2 q = abs(p) - h + r, s = sign(p); float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; if (d > 0.03) return; vec2 g = q.x > 0.0 && q.y > 0.0 ? normalize(q) * s : q.x > q.y ? vec2(s.x, 0.0) : vec2(0.0, s.y); vec3 gd = ex * g.x + ey * g.y;
   float den = 1.0 - edge(0.0, d), w = max(0.0022, px), e = exp(-d * d / (w * w)) * 0.0022 / w; A = mix(A, col, den); AO *= 1.0 - k * 0.42 * exp(-max(d, 0.0) / 0.006) * (1.0 - den) * smoothstep(0.5, -1.0, p.y / h.y); G += gd * e * 0.55 * k - ey * den * 0.10 * k * smoothstep(0.2, -1.0, p.y / h.y); A *= 1.0 - 0.12 * e; cost(d + 0.005, gd, abs(g.x) > 0.5 ? p.y : p.x, 0.5);
+}
+vec3 rampa(float f){ vec3 a = dFdx(vW), b = dFdy(vW), n = normalize(vN), p = cross(b, n), q = cross(n, a); float d = dot(a, p); return (dFdx(f) * p + dFdy(f) * q) * sign(d) / max(abs(d), 1e-9); }
+// Pendientes de un escalón (alto a, ancho w) y de un surco, ya filtradas al tamaño del píxel.
+float canto(float d, float a, float w){ float v = max(w, px); d /= v; return a / v * 0.56 * exp(-d * d); }
+float surco(float d, float a, float w){ float v = max(w, px * 0.9); a *= w / v; d /= v; return a / v * 2.0 * d * exp(-d * d); }
+/** Guante de montaña. b: punto en los ejes de la mano (u hacia los dedos, e hacia el pulgar, n hacia la palma). vT: metros desde el nudillo, palma (1) o dorso (−1) y pulgar. */
+void guante(vec3 b, vec3 ac, float dc, inout float rough, inout float spec, inout float sheen, inout vec3 Wn){
+  float s = vT.w < -1.5 ? -1.0 : 1.0, t = vT.x, q = vT.y, pu = vT.z, u = b.x, cerca = 1.0 - smoothstep(1.6, 4.5, dc), man = 1.0 - edge(-0.006, u), du = 0.0, dt = 0.0, dq = 0.0; vec3 base = A, cuero = base * 0.55 + 0.008; rough = 0.82; spec = 0.045; sheen = 0.7;
+  // Palma, yemas y pulgar por dentro, de cuero
+  float bo = q - 0.10 + 0.55 * smoothstep(0.052, 0.066, t) * (1.0 - pu), cu = clamp(bo / max(fwidth(q), 0.03) + 0.5, 0.0, 1.0) * (1.0 - man); A = mix(A, cuero, cu); rough = mix(rough, 0.64, cu); spec = mix(spec, 0.085, cu); sheen *= 1.0 - cu;
+  float e = exp(-bo * bo * 55.0) * (1.0 - man); A *= 1.0 - 0.34 * e; AO *= 1.0 - 0.22 * e; dq += 0.07 * bo * e; // costura entre dorso y palma
+  // Refuerzo acolchado de los nudillos y tiras en cada falange
+  float dor = smoothstep(0.05, -0.25, q) * (1.0 - man) * (1.0 - pu), nu = bar(0.071, 0.106, u) * dor, k1 = abs(t - 0.0245) - 0.0085, k2 = abs(t - 0.0490) - 0.0065, k = max(nu, max(1.0 - edge(0.0, k1), 1.0 - edge(0.0, k2)) * dor); A = mix(A, cuero * 0.80, k); rough = mix(rough, 0.60, k); spec = mix(spec, 0.10, k); sheen *= 1.0 - 0.8 * k;
+  du += (canto(u - 0.071, 0.0012, 0.0016) - canto(u - 0.106, 0.0012, 0.0016)) * dor; dt += (sign(t - 0.0245) * -canto(k1, 0.0008, 0.0012) + sign(t - 0.0490) * -canto(k2, 0.0008, 0.0012)) * dor;
+  // Pliegues en las articulaciones
+  vec3 J = vec3(t - 0.0365, t - 0.0595, t - 0.006), G3 = exp(-J * J / vec3(1.1e-5, 0.9e-5, 1.6e-5)); float dn = 1.0 - man, jo = dot(G3, vec3(1.0, 0.9, 0.6)) * dn; dt += dn * (surco(J.x, 0.0011, 0.0026) + surco(J.y, 0.0010, 0.0024) + surco(J.z, 0.0009, 0.0034)); AO *= 1.0 - 0.20 * jo;
+  // Arrugas de uso y grano
+  vec4 ar = texture(uClothT, b.xy * 3.6 + vec2(s * 0.21, q * 0.04 + float(vI.y) * 0.17)); float gr = texture(uClothT, vec2(b.x + b.z, b.y - b.z) * 15.0).a - 0.5; A *= 0.92 + 0.14 * ar.b; AO *= 0.86 + 0.20 * ar.b; A *= 1.0 + 0.26 * gr * cerca * (1.0 - 0.7 * max(cu, k));
+  // Manguito: tela de la prenda, vivo de color, correa de la muñeca y ribete elástico
+  if (man > 0.0) {
+    A = mix(A, base * 0.94, man); float vi = bar(-0.066, -0.059, u), el = 1.0 - edge(-0.0842, u); A = mix(A, ac * 0.9, vi * man); A = mix(A, vec3(0.022), el); rough = mix(rough, 0.9, el);
+    du += man * (surco(u + 0.066, 0.0007, 0.0014) + surco(u + 0.059, 0.0007, 0.0014) + surco(u + 0.0842, 0.0010, 0.0018)); A *= 1.0 + el * 0.35 * sin(atan(b.z, b.y) * 110.0) * cerca;
+  }
+  float co = abs(u + 0.004) - 0.0095, cn = 1.0 - edge(0.0, co), pe = max(abs(b.y - 0.004) - 0.015, co + 0.0030), pl = (1.0 - edge(0.0, pe)) * step(b.z, 0.0); A = mix(A, vec3(0.020, 0.021, 0.024) * (1.0 + 0.4 * sin((b.y + b.z) * 1300.0) * cerca), cn); A = mix(A, ac * 0.95, pl); rough = mix(rough, 0.85, cn); spec = mix(spec, 0.05, cn);
+  du -= sign(u + 0.004) * canto(co, 0.0013, 0.0014); AO *= 1.0 - 0.30 * exp(-max(co, 0.0) / 0.004) * (1.0 - cn);
+  vec3 gu = rampa(u), ge = rampa(b.y); gu /= max(1.0, length(gu)); ge /= max(1.0, length(ge)); vec2 sl = (ar.rg * 2.0 - 1.0) * mix(0.34, 0.20, max(cu, man)) * (1.0 - 0.6 * cn);
+  Wn -= gu * clamp(du + sl.x, -1.2, 1.2) + ge * sl.y; if (abs(dt) > 0.001) { vec3 gt = rampa(t); Wn -= gt / max(1.0, length(gt)) * clamp(dt, -1.2, 1.2); } if (abs(dq) > 0.001) { vec3 gq = rampa(q); Wn -= gq * dq / max(1.0, length(gq) * 0.02); }
 }`;
 const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.999, projectionMatrix[3][2] * 2.0 - projectionMatrix[2][2], max(gl_Position.w, 0.0) * 2.0);';
 
@@ -152,8 +180,9 @@ export class Skins {
           q += normal * (0.35 + sin(uTime * 37.0 + f) * 0.62 + sin(uTime * 59.0 - f * 1.7) * 0.38) * vi * 0.0105 * fl * (0.62 - 0.45 * normal.z);
         }`}
         ${membrane ? '' : 'if (z == 5 || z == 6) q = gafas(q, id);'}
-        skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
-        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = ${membrane ? 'position' : 'aT.w > 0.5 ? position : aB'}; vT = ${membrane ? 'vec4(0.0)' : 'vec4(aT.xy, dob, aT.w > 0.5 ? 0.0 : 1.0 + aT.z)'}; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
+        vec3 nr = ${membrane ? 'normal' : 'aT.w > 1.5 ? normalize(normal + aF.xyz * dob) : normal'};
+        skin(id); vW = put(q); vN = vec3(dot(R0.xyz, nr), dot(R1.xyz, nr), dot(R2.xyz, nr));
+        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = ${membrane ? 'position' : 'aT.w > 0.5 && aT.w < 1.5 ? position : aB'}; vT = ${membrane ? 'vec4(0.0)' : 'vec4(aT.xy, aT.w > 1.5 ? aF.w : dob, aT.w > 1.5 ? -1.0 - aT.z : aT.w > 0.5 ? 0.0 : 1.0 + aT.z)'}; vG = nr; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
         vX = texelFetch(uBones, ivec2(${DAT}, id), 0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); ${CERCA}
       }`,
@@ -180,13 +209,13 @@ export class Skins {
         int pt = int(pr.r * 255.0 + 0.5), num = int(pf.r * 255.0 + 0.5), fl = int(pf.g * 255.0 + 0.5);
         float rough = 0.95, spec = 0.035, sheen = 1.0, ax = abs(b.x), sd = b.x < 0.0 ? -1.0 : 1.0, an = atan(b.x, b.z);
         vec3 lente = vec3(0.0); float le = 0.0;
-        bool cloth = z <= 1 || z == 3 || z == 8 || z == 9 || z == 10, ropa = vT.w > 0.5, forro = ropa && vT.x < -0.5; int pz = int(vT.w + 0.5) - 1; vec2 cu = vec2(0.0); // pieza de la ropa simulada y sitio en ella: x alrededor, y a lo largo
+        bool cloth = z <= 1 || z == 8 || z == 9 || z == 10, ropa = vT.w > 0.5, forro = ropa && vT.x < -0.5; int pz = int(vT.w + 0.5) - 1; vec2 cu = vec2(0.0); // pieza de la ropa simulada y sitio en ella: x alrededor, y a lo largo
         N0 = g0; if (ropa && !forro) { vec4 t = mix(texture(uRopaT, vec2(vT.x, vT.y * 0.5)), texture(uRopaT, vec2(vT.x, vT.y * 0.5 + 0.5)), clamp(vT.z, 0.0, 1.0)); G = normalize(t.xyz * 2.0 - 1.004); AO *= t.a; cu = (vT.xy * 1024.0 - CARTA[pz].xy) / CARTA[pz].zw; }
         if (cloth && !ropa) {
           // Pliegues: proyección frontal y lateral en la postura de reposo, girada a lo largo de las mangas.
-          float th = z == 0 || z == 3 ? 0.85 * smoothstep(0.17, 0.25, ax) : 0.0, cs = cos(th), sn = sin(th) * sd;
+          float th = z == 0 ? 0.85 * smoothstep(0.17, 0.25, ax) : 0.0, cs = cos(th), sn = sin(th) * sd;
           vec2 q = b.xy - vec2(sd * 0.19, 1.42); vec3 al = vec3(-sn, cs, 0.0), cr = vec3(cs, sn, 0.0);
-          float u = dot(q, cr.xy), v = dot(q, al.xy), S = z == 3 || z == 9 ? 4.2 : 1.9, wz = g0.z * g0.z, wx = max(1.0 - wz, 0.02); wz /= wz + wx; wx = 1.0 - wz;
+          float u = dot(q, cr.xy), v = dot(q, al.xy), S = z == 9 ? 4.2 : 1.9, wz = g0.z * g0.z, wx = max(1.0 - wz, 0.02); wz /= wz + wx; wx = 1.0 - wz;
           vec2 o = vec2(float(vI.y) * 0.37, float(vI.y) * 0.61);
           vec4 t1 = texture(uClothT, vec2(u, v) * S + o), t2 = texture(uClothT, vec2(b.z + 0.31, v) * S + o.yx);
           vec2 s1 = t1.rg * 2.0 - 1.0, s2 = t2.rg * 2.0 - 1.0;
@@ -270,12 +299,7 @@ export class Skins {
           else if (z == 18) { A = vec3(0.42, 0.43, 0.45); rough = 0.3; spec = 0.55; }
           else { A = vec3(0.018); rough = 0.8; spec = 0.06; }
         } else if (z == 14) { A = vec3(0.018); rough = 0.7; spec = 0.08; sheen = 0.0; }
-        else if (z == 3) { // guante: boca con goma, correa en la muñeca y costuras de los dedos
-          rough = 0.75; spec = 0.08; float t = (ax - 0.545) * 0.708 - (b.y - 1.1185) * 0.673 + (b.z - 0.0365) * 0.2125; vec3 gd = vec3(sd * 0.708, -0.673, 0.2125);
-          A = mix(A * 0.45 + 0.006, A, edge(0.0085, t)); seam(t - 0.0095, gd, 0.003, 1.0); A = mix(A, ac * 0.85, bar(0.022, 0.034, t));
-          float st = abs(t - 0.069) - 0.010; A = mix(A, vec3(0.020), 1.0 - edge(0.0, st)); seam(st, gd * sign(t - 0.069), 0.003, 1.0); A = mix(A, ac * 0.85, (1.0 - edge(0.0, abs(t - 0.069) - 0.0055)) * bar(0.055, 0.085, b.z));
-          float k = clamp((t - 0.125) / 0.02, 0.0, 1.0); if (k > 0.0) { float q = (b.x * sd * 0.69 + b.y * 0.72) * 52.0, f = fract(q) - 0.5; seam((0.5 - abs(f)) / 52.0, vec3(0.69 * sd, 0.72, 0.0) * -sign(f), 0.0028, k * 0.8); }
-        }
+        else if (z == 3) guante(b, ac, dc, rough, spec, sheen, Wn);
         else if (z == 15) { // correa del casco: cincha trenzada y hebilla de plástico
           rough = 0.85; spec = 0.05; sheen = 0.5; float hb = step(0.0050, dot(g0, g0) - 1.0 + step(0.012, abs(b.x - 0.0565)) * 0.0); A = vec3(0.022, 0.023, 0.026) * (0.8 + 0.4 * sin((b.y + b.z) * 2400.0) * (1.0 - smoothstep(0.0004, 0.0012, px)));
         }

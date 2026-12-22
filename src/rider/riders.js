@@ -7,6 +7,7 @@ import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
 import { ROPA, viste } from './ropa.js';
 import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
+import { guantes } from './manos.js';
 import { Avatar, MANO } from './pose.js';
 import { OUTFITS } from './outfits.js';
 import { CARAS, Gesto } from './cara.js';
@@ -33,6 +34,7 @@ export class Riders {
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     const c1 = bodyGeometry(0.046, ROPA.ok), g0 = viste(bodyGeometry(hq ? 0.0215 : 0.027, ROPA.ok), 0), gw = wingGeometry();
     this.skins.add('b0', g0).add('b1', viste(c1, 1)).add('b2', viste(mengua(c1, 0.085), 2)).add('b3', viste(mengua(c1, 0.17), 3)).add('fp', headless(g0)).add('w', gw, { membrane: true });
+    const m1 = guantes(0.0105); this.skins.add('mano0', guantes(hq ? 0.0058 : 0.0072)).add('mano1', m1).add('mano2', mengua(m1, 0.028)).add('mano3', mengua(m1, 0.055));
     for (const k in CARAS.geo) this.skins.add(k, CARAS.geo[k], { cara: true });
     PELO.geo.forEach((L, p) => L && L.forEach((g, n) => this.skins.add(`pelo${p}_${n}`, g, { pelo: true }).add(`bajo${p}_${n}`, PELO.bajo[p][n], { pelo: true })));
     registerGear(this.rig); this._costume('botas');
@@ -83,7 +85,7 @@ export class Riders {
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
       s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2; // parado, las gafas van arriba
-      if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 16, s.gorro ? 2 : s.o.helmet === false ? 0 : 1);
+      if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 16, (s.gorro ? 2 : s.o.helmet === false ? 0 : 1) + (Math.round(clamp(av.ci[0]) * 63) << 2) + (Math.round(clamp(av.ci[1]) * 63) << 8));
       // Nivel de detalle por tamaño en pantalla, con un margen para que no baile en la frontera.
       const D = d * zoom, cerca = Math.min(this.near, this.tope), hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && D < this.near) C.push(D);
       let lo = 0; while (lo < 3 && D > (lo === 0 ? cerca : lo === 1 ? 34 * esc : 90 * esc) * (s.lo > lo ? 0.93 : 1)) lo++; s.lo = lo;
@@ -91,7 +93,7 @@ export class Riders {
       const ala = (r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash';
       for (let q = 0; q < 3; q++) {
         if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3; // a las sombras les basta con menos detalle
-        S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
+        S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); S.push('mano' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
         if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, q); if (s.o.helmet === false) { S.push('sien' + n, s.id, q); if (!s.gorro) S.push('craneo' + n, s.id, q); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, q); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, q); }
         if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
       }

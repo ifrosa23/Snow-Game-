@@ -70,7 +70,6 @@ function pantsFolds(x, y, z) {
   const r = Math.hypot(ax, y - 0.83); h += 0.0055 * win(r, 0.12, 0.05) * rdg(Math.atan2(y - 0.83, ax) * 6);
   return -h;
 }
-const GA = [0.545, 1.1185, 0.0365], GD = [0.708, -0.673, 0.2125]; // boca del guantelete y su eje
 const GROUPS = () => [
   { zone: 0, soft: 0.036, bones: [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 13], s: shape([
     ell([0, 1.305, -0.006], [0.208, 0.195, 0.15]), ell([0, 1.1, 0], [0.194, 0.18, 0.149]), ell([0, 0.965, 0], [0.207, 0.125, 0.163]), cone([0, 0.93, 0], [0, 0.85, 0], 0.17, 0.187),
@@ -83,7 +82,6 @@ const GROUPS = () => [
   ], 0.035, { warp: pantsFolds, clip: (x, y) => 0.158 - y }) },
   { zone: 2, soft: 0.02, fine: true, bones: [11, 12, 14, 15], s: shape(both((s, m) => [box(m([0.15, 0.13, -0.013]), [0.056, 0.095, 0.063], 0.04), box(m([0.15, 0.07, 0.03]), [0.052, 0.044, 0.136], 0.036), ell(m([0.15, 0.068, 0.118]), [0.05, 0.04, 0.055])]), 0.03) },
   { zone: 14, soft: 0.02, fine: true, bones: [12, 15], s: shape(both((s, m) => [box(m([0.15, 0.020, 0.027]), [0.0535, 0.018, 0.143], 0.010)]), 0.01, { warp: (x, y, z) => (y < 0.014 ? 0.006 * (Math.sin(z * 190) > 0 ? 1 : 0) : 0) }) },
-  { zone: 3, soft: 0.022, bones: [5, 6, 8, 9], s: shape(both((s, m) => [cone(m(GA), m([0.594, 1.072, 0.051]), 0.0705, 0.049), torus(m(GA), m(GD), 0.067, 0.0062), ell(m([0.645, 1.026, 0.066]), [0.047, 0.053, 0.05]), ell(m([0.664, 0.988, 0.094]), [0.039, 0.035, 0.046]), cone(m([0.62, 1.035, 0.1]), m([0.644, 0.995, 0.122]), 0.019, 0.016)]), 0.014, { clip: (x, y, z) => -0.0062 - ((Math.abs(x) - GA[0]) * GD[0] + (y - GA[1]) * GD[1] + (z - GA[2]) * GD[2]) }) },
   { zone: 9, soft: 0.03, bones: [2, 3], s: shape([cone([0, 1.47, 0], [0, 1.55, 0.01], 0.079, 0.074), ell([0, 1.557, 0.036], [0.071, 0.034, 0.066]), ell([0, 1.583, 0.045], [0.074, 0.034, 0.069])], 0.03, { warp: (x, y, z) => 0.0045 * rdg(y * 105 + Math.sin(Math.atan2(x, z) * 3) * 0.8) }) },
   { zone: 4, bones: [3], s: CASCO(), mesh: casco },
   { zone: 15, bones: [3], s: shape([cone([-0.05, 1.555, 0.038], [0.05, 1.555, 0.038], 0.004, 0.004)], 0.01), mesh: correa },
@@ -164,7 +162,7 @@ function occlusion(F, x, y, z, nx, ny, nz, skip = null) {
 function build(groups, h, around = []) {
   const P = [], N = [], K = [], W = [], Z = [], I = [], F = [...groups.map((g) => g.s), ...around.map((g) => g.s)], pk = groups.find((g) => g.zone === 8)?.s, near = (p) => pk && p.every((v, i) => v > pk.lo[i] - 0.15 && v < pk.hi[i] + 0.15);
   for (const g of groups) {
-    const m = g.mesh ? g.mesh(h) : nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.zone === 3 || g.fine ? Math.min(h, (h > 0.03 ? 0.026 : h > 0.025 ? 0.0165 : 0.0125) * (+g.fine < 1 ? g.fine : 1)) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3];
+    const m = g.mesh ? g.mesh(h) : nets(g.s, g.zone === 6 || g.zone === 5 || g.zone === 7 || g.fine ? Math.min(h, (h > 0.03 ? 0.026 : h > 0.025 ? 0.0165 : 0.0125) * (+g.fine < 1 ? g.fine : 1)) : h), o = P.length / 3, soft = g.soft || 0.03, bones = g.bones || [3];
     for (let i = 0; i < m.P.length; i += 3) {
       const p = [m.P[i], m.P[i + 1], m.P[i + 2]];
       const d = bones.map((b) => [b, segD(p, SEG[b])]).sort((a, b) => a[1] - b[1]).slice(0, 4), w = d.map((q) => Math.exp(-(q[1] - d[0][1]) / soft)), s = w.reduce((a, b) => a + b, 0);
