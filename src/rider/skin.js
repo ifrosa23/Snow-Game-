@@ -353,8 +353,9 @@ export class Skins {
         vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = ropa ? normalize(mat3(tx, ty, tz) * G) : normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
         AO *= 0.70 + 0.30 * smoothstep(-0.8, 0.5, n.y);
         // Nieve pegada tras caídas o polvo; siempre queda algo en botas y perneras.
-        bool boot = z == 2 || z == 14 || z >= 16; float base = boot || z == 1 ? 0.62 * smoothstep(0.40, 0.08, b.y) * (z == 1 ? 0.72 : 1.0) : 0.0, sa = max(vX.y, base), nl = texture(uNoiseT, b.xy * 1.9 + b.zz * 1.3).g, nh = texture(uNoiseT, b.xy * 9.0 + b.zz * 7.0).g;
-        float sn = sa * (boot ? smoothstep(0.50, 1.02, nl * 0.40 + nh * 0.30 + 0.46 * n.y + 0.25 * sa) * (z == 14 || z == 19 ? 0.35 : 1.0) : smoothstep(0.35, 0.66, mix(nl, nh, 0.35) + 0.25 * n.y * sa + 0.10 - 0.12 * (1.0 - AO))); // en las botas se posa por arriba, en granos
+        bool boot = z == 2 || z == 14 || z >= 16; float base = boot ? 0.62 * smoothstep(0.40, 0.08, b.y) : z == 1 ? 0.60 * smoothstep(0.34, 0.09, b.y) : 0.0, sa = max(vX.y, base), nl = texture(uNoiseT, b.xy * 1.9 + b.zz * 1.3).g, nh = texture(uNoiseT, b.xy * 9.0 + b.zz * 7.0).g, sn;
+        if (boot) sn = sa * smoothstep(0.50, 1.02, nl * 0.40 + nh * 0.30 + 0.46 * n.y + 0.25 * sa) * (z == 14 || z == 19 ? 0.35 : 1.0); // en las botas se posa por arriba, en granos
+        else { float gr = nl * 0.28 + nh * 0.40 + texture(uNoiseT, b.xy * 31.0 + b.zz * 23.0).g * 0.32 + 0.10 * n.y - 0.10 * (1.0 - AO); sn = smoothstep(-0.02, 0.09, gr - 0.70 + 0.38 * sa) * smoothstep(0.0, 0.08, sa) * 0.92; } // en la tela agarra a grumos, más juntos cuanta más hay
         A = mix(A, vec3(0.62, 0.64, 0.68), sn); spec *= 1.0 - sn; rough = mix(rough, 1.0, sn); AO = mix(AO, 1.0, sn * 0.4);
         vec3 V = normalize(uCam - vW);
         vec3 c = lit(A, n, vW, vX.x + 1.0, AO, rough, spec, cloth ? 0.16 : 0.04);

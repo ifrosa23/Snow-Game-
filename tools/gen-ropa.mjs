@@ -155,7 +155,7 @@ function pliegues(id, q, i, j, p) {
   const s = q * 17.3 + 3, k = (j * p.nu + i) * 3, x = p.R[k], y = p.R[k + 1], z = p.R[k + 2], u = i / p.nu, th = u * TAU;
   if (id === 'chaqueta' && q === 0) {
     const a = (u < 0.5 ? u - 0.25 : 0.75 - u) * 1.18, aa = Math.abs(a), at = u < 0.5 ? 0 : 40, r = Math.hypot(aa - 0.24, y - 1.29), g = Math.atan2(y - 1.29, 0.24 - aa) * (a < 0 ? 1 : 1.13);
-    return smooth(1.46, 1.36, y) * (0.0110 * campana(r, 0.13, 0.09) * plie(g * 2.6 + (a < 0 ? 9 : 0), r * 3.2, s + at) + 0.0135 * campana(y, 1.03, 0.10) * plie(a * 3.6 + y * 2, y * 13 - aa * 5, s + at + 5) + 0.0100 * campana(y, 0.87, 0.07) * plie(a * 9, y * 8 + a * 3, s + at + 8) + 0.0055 * plie(a * 6.5 + y * 3, y * 7, s + at + 11));
+    return smooth(1.46, 1.36, y) * (0.0075 * campana(r, 0.13, 0.09) * plie(g * 2.6 + (a < 0 ? 9 : 0), r * 3.2, s + at) + 0.0135 * campana(y, 1.03, 0.10) * plie(a * 3.6 + y * 2, y * 13 - aa * 5, s + at + 5) + 0.0100 * campana(y, 0.87, 0.07) * plie(a * 9, y * 8 + a * 3, s + at + 8) + 0.0055 * plie(a * 6.5 + y * 3, y * 7, s + at + 11));
   }
   if (id === 'chaqueta') { const l = (j / (p.nv - 1)) * 0.55, a = Math.sin(th), b = Math.cos(th), d = Math.sin(th * 2 + q); return smooth(0.505, 0.47, l) * (0.0085 * campana(l, 0.285, 0.085) * plie(l * 17 + d * 0.75, a * 0.8 + b * 0.5, s) + 0.0080 * campana(l, 0.425, 0.055) * plie(l * 22 - d * 0.6, a * 0.7 - b * 0.7, s + 4) + 0.0050 * campana(l, 0.10, 0.09) * plie(l * 5 + a * 1.4, b * 1.5 + a * 0.6 - l * 3, s + 7) + 0.0028 * plie(l * 9, a * 1.2 + b * 1.3, s + 9)); }
   const a = Math.sin(th), b = Math.cos(th), d = Math.sin(th * 2 + q * 2), r = Math.hypot(x * p.lado + 0.01, y - 0.82), g = Math.atan2(0.82 - y, x * p.lado + 0.01), de = z > 0.02 ? 0.55 : 1;
