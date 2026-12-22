@@ -1,12 +1,15 @@
 // Efectos que deja cada deportista: huellas, estelas de polvo, astillas de nieve, chispas y humo.
 import { clamp, smooth, lerp } from '../core/util.js';
 import { P } from '../gfx/particles.js';
+import { E, humo } from '../gfx/estelas.js';
+import { JETS } from '../rider/gear.js';
+import { THREE } from '../gfx/shared.js';
 
-const R = Math.random, S = () => R() - 0.5;
+const R = Math.random, S = () => R() - 0.5, q3 = new THREE.Vector3(), BLANCO = humo([1, 1, 1], 0.4);
 const REST = { ski: [1.5, 0.14, 0.08], speed: [1.5, 0.14, 0.08], board: [1.3, 0.3, 0], sled: [1.0, 0.1, 0] }; // largo, ancho y adelanto de la marca en reposo
 
 export class Fx {
-  constructor(trails, parts) { this.tr = trails; this.pt = parts; this.st = new WeakMap(); }
+  constructor(trails, parts, air) { this.tr = trails; this.pt = parts; this.es = air; this.st = new WeakMap(); }
   _st(s) { let o = this.st.get(s); if (!o) { o = { a: {}, b: {}, c: {}, d: {}, acc: 0, ac2: 0, foot: 0, side: 1, bre: R() * 3 }; this.st.set(s, o); } return o; }
 
   /** s = personaje de Riders; me = es el jugador; budget = 0..1 según distancia. */
@@ -92,9 +95,9 @@ export class Fx {
   }
   _fly(s, o, dt, d, me) {
     const { r } = s, pt = this.pt;
-    if (r.sport === 'rocket') {
-      const n = (r.boosting ? 120 : 34) * d * pt.k; o.acc += dt * n;
-      while (o.acc > 1) { o.acc--; const c = s.av.p[2], u = R(), q = R() < 0.5 ? 0.25 : -0.25, f = r.v.length() || 1, bx = -r.v.x / f, by = -r.v.y / f, bz = -r.v.z / f, sx = Math.cos(r.yaw) * q, sz = -Math.sin(r.yaw) * q; pt.emit(r.boosting && R() < 0.6 ? P.FUEGO : P.HUMO, c.x + bx * 0.9 + sx - r.v.x * dt * u, c.y + by * 0.9 - r.v.y * dt * u, c.z + bz * 0.9 + sz - r.v.z * dt * u, r.v.x * 0.25 + bx * 4 + S(), r.v.y * 0.25 + by * 4 + S(), r.v.z * 0.25 + bz * 4 + S(), r.boosting ? 0.2 : 0.12, r.boosting ? 0.5 + R() * 0.5 : 1.2, r.boosting ? 0.8 : 0.35); }
+    if (r.sport === 'rocket' && r.boosting) { // chispas de la tobera
+      o.acc += dt * 46 * d * pt.k;
+      while (o.acc > 1) { o.acc--; const c = s.av.p[2], q = R() < 0.5 ? 0.25 : -0.25, f = r.v.length() || 1, bx = -r.v.x / f, by = -r.v.y / f, bz = -r.v.z / f; pt.emit(P.CHISPA, c.x + bx * 0.5 + Math.cos(r.yaw) * q, c.y + by * 0.5, c.z + bz * 0.5 - Math.sin(r.yaw) * q, r.v.x * 0.72 + bx * 6 + S() * 4, r.v.y * 0.72 + by * 6 + S() * 4, r.v.z * 0.72 + bz * 6 + S() * 4, 0.012, 0.18 + R() * 0.3); }
     }
     // Vuelo rasante: la estela levanta polvo.
     const g = r.agl ?? 50;
@@ -102,6 +105,22 @@ export class Fx {
     void me;
   }
 
+  /** Estelas en el aire. Se llama después de animar a los personajes para que salgan justo de la tobera, la mano o la bota. */
+  air(slots, race) {
+    const L = this.es;
+    for (const s of slots) {
+      const { r, av } = s, fly = r.mode === 'fly' && s.seen && !s.hide && s.dist < 800, rk = fly && r.sport === 'rocket', wg = fly && r.sport === 'wing', o = rk || wg ? this._st(s) : this.st.get(s); if (!o) continue;
+      const e = (o.e ||= [{}, {}, {}]); if (!rk && !wg) { for (const q of e) q.on = false; continue; }
+      if (o.ho !== s.o) { const a = s.o.g1, b = s.o.g2, sat = (c) => Math.max(...c) - Math.min(...c); o.ho = s.o; const c = sat(a) > sat(b) ? a : b; o.hu = humo(c, 0.3); o.hb = humo(c, 0.82); }
+      const paso = clamp(s.dist * 0.035, 1.5, 9);
+      if (rk) for (let i = 0; i < 2; i++) { const j = JETS[i]; q3.set(j[0], j[1] - 0.12, j[2]).applyQuaternion(av.q[2]).add(av.p[2]); L.line(e[i], q3.x, q3.y, q3.z, r.boosting ? 0.13 : 0.09, o.hu, r.boosting ? 1 : 0.6, paso); }
+      else {
+        const k = smooth(26, 50, r.speed) * 0.75, h = av.p[6], g = av.p[9], f = av.p[15];
+        L.line(e[0], h.x, h.y, h.z, 0.024, BLANCO, k, paso, E.VAPOR); L.line(e[1], g.x, g.y, g.z, 0.024, BLANCO, k, paso, E.VAPOR);
+        if (race) L.line(e[2], f.x, f.y, f.z, 0.085, o.hb, 1.5, paso); else e[2].on = false; // bengala en la bota
+      }
+    }
+  }
   /** Estallidos puntuales: aterrizaje, choque, salida. */
   burst(x, y, z, vx, vz, k, pow = 0.6, wide = 0.7) {
     const pt = this.pt, n = Math.round(clamp(k, 0.1, 2.5) * 26 * pt.k), up = 1 + k * 2.2, sp = Math.hypot(vx, vz);

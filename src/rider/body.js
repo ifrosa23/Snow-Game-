@@ -154,32 +154,31 @@ export const costumeGeometry = (id, h) => build(COSTUMES[id](), h);
 export const COSTUME_IDS = Object.keys(COSTUMES);
 
 /** Membranas del traje aéreo: entre brazos y tronco, y entre las piernas. Van atadas al esqueleto. */
-export function wingGeometry(rocket) {
+export function wingGeometry() {
   const P = [], N = [], K = [], W = [], Z = [], I = [], lerp3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  const vert = (p, n, w, z) => { P.push(...p); N.push(...n); w = w.filter((q) => q[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, b) => a + b[1], 0); for (let j = 0; j < 4; j++) { K.push(w[j] ? w[j][0] : 0); W.push(w[j] ? w[j][1] / s : 0); } Z.push(z, 0.92); return P.length / 3 - 1; };
-  const U = 10, V = 9;
-  const sheet = (top, bot, wt, wb, zone, bulge) => {
+  const vert = (p, n, w, uv) => { P.push(...p); N.push(...n); w = w.filter((q) => q[1] > 0.001).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, b) => a + b[1], 0); for (let j = 0; j < 4; j++) { K.push(w[j] ? w[j][0] : 0); W.push(w[j] ? w[j][1] / s : 0); } Z.push(...uv); return P.length / 3 - 1; };
+  // aZ guarda aquí la posición en el ala (u hacia el borde de salida, v del brazo al cuerpo; la cola suma 2 a v).
+  const U = 14, V = 12;
+  const sheet = (top, bot, wt, wb, part, bulge) => {
     for (const side of [1, -1]) {
       const o = P.length / 3;
       for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) {
         const u = i / U, v = j / V, a = top(u), b = bot(u), p = lerp3(a, b, v), c = Math.sin(v * Math.PI) * Math.sin(Math.min(1, u * 1.4) * Math.PI * 0.5 + 0.2);
         p[2] += -bulge * c + side * 0.012 * (0.4 + c);
-        const n = [0, 0, side], ribs = Math.sin(v * Math.PI * 5) * 0.35; n[1] += ribs; const l = Math.hypot(...n);
-        vert(p, n.map((q) => q / l), [...wt(u).map((q) => [q[0], q[1] * (1 - v)]), ...wb(u).map((q) => [q[0], q[1] * v])], zone + (j === 0 || j === V || i === U ? 0 : 0));
+        vert(p, [0, 0, side], [...wt(u).map((q) => [q[0], q[1] * (1 - v)]), ...wb(u).map((q) => [q[0], q[1] * v])], [u, part * 2 + v]);
       }
       for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = o + j * (U + 1) + i, b = a + U + 1; side > 0 ? I.push(a, b, a + 1, a + 1, b, b + 1) : I.push(a, a + 1, b, b, a + 1, b + 1); }
     }
   };
   for (const s of [1, -1]) {
-    const m = (p) => [p[0] * s, p[1], p[2]], L = s > 0 ? [4, 5, 6] : [7, 8, 9], T = s > 0 ? 10 : 13, Sh = s > 0 ? 11 : 14;
+    const m = (p) => [p[0] * s, p[1], p[2]], L = s > 0 ? [4, 5, 6] : [7, 8, 9], T = s > 0 ? 10 : 13;
     const arm = (u) => m(u < 0.55 ? lerp3(J[4], J[5], u / 0.55) : lerp3(J[5], J[6], (u - 0.55) / 0.45));
     const body = (u) => m(u < 0.3 ? lerp3([0.15, 1.3, -0.02], [0.17, 1.0, -0.02], u / 0.3) : lerp3([0.17, 1.0, -0.02], [0.2, 0.45, -0.01], (u - 0.3) / 0.7));
-    sheet(arm, body, (u) => [[L[0], Math.max(0, 1 - u / 0.62)], [L[1], Math.min(1, Math.max(0, (u - 0.42) * 3))], [L[2], Math.max(0, (u - 0.92) * 10)]], (u) => [[2, Math.max(0, 1 - u * 3.4)], [1, Math.max(0, 1 - Math.abs(u - 0.22) * 5)], [0, Math.max(0, 1 - Math.abs(u - 0.38) * 5)], [T, Math.max(0, (u - 0.36) * 1.6)]], rocket ? 10 : 10, 0.05);
-    void Sh;
+    sheet(arm, body, (u) => [[L[0], Math.max(0, 1 - u / 0.62)], [L[1], Math.min(1, Math.max(0, (u - 0.42) * 3))], [L[2], Math.max(0, (u - 0.92) * 10)]], (u) => [[2, Math.max(0, 1 - u * 3.4)], [1, Math.max(0, 1 - Math.abs(u - 0.22) * 5)], [0, Math.max(0, 1 - Math.abs(u - 0.38) * 5)], [T, Math.max(0, (u - 0.36) * 1.6)]], 0, 0.05);
   }
   // Cola entre las piernas
   const lx = (u) => lerp3([0.06, 0.82, -0.02], [0.13, 0.16, -0.01], u), rx = (u) => lerp3([-0.06, 0.82, -0.02], [-0.13, 0.16, -0.01], u);
-  sheet(lx, rx, (u) => [[10, Math.max(0.001, 1 - u * 1.9)], [11, Math.max(0, u * 2 - 0.9)]], (u) => [[13, Math.max(0.001, 1 - u * 1.9)], [14, Math.max(0, u * 2 - 0.9)]], 10, 0.04);
+  sheet(lx, rx, (u) => [[10, Math.max(0.001, 1 - u * 1.9)], [11, Math.max(0, u * 2 - 0.9)]], (u) => [[13, Math.max(0.001, 1 - u * 1.9)], [14, Math.max(0, u * 2 - 0.9)]], 1, 0.04);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
   g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 2));

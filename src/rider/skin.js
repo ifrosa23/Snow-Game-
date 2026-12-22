@@ -22,6 +22,31 @@ vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(
 bool off(int z, int id){ if (z != 8 && z != 4) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : (k & 2) == 2; }
 `;
 
+/** Alas del traje aéreo: celdas infladas entre costillas, paños de color, tomas de aire y bordes reforzados. */
+const MEMBRANA = /* glsl */ `
+vec3 grad(float f){ vec3 a = dFdx(vW), b = dFdy(vW), n = normalize(vN), p = cross(b, n), q = cross(n, a); float d = dot(a, p); return (dFdx(f) * p + dFdy(f) * q) * sign(d) / max(abs(d), 1e-9); }
+void membrana(vec3 ac, float side, inout vec3 Wn){
+  bool tail = vS.y > 1.5; float u = vS.x, v = tail ? vS.y - 2.0 : vS.y;
+  // Coordenadas del ala abierta: x a lo ancho (de costilla a costilla), y de cabeza a pies.
+  vec2 q = tail ? vec2((v - 0.5) * (0.35 + 0.65 * u), u) : vec2((1.0 - v) * u, v * u);
+  float K = tail ? 5.0 : 6.0; vec3 gx = grad(q.x); float gl = max(length(gx), 0.3), f = fract(q.x * K + (tail ? 0.5 : 0.0)) - 0.5, d = (0.5 - abs(f)) / (K * gl), w = max(0.0035, px * 0.9), e = exp(-d * d / (w * w)) * 0.0035 / w;
+  float open = tail ? 1.0 : smoothstep(0.0, 0.25, q.y);
+  Wn += gx * f * 8.0 * K * 0.011 * open; Wn += gx / gl * sign(f) * e * 0.5;
+  vec3 c0 = lin(pal(0).rgb), c4 = lin(pal(4).rgb), dk = c0 * 0.18 + 0.012; A = ac;
+  float l = tail ? u + abs(q.x) * 0.55 : u, pu = fwidth(l);
+  #define FR(a, b, x) (clamp(((x) - (a)) / pu + 0.5, 0.0, 1.0) * (1.0 - clamp(((x) - (b)) / pu + 0.5, 0.0, 1.0)))
+  if (tail) { A = mix(A, c0, FR(0.46, 0.62, l)); A = mix(A, c4, FR(0.68, 0.72, l)); A = mix(A, c0, FR(0.78, 0.9, l)); }
+  else {
+    A = mix(A, c0, FR(0.74, 0.88, l)); A = mix(A, c4, FR(0.68, 0.71, l));
+    float pv = fwidth(v), le = 1.0 - clamp((v - 0.13) / pv + 0.5, 0.0, 1.0); A = mix(A, c0, le); // refuerzo junto al brazo
+    float sv = (v - 0.13) / max(pv, 0.012); AO *= 1.0 - 0.35 * exp(-sv * sv);
+    if (side * vG.z > 0.0 && u > 0.18) { vec2 h = vec2(abs(f) - 0.26, abs(v - 0.2) - 0.03); float m = 1.0 - smoothstep(0.0, 0.05 + pv, max(h.x * 0.6, h.y)); A = mix(A, vec3(0.012), m); AO *= 1.0 - 0.5 * m; } // tomas de aire
+  }
+  float te = clamp((u - 0.955) / fwidth(u) + 0.5, 0.0, 1.0); A = mix(A, dk, te); float su = (u - 0.955) / max(fwidth(u), 0.006); AO *= 1.0 - 0.3 * exp(-su * su);
+  A *= 1.0 - 0.38 * e; AO *= (1.0 - 0.3 * e) * (0.86 + 0.14 * smoothstep(0.0, 0.03, d));
+}
+`;
+
 /** Tela: pliegues alargados (RG pendiente, B altura) y punto fino en A. */
 function clothTexture() {
   const N = 256, H = new Float32Array(N * N), d = new Uint8Array(N * N * 4), T = Math.PI * 2;
@@ -60,20 +85,20 @@ export class Skins {
     const make = (membrane) => mat({
       uniforms, side: membrane ? THREE.DoubleSide : THREE.FrontSide,
       vs: SKIN_VS + /* glsl */ `
-      out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX; out vec2 vO; flat out ivec2 vI;
+      out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX; out vec2 vO, vS; flat out ivec2 vI;
       void main(){
-        int id = int(aId + 0.5), z = int(aZ.x + 0.5);
+        int id = int(aId + 0.5), z = ${membrane ? '10' : 'int(aZ.x + 0.5)'};
         if (off(z, id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec3 q = position;
         ${membrane ? 'q.z += sin(uTime * 31.0 + q.y * 21.0 + q.x * 17.0) * 0.008 * smoothstep(0.16, 0.3, abs(q.x) + 0.1);' : ''}
         skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
-        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = position; vG = normal; vI = ivec2(z, id); vO = vec2(aZ.y, bend);
+        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = position; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : 'aZ.y'}, bend); vS = aZ;
         vX = texelFetch(uBones, ivec2(${W - 1}, id), 0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + /* glsl */ `
       uniform sampler2D uPal, uClothT, uNumT;
-      in vec3 vW, vN, vB, vG, vTx, vTy; in vec4 vX; in vec2 vO; flat in ivec2 vI;
+      in vec3 vW, vN, vB, vG, vTx, vTy; in vec4 vX; in vec2 vO, vS; flat in ivec2 vI;
       vec4 pal(int z){ return texelFetch(uPal, ivec2(z, vI.y), 0); }
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
       float px; // tamaño de un píxel en metros
@@ -83,8 +108,9 @@ export class Skins {
       vec3 G, A; float AO; // normal en reposo, color y oclusión que van retocando los detalles
       /** Costura: hendidura fina con su sombra. d = distancia con signo, dir = hacia dónde crece. */
       void seam(float d, vec3 dir, float w, float k){ float q = max(w, px * 0.9), e = exp(-d * d / (q * q)) * k * w / q; G += dir * (d / q) * e * 1.5; A *= 1.0 - 0.42 * e; AO *= 1.0 - 0.35 * e; }
+      ${membrane ? MEMBRANA : ''}
       void main(){
-        int z = vI.x; float dc = distance(vW, uCam);
+        int z = vI.x; float dc = distance(vW, uCam); vec3 Wn = vec3(0.0);
         if (vX.w > 0.5 && dc < 2.1) { float k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
         vec4 pc = pal(z), pr = pal(15), pf = pal(14); vec3 b = vB, ac = lin(pal(10).rgb); A = lin(pc.rgb); G = normalize(vG); AO = vO.x; px = fwidth(b.x) + fwidth(b.y) + fwidth(b.z); px *= 0.5;
         vec3 g0 = G;
@@ -106,6 +132,7 @@ export class Skins {
           // Tejido de cerca
           float fine = 1.0 - smoothstep(1.4, 3.6, dc); if (fine > 0.0) { float w = texture(uClothT, vec2(u + b.z, v) * 9.0).a - 0.5; A *= 1.0 + 0.16 * w * fine; }
         }
+        ${membrane ? 'membrana(ac, side, Wn);' : ''}
         if (z == 0) {
           if (pt == 0) { float y0 = 1.335 + 0.10 * smoothstep(0.0, 0.2, ax); A = mix(A, ac, edge(y0, b.y) * (1.0 - edge(0.30, ax))); A = mix(A, ac, bar(0.44, 0.485, ax)); seam(b.y - y0, vec3(0, 1, 0), 0.004, 1.0 - edge(0.30, ax)); }
           else if (pt == 1) { float s = b.y + b.x * 0.5; vec3 c2 = lin(pal(4).rgb), c3 = lin(pal(8).rgb); A = mix(A, ac, bar(1.20, 1.262, s)); A = mix(A, c2, bar(1.262, 1.312, s)); A = mix(A, c3, bar(1.312, 1.35, s)); }
@@ -189,7 +216,7 @@ export class Skins {
           float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w;
         }
         // Del espacio de reposo al mundo
-        vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side);
+        vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
         AO *= 0.70 + 0.30 * smoothstep(-0.8, 0.5, n.y);
         // Nieve pegada tras caídas o polvo; siempre queda algo en botas y perneras.
         float base = (z == 2 || z == 14 || z == 1) ? 0.55 * smoothstep(0.40, 0.08, b.y) * (z == 1 ? 0.72 : 1.0) : 0.0, sa = max(vX.y, base);
@@ -245,6 +272,16 @@ export class Skins {
   offset(id) { return id * W * 4; }
 }
 
+/** Llama de los cohetes: se apaga hacia los bordes y la punta, con los nudos brillantes de un escape supersónico. vM.y: 0 núcleo, 1 envoltura, 2 resplandor. */
+const LLAMA = /* glsl */ `
+  vec3 V = normalize(uCam - vW); float ca = dot(vE, V), e = abs(dot(n, V)), I;
+  if (vM.y > 1.5) I = pow(e, 3.0);
+  else {
+    float y = clamp(vY / (vM.y > 0.5 ? 1.5 : 1.0), 0.0, 1.0); e = min(1.0, e / sqrt(max(1.0 - ca * ca, 0.03)));
+    I = vM.y > 0.5 ? pow(e, 2.4) * pow(1.0 - y, 1.7) : pow(e, 1.5) * pow(1.0 - y, 1.2) * (0.55 + 0.75 * pow(0.5 + 0.5 * cos(y * 23.0), 2.0));
+  }
+  outColor = finish(vC * vM.x * I, 1.0); return;`;
+
 /** Piezas rígidas (esquís, tablas, bicis, velas) instanciadas con dos tintes por copia. */
 export class Rigids {
   constructor(max = 72) { this.max = max; this.group = new THREE.Group(); this.parts = new Map(); this.mats = {}; }
@@ -255,21 +292,21 @@ export class Rigids {
       side: cloth ? THREE.DoubleSide : THREE.FrontSide, ...(glow ? { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } : {}),
       vs: /* glsl */ `
       in vec3 aCol; in vec2 aMat; in vec4 aT1, aT2;
-      out vec3 vC, vN, vW; out vec4 vM;
+      out vec3 vC, vN, vW; out vec4 vM; ${glow ? 'out vec3 vE; out float vY;' : ''}
       void main(){
         vec3 q = position;
         ${cloth ? 'float fl = sin(uTime * 9.0 + q.x * 2.2 + q.z * 3.0) * 0.5 + sin(uTime * 14.0 - q.x * 3.7) * 0.3; q.y += fl * 0.035 * smoothstep(0.2, -1.4, q.z) * step(2.0, q.y);' : ''}
-        ${glow ? 'q.xz *= 0.8 + 0.25 * sin(uTime * 71.0 + q.y * 9.0);' : ''}
+        ${glow ? 'q.xz *= 0.93 + 0.12 * sin(uTime * 71.0 + q.y * 9.0) + 0.06 * sin(uTime * 113.0 - q.y * 17.0); vY = q.y; vE = normalize(mat3(instanceMatrix) * vec3(0.0, 1.0, 0.0));' : ''}
         vec4 w = instanceMatrix * vec4(q, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * normal;
         vC = aCol.r < 0.0 ? aT1.rgb * -aCol.r : aCol.g < 0.0 ? aT2.rgb * -aCol.g : aCol; vM = vec4(aMat, aT1.w, aT2.w);
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
       fs: LIT + /* glsl */ `
-      in vec3 vC, vN, vW; in vec4 vM;
+      in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}
       void main(){
         if (vM.w > 0.5) { float dc = distance(vW, uCam), k = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (k > smoothstep(0.75, 2.1, dc)) discard; }
         vec3 n = normalize(vN);
-        ${glow ? 'outColor = finish(vC * vM.x, 1.0); return;' : ''}
+        ${glow ? LLAMA : ''}
         ${cloth ? 'if (!gl_FrontFacing) n = -n;' : ''}
         float dk = smoothstep(0.012, 0.07, max(vC.r, max(vC.g, vC.b))); // lo oscuro es goma y plástico mate
         vec3 c = lit(vC, n, vW, vM.z + 1.0, 0.74 + 0.26 * n.y, ${cloth ? '0.8, 0.08, 0.25' : 'mix(0.62, 0.34, dk), mix(0.12, 0.34, dk), 0.0'});

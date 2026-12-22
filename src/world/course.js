@@ -36,6 +36,21 @@ function inst(geo, material, n, shadow = true) {
 }
 const T_ = (k = 1) => [-k, 0, 0]; // color que se sustituye por el tinte de la instancia
 
+/** Aro hinchable de radio 1: doce gajos con la costura hundida y un ribete blanco a cada lado. */
+function aro() {
+  const b = new GeoB(), G = 12, SEG = 14, k = 0.054, rt = (f) => { const d = Math.min(f, 1 - f) / 0.055; return k * (1 - 0.2 * Math.exp(-d * d) + 0.05 * Math.sin(f * Math.PI)); };
+  // Cada tramo repite sus bordes para que el cambio de color salga limpio.
+  const cut = [[0, 0.016, T_(0.22)], [0.016, 0.06, T_(0.9)], [0.06, 0.13, C.white], [0.13, 0.3, T_()], [0.3, 0.5, T_()], [0.5, 0.7, T_()], [0.7, 0.87, T_()], [0.87, 0.94, C.white], [0.94, 0.984, T_(0.9)], [0.984, 1, T_(0.22)]];
+  for (let g = 0; g < G; g++) for (const [f0, f1, col] of cut) {
+    const o = b.p.length / 3, n = f1 - f0 > 0.1 ? 2 : 1;
+    for (let i = 0; i <= n; i++) {
+      const f = f0 + ((f1 - f0) * i) / n, a = ((g + f) / G) * TAU, r = rt(f), dr = ((rt(Math.min(1, f + 0.004)) - rt(Math.max(0, f - 0.004))) / 0.008) * (G / TAU), ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = 0; j <= SEG; j++) { const h = (j / SEG) * TAU, c = Math.cos(h), s = Math.sin(h); b.vert(ca * (1 + r * c), sa * (1 + r * c), r * s, ca * c + sa * dr, sa * c - ca * dr, s, col, 0.8, 0.2); }
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < SEG; j++) { const q = o + i * (SEG + 1) + j, w = q + SEG + 1; b.i.push(q, w, q + 1, q + 1, w, w + 1); }
+  }
+  return b.build();
+}
 /** Geometrías que comparten todos los eventos; se crean una vez. */
 let K = null;
 function kit() {
@@ -45,7 +60,7 @@ function kit() {
     for (const s of [1, -1]) b.quad([-0.6 * s, 0.75, 0.02 * s], [0.6 * s, 0.75, 0.02 * s], [0.6 * s, 1.75, 0.02 * s], [-0.6 * s, 1.75, 0.02 * s], T_(), 0.1, 0);
     for (const s of [1, -1]) b.quad([-0.6 * s, 1.18, 0.03 * s], [0.6 * s, 1.18, 0.03 * s], [0.6 * s, 1.36, 0.03 * s], [-0.6 * s, 1.36, 0.03 * s], C.white, 0.1, 0);
     K.gate = b.build(); }
-  { const b = new GeoB(), P = []; for (let i = 0; i < 40; i++) { const a = (i / 40) * TAU; P.push([Math.cos(a), Math.sin(a), 0]); } b.tube(P, 0.05, 10, (t, i) => ((i / 5) & 1 ? T_() : T_(0.62)), { em: 0.8, closed: true }); K.ring = b.build(); }
+  K.ring = aro();
   { const b = new GeoB(); b.ball(0.62, 0, 0.5, 0, C.snow, { sy: 0.92, seg: 14 }).ball(0.44, 0, 1.28, 0, C.snow, { seg: 14 }).ball(0.31, 0, 1.86, 0, C.snow, { seg: 14 });
     b.cyl(0.05, 0.005, 0.34, 7, 0, 1.86, 0.27, C.orange, { rx: Math.PI / 2 }); for (const x of [-0.11, 0.11]) b.ball(0.035, x, 1.95, 0.275, C.black, { seg: 6 }); for (const y of [1.15, 1.32, 1.48]) b.ball(0.032, 0, y, 0.43 - Math.abs(y - 1.3) * 0.2, C.black, { seg: 6 });
     b.cyl(0.38, 0.38, 0.05, 14, 0, 2.08, 0, C.black); b.cyl(0.24, 0.22, 0.34, 14, 0, 2.1, 0, C.black); b.cyl(0.245, 0.24, 0.07, 14, 0, 2.13, 0, T_());
@@ -56,7 +71,7 @@ function kit() {
   { const b = new GeoB(); b.cyl(0.055, 0.005, 0.4, 7, 0, -0.2, 0, C.orange); K.carrot = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.5, spec: 0.3, day: 0.55, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 });
+  K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 });
   return K;
 }
 export { kit, inst, HIDE };

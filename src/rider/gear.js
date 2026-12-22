@@ -199,7 +199,11 @@ function jet() { // origen: pecho; mochila con dos motores y alas cortas (cuerpo
   return b.build();
 }
 export const JETS = [[0.25, -0.27, -0.24], [-0.25, -0.27, -0.24]];
-function flame() { const b = new GeoB(); b.cyl(0.055, 0.004, 1, 9, 0, 0, 0, [0.5, 0.75, 1.6], { em: 2.2, cap: false }); b.cyl(0.09, 0.002, 1.5, 9, 0, 0, 0, [1.4, 0.5, 0.12], { em: 1.1, cap: false }); return b.build(); }
+function flame() { // núcleo azulado, envoltura naranja y resplandor en la tobera
+  const b = new GeoB(), perfil = (r, L) => Array.from({ length: 11 }, (_, i) => { const y = i / 10; return [Math.max(0.0015, r * (1 + 0.45 * Math.sin(Math.min(1, y * 2.6) * Math.PI)) * Math.pow(1 - y, 0.75)), y * L]; });
+  b.lathe(perfil(0.05, 1), 14, [0.62, 0.8, 1.5], { em: 5 }); b.lathe(perfil(0.078, 1.5), 14, [1.5, 0.5, 0.12], { em: 2.4, sn: 1 }); b.ball(0.17, 0, 0.03, 0, [1.4, 0.75, 0.35], { em: 1.1, sn: 2, seg: 14 });
+  return b.build();
+}
 
 /** Vela con cajones y suspentes. Origen: mosquetones del arnés; la vela queda a `up` metros. */
 function canopy(span, chord, up, arc, cells) {
