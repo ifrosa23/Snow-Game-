@@ -10,7 +10,9 @@ import { icon, disc } from './icons.js';
 
 const v = new THREE.Vector3(), CARD = ['N', 'NO', 'O', 'SO', 'S', 'SE', 'E', 'NE'];
 const WEATHER = { despejado: 'Despejado', mar: 'Mar de nubes', nubes: 'Nubes', nevada: 'Nevando', ventisca: 'Ventisca' };
-export const key = (k, dev) => `<kbd>${LABEL[dev][k] ?? k}</kbd>`;
+const DIB = { rewind: 'rewind', map: 'map', wheel: 'ski', camera: 'camera', pause: 'pause' };
+/** Tecla o botón tal como se ve: con el dedo, los que solo llevan dibujo salen con su dibujo. */
+export const key = (k, dev) => `<kbd>${dev === 'touch' && DIB[k] ? icon(DIB[k]) : LABEL[dev][k] ?? k}</kbd>`;
 
 export class Hud {
   constructor(ui) {

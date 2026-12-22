@@ -129,9 +129,10 @@ export class RaceRun extends Run {
     this.gi = 0; this.gl = this.legs.flatMap((l) => l.gates.concat(l.fin ? [l.fin] : [])); this._paint(true); this.order = this.all.slice();
   }
   _drv(b) { const l = this.legs[b.leg], sk = b.skill; b.drv = l.fly ? new FlyDriver(l.pts.slice(b.leg === 0 ? 1 : 0), { skill: sk, seed: b.seed }) : new Driver(l.track, { lane: ((b.seed * 0.618) % 1 - 0.5) * (this.ev.mass ? 9 : 5), skill: sk, seed: b.seed, tricks: 0.5 }); if (!l.fly) { b.drv.line = l.line; b.drv.reset(b.leg === 0 ? l.s0 : l.s0); } }
-  _paint(all) {
-    if (all) for (const g of this.gl) { if (g.fin) this.c.ring(g.id, 'rojo'); else if (g.ring) this.c.ring(g.id, 'azul'); else this.c.gate(g.id, g.id & 1 ? 'azul' : 'rojo'); }
-    const g = this.gl[this.gi]; this.nextRing = -1; if (g) { if (g.ring) { this.nextRing = g.id; if (!g.fin) this.c.ring(g.id, 'amarillo'); } else this.c.gate(g.id, 'amarillo'); }
+  /** Color de las puertas con n superadas; la repetición lo usa para volver a verlas como estaban. */
+  _paint(all, n = this.gi) {
+    if (all) this.gl.forEach((g, i) => this.c[g.ring ? 'ring' : 'gate'](g.id, i < n && g.res || (g.fin ? 'rojo' : g.ring || g.id & 1 ? 'azul' : 'rojo')));
+    const g = this.gl[n]; this.nextRing = -1; if (g) { if (g.ring) { this.nextRing = g.id; if (!g.fin) this.c.ring(g.id, 'amarillo'); } else this.c.gate(g.id, 'amarillo'); }
   }
   /** Avance de un corredor y cambio de tramo. */
   _adv(a) {
@@ -156,7 +157,7 @@ export class RaceRun extends Run {
   tick(dt) {
     const { P, G } = this;
     for (const b of this.bots) if (!b.done) { if (this._adv(b) && b.r.S.kind === 'fly') b.r.setSport('ski'); }
-    this._gates(); if (this._adv(P)) { this._rank(); this.finish({ time: P.done, pos: P.rank, of: this.all.length }); G.fx.confetti(P.r.p.x, P.r.p.y + 1, P.r.p.z); return; }
+    this._gates(); if (this._adv(P)) { this._rank(); this.finish({ time: P.done, pos: P.rank, of: this.all.length }); G.fx.confetti(P.r.p.x, P.r.p.y + 1, P.r.p.z); G.rep.note('meta'); return; }
     this._rank();
     // Perdido: aviso y recolocación.
     const lim = this.legs[P.leg].fly ? 170 : 62; if (Math.abs(P.d) > lim && P.r.mode !== 'crash') { this.away += dt; if (this.away > 3.2) { this.back(); G.ui.toast('Recolocado en el recorrido'); } } else this.away = 0;
@@ -169,15 +170,15 @@ export class RaceRun extends Run {
     P.hint = -1; this.G.cam.cut(); this.G.clearRewind(); this.G.settle();
   }
   _gates() {
-    const g = this.gl[this.gi], P = this.P, r = this.r; if (!g || g.leg !== P.leg) { if (g && g.leg < P.leg) { this.gi++; this._paint(); } this.px = r.p.x; this.py = r.p.y; this.pz = r.p.z; return; }
+    const g = this.gl[this.gi], P = this.P, r = this.r; if (!g || g.leg !== P.leg) { if (g && g.leg < P.leg) { this.gi++; this._paint(); this.G.rep.note('puerta', { n: this.gi }); } this.px = r.p.x; this.py = r.p.y; this.pz = r.p.z; return; }
     let hit = null;
     if (g.ring) {
       const a = (r.p.x - g.x) * g.dir[0] + (r.p.y - g.y) * g.dir[1] + (r.p.z - g.z) * g.dir[2], b = (this.px - g.x) * g.dir[0] + (this.py - g.y) * g.dir[1] + (this.pz - g.z) * g.dir[2];
       if (b < 0 && a >= 0) { const u = -b / Math.max(1e-4, a - b), x = lerp(this.px, r.p.x, u) - g.x, y = lerp(this.py, r.p.y, u) + 0.8 - g.y, z = lerp(this.pz, r.p.z, u) - g.z; hit = Math.hypot(x, y, z) < g.r * (g.fin ? 9 : 1) + 1; } else if (P.s > g.s + 45) hit = false;
     } else { this.legs[g.leg].track.nearest(r.p.x, r.p.z, P.hint, 16, q); if (q.s >= g.s) hit = Math.abs(q.d - g.off) < g.w / 2 + 0.9; }
     this.px = r.p.x; this.py = r.p.y; this.pz = r.p.z; if (hit === null) return;
-    if (hit) { if (!g.fin) { if (g.ring) this.c.ring(g.id, 'verde'); else this.c.gate(g.id, 'verde'); } this.G.onGate(true, g); } else { this.missed++; const s = g.ring ? 3 : 2; this.pen += s; if (g.ring) this.c.ring(g.id, 'gris'); else this.c.gate(g.id, 'gris'); this.G.onGate(false, g, s); }
-    this.gi++; this._paint();
+    g.res = !hit ? 'gris' : g.fin ? 'rojo' : 'verde'; if (hit) { if (!g.fin) { if (g.ring) this.c.ring(g.id, 'verde'); else this.c.gate(g.id, 'verde'); } this.G.onGate(true, g); } else { this.missed++; const s = g.ring ? 3 : 2; this.pen += s; if (g.ring) this.c.ring(g.id, 'gris'); else this.c.gate(g.id, 'gris'); this.G.onGate(false, g, s); }
+    this.gi++; this._paint(); this.G.rep.note('puerta', { n: this.gi, ok: hit, ring: g.ring });
   }
   _rank() { this.order.sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.prog - a.prog)); this.order.forEach((a, i) => (a.rank = i + 1)); }
   post() {
@@ -280,14 +281,14 @@ export class AludRun extends Run {
     const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p ? p.pts : w.routes[this.ev.on]); this.s0 = this.ev.from; this.s1 = Math.min(this.track.length - 20, this.s0 + this.ev.len);
     this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k, vol: this.G.clouds.vol }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
   }
-  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
+  place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.near = this.G.frost = 0; this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
   begin(first) { super.begin(first); if (first) this.G.cam.setOrbit({ az: this.r.yaw + 0.3, el: -0.36, dist: 8.5, spin: -0.1, up: 2.9, fov: 58, side: innerWidth > 700 ? -0.12 : 0 }, true); }
   go() { const r = this.r; r.v.x += Math.sin(r.yaw) * 7; r.v.z += Math.cos(r.yaw) * 7; this.av.on = true; this.av.v = 11; this.G.audio.boom(0.8); this.G.cam.bump(0.9); this.G.ui.toast('¡CORRE!', 'warn'); }
   view(dt) {
     const go = this.state === 'go'; this.gap = Math.max(0, this.s - this.av.s - this.av.flank(this.d));
     // En la presentación la placa se rompe a la espalda y empieza a hincharse.
     if (this.hold && (this.t > 0.25 || this.state === 'count')) { if (!this.broke) { this.broke = true; this.av.on = true; this.av.v = 6; this.G.audio.boom(1); this.G.cam.bump(0.8); } this.av.update(dt, this.s, 0, true); if (this.state === 'count' || this.t < 2.7) this.av.s += dt * 1.5; }
-    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; }
+    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; } else this.G.frost = damp(this.G.frost, 0, 1.5, dt);
   }
   tick(dt) {
     const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; this.d = q.d; this.track.at(this.s, q3);

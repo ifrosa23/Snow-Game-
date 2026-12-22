@@ -60,7 +60,7 @@ export class Game {
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;
     this._spots(); this.amb = new Ambient(this); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(8.7);
-    addEventListener('resize', () => this.quality.resize());
+    addEventListener('resize', () => { this.quality.resize(); this._encuadre(); }); this.input.onLost = () => { this.pause(); this.ui.toast('Mando desconectado', 'warn'); };
     await step(0.97, 'Calentando motores'); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!');
   }
   _outfit() { return OUTFITS[this.save.d.outfit] || OUTFITS.valle; }
@@ -114,7 +114,7 @@ export class Game {
   canWear(o) { return o.stars ? this.save.stars >= o.stars : this.save.level >= o.need; }
 
   // ---------------------------------------------------------------- Estados
-  setState(s) { const p = this.state; this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
+  setState(s) { const p = this.state; if (s !== 'free' && s !== 'event') { if (this.rewOn) this._rewEnd(); this.binoc = false; } this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
   title() { this.setState('title'); this.port.start(); }
   play() { this.port.end(); this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
   pause() { if (this.state === 'free' || this.state === 'event') { this.back = this.state; this.setState('pause'); } }
@@ -144,19 +144,20 @@ export class Game {
     const e = R.ev, S = this.save, before = S.stars, n = S.setStars(e.id, R.res.stars), low = e.type === 'race'; let rec = false;
     if (R.res.ended) rec = e.type === 'race' ? S.record(e.id, R.res.time, true) : e.type === 'land' ? S.record(e.id, R.res.dist, true) : S.record(e.id, { speed: R.res.kmh, smash: R.res.hits, alud: R.res.run, climb: R.res.alt }[e.type] ?? R.res.score, false); if (rec) this.fan.guarda(R); void low;
     const xp = Math.round((R.res.ended ? 60 : 15) + n * 200 + Math.min(300, this.tricks.total / 60)); const open = EVENTS.filter((x) => x.star > before && x.star <= S.stars), wearNew = Object.values(OUTFITS).filter((o) => o.stars && o.stars > before && o.stars <= S.stars); S.d.done++; S.flush();
-    if (this.cam.orbit) { const tall = innerHeight > innerWidth; Object.assign(this.cam.orbit, tall ? { sideY: 0.31, dist: this.cam.orbit.dist * 1.5 } : { side: -0.21 }); } // el panel no tapa a quien acaba de llegar
-    this.setState('results'); this.ui.results(R, { n, rec, xp, open, wear: wearNew }); this.xp(xp); if (n) this.audio.sting('estrella');
+    this.setState('results'); this._encuadre(); this.ui.results(R, { n, rec, xp, open, wear: wearNew }); this.xp(xp); if (n) this.audio.sting('estrella');
   }
   nextEvent(id) { const i = EVENTS.findIndex((e) => e.id === id), L = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i)]; return L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3 && !this.save.d.stars[e.id]) || L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3) || L[0]; }
 
-  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); const r = this.player.r, tall = innerHeight > innerWidth; this.cam.setOrbit({ who: this.player.slot, az: r.yaw + 0.5, el: 0.1, dist: tall ? 6.6 : 4.1, up: 0.95, fov: 36, side: tall ? 0 : 0.17, sideY: tall ? 0.23 : 0, spin: 0, k: 5, t: 0 }); this.player.slot.fp = false; }
+  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.cam.setOrbit({ who: this.player.slot, az: this.player.r.yaw + 0.5, el: 0.1, dist: 4.1, up: 0.95, fov: 36, spin: 0, k: 5, t: 0 }); this._encuadre(); this.player.slot.fp = false; }
+  /** Deja al deportista en el hueco libre junto al panel; se recalcula si se gira el móvil con la pantalla abierta. */
+  _encuadre() { const O = this.cam.orbit, S = this.state, tall = innerHeight > innerWidth, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; }
   closeWardrobe() { this.cam.setOrbit(null); this.resume(); }
   photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
 
   endPhoto() { this.cam.setOrbit(null); this.resume(); }
   /** Vuelve a ver la última bajada; se abre desde la pausa o desde los resultados. */
   openReplay() { if (!this.rep.ready || (this.state !== 'pause' && this.state !== 'results')) return; this.antes = this.state; this.setState('replay'); this.flash(); this.rep.open(); this.ui.rep.entra(); this.audio.whoosh(0.6); }
-  closeReplay() { if (this.state !== 'replay') return; this.rep.close(); this.flash(); this.setState(this.antes); }
+  closeReplay() { if (this.state !== 'replay') return; this.rep.close(); this.flash(); this.setState(this.antes); this._encuadre(); }
 
   setSport(id) {
     if (this.run) { this.ui.toast('En los eventos el deporte lo pone la prueba'); return; } const r = this.player.r; if (r.sport === id) return; if (r.mode === 'grind') return;
@@ -171,7 +172,7 @@ export class Game {
     const r = this.player.r, s = this.player.slot, A = this.audio; if (this.rewOn) return; this.tricks.event(t, d, r); this.run?.event(t, d);
     if (t === 'land') { this.rep.note('cae', { q: d.q, imp: d.imp, big: d.big }); this.fx.land(s, d, true); const k = clamp(d.imp / 16); A.land(d.q, k, r.sf); this.cam.bump(k * k * 0.9); this.input.buzz(k, 110); if (d.big && !d.rail) { this.ui.land(d.q); if (d.q === 3) this.flow = Math.min(1, this.flow + 0.06); } } else if (t === 'crash') {
       this.rep.note('golpe', { v: d.v }); this.fx.burst(r.p.x, r.p.y + 0.4, r.p.z, r.v.x, r.v.z, clamp(d.v / 14, 0.5, 2), r.sf.pow, 0.9); A.crash(clamp(d.v / 25)); this.cam.bump(1); this.input.buzz(1, 260); this.save.d.falls++; this.ui.crash(d.why); this.flow = Math.max(0, this.flow - 0.2);
-    } else if (t === 'grind') A.grind(d.on, d.k); else if (t === 'leave') { if (d.T > 0.35) A.leave(d.pop); } else if (t === 'pop') A.leave(1); else if (t === 'bump') { A.thud(clamp(d.v / 7)); this.cam.bump(clamp(d.v / 9)); if (d.kind === 'árbol') this.fx.burst(r.p.x, r.p.y + 1.6, r.p.z, 0, 0, 0.5); } else if (t === 'impact') { this.cam.bump(clamp((d.v - 4) / 12)); A.thud(clamp((d.v - 4) / 12)); } else if (t === 'scrape') { A.scrape(d.k); this.cam.bump(0.12); } else if (t === 'sport') { A.sport(d.to); this.ui.sport(d.to, d.auto); this.fx.burst(r.p.x, r.p.y + 0.6, r.p.z, r.v.x, r.v.z, 0.35); this.tricks.prox = 0; } else if (t === 'grab') A.grab();
+    } else if (t === 'grind') A.grind(d.on, d.k); else if (t === 'leave') { if (d.T > 0.35) { A.leave(d.pop); this.rep.note('sale', d.pop); } } else if (t === 'pop') { A.leave(1); this.rep.note('sale', 1); } else if (t === 'bump') { A.thud(clamp(d.v / 7)); this.cam.bump(clamp(d.v / 9)); if (d.kind === 'árbol') this.fx.burst(r.p.x, r.p.y + 1.6, r.p.z, 0, 0, 0.5); } else if (t === 'impact') { this.cam.bump(clamp((d.v - 4) / 12)); A.thud(clamp((d.v - 4) / 12)); } else if (t === 'scrape') { A.scrape(d.k); this.cam.bump(0.12); } else if (t === 'sport') { A.sport(d.to); this.ui.sport(d.to, d.auto); this.fx.burst(r.p.x, r.p.y + 0.6, r.p.z, r.v.x, r.v.z, 0.35); this.tricks.prox = 0; } else if (t === 'grab') A.grab();
   }
   _trick(t, d) { if (t === 'trick') { this.rep.note('truco', { name: d.name, pts: d.pts }); this.flow = Math.min(1, this.flow + d.pts / 3600); this.audio.trick(d.n); } else if (t === 'bank') { if (!this.run) this.xp(Math.min(120, d.pts / 90)); this.audio.bank(d.pts); } this.ui.trick(t, d); }
 
@@ -250,7 +251,7 @@ export class Game {
     const I = this.input, S = this.state; if (S !== 'load' && this.ui.scr?.sub) { if (I.hit('pause')) this.ui.goBack(); return; } if (S === 'title' || S === 'load') return;
     if (S === 'map') { if (I.hit('map') || I.hit('pause')) this.closeMap(); return; } if (S === 'photo') { if (I.hit('photo') || I.hit('pause') || I.hit('use') || (I.device === 'pad' && I.hit('g2'))) this.endPhoto(); return; }
     if (S === 'wardrobe') { if (I.hit('pause')) this.closeWardrobe(); return; } if (S === 'pause') { if (I.hit('pause')) this.resume(); return; } if (S === 'results') { if (I.hit('restart')) this.restart(); else if (I.hit('pause')) this.quit(); return; }
-    if (S === 'replay') { const R = this.rep; if (I.hit('pause') || I.hit('photo') || I.hit('g2')) this.closeReplay(); else if (I.hit('jump') || I.hit('use')) { R.toggle(); this.ui.rep.pinta(); } else if (I.hit('left') || I.hit('rewind')) R.seek(R.now - 3); else if (I.hit('right') || I.hit('shout')) R.seek(Math.min(R.T1 - 0.1, R.now + 3)); else if (I.hit('camera')) this.ui.rep.otra(); else if (I.hit('boost') || I.hit('g3')) this.ui.rep.lenta(); return; }
+    if (S === 'replay') { const R = this.rep; if (I.hit('pause') || I.hit('photo') || I.hit('g2')) this.closeReplay(); else if (I.hit('jump') || I.hit('use')) { R.toggle(); this.ui.rep.pinta(); } else if (I.hit('left') || I.hit('rewind')) R.seek(R.now - 3); else if (I.hit('right') || I.hit('shout')) R.seek(Math.min(R.T1 - 0.1, R.now + 3)); else if (I.hit('camera') || I.hit('g4')) this.ui.rep.otra(); else if (I.hit('wheel')) this.ui.rep.otra(-1); else if (I.hit('boost') || I.hit('g3')) this.ui.rep.lenta(); return; }
     if (I.hit('pause')) { this.pause(); return; } if (I.hit('map')) { if (this.run) this.pause(); else this.openMap(); return; } if (I.hit('photo')) { this.photo(); return; }
     if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % 3; this.cam.cut(); this.ui.toast(['Cámara cercana', 'Cámara lejana', 'Primera persona'][this.cam.mode]); } if (I.hit('restart')) this.restart(); if (I.hit('use')) this._use(); if (I.hit('music')) this.ui.toast(this.audio.toggleMusic() ? 'Música encendida' : 'Música apagada');
     if (I.hit('shout')) { this.player.slot.av.wave = 1.5; this.audio.shout(); for (const b of this.bots) if (b.slot.dist < 45) { b.slot.av.wave = 1.6; } }
