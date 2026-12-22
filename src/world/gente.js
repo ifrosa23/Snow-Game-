@@ -2,8 +2,9 @@
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial } from '../gfx/geo.js';
 import { P } from '../gfx/particles.js';
-import { Track, rng, clamp, damp, wrapPi, TAU } from '../core/util.js';
+import { Track, rng, clamp, lerp, damp, smooth, wrapPi, TAU } from '../core/util.js';
 import { OUTFITS, NINOS, randomOutfit } from '../rider/outfits.js';
+import { raiz, pon, desde, palma } from '../rider/pose.js';
 
 // ---------------------------------------------------------------- Telesillas
 const CHA = 0, PAN = 1, CAS = 2, PIEL = 3, NEG = 4, TAB = 5, BRA = 1, PIE = 2; // prenda; miembro que se mueve
@@ -52,15 +53,47 @@ const MAT_VIAJE = () => mat({
 });
 
 // ---------------------------------------------------------------- Posturas (retocan los objetivos del esqueleto de src/rider/pose.js)
-const e4 = (v, x, y, z) => v.set(x, y, z);
-/** En cuña: puntas juntas, colas abiertas y manos adelante. */
-function cuna(T, t, rot) { const s = this.semilla, u = Math.sin(t * 1.9 + s) * 0.03; e4(T.pel, u, 0.74, -0.10); e4(T.fL, 0.27, 0.15, 0.02); e4(T.fR, -0.27, 0.15, 0.02); rot(T.fqL, 0, -0.27, 0.07); rot(T.fqR, 0, 0.27, -0.07); e4(T.kL, -0.1, 0, 1); e4(T.kR, 0.1, 0, 1); rot(T.pq, 0.30, 0, 0); rot(T.cq, 0.42, u * 3, u * 2); e4(T.hL, 0.42 + u, 0.94 + u, 0.34); e4(T.hR, -0.42 + u, 0.94 - u, 0.34); }
-/** Sentado en la nieve con la tabla puesta: de canto, rodillas dobladas y una mano atrás. */
-function sentado(T, t, rot) { const s = this.semilla, m = Math.sin(t * 0.5 + s) * Math.sin(t * 0.17 + s * 2); T.gy = 0; e4(T.pel, 0.64, 0.075, -0.02); rot(T.pq, -0.22, -1.5, 0); rot(T.cq, 0.10 + 0.05 * Math.sin(t * 1.4 + s), -1.45 + m * 0.25, 0); rot(T.hq, 0.02, -1.4 + m * 1.0, 0); e4(T.fL, -0.02, 0.075, 0.25); e4(T.fR, -0.02, 0.075, -0.25); rot(T.fqL, -0.42, -1.45 + 0.2, 0); rot(T.fqR, -0.42, -1.45 - 0.1, 0); e4(T.kL, -0.5, 1, 0.25); e4(T.kR, -0.5, 1, -0.25); e4(T.hL, 0.10, 0.46 + 0.02 * Math.sin(t * 1.4 + s), 0.24); e4(T.eL, 0.3, -0.4, 1); if (s % 2 < 1) { e4(T.hR, 0.98, 0.0, -0.34); e4(T.eR, 0.6, 0.2, -1); } else { e4(T.hR, 0.10, 0.46, -0.22); e4(T.eR, 0.3, -0.4, -1); } }
-/** Chiquillería: hace la bola en cuclillas y la lanza. que: 0 mira, 1 amasa, 2 lanza (k de 0 a 1). */
-function bolazo(T, t, rot) { const k = this.k; if (this.que === 1) { T.pel.y = 0.52; T.pel.z = -0.12; rot(T.pq, 0.5, 0, 0); rot(T.cq, 0.85, 0, 0); e4(T.hL, 0.09, 0.34 + 0.03 * Math.sin(t * 13), 0.42); e4(T.hR, -0.09, 0.34 - 0.03 * Math.sin(t * 13), 0.42); e4(T.kL, 0.5, 0, 1); e4(T.kR, -0.5, 0, 1); } else if (this.que === 2) { const a = Math.min(1, k / 0.55), b = clamp((k - 0.55) / 0.2); e4(T.hR, -0.42 + 0.20 * b, 1.45 + 0.35 * a - 0.30 * b, -0.40 * a + 1.05 * b); e4(T.eR, -1, 0.1, -0.3); e4(T.hL, 0.35, 1.25, 0.45 - 0.5 * b); rot(T.cq, -0.12 + 0.42 * b, -0.5 * a + 0.95 * b, 0); } }
-/** Quien tira del trineo: el brazo se queda atrás con la cuerda. */
-function tira(T) { e4(T.hL, 0.30, 0.86, -0.34); e4(T.eL, 0.6, 0, -1); }
+const anda = (r) => Math.hypot(r.v.x, r.v.z);
+/** En cuña: puntas juntas, colas abiertas y rodillas hacia dentro. La chiquillería lleva los brazos en avión, una bandeja imaginaria o las manos en los muslos; la monitora va erguida y se vuelve a mirarla. Parados, esperan como cualquiera. */
+function cuna(T, t, rot, av) {
+  if (anda(this) < 0.3) return false; const s = this.semilla, n = av.esc < 0.9, u = Math.sin(t * 1.9 + s) * (n ? 0.03 : 0.012), g = this.lean / -0.06, m = n ? 0 : smooth(0.3, 0.75, Math.sin(t * 0.36 + s)), k = n ? Math.floor(s * 7) % 3 : 3;
+  T.pel.set(u - 0.05 * g, n ? 0.77 : 0.83, -0.07); T.fL.set(0.26, 0.15, 0.02); T.fR.set(-0.26, 0.15, 0.02); rot(T.fqL, 0, -0.27, 0.09); rot(T.fqR, 0, 0.27, -0.09); T.kL.set(-0.1, 0, 1); T.kR.set(0.1, 0, 1);
+  rot(T.pq, 0.22, 0.1 * g + 0.25 * m, 0.06 * g); rot(T.cq, (n ? 0.42 : 0.3) + 0.12 * (k === 2), 0.12 * g + 0.65 * m, u * 2 + 0.06 * g); rot(T.hq, 0.04, 0.3 * g + 1.45 * m, 0); av.hombros();
+  for (const [B, l] of T.dos) { if (k === 2) { pon(B, 1, l * 0.24, 0.60, 0.20, l, -0.2, -0.6); palma(B, l, 1, -l * 0.1, -0.5, 0.8, -l * 0.2, -0.8, -0.5); B.dr = 1; } else desde(B, l, 1, l * [0.3, 0.03, 0, 0.13][k], -0.24 - 0.07 * (k === 3) + u * l, [0.14, 0.40, 0, 0.34][k], l * 0.6, -0.7, -0.45); }
+}
+/** Sentado en la nieve con la tabla puesta, de espaldas a la ladera: los antebrazos en las rodillas o una mano atrás, y a ratos cambia. */
+function sentado(T, t, rot, av) {
+  const s = this.semilla, e = av.es, a = Math.atan2(av.N.x, av.N.y), k = smooth(-0.1, 0.1, Math.sin(t * 0.14 + s * 1.7)), h = s % 2 < 1 ? 1 : -1; raiz(); // a: lo que hay que echarse atrás para quedar a plomo
+  T.gy = 0; T.pel.set(0.60, 0.085, 0); rot(T.pq, -0.12, -1.5, -a * 0.5); rot(T.cq, 0.26 - 0.36 * k + 0.012 * Math.sin(t * 1.5 + s), -1.45 + e.c * 0.35, -a * 0.9); rot(T.hq, 0.04 + e.y, -1.4 + e.x, -a * 0.9);
+  T.fL.set(-0.02, 0.075, 0.25); T.fR.set(-0.02, 0.075, -0.25); rot(T.fqL, -0.42, -1.25, 0); rot(T.fqR, -0.42, -1.55, 0); T.kL.set(-0.5, 1, 0.25); T.kR.set(-0.5, 1, -0.25);
+  for (const [B, l] of T.dos) { pon(B, 1, 0.10 + 0.03 * l * h, 0.44, l * 0.09, 0.5, -0.8, l * 0.7); palma(B, l, 1, -0.5, -0.8, -l * 0.3, 0.6, -0.4, -l * 0.5); if (l === h) { pon(B, k, 0.88, 0.075, l * 0.34, 0.4, 0.2, l); palma(B, l, k, 0.5, -0.2, l * 0.8, 0, -1, 0); } }
+}
+sentado.suelo = 1;
+/** Chiquillería: hace la bola en cuclillas y la lanza por encima del hombro. que: 0 mira, 1 amasa, 2 lanza (k de 0 a 1,3). */
+function bolazo(T, t, rot, av) {
+  const k = this.k; if (!this.que) return false; raiz();
+  if (this.que === 1) {
+    const a = Math.sin(t * 9); T.pel.set(0, 0.50, -0.15); rot(T.pq, 0.45, 0, 0); rot(T.cq, 0.88, 0.05 * a, 0); rot(T.hq, 0.5, 0, 0); T.fL.set(0.13, 0.09, 0.15); T.fR.set(-0.13, 0.12, -0.17); rot(T.fqL, 0, 0.2, 0); rot(T.fqR, 0.5, -0.2, 0); T.kL.set(0.45, 0, 1); T.kR.set(-0.5, 0, 1);
+    for (const [B, l] of T.dos) { pon(B, 1, l * 0.055, 0.42 + 0.022 * a * l, 0.36 + 0.015 * a, l * 0.9, -0.4, -0.2); palma(B, l, 1, -l * 0.15, 0.1 + 0.3 * a * l, 1, -l, 0, 0); } return;
+  }
+  const a = smooth(0, 0.45, k), b = smooth(0.5, 0.72, k), c = smooth(0.7, 1.2, k), y = -0.8 * a + 1.45 * b - 0.65 * c, D = T.R;
+  T.pel.set(-0.05 * a + 0.09 * b, 0.915 - 0.03 * b, -0.10 * a + 0.20 * b - 0.08 * c); rot(T.pq, 0.04 + 0.12 * b, y * 0.6, 0); rot(T.cq, -0.14 * a + 0.55 * b - 0.3 * c, y, 0.1 * a - 0.15 * b); rot(T.hq, 0.02, 0, 0); T.fL.set(0.13, 0.09 + 0.14 * Math.sin(clamp(k / 0.6) * Math.PI), 0.05 + 0.24 * smooth(0.2, 0.6, k)); T.fR.set(-0.14, 0.09 + 0.05 * b, -0.17); rot(T.fqL, 0, 0.1, 0); rot(T.fqR, 0.5 * b, -0.4, 0);
+  pon(D, 1, -0.30, 1.22, 0.10, -0.8, -0.5, -0.3); pon(D, a, -0.44, 1.52, -0.26, -0.8, -0.2, -0.6); pon(D, b, -0.22, 1.74, 0.40, -1, -0.1, 0); pon(D, c, 0.02, 1.02, 0.40, -0.8, -0.6, -0.2); palma(D, -1, 1, 0.1, 1 - 1.6 * b, 0.9 * b - 0.3, 0, -0.7 * b, 1);
+  pon(T.L, 1, 0.20, lerp(1.40, 1.10, b), lerp(0.50, -0.02, b), 0.8, -0.6, -0.3);
+}
+/** Quien tira del trineo: el brazo se queda atrás con la cuerda y el cuerpo se vence un poco hacia delante. */
+function tira(T, t, rot) { const k = smooth(0.1, 0.8, anda(this)); raiz(); pon(T.L, 1, 0.26, lerp(0.86, 0.93, k), lerp(-0.08, -0.36, k), 0.5, -0.2, -1); palma(T.L, 1, 1, -0.1, -0.9, -0.4, -0.3, 0.3, -1); T.pq.multiply(rot(q4, 0.04 * k, 0, 0)); T.cq.multiply(rot(q4, 0.10 * k, -0.1 * k, 0)); }
+/** Público: aplaude, alza los brazos, agita el puño, saluda en alto o vocea, cada cual a su aire. animo: de 0 a 1. */
+function anima(T, t, rot) {
+  const n = this.animo || 0; if (n < 0.02) return false; const s = this.semilla, u = (t + s * 3.7) / 6.5, f = u - Math.floor(u), k = n * smooth(0, 0.1, f) * (1 - smooth(0.89, 0.99, f)), m = Math.floor(Math.abs(Math.sin((Math.floor(u) + s) * 78.2)) * 4.99), b = Math.abs(Math.sin(t * (5.4 + s * 0.1) + s));
+  T.hom += 0.015 * k; if (m === 1 || m === 2) T.pel.y -= 0.035 * (1 - b) * k;
+  if (m === 0) { const c = Math.abs(Math.sin(t * 10.5 + s)); for (const [B, l] of T.dos) { pon(B, k, l * (0.04 + 0.12 * c), 1.28 + 0.01 * l, 0.29, l * 0.85, -0.7, -0.2); palma(B, l, k, -l * 0.25, 0.75, 0.6, -l, 0, 0); } }
+  else if (m === 1) for (const [B, l] of T.dos) { pon(B, k, l * 0.36, 1.80 + 0.10 * b, 0.08, l, -0.3, -0.2); palma(B, l, k, l * 0.15, 1, 0, 0, 0, 1); }
+  else if (m === 2) { pon(T.R, k, -0.30, 1.50 + 0.34 * b, 0.20, -0.9, -0.5, 0); palma(T.R, -1, k, 0, 1, 0.1, 0.7, 0, 0.7); }
+  else if (m === 3) { const a = 0.4 * Math.sin(t * 6.4 + s), l = s % 2 < 1 ? 1 : -1, B = l > 0 ? T.L : T.R; pon(B, k, l * (0.34 + 0.25 * Math.sin(a)), 1.60 + 0.26 * Math.cos(a), 0.1, l, -0.4, -0.1); palma(B, l, k, l * Math.sin(a), Math.cos(a), 0, 0, 0, 1); }
+  else { for (const [B, l] of T.dos) { pon(B, k, l * 0.078, 1.475, 0.185, l * 0.85, -0.75, 0); palma(B, l, k, -l * 0.12, 0.95, 0.28, -l * 0.75, 0, -0.65); } T.hq.multiply(rot(q4, -0.14 * k, 0, 0)); T.cq.multiply(rot(q4, -0.08 * k, 0, 0)); }
+}
+export const GESTOS = { cuna, sentado, bolazo, tira, anima };
 
 const q = {}, R = Math.random, v = new THREE.Vector3(), w = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), EJE = new THREE.Vector3(1, 1, 1).normalize(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), PLAZA = [-112, 2104], NB = 6;
 
@@ -111,7 +144,7 @@ export class Gente {
       if (b === this.trineo || !this._enPie(b)) continue; const dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz); let vt = 0, yw = b.yw; b.t -= dt;
       if (this._aparta(b, p, vp)) { yw = Math.atan2(-dx, -dz); b.t = 1.2; if (d < 6) b.slot.av.wave = 0.4; }
       else if (d < 6.5 && vp < 5 && (b.ho ??= 3) > 0) { yw = Math.atan2(-dx, -dz); b.ho -= dt; b.t = Math.max(b.t, 0.2); if (b.ho > 0.8) { b.slot.av.wave = 0.3; b.slot.ge.risa = 1; } } // se para, saluda y sigue su camino
-      else { if (d > 14) b.ho = null; if (b.t < 0) { const n = b.a, X = n.x - b.de.x, Z = n.z - b.de.z, D = Math.hypot(X, Z) || 1, x = n.x - (Z / D) * 0.5 - b.x, z = n.z + (X / D) * 0.5 - b.z; yw = Math.atan2(x, z); vt = b.vm; if (x * x + z * z < ((n.x - p.x) ** 2 + (n.z - p.z) ** 2 < 4 ? 6 : 0.4)) { const o = n.v.filter((e) => e !== b.de); b.a = o[(R() * o.length) | 0] || b.de; b.de = n; if (R() < 0.3 && b !== L[0]) b.t = 2 + R() * 5; } } } // por su derecha, para no chocar con quien viene
+      else { if (d > 14) b.ho = null; b.r.ojo = d < 10 ? p : null; if (b.t < 0) { const n = b.a, X = n.x - b.de.x, Z = n.z - b.de.z, D = Math.hypot(X, Z) || 1, x = n.x - (Z / D) * 0.5 - b.x, z = n.z + (X / D) * 0.5 - b.z; yw = Math.atan2(x, z); vt = b.vm; if (x * x + z * z < ((n.x - p.x) ** 2 + (n.z - p.z) ** 2 < 4 ? 6 : 0.4)) { const o = n.v.filter((e) => e !== b.de); b.a = o[(R() * o.length) | 0] || b.de; b.de = n; if (R() < 0.3 && b !== L[0]) b.t = 2 + R() * 5; } } } // por su derecha, para no chocar con quien viene
       for (const M of [L, this.crios, G.amb.folk]) for (const e of M) if (e !== b && (e !== this.trineo || b !== L[0])) { const X = b.x - e.r.p.x, Z = b.z - e.r.p.z, D = Math.hypot(X, Z); if (D < 1 && D > 0.01) { w.x += (X / D) * (1 - D) * 4; w.z += (Z / D) * (1 - D) * 4; } }
       for (const e of [p, b === L[0] && this.trineo]) if (e) { const X = b.x - e.x, Z = b.z - e.z, D = Math.hypot(X, Z) || 1, k = Math.max(0, 1.6 - D) / D; w.x += (X * 1.5 - Z * 2.5) * k; w.z += (Z * 1.5 + X * 2.5) * k; } // rodea a quien juega y, al dar la vuelta, su propio trineo
       const g = wrapPi(yw - b.yw); b.yw = wrapPi(b.yw + clamp(g, -3 * dt, 3 * dt)); b.v = damp(b.v, vt * clamp(1.4 - Math.abs(g)), 5, dt); const x = b.x + (Math.sin(b.yw) * b.v + w.x) * dt, z = b.z + (Math.cos(b.yw) * b.v + w.z) * dt;
@@ -130,7 +163,7 @@ export class Gente {
       if (!this._enPie(b)) continue; const r = b.r, dp = Math.hypot(p.x - b.x, p.z - b.z), aTi = this.paz < 0 && dp > 3 && dp < 17, huye = this._aparta(b, p, vp); b.t -= dt; b.bl ||= otro(b); const o = b.bl === 'tu' ? p : b.bl, dx = o.x - b.x, dz = o.z - b.z, l = Math.hypot(dx, dz) || 1; b.yw = wrapPi(b.yw + clamp(wrapPi(Math.atan2(dx, dz) - b.yw), -6 * dt, 6 * dt));
       if (huye) { r.que = 0; b.t = 0.8; } else if (r.que === 0 && b.t < 0) { r.que = 1; b.t = 0.9 + R() * 0.8; b.bl = aTi && R() < 0.6 ? 'tu' : otro(b); } else if (r.que === 1 && b.t < 0) { r.que = 2; r.k = 0; b.sol = false; }
       else if (r.que === 2) { r.k += dt / 0.75; if (r.k > 0.68 && !b.sol) { b.sol = true; const V = b.bl === 'tu' ? G.player.r.v : w, T = 0.25 + l / 15, y = G.hf.at(b.x, b.z) + 1.25; if (l > 1 && this.bolas.length < NB) this.bolas.push({ x: b.x, y, z: b.z, vx: dx / T + V.x * 0.9 + R() - 0.5, vz: dz / T + V.z * 0.9 + R() - 0.5, vy: (G.hf.at(o.x, o.z) + 0.9 - y) / T + 4.9 * T, a: b.bl, de: b, t: 0 }); } if (r.k > 1.3) { r.que = 0; b.t = 0.5 + R() * 2.2; } }
-      const s = r.que === 0 && b.t > 0.4 && !huye && Math.sin(this.t * 1.3 + r.semilla) > 0.4 ? (Math.sin(this.t * 0.9 + r.semilla * 3) > 0 ? 1.4 : -1.4) : 0, x = b.x + (Math.cos(b.yw) * s + w.x) * dt, z = b.z + (w.z - Math.sin(b.yw) * s) * dt, n = this.patio; if ((huye || Math.hypot(x - n.x, z - n.z) < Math.max(4.6, Math.hypot(b.x - n.x, b.z - n.z))) && this._libre(x, z, 0.4)) { b.x = x; b.z = z; } this._lleva(b, b.x, b.z, b.yw, Math.abs(s), dt);
+      const s = r.que === 0 && b.t > 0.4 && !huye && Math.sin(this.t * 1.3 + r.semilla) > 0.4 ? (Math.sin(this.t * 0.9 + r.semilla * 3) > 0 ? 1.4 : -1.4) : 0, x = b.x + (Math.cos(b.yw) * s + w.x) * dt, z = b.z + (w.z - Math.sin(b.yw) * s) * dt, n = this.patio; if ((huye || Math.hypot(x - n.x, z - n.z) < Math.max(4.6, Math.hypot(b.x - n.x, b.z - n.z))) && this._libre(x, z, 0.4)) { b.x = x; b.z = z; } b.yv = wrapPi((b.yv ?? b.yw) + clamp(wrapPi(b.yw + Math.sign(s) * 1.45 - (b.yv ?? b.yw)), -9 * dt, 9 * dt)); this._lleva(b, b.x, b.z, b.yv, Math.abs(s), dt); // corre mirando hacia donde va
     }
     for (let i = this.bolas.length - 1; i >= 0; i--) {
       const b = this.bolas[i]; b.t += dt; b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; const tu = b.a === 'tu', o = tu ? p : b.a, h = b.y - (tu ? p.y : G.hf.at(o.x, o.z)), da = Math.hypot(b.x - o.x, b.z - o.z) < 0.45 && h > 0 && h < 1.8; if (!da && b.t < 4 && b.y > G.hf.at(b.x, b.z) && !G.world.hit(b.x, b.y, b.z, 0.05, q)) continue;
@@ -146,12 +179,12 @@ export class Gente {
     if (!C.length) { this.tc -= dt; if (this.tc > 0 || G.light.night > 0.4) return; this.tc = 1; T.nearest(p.x, p.z, -1, 0, q); this.sc = Math.max(150, q.s + 165); if (Math.abs(q.d) > 90 || this.sc > fin - 60) return; for (let i = 0; i < 5; i++) { const b = this._pers('ski', i ? 0.62 + ((i * 7) % 4) * 0.05 : 1, cuna, i ? undefined : OUTFITS.monitora); if (!b) break; b.i = i; b.gi = 0; C.push(b); } }
     T.at(this.sc, q); if (Math.hypot(q.x - p.x, q.z - p.z) > 230) { this._quita(C); T.nearest(p.x, p.z, -1, 0, q); this.tc = Math.abs(q.d) > 300 ? 0 : 45; return; } // a quien sigue por la pista no le sale otra enseguida
     const en = (u, l, o) => { T.at(u, q); o.x = q.x - q.dz * l; o.z = q.z + q.dx * l; return o; }, lat = (u, s) => 2 + 5.2 * Math.sin(u / 9.5) + 0.35 * Math.sin(u * 0.7 + s);
-    for (const b of C) { if (!this._enPie(b) || b.cayo) continue; const u = this.sc - b.i * 3.1, s = b.r.semilla, { x, z } = en(u, lat(u, s), b), c = en(u + 0.7, lat(u + 0.7, s), {}), yw = Math.atan2(c.x - x, c.z - z); b.gi = damp(b.gi, clamp(wrapPi(yw - (b.yw ?? yw)) / Math.max(dt, 1e-3), -1, 1), 4, dt); b.yw = yw; this._lleva(b, x, z, yw, V, dt, -b.gi * 0.06); if (b.i ? b.i % 2 && Math.hypot(x - p.x, z - p.z) < 14 : Math.sin(this.t * 0.5) > 0.86) b.slot.av.wave = 0.2; }
+    for (const b of C) { if (!this._enPie(b) || b.cayo) continue; const u = this.sc - b.i * 3.1, s = b.r.semilla, { x, z } = en(u, lat(u, s), b), c = en(u + 0.7, lat(u + 0.7, s), {}), yw = Math.atan2(c.x - x, c.z - z); b.gi = damp(b.gi, clamp(wrapPi(yw - (b.yw ?? yw)) / Math.max(dt, 1e-3), -1, 1), 4, dt); b.yw = yw; b.cr = damp(b.cr || 0, V ? 0 : b.i ? 1.35 : 1.75, 1.2, dt); b.r.charla = !V; b.r.ojo = V ? null : (b.i ? C[0] : C[1 + (Math.floor(this.t / 3.5) % Math.max(1, C.length - 1))] || b).r.p; this._lleva(b, x, z, yw + b.cr, V, dt, -b.gi * 0.06); if (b.i ? b.i % 2 && Math.hypot(x - p.x, z - p.z) < 14 : Math.sin(this.t * 0.5) > 0.86) b.slot.av.wave = 0.2; }
   }
   _descanso(p, vp) {
     let n = 0; for (const s of this.sit) {
       const d = Math.hypot(s.x - p.x, s.z - p.z), { L } = s; if (L.length) { n++; if (d > 210) this._quita(L); for (const b of L) if (!b.static) { if (this._enPie(b)) b.r.place(b.x, b.z, s.yaw); } else if (d < 13 && vp > 2) b.slot.av.wave = 0.3; }
-      else if (d < 165 && d > 30 && n < 3) { n++; const c = Math.cos(s.yaw), e = Math.sin(s.yaw); for (let i = 0; i < s.n; i++) { const b = this._pers('board', 1, sentado); if (!b) break; b.r.place(s.x + e * i * 1.75 + c * i * 0.3, s.z + c * i * 1.75 - e * i * 0.3, s.yaw + i * 0.12); L.push(b); } }
+      else if (d < 165 && d > 30 && n < 3) { n++; const c = Math.cos(s.yaw), e = Math.sin(s.yaw); for (let i = 0; i < s.n; i++) { const b = this._pers('board', 1, sentado); if (!b) break; b.r.place(s.x + e * i * 1.75 + c * i * 0.3, s.z + c * i * 1.75 - e * i * 0.3, s.yaw + i * 0.12); L.push(b); } if (L[1]) for (const i of [0, 1]) { L[i].r.ojo = L[1 - i].r.p; L[i].r.charla = 1; } }
     }
   }
   /** Pasar rozando a alguien con gorro de lana se lo arranca. */
