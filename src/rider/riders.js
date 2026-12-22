@@ -5,6 +5,7 @@ import { vista } from '../gfx/vista.js';
 import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
+import { ROPA, viste } from './ropa.js';
 import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
 import { Avatar } from './pose.js';
 import { OUTFITS } from './outfits.js';
@@ -29,8 +30,8 @@ export class Riders {
   constructor(max = 52, { hq = true } = {}) {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
-    const g0 = bodyGeometry(hq ? 0.0215 : 0.027), g1 = bodyGeometry(0.046), gw = wingGeometry();
-    this.skins.add('b0', g0).add('b1', g1).add('b2', mengua(g1, 0.085)).add('b3', mengua(g1, 0.17)).add('fp', headless(g0)).add('w', gw, { membrane: true });
+    const c1 = bodyGeometry(0.046, ROPA.ok), g0 = viste(bodyGeometry(hq ? 0.0215 : 0.027, ROPA.ok), 0), gw = wingGeometry();
+    this.skins.add('b0', g0).add('b1', viste(c1, 1)).add('b2', viste(mengua(c1, 0.085), 2)).add('b3', viste(mengua(c1, 0.17), 3)).add('fp', headless(g0)).add('w', gw, { membrane: true });
     for (const k in CARAS.geo) this.skins.add(k, CARAS.geo[k], { cara: true });
     registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);

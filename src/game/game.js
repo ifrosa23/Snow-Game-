@@ -46,6 +46,7 @@ import { Helicoptero } from '../world/helicoptero.js';
 import { Repeticion } from './repeticion.js';
 import { Fantasma } from './fantasma.js';
 import { VP } from '../core/pantalla.js';
+import { cargaRopa } from '../rider/ropa.js';
 
 const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
 const wait = () => new Promise((r) => setTimeout(r, 12));
@@ -58,12 +59,12 @@ export class Game {
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h);
     this.camera = new THREE.PerspectiveCamera(60, VP.w / VP.h, 0.3, 30000); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // las matrices se calculan una vez por fotograma, no en cada pasada
     this.quality = new Quality(this); this.quality.previo(this.save.d.cfg.q); // los programas se compilan ya con el nivel que toca
-    await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
+    const ropa = cargaRopa(); await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
     await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra); hf.roca = tx.relieve;
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props);
-    await step(0.84, 'Encerando las tablas'); this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
+    await step(0.84, 'Encerando las tablas'); await ropa; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true;

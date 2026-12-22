@@ -5,12 +5,14 @@ import { tex } from '../gfx/textures.js';
 import { mengua } from '../gfx/geo.js';
 import { BONES } from './body.js';
 import { CARAS, materialCara } from './cara.js';
+import { ROPA, dobleces } from './ropa.js';
 
-const DAT = BONES * 3, W = DAT + 3; // tres filas por hueso + datos (altura sobre el suelo, nieve pegada, viento, transparencia al acercarse) + gesto (mirada xy, parpadeo, sonrisa | boca, ceño, gafas subidas, quién es)
+const DAT = BONES * 3, W = DAT + 5; // tres filas por hueso + datos (altura sobre el suelo, nieve pegada, viento, transparencia al acercarse) + gesto (mirada xy, parpadeo, sonrisa | boca, ceño, gafas subidas, quién es) + dobleces de la ropa (codo, hombro, rodilla, cadera; izquierda | derecha)
 
 const SKIN_VS = /* glsl */ `
 #define DAT_ ${DAT}
 in vec4 aK, aW; in vec3 aZ; in float aId;
+in vec3 aD, aB; in vec4 aT, aF; // ropa simulada: ver viste() en ropa.js. Las geometrías que no los traen leen (0, 0, 0, 1), que es «no es ropa»
 uniform highp sampler2D uBones, uPal;
 vec4 R0, R1, R2; float bend;
 /** Mezcla las matrices de los huesos; la pérdida de longitud de sus ejes dice cuánto se dobla la articulación. */
@@ -19,6 +21,13 @@ void skin(int id){
   for (int j = 0; j < 4; j++) { float w = aW[j]; if (w < 0.004) break; s += w; int k = int(aK[j] + 0.5) * 3; R0 += w * texelFetch(uBones, ivec2(k, id), 0); R1 += w * texelFetch(uBones, ivec2(k + 1, id), 0); R2 += w * texelFetch(uBones, ivec2(k + 2, id), 0); }
   R0 /= s; R1 /= s; R2 /= s;
   bend = clamp(1.5 - 0.5 * (dot(R0.xyz, R0.xyz) + dot(R1.xyz, R1.xyz) + dot(R2.xyz, R2.xyz)), 0.0, 1.0);
+}
+float dob; // cuánto se ha ido la tela hacia la postura flexionada en este punto
+/** Posición de reposo con los pliegues que tocan según lo dobladas que estén sus articulaciones. */
+vec3 forma(int id){
+  dob = 0.0; if (aT.w > 0.5) return position;
+  vec4 a = texelFetch(uBones, ivec2(DAT_ + 3, id), 0), b = texelFetch(uBones, ivec2(DAT_ + 4, id), 0); int p = int(aT.z + 0.5);
+  dob = p == 0 ? dot(aF, vec4(a.y, b.y, a.w, b.w)) : dot(aF.xy, p == 1 ? a.xy : p == 2 ? b.xy : p == 3 ? a.zw : b.zw); return position + aD * dob;
 }
 vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(R2, vec4(q, 1.0))); }
 /** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas. */
@@ -113,15 +122,15 @@ export class Skins {
     this.bones = new Float32Array(W * max * 4); this.pal = new Uint8Array(16 * max * 4);
     const T = (d, w, type) => { const t = new THREE.DataTexture(d, w, max, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
     this.tB = T(this.bones, W, THREE.FloatType); this.tP = T(this.pal, 16, THREE.UnsignedByteType);
-    const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP }, uClothT: { value: clothTexture() }, uNumT: { value: digits() } };
+    const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP }, uClothT: { value: clothTexture() }, uNumT: { value: digits() }, uRopaT: { value: ROPA.atlas } };
     const make = (membrane) => mat({
       uniforms, side: membrane ? THREE.DoubleSide : THREE.FrontSide, alphaToCoverage: true,
       vs: SKIN_VS + /* glsl */ `
-      out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX; out vec2 vO, vS; flat out ivec2 vI;
+      out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX, vT; out vec2 vO, vS; flat out ivec2 vI;
       void main(){
         int id = int(aId + 0.5), z = ${membrane ? '10' : 'int(aZ.x + 0.5)'};
         if (off(z, id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-        vec3 q = position;
+        vec3 q = ${membrane ? 'position' : 'forma(id)'};
         ${membrane ? 'q.z += sin(uTime * 31.0 + q.y * 21.0 + q.x * 17.0) * 0.008 * smoothstep(0.16, 0.3, abs(q.x) + 0.1);' : `float vi = texelFetch(uBones, ivec2(${DAT}, id), 0).z;
         if (z <= 1 && vi > 0.01) { // el viento infla y sacude lo que va suelto: mangas, faldón y perneras, sobre todo por detrás
           float f = dot(q, vec3(11.0, 27.0, 15.0)) + float(id) * 2.3, fl = z == 1 ? smoothstep(0.80, 0.35, q.y) : max(smoothstep(0.23, 0.32, abs(q.x)), smoothstep(1.02, 0.86, q.y));
@@ -129,13 +138,13 @@ export class Skins {
         }`}
         ${membrane ? '' : 'if (z == 5 || z == 6) q = gafas(q, id);'}
         skin(id); vW = put(q); vN = vec3(dot(R0.xyz, normal), dot(R1.xyz, normal), dot(R2.xyz, normal));
-        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = position; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
+        vTx = vec3(R0.x, R1.x, R2.x); vTy = vec3(R0.y, R1.y, R2.y); vB = ${membrane ? 'position' : 'aT.w > 0.5 ? position : aB'}; vT = ${membrane ? 'vec4(0.0)' : 'vec4(aT.xy, dob, 1.0 - aT.w)'}; vG = normal; vI = ivec2(z, id); vO = vec2(${membrane ? '0.92' : '(int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 1) == 1 ? aZ.z : aZ.y'}, bend); vS = aZ.xy;
         vX = texelFetch(uBones, ivec2(${DAT}, id), 0);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); ${CERCA}
       }`,
       fs: LIT + /* glsl */ `
-      uniform sampler2D uPal, uClothT, uNumT;
-      in vec3 vW, vN, vB, vG, vTx, vTy; in vec4 vX; in vec2 vO, vS; flat in ivec2 vI;
+      uniform sampler2D uPal, uClothT, uNumT, uRopaT;
+      in vec3 vW, vN, vB, vG, vTx, vTy; in vec4 vX, vT; in vec2 vO, vS; flat in ivec2 vI;
       ${SILUETA}
       vec4 pal(int z){ return texelFetch(uPal, ivec2(z, vI.y), 0); }
       vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
@@ -156,8 +165,9 @@ export class Skins {
         int pt = int(pr.r * 255.0 + 0.5), num = int(pf.r * 255.0 + 0.5), fl = int(pf.g * 255.0 + 0.5);
         float rough = 0.95, spec = 0.035, sheen = 1.0, ax = abs(b.x), sd = b.x < 0.0 ? -1.0 : 1.0, an = atan(b.x, b.z);
         vec3 lente = vec3(0.0); float le = 0.0;
-        bool cloth = z <= 1 || z == 3 || z == 8 || z == 9 || z == 10;
-        if (cloth) {
+        bool cloth = z <= 1 || z == 3 || z == 8 || z == 9 || z == 10, ropa = vT.w > 0.5, forro = ropa && vT.x < -0.5;
+        if (ropa) { if (!forro) { vec4 t = mix(texture(uRopaT, vec2(vT.x, vT.y * 0.5)), texture(uRopaT, vec2(vT.x, vT.y * 0.5 + 0.5)), clamp(vT.z, 0.0, 1.0)); G = normalize(t.xyz * 2.0 - 1.004); AO *= t.a; } }
+        else if (cloth) {
           // Pliegues: proyección frontal y lateral en la postura de reposo, girada a lo largo de las mangas.
           float th = z == 0 || z == 3 ? 0.85 * smoothstep(0.17, 0.25, ax) : 0.0, cs = cos(th), sn = sin(th) * sd;
           vec2 q = b.xy - vec2(sd * 0.19, 1.42); vec3 al = vec3(-sn, cs, 0.0), cr = vec3(cs, sn, 0.0);
@@ -280,7 +290,7 @@ export class Skins {
           float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w;
         }
         // Del espacio de reposo al mundo
-        vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
+        vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = ropa ? normalize(mat3(tx, ty, tz) * G) : normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
         AO *= 0.70 + 0.30 * smoothstep(-0.8, 0.5, n.y);
         // Nieve pegada tras caídas o polvo; siempre queda algo en botas y perneras.
         bool boot = z == 2 || z == 14 || z >= 16; float base = boot || z == 1 ? 0.62 * smoothstep(0.40, 0.08, b.y) * (z == 1 ? 0.72 : 1.0) : 0.0, sa = max(vX.y, base), nl = texture(uNoiseT, b.xy * 1.9 + b.zz * 1.3).g, nh = texture(uNoiseT, b.xy * 9.0 + b.zz * 7.0).g;
@@ -298,7 +308,7 @@ export class Skins {
     });
     this.mat = make(false); this.matW = make(true); this.matC = CARAS.ok ? materialCara(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null;
     this.depth = mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
-      vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); int z = int(aZ.x + 0.5); gl_Position = projectionMatrix * viewMatrix * vec4(put(z == 5 || z == 6 ? gafas(position, id) : position), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+      vs: SKIN_VS + 'void main(){ int id = int(aId + 0.5); if (off(int(aZ.x + 0.5), id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); int z = int(aZ.x + 0.5); gl_Position = projectionMatrix * viewMatrix * vec4(put(z == 5 || z == 6 ? gafas(position, id) : forma(id)), 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
   }
   /** Registra una prenda (una geometría). Cada pasada (cuadro, sombra nítida y sombra amplia) lleva su propia lista de personajes. */
   add(key, geo, { membrane = false, cara = false } = {}) {
@@ -324,7 +334,7 @@ export class Skins {
     this.pal[o + 60] = pattern; this.pal[o + 61] = quilt ? 255 : 0; this.pal[o + 62] = straps ? 255 : 0; this.pal[o + 63] = 255;
     this.tP.needsUpdate = true;
   }
-  data(id, agl, snow, wind, fade = 0) { const o = (id * W + DAT) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = wind; this.bones[o + 3] = fade; }
+  data(id, agl, snow, wind, fade = 0) { const o = (id * W + DAT) * 4; this.bones[o] = agl; this.bones[o + 1] = snow; this.bones[o + 2] = wind; this.bones[o + 3] = fade; dobleces(this.bones, id * W * 4, o + 12); }
   offset(id) { return id * W * 4; }
   gesto(id) { return (id * W + DAT + 1) * 4; }
 }

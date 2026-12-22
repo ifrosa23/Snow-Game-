@@ -181,7 +181,13 @@ function build(groups, h, around = []) {
   g.setIndex(I);
   return g;
 }
-export const bodyGeometry = (h) => build(GROUPS(), h);
+/** Cuerpo entero o, con `tela`, sin chaqueta ni pantalón (llegan aparte, ya simulados), que aun así dan sombra a lo demás. */
+export const bodyGeometry = (h, tela = false) => { const G = GROUPS(); return tela ? build(G.filter((g) => g.zone > 1), h, G.filter((g) => g.zone <= 1)) : build(G, h); };
+/** Oclusión que mochila, capucha, guantes y botas echan sobre la ropa simulada; escribe en Z, desde el vértice `i0`, el valor con mochila y sin ella. */
+export function oclusionAjena(P, N, i0, Z) {
+  const G = GROUPS().filter((g) => g.zone > 1), F = G.map((g) => g.s), pk = G.find((g) => g.zone === 8).s;
+  for (let i = i0; i < P.length / 3; i++) { const a = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]; Z[i * 3 + 1] = occlusion(F, ...a); Z[i * 3 + 2] = occlusion(F, ...a, pk); }
+}
 export const costumeGeometry = (id, h) => build(COSTUMES[id](), h, id === 'botas' ? GROUPS().filter((g) => g.zone === 1) : []);
 export const COSTUME_IDS = Object.keys(COSTUMES);
 

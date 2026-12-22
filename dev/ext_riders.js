@@ -1,9 +1,11 @@
 // Banco de personajes: coloca posturas congeladas de cada deporte sobre una pista.
 import { Riders } from '../src/rider/riders.js';
+import { cargaRopa } from '../src/rider/ropa.js';
 import { OUTFITS } from '../src/rider/outfits.js';
 import { World } from '../src/game/world.js';
 import { Rider } from '../src/game/physics.js';
 window.extend = async (V) => {
+  await cargaRopa('../');
   const t0 = performance.now();
   const W = (V.W = new World(V.hf, null, null)), R = (V.R = new Riders(48));
   console.warn('personajes', (performance.now() - t0) | 0, 'ms');
