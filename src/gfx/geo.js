@@ -107,9 +107,21 @@ export class GeoB {
     const k = this.p.length / 3, sg = (v, q) => Math.sign(v) * Math.pow(Math.abs(v), q), P = (i, j) => { const t = (i / rows) * 2 - 1, s = Math.pow(Math.max(0, Math.cos((t * Math.PI) / 2)), 0.7), u = Math.sign(t) * Math.pow(Math.max(0, 1 - Math.pow(s, nose)), 1 / nose), a = (j / seg) * Math.PI * 2; return [x + (w / 2) * s * sg(Math.cos(a), e), y + (h / 2) * s * sg(Math.sin(a), e), z + (d / 2) * u]; };
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= seg; j++) {
       const p = P(i, j), a = P(i, j + 0.35), b = P(i, j - 0.35), c = P(Math.min(rows, i + 0.35), j), q = P(Math.max(0, i - 0.35), j), ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - q[0], vy = c[1] - q[1], vz = c[2] - q[2]; let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; if (Math.hypot(...n) < 1e-9) n = [0, 0, i ? 1 : -1];
-      const f = typeof col === 'function' ? col((p[1] - y) / (h / 2), (p[2] - z) / (d / 2)) : col, o = Array.isArray(f[0]) ? f : [f, em, sn]; this.vert(...p, ...n, o[0], o[1] ?? em, o[2] ?? sn);
+      const f = typeof col === 'function' ? col((p[1] - y) / (h / 2), (p[2] - z) / (d / 2)) : col, o = Array.isArray(f[0]) ? f : [f, em, sn]; this.vert(...p, ...n, o[0], o[1] ?? em, o[2] ?? sn, (p[1] - y) / (h / 2), (p[2] - z) / (d / 2));
     }
     const S = seg + 1; for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this;
+  }
+  /** Manto de nieve sobre un casco: lámina gruesa de borde irregular que sigue su curvatura. */
+  hullSnow(w, h, d, x, y, z, col, { e = 0.45, nose = 4, half = 1.0, thick = 0.3, seed = 1, rows = 40, seg = 14 } = {}) {
+    const sg = (v, q) => Math.sign(v) * Math.pow(Math.abs(v), q), wave = (t, o) => 0.5 + 0.22 * Math.sin(t * 7.3 + seed * 2.1 + o) + 0.17 * Math.sin(t * 17.1 + seed * 5.7 + o * 3.1) + 0.11 * Math.sin(t * 39.7 + seed + o * 7.7), G = [];
+    for (let i = 0; i <= rows; i++) for (let j = 0; j <= seg; j++) {
+      const t = ((i / rows) * 2 - 1) * 0.90, c = (j / seg) * 2 - 1, s = Math.pow(Math.cos((t * Math.PI) / 2), 0.7), u = Math.sign(t) * Math.pow(Math.max(0, 1 - Math.pow(s, nose)), 1 / nose), a = Math.PI / 2 + c * half * (0.62 + 0.62 * wave(t * 2, c > 0 ? 0 : 4)), k = Math.pow(Math.max(0, 1 - c * c), 0.42) * Math.pow(Math.max(0, 1 - Math.pow(Math.abs((i / rows) * 2 - 1), 6)), 0.5), f = thick * k - 0.03;
+      const ca = Math.cos(a), sa = Math.sin(a); G.push([x + ((w / 2) * s + f) * sg(ca, e), y + ((h / 2) * s + f) * sg(sa, e), z + (d / 2) * u + f * 0.6 * Math.sign(t) * Math.pow(Math.abs(t), 5)]);
+    }
+    const S = seg + 1, k0 = this.p.length / 3, at = (i, j) => G[Math.min(rows, Math.max(0, i)) * S + Math.min(seg, Math.max(0, j))];
+    for (let i = 0; i <= rows; i++) for (let j = 0; j <= seg; j++) { const p = at(i, j), a = at(i, j + 1), b = at(i, j - 1), c = at(i + 1, j), q = at(i - 1, j), ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - q[0], vy = c[1] - q[1], vz = c[2] - q[2]; this.vert(...p, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, col); }
+    for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k0 + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
     return this;
   }
   /** Rejilla: fn(u, v) → [x, y, z] con u, v en 0..1. Las normales salen de la propia superficie y miran hacia up. */
@@ -134,7 +146,7 @@ export class GeoB {
 }
 
 /** Tipos de acabado: tablas tumbadas, tablas de pie, mampostería, revoco, nieve mullida, lajas, cristal, leña, hielo. */
-export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9 };
+export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9, LIBREA: 10 };
 const SURF = /* glsl */ `
   // Relieve a partir de una altura cualquiera (derivadas de pantalla).
   vec3 bump(vec3 n, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); return normalize(abs(det) * n - g + n * 1e-9); }
@@ -154,7 +166,15 @@ const SURF = /* glsl */ `
     else if (k < 7.5) { // cristal: refleja el cielo; dentro hay visillos y luz de hogar
       vec2 p = q; float c = smoothstep(0.30, 0.20, p.x) + smoothstep(0.52, 0.62, p.x), fold = 0.75 + 0.25 * sin(p.x * 95.0); em *= mix(0.55 + 0.75 * smoothstep(0.0, 0.9, p.y), 0.65 * fold, sat(c)); a = mix(vec3(0.020, 0.024, 0.032), vec3(0.32, 0.30, 0.27) * fold, sat(c) * 0.55); rough = 0.03; spec = 0.95; n = normalize(n + (texture(uNoiseT, q * 0.13 + wp.xz * 0.02).rgb - 0.5) * 0.05);
     } else if (k < 8.5) { vec2 p = q / vec2(0.17, 0.148); float i = floor(p.y); p.x += mod(i, 2.0) * 0.5; vec2 j = vec2(floor(p.x), i), f = fract(p) - 0.5; float id = hash12(j), r = length(f * vec2(1.0, 0.87)), R = 0.40 + 0.08 * id, aa = fwidth(p.x), z = sat(aa * 1.4 - 0.2), in0 = smoothstep(R + aa, R - 0.04, r); a = mix(mix(vec3(0.012), mix(vec3(0.30, 0.19, 0.10), vec3(0.46, 0.33, 0.19), id) * (0.75 + 0.25 * sin(r * 75.0 + id * 9.0)) * mix(0.45, 1.0, smoothstep(R, R - 0.09, r)), in0), vec3(0.19, 0.125, 0.07), z); h = in0 * 0.03 * (1.0 - z); }
-    else { a = vec3(0.42, 0.56, 0.68); rough = 0.12; spec = 0.75; }
+    else if (k < 9.5) { a = vec3(0.42, 0.56, 0.68); rough = 0.12; spec = 0.75; }
+    else { // librea de estación: bandas nítidas, juntas de panel y cristalera corrida; q = altura y largo relativos
+      float t = abs(q.y), fy = fwidth(q.x) * 0.8 + 1e-4, ft = fwidth(t) * 0.8 + 1e-4; vec3 W = vec3(0.70, 0.72, 0.75), V = vec3(0.012, 0.017, 0.026), R = a;
+#define CORTE(e, x, w) smoothstep((e) - (w), (e) + (w), x)
+      a = mix(vec3(0.085, 0.095, 0.11), W, CORTE(-0.62, q.x, fy)); a = mix(a, V, CORTE(-0.40, q.x, fy)); a = mix(a, W, CORTE(0.17, q.x, fy)); a = mix(a, R, CORTE(0.25, q.x, fy)); a = mix(a, W, CORTE(0.60, q.x, fy) * (1.0 - CORTE(0.66, q.x, fy)));
+      float vi = CORTE(-0.40, q.x, fy) * (1.0 - CORTE(0.17, q.x, fy)) * (1.0 - CORTE(0.945, t, ft)), fr = CORTE(0.978, t, ft); a = mix(a, W, CORTE(0.945, t, ft)); a = mix(a, V, fr); vi = max(vi, fr);
+      float j = abs(fract(q.y * 7.0) - 0.5) / 7.0, fj = fwidth(q.y), ju = 1.0 - smoothstep(0.0012, 0.0012 + fj * 1.2, j); a *= 1.0 - 0.55 * ju * (1.0 - fr) / (1.0 + fj * 260.0); a = mix(a, W * 0.55, vi * ju * (1.0 - fr) * 0.55);
+      em *= vi; rough = mix(rough, 0.04, vi); spec = mix(spec, 0.95, vi);
+    }
     if (h != 0.0 && near > 0.0) n = bump(n, wp, h * near);
   }
 `;
@@ -189,7 +209,7 @@ export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, doub
         float ro = mix(${rough.toFixed(2)}, 1.0, s), sp = ${spec.toFixed(2)} * (1.0 - s), em = vM.x, ao = 1.0;
         ${surf ? 'if (vK > 0.5) { vec3 b = vC * uTintC; acabado(b, n, ro, sp, em, ao, vU, vK, vW, distance(vW, uCam)); a = mix(b, vec3(0.60, 0.62, 0.66), s); }' : ''}
         vec3 c = lit(a, n, vW, ${above.toFixed(1)}, ao, ro, sp, ${surf ? '(vK > 4.5 && vK < 5.5) || vK > 8.5 ? 0.30 : 0.0' : '0.0'});
-        c += vC * em * mix(${day.toFixed(2)}, 1.0, uNight) * 3.2;
+        c += ${surf ? '(vK > 9.5 ? vec3(1.0, 0.70, 0.38) * (0.35 + 0.65 * sat(0.5 - vU.x)) : vC)' : 'vC'} * em * mix(${day.toFixed(2)}, 1.0, uNight) * 3.2;
         outColor = finish(applyFog(c, vW), uFade);
       }`,
   });

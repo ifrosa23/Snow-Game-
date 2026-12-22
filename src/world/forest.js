@@ -7,6 +7,9 @@ import { branchTextures } from './ramas.js';
 
 const CH = 256, NC = SIZE / CH, STEP = 7.6;
 
+// Relevo entre árbol detallado y lejano: cada uno cambia a su propia distancia y en pocos metros, para que casi nunca se vea la trama.
+const RELEVO = 'float relevo(float d, float r, vec4 l){ float w = l.y * 0.28; return clamp((d - l.x + l.y - fract(r * 53.1) * (l.y - w)) / w, 0.0, 1.0); }';
+
 /** Abeto por verticilos de ramas caídas. Altura unitaria ~1 (se escala por instancia). */
 function treeGeometry(seed, { whorls, per, radius, droop, top }) {
   const r = rng(seed), P = [], Nn = [], Uv = [], C = [], I = [];
@@ -149,7 +152,7 @@ export class Forest {
       vs: /* glsl */ `
       in float aAo; in vec4 aP; in vec2 aR;
       uniform vec4 uLod;
-      out vec2 vUv; out float vA, vD, vH, vT; out vec3 vN, vW;
+      out vec2 vUv; out float vA, vD, vH, vT, vK; out vec3 vN, vW;${RELEVO}
       void main(){
         float a = aR.x * 6.283, c = cos(a), s = sin(a);
         vec3 p = position * vec3(aP.w);
@@ -160,15 +163,15 @@ export class Forest {
         vW = p + aP.xyz;
         vN = normal; vN.xz = mat2(c, -s, s, c) * vN.xz;
         vUv = uv; vA = aAo; vH = p.y; vT = aR.y;
-        vD = distance(aP.xyz, uCam);
-        gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
+        vD = distance(aP.xyz, uCam); vK = relevo(vD, aR.x, uLod);
+        gl_Position = vK >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uBr, uBn; uniform vec4 uLod; uniform vec3 uHero;
-      in vec2 vUv; in float vA, vD, vH, vT; in vec3 vN, vW;
+      in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW;
       void main(){
         float g = ign(gl_FragCoord.xy), dc = distance(vW, uCam);
-        if (g < (vD - uLod.x + uLod.y) / uLod.y) discard;
+        if (g < vK) discard;
         // Se deshace en una trama lo que roza la cámara y lo que se cruza entre ella y el deportista.
         float fd = smoothstep(0.7, 1.6, dc) * (HQ > 0 ? smoothstep(3.7, 4.7, vD) : smoothstep(4.1, 4.4, vD));
         if (vD < 24.0) { vec3 h = uHero - uCam; float hl = length(h), k = dot(vW - uCam, h) / hl; if (hl < 16.0 && k > 0.0) fd *= max(smoothstep(0.7, 1.25, length(vW - uCam - h * k / hl) / (0.5 + 1.1 * k / hl)), smoothstep(-0.2, 0.5, k - hl)); }
@@ -238,21 +241,23 @@ export class Forest {
     const vs = (shadow) => /* glsl */ `
       in vec4 aP; in vec2 aR;
       uniform vec4 uLod;
-      out vec2 vUv; out float vD, vH, vT; out vec3 vN, vW, vF;
+      out vec2 vUv, vB; out float vD, vH, vT, vK, vE; out vec3 vN, vW, vF;${RELEVO}
       void main(){
         vec3 b = aP.xyz;
-        vD = distance(b, uCam);
-        ${shadow ? 'vec3 f = uSunDir;' : 'vec3 f = uCam - b; if (vD < uLod.x - uLod.y - 1.0 || vD > uLod.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }'}
+        vD = distance(b, uCam); vK = relevo(vD, aR.x, uLod);
+        ${shadow ? 'vec3 f = uSunDir;' : 'vec3 f = uCam - b; if (vK <= 0.0 || vD > uLod.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }'}
+        ${shadow ? 'const float gw = 1.0;' : `// Al fondo cada árbol encoge a su propia distancia: el bosque se aclara poco a poco sobre el pintado en el terreno.
+        float u = fract(aR.x * 37.7) * 0.8, gw = 1.0 - smoothstep(u, u + 0.2, (vD - uLod.z + uLod.w) / uLod.w); if (gw < 0.02) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }`}
         vec3 h = normalize(vec3(f.x, 0.0, f.z) + 1e-5);
         vec3 r = vec3(h.z, 0.0, -h.x);
         // Se inclina un poco hacia la cámara para no desaparecer visto desde arriba.
         float e = clamp(normalize(f).y, -0.9, 0.9);
         vec3 up = normalize(vec3(-h.x * e * 0.75, 1.0, -h.z * e * 0.75));
-        float fl = aR.x > 0.5 ? -1.0 : 1.0;
+        float fl = aR.x > 0.5 ? -1.0 : 1.0; // la mitad en espejo: solo cambia el dibujo, la lámina mira siempre a la cámara
         ${shadow ? 'const float en = 0.0;' : 'float en = smoothstep(260.0, 1300.0, vD);'} // de lejos engordan un poco: la copa pierde ramas finas al encoger
-        vec3 p = b + (r * position.x * fl * (1.0 + 0.62 * en) + up * position.y * (1.0 + 0.22 * en)) * aP.w;
-        vW = p; vF = h; vN = r * (position.x * fl * 3.2); vH = position.y * aP.w; vT = fract(aR.x * 7.31);
-        vUv = vec2((aR.y + position.x / 0.54 + 0.5) / 3.0, (position.y + 0.04) / 1.08);
+        vec3 p = b + (r * position.x * (1.0 + 0.62 * en) + up * position.y * (1.0 + 0.22 * en)) * (aP.w * gw);
+        vW = p; vF = h; vN = r * (position.x * 3.2); vH = position.y * aP.w; vT = fract(aR.x * 7.31); vB = vec2(position.x / 0.27, position.y); vE = e;
+        vUv = vec2((aR.y + position.x * fl / 0.54 + 0.5) / 3.0, (position.y + 0.04) / 1.08);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`;
     this.farMat = mat({
@@ -260,16 +265,18 @@ export class Forest {
       vs: vs(false),
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uAt; uniform vec4 uLod;
-      in vec2 vUv; in float vD, vH, vT; in vec3 vN, vW, vF;
+      in vec2 vUv, vB; in float vD, vH, vT, vK, vE; in vec3 vN, vW, vF;
       void main(){
         float q = ign(gl_FragCoord.xy);
-        if (q > (vD - uLod.x + uLod.y) / uLod.y || q < (vD - uLod.z + uLod.w) / uLod.w) discard;
+        if (q >= vK) discard;
         vec4 t = texture(uAt, vUv);
-        float al = alphaFix(uAt, vUv, t.a, 700.0);
+        float al = alphaFix(uAt, vUv, t.a, 700.0) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
         if (al < 0.28) discard;
         vec3 alb = pow(t.rgb / max(t.a, 0.2), vec3(2.2)) * mix(0.82, 1.12, vT);
-        vec3 n = normalize(vN * 0.9 + vF * 0.5 + vec3(0.0, 0.62, 0.0));
-        float ao = 0.55 + 0.45 * smoothstep(0.0, 0.8, vUv.y);
+        // La nieve de las ramas mira al cielo, las agujas al frente; desde arriba se ve más nieve.
+        float sn = smoothstep(0.07, 0.28, alb.g); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)));
+        vec3 n = normalize(vN * mix(0.9, 0.55, sn) + vF * mix(0.5, 0.25, sn) + vec3(0.0, mix(0.45, 1.05, sn), 0.0));
+        float ao = mix(0.55 + 0.45 * smoothstep(0.0, 0.8, vUv.y), 1.0, sn * 0.5);
         vec3 V = normalize(uCam - vW);
         float ndl = dot(n, uSunDir), sun = mountainSun(vW.xz, max(vH, 0.0));
         if (vD < 260.0) sun *= mix(castShadow(vW, n), 1.0, 0.35);
@@ -281,7 +288,7 @@ export class Forest {
     });
     this.farShadow = mat({
       uniforms: { uAt: { value: this.atlas }, uLod: this.uLod }, colorWrite: false, side: THREE.DoubleSide, defines: { SHADOWS: 0 },
-      vs: vs(true), fs: 'uniform sampler2D uAt; in vec2 vUv; void main(){ if (texture(uAt, vUv).a < 0.4) discard; outColor = vec4(1.0); }',
+      vs: vs(true), fs: 'uniform sampler2D uAt; in vec2 vUv, vB; void main(){ if (texture(uAt, vUv).a < 0.4 || vB.y < 0.15 * vB.x * vB.x - 0.02) discard; outColor = vec4(1.0); }',
     });
     this.chunks = [];
     const r = rng(5);
