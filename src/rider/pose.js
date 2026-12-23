@@ -367,7 +367,7 @@ export class Avatar {
   // ---------- Resolución
   update(r, dt, t) {
     const T = this.T, P = this.P;
-    if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag, dt); this.first = false; this.mode = 'crash'; this.snow = Math.max(this.snow, Math.min(0.26 + 0.3 * r.sf.pow, this.snow + dt * 0.35)); return this; } // rebozado, más en polvo que en pista, sin tapar la ropa
+    if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag, dt); this.first = false; this.mode = 'crash'; this.snow = Math.max(this.snow, Math.min(0.46 + 0.22 * r.sf.pow, this.snow + dt * 0.5)); return this; } // rebozado, más en polvo que en pista, sin tapar la ropa
     this._base(); this.sty ||= manera(r.ai); this._inercia(r, dt); this._clavada(r, dt); const cambia = this.mode !== r.mode; this.mT = cambia ? 0 : this.mT + dt;
     const sport = r.sport, fly = r.S.kind === 'fly', quieto = (r.mode === 'ground' || r.mode === 'foot') && Math.hypot(r.v.x, r.v.z) < 0.6 && Math.abs(r.in.fwd) < 0.1 && Math.abs(r.in.steer) < 0.1 && !r.in.jump; this.idl = this.first ? +quieto : damp(this.idl, quieto ? 1 : 0, quieto ? 2.8 : 14, dt); if (!quieto && this.idl < 0.02) this.idl = 0; if (this.idl > 0) this._mirada(r, dt, t);
     if (sport === 'bike' || sport === 'moto') {
