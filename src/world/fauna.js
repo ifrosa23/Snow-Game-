@@ -28,7 +28,7 @@ export class Fauna {
   }
   /** Pisadas: el zorro clava las patas en línea; la liebre deja su Y; los demás, por pares. */
   _huella(b, f0, s, c) {
-    const T = this.G.trails, F = this.B[b.e].f, sn = clamp(1 - this.G.hf.mask(b.x, b.z, 1) * 0.6), pisa = (x, z, l, w, d) => T.stamp(b.x + c * x + s * z, b.z - s * x + c * z, s, c, l * b.k, w * b.k, d * sn, d * sn * 0.6, 1), pasa = (f) => (f0 <= f) !== (b.fase <= f) || b.fase < f0 && f0 <= f; const g = b.m > 1.4;
+    const T = this.G.trails, F = this.B[b.e].f, sn = clamp(1 - this.G.hf.mask(b.x, b.z, 1) * 0.6), pisa = (x, z, l, w, d) => T.stamp(b.x + c * x + s * z, b.z - s * x + c * z, s, c, l * b.k, w * b.k, d * sn * 0.09, d * sn * 0.022, 1), pasa = (f) => (f0 <= f) !== (b.fase <= f) || b.fase < f0 && f0 <= f; const g = b.m > 1.4;
     if (b.e === 'liebre') { if (pasa(0.3)) { pisa(0.05, 0.22, 0.17, 0.075, 0.6); pisa(-0.05, 0.22, 0.17, 0.075, 0.6); pisa(0.012, -0.06, 0.08, 0.06, 0.6); pisa(-0.012, -0.26, 0.08, 0.06, 0.6); } } else if (b.e === 'zorro' && !g) { if (pasa(0.25)) pisa(0.022, 0.1, 0.09, 0.085, 0.7); if (pasa(0.75)) pisa(-0.022, 0.1, 0.09, 0.085, 0.7); }
     else { const w = F.x, l = F.alt * 0.15, h = F.alt * 0.13; if (pasa(0.2)) { pisa(w, -F.alt * 0.4, l, h, 0.75); if (g) pisa(-w, -F.alt * 0.28, l, h, 0.75); } if (pasa(0.7)) { pisa(-w, F.alt * 0.35, l, h, 0.75); if (g) pisa(w, F.alt * 0.5, l, h, 0.75); } if (g && b.d < 50 && pasa(0.22)) for (let i = 0; i < 3; i++) this.G.parts.emit(i ? P.POLVO : P.GRANO, b.x - s * 0.3, b.y + 0.05, b.z - c * 0.3, -s * (0.5 + R()) + R() - 0.5, 0.9 + R(), -c * (0.5 + R()) + R() - 0.5, i ? 0.12 : 0.03, 0.7, 0.6 * sn); }
   }

@@ -2,6 +2,7 @@
 import { THREE, U, mat, ALUD_GLSL } from '../gfx/shared.js';
 import { FAR_H } from '../gfx/textures.js';
 import { SUELO_GLSL } from '../gfx/shadows.js';
+import { HONDO, CORDON } from '../gfx/trails.js';
 import { N, SIZE, HALF, CELL, CRAG, SAL, slopeTexels } from './height.js';
 
 export const HEIGHT_GLSL = /* glsl */ `
@@ -39,8 +40,8 @@ vec2 detH(vec2 xz){
 }
 `;
 
-// Altura (m) que añade la huella: surco menos cordón; dentro del surco no hay cordón.
-const TRAIL_H = 'float trailH(vec2 uv){ vec2 c = textureLod(uTrail0, uv, 0.0).rg; return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }\n';
+// Altura (m) que añade la huella: cordón menos surco; dentro del surco no hay cordón.
+const TRAIL_H = 'uniform vec4 uTrailC; float alto(vec2 c){ return c.y * (1.0 - sat(c.x * 45.0)) - c.x; }\n'; // uTrailC: centro del mapa pegado a la cámara y 1/lado
 
 const f1 = (v) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
 /** Relieve de las paredes. La piedra sobresale en la dirección de la pared (no en vertical) y sus estratos van tumbados como los de la montaña.
@@ -68,38 +69,48 @@ float altT(vec2 xz){ vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(f); f -
 vec3 gRel = vec3(0.0); // de lo que se ve a la pared lisa de la que sobresale
 float gFar = 0.0; // 1 = sierra exterior: allí el detalle inventado sobra
 float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
-// Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
 vec2 gEje = vec2(0.0); // lado largo de lo que abarca el píxel sobre el suelo (m): a ras de ladera, varias rodadas
-float surco(vec2 c){ return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }
-void huella(sampler2D T, vec2 uv, vec2 e, bool cerca, out vec3 c, out vec2 H){
-  c = textureLod(T, uv, 0.0).rgb; H = vec2(0.0); if (!cerca) return; // de lejos la pendiente se funde del todo y no hace falta mirar alrededor
-  H = vec2(surco(textureLod(T, uv + vec2(e.x, 0.0), 0.0).rg) - surco(textureLod(T, uv - vec2(e.x, 0.0), 0.0).rg), surco(textureLod(T, uv + vec2(0.0, e.y), 0.0).rg) - surco(textureLod(T, uv - vec2(0.0, e.y), 0.0).rg));
+float gFino = 0.0, gSurco = 1.0; // su lado corto; sol que llega al fondo de la huella
+// Mapa nítido k (0 = 20 m, 1 = 80 m), a = sitio dentro de él (−0.5..0.5). Cuatro lecturas en cruz: hondura y cordón medios, y lo que sube de lado a lado.
+void cruz(vec2 a, float k, vec2 e, inout vec2 c, inout vec2 H){
+  vec2 p = vec2(a.x * 0.5 + 0.25 + 0.5 * k, a.y + 0.5), l = textureLod(uTrail0, p - vec2(e.x, 0.0), 0.0).rg, r = textureLod(uTrail0, p + vec2(e.x, 0.0), 0.0).rg, u = textureLod(uTrail0, p - vec2(0.0, e.y), 0.0).rg, d = textureLod(uTrail0, p + vec2(0.0, e.y), 0.0).rg;
+  c += (l + r + u + d) * 0.25; H += vec2(alto(r) - alto(l), alto(d) - alto(u));
 }
-// Media a lo largo del píxel: la rodada que se aleja conserva el relieve y la que cruza se funde sin puntearse.
-void huellas(sampler2D T, vec2 uv, vec2 e, vec2 o, out vec3 c, out vec2 H){
-  float L = length(gEje); bool cerca = L < (HQ > 0 ? 0.85 : 0.34); huella(T, uv, e, cerca, c, H);
+// xy = pendiente que añade, zw = hondura y cordón (m). so = sol que llega. S = pendiente de la ladera.
+vec4 huella(vec2 a, float k, float iL, vec2 S, out float so){
+  float N = float(textureSize(uTrail0, 0).y), tx = 1.0 / (iL * N), L = length(gEje); vec2 e = vec2(0.5, 1.0) / N, c = vec2(0.0), H = c; so = 1.0; cruz(a, k, e, c, H);
 #if HQ
-  if (L > 0.05) { vec3 c1, c2; vec2 H1, H2; huella(T, uv + o, e, cerca, c1, H1); huella(T, uv - o, e, cerca, c2, H2); c = (c + c1 + c2) / 3.0; H = (H + H1 + H2) / 3.0; }
+  if (L > tx * 1.8) { vec2 o = gEje * iL * 0.33; cruz(a + o, k, e, c, H); cruz(a - o, k, e, c, H); c /= 3.0; H /= 3.0; } // media a lo largo del píxel: la rodada que se aleja conserva el relieve y la que cruza se funde sin puntearse
+  if (c.x + c.y > 0.0004 || k < 0.5) { // sombra de una pared del surco sobre la otra
+    float sl = max(length(uSunDir.xz), 1e-3), te = uSunDir.y / sl - dot(S, uSunDir.xz) / sl, h0 = alto(c), m = 0.0, q = max(k < 0.5 ? 0.022 : 0.06, L * 0.5); vec2 s = uSunDir.xz / sl * iL;
+    for (int i = 0; i < 3; i++) { vec2 b = a + s * q; m = max(m, (alto(textureLod(uTrail0, vec2(b.x * 0.5 + 0.25 + 0.5 * k, b.y + 0.5), 0.0).rg) - h0 - q * te) / (0.003 + 0.22 * q)); q *= 2.3; }
+    so = 1.0 - smoothstep(0.0, 1.0, m) * (1.0 - smoothstep(0.25, 0.85, L));
+  }
   H *= 1.0 - smoothstep(0.25, 0.85, L);
 #else
-  H *= 1.0 - smoothstep(0.08, 0.34, L);
+  H *= 1.0 - smoothstep(0.10, 0.40, L);
 #endif
+  return vec4(H * 0.5 / tx, c);
 }
 vec4 trailLejos(vec2 d, out float occ){ // mitad izquierda del mapa: 180 m con píxeles de 18 cm; mitad derecha: 720 m
   vec2 b = d * uTrailR.w, a = abs(b) * 4.0; float q = max(a.x, a.y), f = 1.0 - smoothstep(0.40, 0.485, q); vec4 r = vec4(0.0); occ = 0.0;
-  if (f < 1.0 && q < 1.96) { vec3 c = texture(uTrail1, vec2(b.x * 0.5 + 0.75, b.y + 0.5)).rgb; float g = 1.0 - smoothstep(1.60, 1.96, q); occ = c.b * g; r.x = c.r * 0.7 * g; }
+  if (f < 1.0 && q < 1.96) { vec3 c = texture(uTrail1, vec2(b.x * 0.5 + 0.75, b.y + 0.5)).rgb; float g = 1.0 - smoothstep(1.60, 1.96, q); occ = c.b * g; r.x = c.r * 1.5 * g; }
   if (f > 0.0) {
-    vec3 c; vec2 H; huellas(uTrail1, vec2(b.x * 2.0 + 0.25, b.y * 4.0 + 0.5), vec2(0.5, 1.0) / 1024.0, gEje * uTrailR.w * vec2(0.66, 1.32), c, H);
-    occ = mix(occ, c.b, f); r = mix(r, vec4(c.r * 0.85, clamp(H * uTrailR.w * 2048.0, -0.9, 0.9), c.g * (1.0 - sat(c.r * 5.0))), f);
+    vec2 p = vec2(b.x * 2.0 + 0.25, b.y * 4.0 + 0.5); vec3 c = textureLod(uTrail1, p, 0.0).rgb; vec2 H = vec2(0.0); float L = length(gEje);
+    if (L < 0.85) { const vec2 K = vec2(${f1(HONDO)}, ${f1(CORDON)}); H = vec2(alto(textureLod(uTrail1, p + vec2(1.0 / 2048.0, 0.0), 0.0).rg * K) - alto(textureLod(uTrail1, p - vec2(1.0 / 2048.0, 0.0), 0.0).rg * K), alto(textureLod(uTrail1, p + vec2(0.0, 1.0 / 1024.0), 0.0).rg * K) - alto(textureLod(uTrail1, p - vec2(0.0, 1.0 / 1024.0), 0.0).rg * K)) * uTrailR.w * 2048.0 * (1.0 - smoothstep(0.25, 0.85, L)); }
+    occ = mix(occ, c.b, f); r = mix(r, vec4(sat(c.r * 1.9), H, sat(c.g * 2.0) * (1.0 - sat(c.r * 6.0))), f);
   }
   return r;
 }
-vec4 trail(vec2 xz, out float occ){
-  vec2 d = xz - uTrailR.xy, a = d * uTrailR.z, e = abs(a); float q = max(e.x, e.y), f = 1.0 - smoothstep(0.42, 0.49, q); vec4 r = vec4(0.0); occ = 0.0;
-  if (f < 1.0) r = trailLejos(d, occ);
+// Huellas: x = hundimiento (0..1), yz = pendiente que añaden, w = nieve suelta en los bordes.
+vec4 trail(vec2 xz, vec2 S, out float occ){
+  vec2 d = xz - uTrailR.xy, a = d * uTrailR.z, e = abs(a); float f = 1.0 - smoothstep(0.43, 0.49, max(e.x, e.y)); vec4 r = vec4(0.0); gSurco = 1.0;
+  if (f < 1.0) r = trailLejos(d, occ); else occ = textureLod(uTrail1, vec2(d.x * uTrailR.w * 2.0 + 0.25, d.y * uTrailR.w * 4.0 + 0.5), 0.0).b;
   if (f > 0.0) {
-    float t = 1.0 / float(textureSize(uTrail0, 0).x); vec3 c; vec2 H; huellas(uTrail0, a + 0.5, vec2(t), gEje * uTrailR.z * 0.33, c, H);
-    occ = mix(occ, c.b, f); r = mix(r, vec4(c.r, clamp(H * uTrailR.z * 0.5 / t, -1.5, 1.5), c.g * (1.0 - sat(c.r * 5.0))), f);
+    vec2 b = (xz - uTrailC.xy) * uTrailC.z; e = abs(b); float tx = 1.0 / (uTrailC.z * float(textureSize(uTrail0, 0).y)), g = (1.0 - smoothstep(0.44, 0.49, max(e.x, e.y))) * (1.0 - smoothstep(1.6, 2.4, gFino / tx)), s0 = 1.0, s1 = 1.0; vec4 h = vec4(0.0);
+    if (g < 1.0) h = huella(a, 1.0, uTrailR.z, S, s1);
+    if (g > 0.0) { h = mix(h, huella(b, 0.0, uTrailC.z, S, s0), g); }
+    gSurco = mix(1.0, mix(s1, s0, g), f); r = mix(r, vec4(sat(h.z * 9.0), clamp(h.xy, -2.2, 2.2), sat(h.w * 32.0) * (1.0 - sat(h.z * 40.0))), f);
   }
   return r;
 }
@@ -198,19 +209,21 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   }
   if (d < 18.0) { vec4 t4 = texture(uSnowT, wp.xz * 2.7, 1.2); float f4 = 1.0 - smoothstep(4.0, 18.0, d); sl += (t4.rg * 2.0 - 1.0) * 0.22 * f4 * rgh; cav += (t4.b - 0.45) * 0.45 * f4 + (texture(uSnowT, wp.zx * 0.41).a - 0.5) * 0.55 * f4; }
 #endif
-  gEje = dot(dx.xz, dx.xz) > dot(dy.xz, dy.xz) ? dx.xz : dy.xz;
-  float occ; vec4 tr = trail(wp.xz, occ);
+  gEje = dot(dx.xz, dx.xz) > dot(dy.xz, dy.xz) ? dx.xz : dy.xz; gFino = abs(dx.x * dy.z - dx.z * dy.x) / max(length(gEje), 1e-5);
+  float occ; vec4 tr = trail(wp.xz, S, occ);
   float band = 0.0;
-  // Pisada de la máquina: surcos finos, cordón entre pasadas y zonas ya machacadas.
+  // Pisada de la máquina: pana de cinco centímetros con el lomo redondo y el valle en uve, cada cordón un poco distinto, cordón de nieve entre pasadas y zonas ya machacadas.
   if (groom > 0.25 && groomExtra < 0.99 && d < 420.0) {
     vec2 g; float ok, pd = piste(wp.xz, g, ok), fw = length(vec2(dot(dx.xz, g), dot(dy.xz, g)));
     ok *= smoothstep(0.35, 0.8, groom) * (1.0 - groomExtra);
-    float worn = smoothstep(0.40, 0.62, nzB.g * 0.45 + nzA.r * 0.55 + 0.10 * exp(-pd * pd / 70.0));
-    float keep = ok * (1.0 - 0.85 * worn) * (1.0 - sat(tr.x * 1.6)) * (1.0 - sat(tr.w * 1.2));
-    sl += g * cos(pd * 6.28318 / 0.12) * 0.40 * keep * (1.0 - smoothstep(0.16, 0.42, fw / 0.12));
-    float q = pd / 5.4, sd = (fract(q + 0.5) - 0.5) * 5.4;
-    sl += g * (-2.0 * sd / 0.0121) * 0.034 * exp(-sd * sd / 0.0121) * ok * (1.0 - smoothstep(0.05, 0.14, fw)) * (1.0 - 0.5 * worn);
-    band = (hash12(vec2(floor(q + 0.5), 3.0)) - 0.5) * 0.075 * ok * (1.0 - smoothstep(1.2, 3.0, fw)) - 0.05 * exp(-sd * sd / 0.05) * ok * (1.0 - smoothstep(0.3, 0.9, fw));
+    float worn = smoothstep(0.40, 0.62, nzB.g * 0.45 + nzA.r * 0.55 + 0.10 * exp(-pd * pd / 70.0)), pis = 1.0 - sat(tr.x * 5.0 + tr.w * 1.6), keep = ok * (1.0 - 0.88 * worn) * pis;
+    float q = pd / 5.4, ca = floor(q + 0.5), sd = (q - ca) * 5.4; // calle de la máquina y metros hasta su borde
+    float u = pd / 0.052 + (nzB.b - 0.5) * 0.9, f = fract(u), w = max(0.10, fw / 0.052 * 1.2), c1 = 1.0 - smoothstep(0.24, 0.62, fw / 0.052);
+    vec2 lin = vec2(texture(uNoiseT, vec2(pd * 0.93, ca * 0.37 + pd * 0.01)).b, texture(uNoiseT, vec2(pd * 0.19, ca * 0.37 + 0.2)).b) - 0.5; // lo que las púas no dejan igual: rayas que siguen toda la calle y se ven de más lejos
+    float roto = smoothstep(0.30, 0.52, texture(uNoiseT, wp.xz * 0.83).b); // terrones que cortan el cordón
+    sl += g * keep * (cos(3.14159 * f) * smoothstep(0.0, w, f) * smoothstep(0.0, w, 1.0 - f) * (0.46 + 0.5 * lin.x) * mix(0.45, 1.0, roto) * c1 + lin.x * 0.30 * (1.0 - smoothstep(0.02, 0.09, fw)) + lin.y * 0.16 * (1.0 - smoothstep(0.08, 0.40, fw)));
+    float hb = texture(uNoiseT, wp.xz * 0.61).b; sl += g * (-2.0 * sd / 0.0100) * (0.016 + 0.034 * hb) * exp(-sd * sd / 0.0100) * ok * pis * (1.0 - smoothstep(0.05, 0.16, fw)) * (1.0 - 0.6 * worn);
+    band = (hash12(vec2(ca, 3.0)) - 0.5) * 0.085 * ok * (1.0 - smoothstep(1.2, 3.0, fw)) - 0.05 * exp(-sd * sd / 0.05) * ok * (1.0 - smoothstep(0.3, 0.9, fw)) - 0.055 * keep * (1.0 - c1) * (1.0 - smoothstep(0.4, 1.6, fw)) - 0.10 * keep * c1 * (1.0 - smoothstep(0.05, 0.30, min(f, 1.0 - f)));
     // Bañerilla y terrones donde pasa todo el mundo.
     sl += ((texture(uSnowT, wp.xz * 0.31, 3.6).rg * 2.0 - 1.0) * 0.60 + (texture(uRockT, wp.zx * 0.44, 1.0).gr * 2.0 - 1.0) * 0.12 * f3) * worn * ok * f2;
   }
@@ -221,9 +234,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec3 n = normalize(vec3(-sl.x, 1.0, -sl.y));
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
-  alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
+  alb *= 0.68 * (1.0 - tr.x * 0.12) * (1.0 + 0.05 * tr.w) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
   alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.2)); // la luz que entra en los huecos sale azul
-  float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
+  float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.42) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
   if (d < 90.0) { float bl = 1.0; for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; bl *= 1.0 - 0.62 * uBlob[i].w * exp(-dot(q, q) * 1.7); } ao *= mix(1.0, bl, 0.5); alb *= mix(vec3(0.80, 0.86, 0.96), vec3(1.0), bl); } // al tapar el cielo el sol solo dejaría un cerco pardo: se compensa el tono
   float glit = 1.0 - groom * 0.35, spec = 0.05, tapa = 1.0; // tapa: sol que deja pasar el canto de la nieve
 
@@ -354,6 +367,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   float sun = mountainSun(wp.xz, gAbove);
   float ndl = dot(n, uSunDir), nbl = dot(nb, uSunDir);
   if (sun > 0.001 && d < 420.0) sun *= mix(sombraSuelo(wp, nb), 1.0, 0.86 * cerrado());
+  float sol = sun; sun *= gSurco;
   // Más allá de las sombras dibujadas, el suelo del bosque queda en la penumbra media que darían los árboles.
   if (m.b > 0.02) { float fz = smoothstep(260.0, 640.0, d) * (1.0 - far); sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
   sun *= smoothstep(-0.08, 0.10, mix(nbl, dot(nL, uSunDir), muro * rock)) * tapa * sr * (1.0 - copa);
@@ -363,7 +377,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec3 reb = uSunCol * vec3(0.92, 0.98, 1.10) * rock * (0.135 - 0.075 * n.y) * (0.40 + 0.60 * min(ao, 1.0));
   vec3 c = alb * (uSunCol * dif * sun + ambient(n, mix(ao, 1.0, 0.18 * rock)) + reb + headlamp(wp, n));
   // Luz que se cuela bajo la nieve: borde de sombra y aristas de las huellas.
-  c += vec3(0.04, 0.12, 0.21) * uSunCol.g * (0.24 * sat(1.0 - abs(ndl) * 2.6) + 0.12 * tr.x) * sun * (1.0 - rock);
+  c += vec3(0.04, 0.12, 0.21) * uSunCol.g * (0.24 * sat(1.0 - abs(ndl) * 2.6) * sun + (0.12 * tr.x + 0.30 * (1.0 - gSurco)) * mix(sun, sol, 0.7)) * (1.0 - rock);
   // Brillo rasante a contraluz.
   float back = pow(max(dot(-V, uSunDir), 0.0), 3.0);
   c += uSunCol * sun * back * pow(1.0 - max(dot(n, V), 0.0), 3.0) * 0.24 * glit;
@@ -471,7 +485,7 @@ export class Terrain {
     this.uRange = { value: new Float32Array(LEVELS) };
     this.setDetail(120);
     this.material = mat({
-      uniforms: { uRange: this.uRange, uLodY: (this.uLodY = { value: 0 }), uFino: (this.uFino = { value: 1 }), uBlob: U.uBlob },
+      uniforms: { uTrailC: U.uTrailC, uRange: this.uRange, uLodY: (this.uLodY = { value: 0 }), uFino: (this.uFino = { value: 1 }), uBlob: U.uBlob },
       vs: HEIGHT_GLSL + TRAIL_H + PARED_GLSL + ALUD_GLSL + /* glsl */ `
       in vec4 aI; // x, z, tamaño de celda, nivel
       uniform float uRange[${LEVELS}], uLodY, uFino;
@@ -495,8 +509,8 @@ export class Terrain {
           // Las huellas hunden la malla de verdad junto a la cámara.
           vec2 tu = (p - uTrailR.xy) * uTrailR.z;
           if (dc < 30.0 && max(abs(tu.x), abs(tu.y)) < 0.46) {
-            float o = aI.z * uTrailR.z * 0.3; tu += 0.5;
-            y += (trailH(tu + vec2(o, o)) + trailH(tu + vec2(-o, o)) + trailH(tu + vec2(o, -o)) + trailH(tu - vec2(o, o))) * 0.25 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
+            float s = 0.0; for (int k = 0; k < 4; k++) s += alto(textureLod(uTrail0, (tu + (vec2(k & 1, k >> 1) - 0.5) * aI.z * uTrailR.z * 0.6) * vec2(0.5, 1.0) + vec2(0.75, 0.5), 0.0).rg);
+            y += s * 0.25 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
           }
         }
         vW = vec3(p.x, y, p.y) + sal; vA = aludVer(p, 0.0);

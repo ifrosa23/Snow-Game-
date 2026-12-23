@@ -1,5 +1,5 @@
 // Ropa de esquí: corta chaqueta y pantalón sobre el cuerpo en reposo, los deja caer con dinámica de tela en dos posturas (suelta y flexionada) y hornea lo que carga el juego.
-// uso: node tools/gen-ropa.mjs [carpeta de caché] [sim|horno]  → assets/gente/ropa.bin, ropa0.png y ropa1.png
+// uso: node tools/gen-ropa.mjs [carpeta de caché] [sim|horno]  → assets/gente/ropa.png y ropa.jpg
 // La tela de cada postura se devuelve al reposo invirtiendo la piel: la diferencia entre las dos es el corrector que el juego mezcla según cuánto se dobla cada articulación.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Vector3, Quaternion } from '../vendor/three/three.module.min.js';
@@ -23,13 +23,13 @@ const GESTOS = [
   { pel: V(0.02, 0.92, -0.03), hL: V(0.10, 1.20, 0.42), hR: V(-0.52, 1.30, 0.10), eL: V(0.7, -0.4, -0.2), eR: V(-0.3, -0.6, -0.8), fL: V(0.17, 0.09, 0.10), fR: V(-0.15, 0.09, -0.12), kL: V(0.15, 0, 1), kR: V(-0.15, 0, 1), pq: giro(0.10, -0.15), cq: giro(0.22, -0.55, 0.16), hq: giro(0) },
   { pel: V(-0.02, 0.88, -0.06), hL: V(0.50, 1.32, 0.12), hR: V(-0.08, 1.12, 0.42), eL: V(0.3, -0.6, -0.8), eR: V(-0.7, -0.4, -0.2), fL: V(0.15, 0.09, -0.14), fR: V(-0.17, 0.09, 0.12), kL: V(0.15, 0, 1), kR: V(-0.15, 0, 1), pq: giro(0.16, 0.15), cq: giro(0.34, 0.55, -0.16), hq: giro(0) },
 ];
-/** Giros locales de una postura (hueso respecto a su padre), para poder ir del reposo a ella poco a poco. */
-function locales(P) { const a = new Avatar(); a.kb = a.kc = a.kh = 0; for (const k in P) a.P[k].copy(P[k]); a._solve(a.P, new Quaternion(), V(0, 0, 0)); return { p0: a.p[0].clone(), q: a.q.map((q, b) => (b ? a.q[PADRE[b]].clone().invert().multiply(q) : q.clone())) }; }
+/** Giros locales de una postura (hueso respecto a su padre) y sitio de cada hueso visto desde su padre (el hombro se desliza), para poder ir del reposo a ella poco a poco. */
+function locales(P) { const a = new Avatar(), inv = (b) => a.q[PADRE[b]].clone().invert(); a.kb = a.kc = a.kh = 0; for (const k in P) a.P[k].copy(P[k]); a._solve(a.P, new Quaternion(), V(0, 0, 0)); return { p0: a.p[0].clone(), q: a.q.map((q, b) => (b ? inv(b).multiply(q) : q.clone())), d: a.p.map((p, b) => (b ? p.clone().sub(a.p[PADRE[b]]).applyQuaternion(inv(b)) : null)) }; }
 /** Matrices de hueso (3×4 por filas) a una fracción s del camino, desde el reposo o desde otra postura A. */
 function matrices(L, s, A = null) {
   const M = new Float64Array(BONES * 12), q = [], p = [], I = new Quaternion();
   for (let b = 0; b < BONES; b++) {
-    const g = (A ? A.q[b] : I).clone().slerp(L.q[b], s), a = PADRE[b]; q[b] = a < 0 ? g : q[a].clone().multiply(g); p[b] = a < 0 ? (A ? A.p0.clone() : V(...J[0])).lerp(L.p0, s) : V(...sub(J[b], J[a])).applyQuaternion(q[a]).add(p[a]);
+    const g = (A ? A.q[b] : I).clone().slerp(L.q[b], s), a = PADRE[b]; q[b] = a < 0 ? g : q[a].clone().multiply(g); p[b] = a < 0 ? (A ? A.p0.clone() : V(...J[0])).lerp(L.p0, s) : (A ? A.d[b].clone() : V(...sub(J[b], J[a]))).lerp(L.d[b], s).applyQuaternion(q[a]).add(p[a]);
     const { x, y, z, w } = q[b], j = J[b], o = b * 12, r = [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w), 2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w), 2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)], t = [p[b].x, p[b].y, p[b].z];
     for (let i = 0; i < 3; i++) { for (let k = 0; k < 3; k++) M[o + i * 4 + k] = r[i * 3 + k]; M[o + i * 4 + 3] = t[i] - (r[i * 3] * j[0] + r[i * 3 + 1] * j[1] + r[i * 3 + 2] * j[2]); }
   }
@@ -64,7 +64,7 @@ const sec = (y) => [1, 2, 3, 4].map((e) => tabla(TRONCO, y, e));
 const vuelca = (y, z) => y - 0.27 * z * smooth(1.36, 1.475, y); // el escote cae hacia delante
 /** 0 en el eje, 1 en la superficie del cuerpo de la chaqueta. */
 const rhoT = (p) => { let y = p[1]; for (let k = 0; k < 4; k++) y = p[1] + 0.27 * p[2] * smooth(1.36, 1.475, y); if (y > 1.56 || y < 0.7) return 9; const [a, b, zc, n] = sec(y); return Math.pow(Math.pow(Math.abs(p[0]) / a, n) + Math.pow(Math.abs(p[2] - zc) / b, n), 1 / n); };
-const EJE = [[0.07, 1.376, -0.004, 0.077, 0.072], [0.18, 1.370, -0.003, 0.0785, 0.0735], [0.30, 1.324, 0.0, 0.0765, 0.0745], [0.42, 1.237, 0.0, 0.0715, 0.0705], [0.515, 1.148, 0.0285, 0.0625, 0.0615], [0.555, 1.110, 0.0405, 0.0555, 0.0555], [0.592, 1.0745, 0.0515, 0.0455, 0.0455]]; // eje de la manga y sus dos radios
+const EJE = [[0.07, 1.376, -0.004, 0.077, 0.072], [0.18, 1.370, -0.003, 0.0785, 0.0735], [0.30, 1.324, 0.0, 0.0765, 0.0745], [0.42, 1.237, 0.0, 0.0715, 0.0705], [0.515, 1.148, 0.0285, 0.0605, 0.0595], [0.555, 1.110, 0.0405, 0.0490, 0.0490], [0.592, 1.0745, 0.0515, 0.0390, 0.0390]]; // eje de la manga y sus dos radios; el puño entra en la boca del guante (6 cm de radio, a 9,4 cm de la muñeca)
 const NU = { t: 224, m: 96, p: 128 }, NV = { t: 161, m: 129, p: 193 };
 
 function rejilla(nu, nv, fn) { const R = new Float64Array(nu * nv * 3); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const p = fn(i, j); R[(j * nu + i) * 3] = p[0]; R[(j * nu + i) * 3 + 1] = p[1]; R[(j * nu + i) * 3 + 2] = p[2]; } return R; }
@@ -114,14 +114,14 @@ const PELVIS = (g) => [eli(0, [0, 0.93, -0.004], [0.156, 0.125, 0.112], g), ...l
 const MUSLOS = (g) => lados((s, m, o) => cap(10 + o, m([0.098, 0.87, 0.002]), m(J[11]), 0.082, 0.060, g));
 const CUERPO = {
   chaqueta: [...TORSO(0), cap(2, [-0.150, 1.398, -0.010], [0.150, 1.398, -0.010], 0.048), ...lados((s, m) => cap(2, m([0.040, 1.458, -0.014]), m([0.160, 1.408, -0.010]), 0.044, 0.042)), cap(2, [0, 1.42, -0.006], [0, 1.58, 0.006], 0.060), ...PELVIS(0.018), ...MUSLOS(0.024),
-    ...lados((s, m, o) => cap(4 + s * -1.5 + 1.5, m([0.188, 1.399, 0]), m(J[5]), 0.047, 0.043)), ...lados((s, m) => cap(s > 0 ? 5 : 8, m(J[5]), m([0.60, 1.069, 0.054]), 0.044, 0.034)), ...TORSO(0.020), eli(0, [0, 0.93, -0.004], [0.156, 0.125, 0.112], 0.034)],
+    ...lados((s, m, o) => cap(4 + s * -1.5 + 1.5, m([0.188, 1.399, 0]), m(J[5]), 0.047, 0.043)), ...lados((s, m) => cap(s > 0 ? 5 : 8, m(J[5]), m([0.60, 1.069, 0.054]), 0.044, 0.034)), ...TORSO(0.020), eli(0, [0, 0.93, -0.004], [0.156, 0.125, 0.112], 0.022)],
   pantalon: [...PELVIS(0), ...MUSLOS(0), ...lados((s, m, o) => cap(11 + o, m(J[11]), m([0.147, 0.26, 0.004]), 0.060, 0.050)), ...lados((s, m, o) => eli(11 + o, m([0.137, 0.37, 0.004]), [0.058, 0.13, 0.062])), ...lados((s, m, o) => cap(11 + o, m([0.149, 0.292, 0.006]), m([0.15, 0.15, -0.008]), 0.069, 0.070)), ...lados((s, m, o) => cap(12 + o, m([0.15, 0.075, -0.052]), m([0.15, 0.060, 0.115]), 0.058, 0.050)), ...lados((s, m, o) => cap(12 + o, m([0.15, 0.135, -0.004]), m([0.15, 0.085, 0.085]), 0.062, 0.048))],
 };
 const bits = (...L) => L.reduce((a, b) => a | (1 << b), 0);
 
 // ---------- Prendas
 const llena = (n, f) => { const o = new Float64Array(n); for (let i = 0; i < n; i++) o[i] = f(i); return o; };
-function pieza(nu, nv, R, pesos, x) { const n = nu * nv, K = new Uint8Array(n * 4), W = new Float64Array(n * 4); for (let i = 0; i < n; i++) pesos([R[i * 3], R[i * 3 + 1], R[i * 3 + 2]]).forEach(([b, w], j) => { K[i * 4 + j] = b; W[i * 4 + j] = w / 255; }); const f = (g) => llena(n, (i) => g(i % nu, (i / nu) | 0, R.subarray(i * 3, i * 3 + 3))); return { nu, nv, R, K, W, eu: f(x.eu || (() => 1)), ev: f(x.ev || (() => 1)), B: f(x.B), rho: f(x.rho), suave: f(x.suave || (() => 0)), pin: f(x.pin || (() => 0)), sosten: f(x.sosten || (() => 0)), margen: f(x.margen || (() => 0.006)), choca: Uint32Array.from(f(x.choca)), lado: x.lado || 1, pres: x.pres, G: x.G }; }
+function pieza(nu, nv, R, pesos, x) { const n = nu * nv, K = new Uint8Array(n * 4), W = new Float64Array(n * 4); for (let i = 0; i < n; i++) pesos([R[i * 3], R[i * 3 + 1], R[i * 3 + 2]]).forEach(([b, w], j) => { K[i * 4 + j] = b; W[i * 4 + j] = w / 255; }); const f = (g) => llena(n, (i) => g(i % nu, (i / nu) | 0, R.subarray(i * 3, i * 3 + 3))); return { nu, nv, R, K, W, eu: f(x.eu || (() => 1)), ev: f(x.ev || (() => 1)), B: f(x.B), rho: f(x.rho), suave: f(x.suave || (() => 0)), pin: f(x.pin || (() => 0)), sosten: f(x.sosten || (() => 0)), aire: f(x.aire || (() => 1)), margen: f(x.margen || (() => 0.006)), choca: Uint32Array.from(f(x.choca)), lado: x.lado || 1, pres: x.pres, G: x.G }; }
 /** ¿Está este punto del cuerpo dentro de la boca de la manga? Radio relativo a la manga (menos de 1 = dentro). */
 function bocaManga(p) { const q = [Math.abs(p[0]), p[1], p[2]]; if (q[0] < 0.1 || q[1] < 1.2) return 9; let m = 9; for (let t = 0.02; t < 0.26; t += 0.004) { const { c, d, e1, e2 } = EJM.at(t), v = sub(q, c.slice(0, 3)); if (Math.abs(dot(v, d)) > 0.004) continue; m = Math.min(m, Math.hypot(dot(v, e1) / c[3], dot(v, e2) / c[4])); } return m; }
 
@@ -137,11 +137,12 @@ export function prenda(id) {
   const T = cuerpoChaqueta(), M = manga(), nt = NU.t, nm = NU.m, vm = NV.m, tapa = llena(nt * NV.t, (i) => bocaManga(T.subarray(i * 3, i * 3 + 3)));
   const cre = (p) => (p[2] > 0 && Math.abs(p[0]) < 0.017 ? 1 : 0), cu = FILAS.cuello, brazo = 11, ante = 13, tm = 15;
   const cuerpo = pieza(nt, NV.t, T, pesosChaqueta, {
-    ev: (i, j, p) => lerp(1.075, 1.02, smooth(40, 120, j)) * (cre(p) ? 0.965 : 1), sosten: () => 0.012, eu: (i, j) => (j < 5 ? 0.90 : lerp(1.05, 1.02, smooth(50, 110, j))), B: (i, j, p) => (j > cu ? 4e-3 : j < 6 ? 2e-3 : 5e-4) * (cre(p) && j <= cu ? 4 : 1), rho: (i, j) => (j < 6 ? 0.6 : 0.34), suave: (i, j) => (tapa[j * nt + i] < 0.86 ? 1 : 0), pin: (i, j) => (j >= cu - 2 ? 4 : j < 5 ? 0.12 : 0),
-    margen: () => 0.007, choca: () => bits(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, brazo, brazo + 1), pres: 1,
+    ev: (i, j, p) => lerp(1.075, 1.02, smooth(40, 120, j)) * (cre(p) ? 0.965 : 1), sosten: (i, j) => lerp(0.003, 0.012, smooth(30, 75, j)), aire: (i, j) => smooth(25, 80, j), eu: (i, j) => lerp(1.11, 1.02, smooth(5, 105, j)), B: (i, j, p) => (j > cu ? 4e-3 : j < 6 ? 2e-3 : 5e-4) * (cre(p) && j <= cu ? 4 : 1), rho: (i, j) => (j < 6 ? 0.6 : 0.34), suave: (i, j) => (tapa[j * nt + i] < 0.86 ? 1 : 0), pin: (i, j) => (j >= cu - 2 ? 4 : j < 5 ? 0.03 : 0),
+    margen: () => 0.007, choca: () => bits(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, brazo, brazo + 1), pres: 0.5,
   });
+  cuerpo.boca = tapa; // la malla recorta la sisa justo por la costura
   const mg = (sd) => pieza(nm, vm, sd > 0 ? M : espejo(M), pesosChaqueta, {
-    lado: sd > 0 ? 1 : -1, ev: (i, j) => (j > vm - 9 ? 1 : lerp(1.02, 1.11, smooth(4, 34, j))), eu: (i, j) => 1 + 0.03 * smooth(20, 50, j) * smooth(118, 90, j), sosten: () => 0.007, B: (i, j) => (j > vm - 9 ? 2.5e-3 : 4.5e-4), rho: (i, j) => (j > vm - 9 ? 0.5 : 0.32), pin: (i, j) => (j > vm - 5 ? 3 : 0), margen: () => 0.006,
+    lado: sd > 0 ? 1 : -1, ev: (i, j) => (j > vm - 9 ? 1 : lerp(1.02, 1.11, smooth(4, 34, j))), eu: (i, j) => 1 + 0.03 * smooth(20, 50, j) * smooth(118, 90, j), sosten: () => 0.007, B: (i, j) => (j > vm - 9 ? 2.5e-3 : 4.5e-4), rho: (i, j) => (j > vm - 9 ? 0.5 : 0.32), pin: (i, j) => (j > vm - 5 ? 3 : 0.8 * smooth(vm * 0.86, vm * 0.93, j)), margen: () => 0.006,
     choca: (i, j) => bits(brazo + (sd > 0 ? 0 : 1), ante + (sd > 0 ? 0 : 1)) | (j > 34 ? bits(tm, tm + 1, tm + 2) : 0), pres: 1,
   });
   // Sisa: cada punto del primer anillo de la manga va cosido al triángulo del cuerpo donde nace
@@ -155,7 +156,7 @@ function pliegues(id, q, i, j, p) {
   const s = q * 17.3 + 3, k = (j * p.nu + i) * 3, x = p.R[k], y = p.R[k + 1], z = p.R[k + 2], u = i / p.nu, th = u * TAU;
   if (id === 'chaqueta' && q === 0) {
     const a = (u < 0.5 ? u - 0.25 : 0.75 - u) * 1.18, aa = Math.abs(a), at = u < 0.5 ? 0 : 40, r = Math.hypot(aa - 0.24, y - 1.29), g = Math.atan2(y - 1.29, 0.24 - aa) * (a < 0 ? 1 : 1.13);
-    return smooth(1.46, 1.36, y) * (0.0110 * campana(r, 0.13, 0.09) * plie(g * 2.6 + (a < 0 ? 9 : 0), r * 3.2, s + at) + 0.0135 * campana(y, 1.03, 0.10) * plie(a * 3.6 + y * 2, y * 13 - aa * 5, s + at + 5) + 0.0100 * campana(y, 0.87, 0.07) * plie(a * 9, y * 8 + a * 3, s + at + 8) + 0.0055 * plie(a * 6.5 + y * 3, y * 7, s + at + 11));
+    return smooth(1.46, 1.36, y) * (0.0075 * campana(r, 0.13, 0.09) * plie(g * 2.6 + (a < 0 ? 9 : 0), r * 3.2, s + at) + 0.0135 * campana(y, 1.03, 0.10) * plie(a * 3.6 + y * 2, y * 13 - aa * 5, s + at + 5) + 0.0100 * campana(y, 0.87, 0.07) * plie(a * 9, y * 8 + a * 3, s + at + 8) + 0.0055 * plie(a * 6.5 + y * 3, y * 7, s + at + 11));
   }
   if (id === 'chaqueta') { const l = (j / (p.nv - 1)) * 0.55, a = Math.sin(th), b = Math.cos(th), d = Math.sin(th * 2 + q); return smooth(0.505, 0.47, l) * (0.0085 * campana(l, 0.285, 0.085) * plie(l * 17 + d * 0.75, a * 0.8 + b * 0.5, s) + 0.0080 * campana(l, 0.425, 0.055) * plie(l * 22 - d * 0.6, a * 0.7 - b * 0.7, s + 4) + 0.0050 * campana(l, 0.10, 0.09) * plie(l * 5 + a * 1.4, b * 1.5 + a * 0.6 - l * 3, s + 7) + 0.0028 * plie(l * 9, a * 1.2 + b * 1.3, s + 9)); }
   const a = Math.sin(th), b = Math.cos(th), d = Math.sin(th * 2 + q * 2), r = Math.hypot(x * p.lado + 0.01, y - 0.82), g = Math.atan2(0.82 - y, x * p.lado + 0.01), de = z > 0.02 ? 0.55 : 1;
@@ -181,11 +182,11 @@ const rota = (M, b, v) => [0, 1, 2].map((i) => M[b * 12 + i * 4] * v[0] + M[b * 
 function flexiones() {
   const Ms = POSTURAS.map((p) => matrices(locales(p), 1)), dir = (a, b) => uni(sub(J[b], J[a])); return [0, 1].map((d) => { const s = d ? 7 : 4, h = d ? 13 : 10, bis = (a) => Ms.map((M) => dot(rota(M, a, dir(a, a + 1)), rota(M, a + 1, dir(a + 1, a + 2)))), ve = (t, a) => Ms.map((M) => desrota(M, t, rota(M, a, dir(a, a + 1)))); return { codo: bis(s), hombro: ve(2, s), rodilla: bis(h), cadera: ve(0, h) }; });
 }
-/** Reparto por punto. Cuerpo: hombro izq., hombro der., cadera izq., cadera der. Manga: codo, hombro. Pernera: rodilla, cadera. */
+/** Reparto por punto. Cuerpo: hombro izq., hombro der., cadera izq., cadera der. Manga: codo, hombro. Pernera: rodilla, cadera y, hacia la entrepierna, la cadera de la otra pierna. */
 function repartoFlex(q, p) {
   if (q === 0) { const a = smooth(1.14, 1.36, p[1]), l = smooth(-0.13, 0.13, p[0]); return [a * l, a * (1 - l), (1 - a) * l, (1 - a) * (1 - l)]; }
   if (q < 3) { const t = dot(sub([Math.abs(p[0]), p[1], p[2]], J[4]), DU), c = smooth(0.05, 0.21, t); return [c, 1 - c, 0, 0]; }
-  const c = smooth(0.79, 0.63, p[1]); return [c, 1 - c, 0, 0];
+  const c = smooth(0.79, 0.63, p[1]), o = (1 - c) * (1 - smooth(-0.05, 0.05, p[0] * (q === 3 ? 1 : -1))) * smooth(0.71, 0.80, p[1]); return [c, 1 - c - o, o, 0];
 }
 
 // ---------- Reparto del trabajo
@@ -197,6 +198,6 @@ else if (process.argv[1] && path.resolve(process.argv[1]) === AQUI) {
     const L = [['chaqueta', 0], ['chaqueta', 1], ['pantalon', 0], ['pantalon', 1]].filter(([id, k]) => !solo || solo.split(',').includes(id + k));
     await Promise.all(L.map(([id, k]) => new Promise((ok, mal) => { const w = new Worker(AQUI, { workerData: { id, k } }); w.on('message', (x) => { fs.writeFileSync(path.join(cache, `${id}${k}.f32`), Buffer.from(x.buffer)); ok(); }); w.on('error', mal); })));
   }
-  if (paso !== 'sim') { const { hornea } = await import('./lib/ropa-horno.mjs'); hornea({ prenda, matrices, locales, POSTURAS, pesosChaqueta, pesosPantalon, flexiones, repartoFlex }, cache, path.join(path.dirname(AQUI), '../assets/gente')); }
+  if (paso !== 'sim') { const { hornea } = await import('./lib/ropa-horno.mjs'); hornea({ prenda, matrices, locales, POSTURAS, pesosChaqueta, pesosPantalon, flexiones, repartoFlex, pliegues }, cache, path.join(path.dirname(AQUI), '../assets/gente')); }
 }
 export { matrices, locales, NU, NV, TRONCO };

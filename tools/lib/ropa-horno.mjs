@@ -1,8 +1,8 @@
 // Horno de la ropa: oclusión, normales en postura de reposo y mallas de cuatro niveles a partir de la tela simulada.
 import fs from 'node:fs'; import path from 'node:path';
-import { encodePNG } from './png.mjs'; import { mezcla, inversa } from './tela.mjs'; import { Noise, clamp, lerp, smooth, rng } from './noise.mjs';
+import { execFileSync } from 'node:child_process'; import { mezcla, inversa } from './tela.mjs'; import { encodePNG } from './png.mjs'; import { Noise, clamp, lerp, smooth, rng } from './noise.mjs'; import { J } from '../../src/rider/body.js';
 
-const LADO = 1024;
+const LADO = 1024, CALIDAD = +process.env.CALIDAD || 90, ANCHO = 768; // ANCHO: del PNG gris que lleva los bytes de las mallas; múltiplo de 12 para que cada fila se parezca a la de arriba
 /** Sitio de cada pieza en el atlas: x, y, ancho y alto de su dibujo, sin contar el margen. */
 const CARTAS = [[8, 8, 752, 470], [776, 8, 240, 494], [776, 522, 240, 494], [8, 494, 368, 522], [392, 494, 368, 522]], MARGEN = 7;
 /** Anillos y columnas de cada nivel: cuerpo, manga y pernera. */
@@ -13,17 +13,19 @@ export function hornea(G, cache, salida) {
   G_ = G; const t0 = performance.now(), log = (...a) => console.log(((performance.now() - t0) / 1000).toFixed(1) + 's', ...a), P = [];
   for (const [id, zona] of [['chaqueta', 0], ['pantalon', 1]]) { const q = G.prenda(id); let o = 0; const X = [0, 1].map((k) => { const b = fs.readFileSync(path.join(cache, `${id}${k}.f32`)); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }); for (const p of q.piezas) { const n = p.nu * p.nv * 3; P.push({ ...p, id, zona, n: P.length, X: X.map((x) => alisa(p, x.subarray(o, o + n))) }); o += n; } }
   const M = G.POSTURAS.map((p) => G.matrices(G.locales(p), 1));
+  // Dobleces de uso que la simulación alisa: se le devuelven en parte, más en el cuerpo, que es lo más liso
+  for (const p of P) { const q = p.zona ? p.n - 3 : p.n, c = p.n ? 0.25 : 0.55; p.X.forEach((x) => { const N = normales(p, x); for (let j = 0; j < p.nv; j++) for (let i = 0; i < p.nu; i++) { const k = j * p.nu + i; if (p.suave[k] > 0.5) continue; const h = c * G.pliegues(p.id, q, i, j, p); for (let e = 0; e < 3; e++) x[k * 3 + e] += N[k * 3 + e] * h; } }); }
   // Normales de la tela y oclusión en cada postura
   for (const p of P) { p.N = p.X.map((x) => normales(p, arruguilla(p, x, normales(p, x)))); p.NR = normales(p, p.R); p.AO = [null, null]; p.G = [null, null]; }
   for (const k of [0, 1]) { oclusion(P, k); log('oclusión', k); for (const p of P) p.G[k] = alReposo(p, M[k], p.N[k]); }
   fs.mkdirSync(salida, { recursive: true });
-  for (const k of [0, 1]) { const f = path.join(salida, `ropa${k}.png`), b = encodePNG(LADO, LADO, 4, atlas(P, k)); fs.writeFileSync(f, b); log(f, (b.length / 1024) | 0, 'KB'); }
+  const at = path.join(salida, 'ropa.jpg'); execFileSync('python3', ['-c', `import sys; from PIL import Image; Image.frombytes('RGB', (${LADO}, ${LADO * 2}), sys.stdin.buffer.read()).save(sys.argv[1], quality=${CALIDAD}, subsampling=0, optimize=True)`, at], { input: Buffer.concat([0, 1].map((k) => atlas(P, k))) }); log(at, (fs.statSync(at).size / 1024) | 0, 'KB');
   // Mallas
   const niv = NIVELES.map((L, l) => malla(P, M, L, l)), cab = { posiciones: 1 / 16000, delta: 1 / 40000, flex: G.flexiones(), niveles: [] }, partes = []; let o = 0;
   const mete = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), r = o; partes.push(b); o += b.length; while (o & 3) { partes.push(Buffer.alloc(1)); o++; } return r; }, i16 = (v) => { const a = Int16Array.from(v, (x) => clamp(Math.round(x), -32767, 32767)); return a; };
   for (const m of niv) cab.niveles.push({ n: m.P.length / 3, i: m.I.length, pos: mete(i16(m.P.map((v) => v * 16000))), del: mete(i16(m.D.map((v) => v * 40000))), tela: mete(i16(m.R.map((v) => v * 16000))), nor: mete(Int8Array.from(m.N, (v) => Math.round(v * 127))), uv: mete(i16(m.U.map((v) => v * 32767))), hue: mete(Uint8Array.from(m.K)), pes: mete(Uint8Array.from(m.W)), fle: mete(Uint8Array.from(m.F, (v) => Math.round(v * 255))), zon: mete(Uint8Array.from(m.Z)), ind: mete(Uint16Array.from(m.I)) });
-  const h = Buffer.from(JSON.stringify(cab)), hl = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length & 3)) & 3, 32); hl.writeUInt32LE(h.length + pad.length); const f = path.join(salida, 'ropa.bin'), todo = Buffer.concat([hl, h, pad, ...partes]); fs.writeFileSync(f, todo);
-  log(f, (todo.length / 1024) | 0, 'KB', niv.map((m, i) => `nivel ${i}: ${m.P.length / 3} vértices, ${m.I.length / 3} triángulos, delta máx ${m.D.reduce((a, v) => Math.max(a, Math.abs(v)), 0).toFixed(3)}`).join(' · '));
+  const h = Buffer.from(JSON.stringify(cab)), hl = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length & 3)) & 3, 32); hl.writeUInt32LE(h.length + pad.length); const f = path.join(salida, 'ropa.png'), todo = Buffer.concat([hl, h, pad, ...partes]), al = Math.ceil(todo.length / ANCHO), px = new Uint8Array(ANCHO * al); px.set(todo); fs.writeFileSync(f, encodePNG(ANCHO, al, 1, px));
+  log(f, (fs.statSync(f).size / 1024) | 0, 'KB', niv.map((m, i) => `nivel ${i}: ${m.P.length / 3} vértices, ${m.I.length / 3} triángulos, delta máx ${m.D.reduce((a, v) => Math.max(a, Math.abs(v)), 0).toFixed(3)}`).join(' · '));
 }
 
 /** Quita el temblor de una celda que deja la simulación; los pliegues, de tres centímetros para arriba, no se enteran. */
@@ -79,20 +81,21 @@ function oclusion(P, k, { rayos = 44, D = 0.17 } = {}) {
 }
 
 const cub = (t) => { const t2 = t * t, t3 = t2 * t; return [-0.5 * t3 + t2 - 0.5 * t, 1.5 * t3 - 2.5 * t2 + 1, -1.5 * t3 + 2 * t2 + 0.5 * t, 0.5 * t3 - 0.5 * t2]; };
-/** Dibuja en el atlas la normal de reposo (RGB) y la oclusión (A) de una postura. */
+/** Dibuja en el atlas una postura: en rojo y verde, cuánto se inclina la normal respecto a la de la prenda lisa; en azul, la oclusión. El marco es el de `relieve()` en skin.js: el eje vertical girado hasta la normal lisa. */
 function atlas(P, k) {
-  const O = new Uint8Array(LADO * LADO * 4), V = new Uint8Array(LADO * LADO), D = new Float32Array(LADO * LADO * 4);
-  P.forEach((p, q) => { const [X, Y, W, H] = CARTAS[q], { nu, nv } = p, g = p.G[k], ao = p.AO[k];
+  const O = Buffer.alloc(LADO * LADO * 3), V = new Uint8Array(LADO * LADO), D = new Float32Array(LADO * LADO * 3);
+  P.forEach((p, q) => { const [X, Y, W, H] = CARTAS[q], { nu, nv, NR } = p, g = p.G[k], ao = p.AO[k];
     for (let y = -MARGEN; y < H + MARGEN; y++) for (let x = -MARGEN; x < W + MARGEN; x++) {
-      const u = ((((x + 0.5) / W) % 1) + 1) % 1 * nu, v = clamp((y + 0.5) / H, 0, 1) * (nv - 1), i = Math.floor(u), j = Math.min(nv - 2, Math.floor(v)), a = cub(u - i), b = cub(v - j), o = (Y + y) * LADO + X + x; let nx = 0, ny = 0, nz = 0, s = 0, mal = 0;
-      for (let f = 0; f < 4; f++) for (let e = 0; e < 4; e++) { const t = clamp(j + f - 1, 0, nv - 1) * nu + ((i + e - 1 + nu) % nu), w = a[e] * b[f]; if (p.suave[t] > 0.5) { mal = 1; continue; } nx += w * g[t * 3]; ny += w * g[t * 3 + 1]; nz += w * g[t * 3 + 2]; s += w * ao[t]; }
-      if (mal) continue; const l = Math.hypot(nx, ny, nz) || 1; D[o * 4] = nx / l; D[o * 4 + 1] = ny / l; D[o * 4 + 2] = nz / l; D[o * 4 + 3] = clamp(s, 0, 1); V[o] = 1;
+      const u = ((((x + 0.5) / W) % 1) + 1) % 1 * nu, v = clamp((y + 0.5) / H, 0, 1) * (nv - 1), i = Math.floor(u), j = Math.min(nv - 2, Math.floor(v)), a = cub(u - i), b = cub(v - j), o = ((Y + y) * LADO + X + x) * 3, n = [0, 0, 0], r = [0, 0, 0]; let s = 0, mal = 0;
+      for (let f = 0; f < 4; f++) for (let e = 0; e < 4; e++) { const t = clamp(j + f - 1, 0, nv - 1) * nu + ((i + e - 1 + nu) % nu), w = a[e] * b[f]; if (p.suave[t] > 0.5) { mal = 1; continue; } for (let c = 0; c < 3; c++) { n[c] += w * g[t * 3 + c]; r[c] += w * NR[t * 3 + c]; } s += w * ao[t]; }
+      if (mal) continue; const ln = Math.hypot(...n) || 1, lr = Math.hypot(...r) || 1, [rx, ry, rz] = r.map((c) => c / lr), h = -1 / (1 + ry), c = rx * rz * h, [nx, ny, nz] = n.map((c) => c / ln); let dx = nx * (1 + rx * rx * h) - ny * rx + nz * c, dy = nx * c - ny * rz + nz * (1 + rz * rz * h);
+      if (nx * rx + ny * ry + nz * rz < 0.05) { const l = Math.hypot(dx, dy) || 1; dx *= 0.998 / l; dy *= 0.998 / l; } // lo que mira hacia dentro se queda de canto
+      D[o] = dx; D[o + 1] = dy; D[o + 2] = clamp(s, 0, 1) * 2 - 1; V[o / 3] = 1;
     } });
   // Lo que queda entre dibujos se rellena con lo más cercano, para que los niveles lejanos del mapa no traigan bordes
   let cola = []; for (let o = 0; o < V.length; o++) if (!V[o]) cola.push(o);
-  while (cola.length) { const sig = [], pon = []; for (const o of cola) { const x = o % LADO, y = (o / LADO) | 0; let n = 0, s = [0, 0, 0, 0]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= LADO || Y >= LADO) continue; const t = Y * LADO + X; if (V[t] !== 1) continue; n++; for (let e = 0; e < 4; e++) s[e] += D[t * 4 + e]; } if (n) { for (let e = 0; e < 4; e++) D[o * 4 + e] = s[e] / n; pon.push(o); } else sig.push(o); } for (const o of pon) V[o] = 1; if (!pon.length) break; cola = sig; }
-  for (let o = 0; o < V.length; o++) { const l = Math.hypot(D[o * 4], D[o * 4 + 1], D[o * 4 + 2]) || 1; for (let e = 0; e < 3; e++) O[o * 4 + e] = Math.round((D[o * 4 + e] / l) * 127 + 128); O[o * 4 + 3] = Math.round(D[o * 4 + 3] * 255); }
-  return O;
+  while (cola.length) { const sig = [], pon = []; for (const o of cola) { const x = o % LADO, y = (o / LADO) | 0; let n = 0, s = [0, 0, 0]; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + a, Y = y + b; if (X < 0 || Y < 0 || X >= LADO || Y >= LADO) continue; const t = Y * LADO + X; if (V[t] !== 1) continue; n++; for (let e = 0; e < 3; e++) s[e] += D[t * 3 + e]; } if (n) { for (let e = 0; e < 3; e++) D[o * 3 + e] = s[e] / n; pon.push(o); } else sig.push(o); } for (const o of pon) V[o] = 1; if (!pon.length) break; cola = sig; }
+  for (let o = 0; o < D.length; o++) O[o] = Math.round(D[o] * 127 + 128); return O;
 }
 
 /** Muestra una rejilla en (u, v) promediando un entorno de anchura su × sv celdas: así los niveles bajos conservan el volumen y no el ruido. */
@@ -107,6 +110,12 @@ function filas(p, n, tipo) {
   const d = (t) => (tipo === 0 ? 1 + 0.9 * Math.exp(-((t / 0.07) ** 2)) + 0.7 * smooth(0.8, 0.9, t) : tipo === 1 ? 1 + 0.6 * Math.exp(-(((t - 0.5) / 0.14) ** 2)) + 0.8 * smooth(0.82, 0.95, t) : 0.75 + 0.7 * Math.exp(-(((t - 0.55) / 0.1) ** 2)) + 0.8 * smooth(0.72, 0.9, t)), N = 800, c = [0]; for (let k = 1; k <= N; k++) c.push(c[k - 1] + d((k - 0.5) / N)); const o = []; let k = 0; for (let j = 0; j < n; j++) { const m = (c[N] * j) / (n - 1); while (k < N && c[k + 1] < m) k++; o.push(clamp((k + (m - c[k]) / (c[k + 1] - c[k] || 1)) / N, 0, 1) * (p.nv - 1)); } o[0] = 0; o[n - 1] = p.nv - 1; return o;
 }
 
+/** Curva de la sisa en la rejilla del cuerpo: puntos [columna, fila] por donde la tela entra en la boca de la manga. */
+function costura(p) {
+  const { nu, nv, boca } = p, o = [], b = (j, i) => Math.min(1.5, boca[j * nu + (i % nu)]) - 1, corte = (a, c) => a / (a - c);
+  for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu; i++) { const a = b(j, i), d = b(j, i + 1), e = b(j + 1, i); if (a * d < 0) o.push([i + corte(a, d), j]); if (a * e < 0) o.push([i, j + corte(a, e)]); }
+  return o.map(([u, v]) => ({ u, v, r: muestra(p, p.R, u, v, 0, 0) }));
+}
 function malla(P, M, L, l) {
   const m = { P: [], D: [], R: [], N: [], U: [], K: [], W: [], F: [], Z: [], I: [] }, iq = M.map(() => new Float64Array(12)), inv = new Float64Array(9);
   P.forEach((p, q) => {
@@ -115,12 +124,22 @@ function malla(P, M, L, l) {
     for (let j = 0; j < nf; j++) { const cv = (F[Math.min(nf - 1, j + 1)] - F[Math.max(0, j - 1)]) / (j && j < nf - 1 ? 2 : 1), fila = [0, 1].map((k) => Array.from({ length: nc }, (_, i) => muestra(p, p.X[k], i * cu, F[j], cu * s0, cv * s0))), R = Array.from({ length: nc }, (_, i) => muestra(p, p.R, i * cu, F[j], 0, 0)), Nn = Array.from({ length: nc }, (_, i) => muestra(p, p.NR, i * cu, F[j], 1.5, 1.5));
       for (const k of [0, 1]) { const jj = Math.round(F[j]), denso = Array.from({ length: p.nu / 4 }, (_, i) => muestra(p, p.X[k], i * 4, jj, 0, 0)), a = area(denso), b = area(fila[k]), s = Math.min(1.35, Math.sqrt(a.a / b.a)); for (const v of fila[k]) for (let e = 0; e < 3; e++) v[e] = b.c[e] + (v[e] - b.c[e]) * s; }
       g.push({ v: F[j], x: fila, R, N: Nn }); }
-    const pon = (x0, x1, R, N, u, v, dentro) => { const w = (tipo < 2 ? G_.pesosChaqueta : (r) => G_.pesosPantalon(r, sd))(R), K = w.map((a) => a[0]), W = w.map((a) => a[1]); m.K.push(...K); m.W.push(...W); const Wf = W.map((a) => a / 255), r = [x0, x1].map((x, k) => { mezcla(M[k], K, Wf, 0, iq[k]); inversa(iq[k], inv); const a = x[0] - iq[k][3], b = x[1] - iq[k][7], c = x[2] - iq[k][11]; return [inv[0] * a + inv[1] * b + inv[2] * c, inv[3] * a + inv[4] * b + inv[5] * c, inv[6] * a + inv[7] * b + inv[8] * c]; }); m.P.push(...r[0]); m.D.push(r[1][0] - r[0][0], r[1][1] - r[0][1], r[1][2] - r[0][2]); m.R.push(...R); const h = Math.hypot(...N) || 1; m.N.push(N[0] / h, N[1] / h, N[2] / h); m.F.push(...G_.repartoFlex(q, R)); m.Z.push(p.zona, q, dentro ? 1 : 0, 0); if (dentro) m.U.push(-1, -1); else m.U.push((CX + (u / p.nu) * CW) / LADO, (CY + (v / (p.nv - 1)) * CH) / LADO); return m.P.length / 3 - 1; };
+    if (tipo === 1) g[0] = remete(g[0], g[1], 0, 1.045); // monta tres milímetros sobre el cuerpo
+    // Sisa del cuerpo: las celdas que caen dentro de la manga se quitan y las que la pisan se recortan por la costura, llevando a ella las esquinas de dentro
+    const recorta = tipo === 0 && l < 2, dentroBoca = (j, i) => p.boca[Math.round(g[j].v) * p.nu + (Math.round(i * cu) % p.nu)] < 1;
+    if (recorta) { const C = costura(p), D = g.map((_, j) => Array.from({ length: nc }, (_, i) => dentroBoca(j, i))); g.forEach((h, j) => { h.uv = []; for (let i = 0; i < nc; i++) { if (!D[j][i] || [-1, 0, 1].every((a) => [-1, 0, 1].every((c) => D[j + a]?.[(i + c + nc) % nc] !== false))) continue; let q = null, md = 1; for (const c of C) { const d = Math.hypot(c.r[0] - h.R[i][0], c.r[1] - h.R[i][1], c.r[2] - h.R[i][2]); if (d < md) { md = d; q = c; } } h.uv[i] = [q.u, q.v]; h.R[i] = q.r; h.N[i] = muestra(p, p.NR, q.u, q.v, 1.5, 1.5); for (const k of [0, 1]) h.x[k][i] = muestra(p, p.X[k], q.u, q.v, 0, 0); } }); }
+    // Entrepierna: la pared que comparten las dos perneras lleva los mismos puntos en las dos, para que no se abra al separar las piernas
+    const pared = (j, i) => { const k = (Math.round(g[j].v) * p.nu + (Math.round(i * cu) % p.nu)) * 3; return tipo === 2 && Math.abs(p.R[k]) < 0.003 && p.R[k + 1] > 0.8; };
+    g.forEach((h, j) => { for (let i = 0; i < nc; i++) if (pared(j, i)) { h.R[i][0] = 0; for (const k of [0, 1]) { const [a, b] = [P[3], P[4]].map((t) => muestra(t, t.X[k], i * cu, h.v, 0, 0)); h.x[k][i] = a.map((v, e) => (v + b[e]) / 2); } } });
+    /** El puño cabe en la boca del guante, con un radio máximo según lo que falta hasta la muñeca, y acaba a 7,2 cm de ella: más abajo el guante ya gira con la mano y la manga asomaría. */
+    const puno = (r) => { if (tipo !== 1) return r; const w = [J[6][0] * sd, J[6][1], J[6][2]], u = [J[5][0] * sd - w[0], J[5][1] - w[1], J[5][2] - w[2]], lu = Math.hypot(...u), t0 = (u[0] * (r[0] - w[0]) + u[1] * (r[1] - w[1]) + u[2] * (r[2] - w[2])) / lu; if (t0 > 0.125) return r; const t = Math.max(0.072, t0), d = r.map((v, e) => v - w[e] - (u[e] / lu) * t0), h = Math.hypot(...d), m = lerp(0.0455, 0.0480, smooth(0.072, 0.092, t)) + 0.02 * smooth(0.094, 0.125, t); return w.map((v, e) => v + (u[e] / lu) * t + d[e] * Math.min(1, m / h)); };
+    const pon = (x0, x1, R, N, u, v, dentro) => { const w = (tipo < 2 ? G_.pesosChaqueta : (r) => G_.pesosPantalon(r, sd))(R), K = w.map((a) => a[0]), W = w.map((a) => a[1]); m.K.push(...K); m.W.push(...W); const Wf = W.map((a) => a / 255), r = [x0, x1].map((x, k) => { mezcla(M[k], K, Wf, 0, iq[k]); inversa(iq[k], inv); const a = x[0] - iq[k][3], b = x[1] - iq[k][7], c = x[2] - iq[k][11]; return [inv[0] * a + inv[1] * b + inv[2] * c, inv[3] * a + inv[4] * b + inv[5] * c, inv[6] * a + inv[7] * b + inv[8] * c]; }).map(puno); m.P.push(...r[0]); m.D.push(r[1][0] - r[0][0], r[1][1] - r[0][1], r[1][2] - r[0][2]); m.R.push(...R); const h = Math.hypot(...N) || 1; m.N.push(N[0] / h, N[1] / h, N[2] / h); m.F.push(...G_.repartoFlex(q, R)); m.Z.push(p.zona, q, dentro ? 1 : 0, 0); if (dentro) m.U.push(-1, -1); else m.U.push((CX + (u / p.nu) * CW) / LADO, (CY + (v / (p.nv - 1)) * CH) / LADO); return m.P.length / 3 - 1; };
     const cara = (a, b, c, d, corta) => { if (sd < 0) [b, c] = [c, b]; corta ? m.I.push(a, b, d, a, d, c) : m.I.push(a, b, c, b, d, c); }, dist = (a, b) => Math.hypot(m.P[a * 3] - m.P[b * 3], m.P[a * 3 + 1] - m.P[b * 3 + 1], m.P[a * 3 + 2] - m.P[b * 3 + 2]);
-    const anillo = (h, v, dentro) => { const o = []; for (let i = 0; i <= nc; i++) { const c = i % nc; o.push(pon(h.x[0][c], h.x[1][c], h.R[c], h.N[c], i * cu, v, dentro)); } return o; };
+    const anillo = (h, v, dentro) => { const o = []; for (let i = 0; i <= nc; i++) { const c = i % nc; const [a, b] = h.uv?.[c] || [i * cu, v]; o.push(pon(h.x[0][c], h.x[1][c], h.R[c], h.N[c], i * cu + ((((a - i * cu) % p.nu) + p.nu * 1.5) % p.nu) - p.nu / 2, b, dentro)); } return o; };
     const une = (A, B, vale) => { for (let i = 0; i < nc; i++) { const a = A[i], b = A[i + 1], c = B[i], d = B[i + 1]; if (vale && !vale(i)) continue; cara(a, b, c, d, dist(a, d) < dist(b, c)); } };
-    const hueco = (j, i) => { const t = (jj, ii) => { const a = Math.round(jj), b = Math.round(ii) % p.nu; const k = a * p.nu + b; return tipo === 0 ? p.suave[k] > 0.5 : tipo === 2 && Math.abs(p.R[k * 3]) < 0.003 && p.R[k * 3 + 1] > 0.8; }; return t(g[j].v, i * cu) && t(g[j].v, (i + 1) * cu) && t(g[j + 1].v, i * cu) && t(g[j + 1].v, (i + 1) * cu); };
-    const A = g.map((h) => anillo(h, h.v, false)); if (tipo === 1) { const h = remete(g[0], g[1], -0.028, 0.86); une(anillo(h, 0, false), A[0]); } for (let j = 0; j + 1 < nf; j++) une(A[j], A[j + 1], (i) => !hueco(j, i));
+    const hueco = (j, i) => { const t = recorta ? dentroBoca : tipo === 0 ? (a, c) => p.suave[Math.round(g[a].v) * p.nu + (Math.round(c * cu) % p.nu)] > 0.5 : pared; return t(j, i) && t(j, i + 1) && t(j + 1, i) && t(j + 1, i + 1); };
+    // La manga nace hondo dentro del cuerpo: así la sisa no se abre en ninguna postura
+    const A = g.map((h) => anillo(h, h.v, false)); if (tipo === 1) [...(l < 2 ? [[-0.028, 0.5], [-0.010, 0.84]] : [[-0.028, 0.6]]).map(([d, s]) => anillo(remete(g[0], g[1], d, s), 0, false)), A[0]].reduce((a, b) => (une(a, b), b)); for (let j = 0; j + 1 < nf; j++) une(A[j], A[j + 1], (i) => !hueco(j, i));
     // Vueltas hacia dentro: el cuello y los bajos tienen grueso y forro
     if (l < 3) { const vuelta = (j, dj, hondos) => { let ant = null; const r = g[j]; for (const [d, f] of hondos) { const h = dobla(r, g[j + dj], d, f); const B = anillo(h, r.v, true); if (ant) dj > 0 ? une(B, ant) : une(ant, B); ant = B; } }; const H = l === 0 ? [[0, 0], [0.0035, 0.0045], [0.006, 0.028], [0.007, 0.062]] : [[0, 0], [0.006, 0.05]], S = l === 0 ? [[0, 0], [0.005, 0.004], [0.007, 0.05]] : [[0, 0], [0.007, 0.045]]; if (tipo === 0) { vuelta(nf - 1, -1, H); vuelta(0, 1, S); } if (tipo === 2) vuelta(nf - 1, -1, S); }
   });
