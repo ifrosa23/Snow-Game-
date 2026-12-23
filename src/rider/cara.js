@@ -25,6 +25,8 @@ export async function cargaCaras(base = '', mitad = false) {
   for (const k in H.partes) { const [o, c] = H.partes[k]; if (!c) continue; const g = (CARAS.geo[k] = new THREE.BufferGeometry()); for (const a in at) g.setAttribute(a, at[a]); g.setIndex(new THREE.BufferAttribute(I.slice(o, o + c), 1)); }
   const pe = lee(Uint8Array, 'pest'), px = new Uint8Array(256 * 128 * 4); for (let i = 0; i < 256 * 128; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = px[i * 4 + 3] = pe[i]; CARAS.pest = tex(px, 256, 128, THREE.RGBAFormat, THREE.UnsignedByteType, { aniso: 2 }); CARAS.pest.wrapS = CARAS.pest.wrapT = THREE.ClampToEdgeWrapping;
   const im = await img, t = (CARAS.piel = new THREE.Texture(im)); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true;
+  // Por dónde cierra la boca de cada uno: lo más bajo del labio de arriba, que no se mueve con la mandíbula.
+  CARAS.boca = H.gente.map((_, g) => { let y = 9; for (let i = 0; i < n; i++) { const j = (g * n + i) * 3; if (z[i] === 7 && Math.abs(pos[j]) < 450 && pos[j + 2] > 9000 && mp[(2 * n + i) * 3 + 1] > -400) y = Math.min(y, pos[j + 1] / 1e5); } return y; });
   CARAS.gente = H.gente; CARAS.alto = alto; CARAS.n = n; CARAS.gestos = H.gestos; CARAS.ok = true; return CARAS;
 }
 
@@ -35,14 +37,19 @@ export function materialCara(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
   return mat({
     uniforms: { ...uniforms, uCaras: { value: CARAS.pos }, uCaraT: { value: CARAS.piel }, uPestT: { value: CARAS.pest } }, side: THREE.DoubleSide, alphaToCoverage: true,
     vs: SKIN_VS + /* glsl */ `
-    in vec2 aU; uniform highp sampler2D uCaras; out vec3 vW, vN, vB, vG; out vec4 vX, vE; out vec2 vU, vA; flat out ivec4 vI;
+    in vec2 aU; uniform highp sampler2D uCaras; const float BOCA[${n}] = float[](${CARAS.boca.map((y) => y.toFixed(5)).join(', ')}); out vec3 vW, vN, vB, vG; out vec4 vX, vE; out vec2 vU, vA; flat out ivec4 vI;
     vec4 dato(int b){ return texelFetch(uCaras, ivec2(gl_VertexID & ${AN - 1}, b * ${CARAS.alto} + (gl_VertexID >> 10)), 0); }
     void main(){
       int id = int(aId + 0.5); vec4 e0 = texelFetch(uBones, ivec2(${dat + 1}, id), 0), e1 = texelFetch(uBones, ivec2(${dat + 2}, id), 0); int p = int(e1.w + 0.5);
-      vec4 P = dato(p * 2), N = dato(p * 2 + 1), k = vec4(e0.zw, e1.xy); for (int i = 0; i < ${CARAS.gestos}; i++) if (k[i] > 0.004) { P += k[i] * dato(${n * 2} + i * 2); N.xyz += k[i] * dato(${n * 2 + 1} + i * 2).xyz; }
+      vec4 P = dato(p * 2), N = dato(p * 2 + 1), k = vec4(e0.zw, e1.xy); vec3 J = dato(${n * 2 + 4}).xyz; int z = int(aZ.x + 0.5);
+      // Boca: su fondo no asoma por el cuello; los dientes de arriba no se mueven con la mandíbula y son los que enseña la sonrisa, que levanta el labio.
+      if (z == 20) P.y = max(P.y, -0.080);
+      if (z == 23) { if (J.y > -0.010) P.xyz -= k.z * J + vec3(0.0, 0.0022, 0.0); else P.y -= 0.0004 + 0.0028 * k.y; }
+      else if (z == 7 || z == 20) { float y = P.y - BOCA[p]; P.y += (0.0045 * k.y + 0.0032 * k.z) * smoothstep(-0.007, -0.002, J.y) * exp(-P.x * P.x / 0.00036) * smoothstep(-0.004, -0.001, y) * smoothstep(0.019, 0.005, y) * smoothstep(0.070, 0.085, P.z); }
+      for (int i = 0; i < ${CARAS.gestos}; i++) if (k[i] > 0.004) { P += k[i] * dato(${n * 2} + i * 2); N.xyz += k[i] * dato(${n * 2 + 1} + i * 2).xyz; }
       // La nuca y el trapecio se recogen hasta caber dentro del cuello de la chaqueta
-      vec3 q = P.xyz + vec3(0.0, 1.65, 0.0), nn = normalize(N.xyz); { vec2 h = q.xz + vec2(0.0, 0.012); q.xz = h * min(1.0, (0.057 + 0.10 * max(smoothstep(1.555, 1.66, q.y), smoothstep(-0.005, 0.07, q.z))) / length(h)) - vec2(0.0, 0.012); } skin(id); vW = put(q); vN = vec3(dot(R0.xyz, nn), dot(R1.xyz, nn), dot(R2.xyz, nn));
-      vB = q; vG = nn; vU = aU; vA = vec2(P.w, N.w); vX = texelFetch(uBones, ivec2(${dat}, id), 0); vE = vec4(e0.xy, e1.z, e0.z); vI = ivec4(int(aZ.x + 0.5), id, p, int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5));
+      vec3 q = P.xyz + vec3(0.0, 1.65, 0.0), nn = normalize(N.xyz); { vec2 h = q.xz + vec2(0.0, 0.012); q.xz = h * min(1.0, (0.057 + 0.10 * max(smoothstep(1.555, 1.66, q.y), smoothstep(-0.005, 0.07, q.z))) / length(h)) - vec2(0.0, 0.012); } q = prieta(q, id, 0.0006); skin(id); vW = put(q); vN = vec3(dot(R0.xyz, nn), dot(R1.xyz, nn), dot(R2.xyz, nn));
+      vB = q; vG = nn; vU = z == 23 || z == 20 ? vec2(z == 23 ? smoothstep(0.068, 0.091, dato(p * 2).z) : 0.0, 0.0) : aU; /* en los dientes, cuánta luz les entra */ vA = vec2(P.w, N.w); vX = texelFetch(uBones, ivec2(${dat}, id), 0); vE = vec4(e0.xy, e1.z, e0.z); vI = ivec4(int(aZ.x + 0.5), id, p, int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5));
       gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0); ${CERCA}
     }`,
     fs: LIT + /* glsl */ `
@@ -70,13 +77,13 @@ export function materialCara(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
         vec3 es = mix(vec3(0.60, 0.555, 0.515), vec3(0.56, 0.30, 0.25), 0.55 * smoothstep(0.55, 1.15, length(d.xy * vec2(1.0, 0.6)))); es *= 0.94 + 0.1 * texture(uNoiseT, d.xy * 0.4).g;
         A = mix(ir, es, smoothstep(0.405 - aa, 0.435 + aa, r)); A = mix(vec3(0.004), A, smoothstep(0.145 - aa, 0.165 + aa, r)); AO = AO * AO * 0.75 + AO * 0.45; spec = 0.25; p2 = 420.0; n = normalize(n);
       }
-      else if (z == 23) { A = vec3(0.60, 0.545, 0.46); spec = 0.16; p2 = 90.0; }
+      else if (z == 23) { A = vec3(0.74, 0.62, 0.47) * (0.45 + 0.55 * vU.x); AO = (0.55 + 0.45 * AO) * (0.18 + 0.82 * vU.x); spec = 0.07 * vU.x; p2 = 90.0; }
       else if (z == 24) { A = vec3(0.36, 0.085, 0.075); spec = 0.16; p2 = 60.0; }
       else { A = vec3(0.16, 0.030, 0.026); AO *= AO; spec = 0.10; }
       // Nieve en la cara tras un revolcón
       float sn = piel * smoothstep(0.45, 0.62, texture(uNoiseT, vB.xy * 6.0 + vB.zz * 4.0).g * 0.7 + texture(uNoiseT, vB.xy * 1.9).g * 0.3 + 0.2 * vX.y) * smoothstep(0.35, 0.9, vX.y); A = mix(A, vec3(0.66, 0.68, 0.72), sn); piel *= 1.0 - sn;
       // Luz: bajo la piel el rojo llega más lejos que el azul, y suaviza el paso a la sombra.
-      vec3 w = mix(vec3(0.05), vec3(0.24, 0.13, 0.09), piel); float s0 = castShadow(vW, n), sh = mix(s1, min(s0, s1), smoothstep(-0.05, 0.28, ndl)) * sm; vec3 dif = clamp((ndl + w) / (1.0 + w), 0.0, 1.0), pen = mix(vec3(sh), pow(vec3(max(sh, 1e-4)), vec3(0.84, 1.0, 1.05)), piel);
+      vec3 w = mix(vec3(0.05), vec3(0.24, 0.13, 0.09), piel); float s0 = castShadow(vW, n), sh = mix(s1, min(s0, s1), smoothstep(-0.05, 0.28, ndl)) * sm * (z == 23 || z == 20 ? 0.08 + 0.92 * vU.x * vU.x : 1.0); vec3 dif = clamp((ndl + w) / (1.0 + w), 0.0, 1.0), pen = mix(vec3(sh), pow(vec3(max(sh, 1e-4)), vec3(0.84, 1.0, 1.05)), piel);
       vec3 oc = mix(vec3(AO), pow(vec3(max(AO, 1e-3)), vec3(0.74, 0.98, 1.08)), piel), c = A * (uSunCol * dif * pen * (0.55 + 0.45 * oc) + ambient(n, 1.0) * oc + headlamp(vW, n));
       c += A * uSunCol * sm * s1 * vA.y * piel * max(0.0, 0.10 - ndl) * smoothstep(0.066, 0.076, abs(vB.x)) * vec3(0.85, 0.20, 0.10); // orejas a contraluz
       vec3 H = normalize(V + uSunDir); float nh = max(dot(n, H), 0.0), nv = max(dot(n, V), 0.0), fr = pow(1.0 - nv, 4.0); spec *= bri;

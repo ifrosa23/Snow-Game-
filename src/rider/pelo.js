@@ -6,8 +6,8 @@ import { clamp } from '../core/util.js';
 
 /** geo: por persona, sus cuatro niveles de detalle (`null` si va rapada). bajo: los mismos, solo con lo que asoma por debajo de un gorro. */
 export const PELO = { ok: false, geo: [], bajo: [], largo: [], tex: null };
-/** Borde de casco o gorro según el acimut: por encima, el pelo no se ve. */
-const borde = (x, z) => { const a = (Math.abs(Math.atan2(x, z - 0.003)) * 180) / Math.PI; return a < 45 ? 1.717 : a < 85 ? 1.717 - ((a - 45) / 40) * 0.105 : 1.614; };
+/** Borde del gorro según el acimut, con algo de margen (el del casco queda más bajo): por encima, el pelo no se ve. */
+const borde = (x, z) => { const a = (Math.abs(Math.atan2(x, z - 0.003)) * 180) / Math.PI, t = clamp((a - 31.5) / 88.8); return 1.722 - 0.066 * t * t * (3 - 2 * t); };
 
 export async function cargaPelo(base = '', mitad = false) {
   if (PELO.ok) return PELO;
@@ -30,7 +30,7 @@ const lin = (h) => [16, 8, 0].map((s) => Math.pow(((h >> s) & 255) / 255, 2.2).t
 export const PELO_VS = (dat) => /* glsl */ `
 vec4 peloMov; vec3 pelo(vec3 q, int id){
   peloMov = texelFetch(uBones, ivec2(${dat + 5}, id), 0); peloMov.w = float(int(peloMov.w + 0.5) & 3);
-  if (peloMov.w > 0.5) { vec3 e = peloMov.w > 1.5 ? vec3(0.0865, 0.104, 0.112) : vec3(0.0925, 0.104, 0.115), d = q - vec3(0.0, 1.69, 0.003); float a = abs(atan(d.x, d.z)), b = mix(1.717, 1.614, smoothstep(0.8, 1.45, a)), k = length(d / vec3(e.x, d.y > 0.0 ? e.y : 0.30, e.z)); if (k > 1.0) q = mix(q, vec3(0.0, 1.69, 0.003) + d / k, smoothstep(b - 0.022, b + 0.004, q.y)); }
+  if (peloMov.w > 0.5) { vec3 e = peloMov.w > 1.5 ? vec3(0.0865, 0.104, 0.112) : vec3(0.0925, 0.104, 0.115), d = q - vec3(0.0, 1.69, 0.003); float a = abs(atan(d.x, d.z)), b = peloMov.w > 1.5 ? mix(1.717, 1.646, smoothstep(0.55, 2.1, a)) : mix(1.717, 1.614, smoothstep(0.8, 1.45, a)), k = length(d / vec3(e.x, d.y > 0.0 ? e.y : 0.30, e.z)); if (k > 1.0) q = mix(q, vec3(0.0, 1.69, 0.003) + d / k, smoothstep(b - 0.022, b + 0.004, q.y)); } else q = prieta(q, id, 0.0015);
   return q;
 }
 /** Cuánto cuelga cada punto: nada pegado al cráneo, todo en la punta. */
@@ -55,7 +55,7 @@ export function materialPelo(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
     ${SILUETA}
     void main(){
       if (vX.w > 1.5) { luz(vX.w); return; } float al = roza(vX.w);
-      if (vI.y > 0) { float a = abs(atan(vB.x, vB.z - 0.003)), b = mix(1.717, 1.614, smoothstep(0.8, 1.45, a)); if (vB.y > b + 0.012 || vB.z > 0.056) discard; } // bajo el casco no asoma flequillo
+      if (vI.y > 0) { float a = abs(atan(vB.x, vB.z - 0.003)), b = vI.y > 1 ? mix(1.717, 1.646, smoothstep(0.55, 2.1, a)) : mix(1.717, 1.614, smoothstep(0.8, 1.45, a)); if (vB.y > b + 0.012 || vB.z > 0.056) discard; } // bajo el casco no asoma flequillo
       vec4 t = texture(uPeloT, vU.xy); float a = t.g, l = t.r, w = max(fwidth(a), 0.10); a = clamp((a - 0.42) / w + 0.5, 0.0, 1.0);
     #if HQ
       al *= a; if (al < 0.03) discard;

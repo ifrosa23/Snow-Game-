@@ -25,19 +25,21 @@ const cota = (r, az, y) => { let a = -1.3, b = 1.5; for (let i = 0; i < 26; i++)
 const G = PI / 180, BORDE = curva([[0, 1.7185], [30, 1.7175], [44, 1.712], [54, 1.690], [62, 1.652], [71, 1.622], [84, 1.609], [98, 1.611], [116, 1.621], [140, 1.622], [180, 1.618]]);
 export const bordeCasco = (az) => BORDE(Math.min(Math.abs(az), 2 * PI - Math.abs(az)) / G);
 const cuerpo = (az, el) => { const y = Math.sin(el), f = Math.abs(az > PI ? az - 2 * PI : az) / G, r = calota(az, el); return r + 0.0085 * (1 - st(38, 58, f)) * st(0.42, 0.24, y) * st(0.10, 0.22, y) + 0.0022 * st(0.02, 0.03, r * y + 0.035 - 0.02 * st(60, 100, f)) - 0.0016 * (1 - st(0.018, 0.024, Math.abs(Math.sin(az) * Math.cos(el) * r))) * st(0.5, 0.7, y); };
-/** Calota con su borde vuelto hacia dentro. */
+/** Marca qué filas de una rejilla son interior: el sombreador las pinta de acolchado. */
+const dentro = (M, F, m, desde) => { M.U = []; for (let j = 0; j < F; j++) for (let i = 0; i < m; i++) M.U.push(j >= desde ? 1 : 0, 0); return M; };
+/** Calota con su borde vuelto hacia dentro y el acolchado que llega hasta la cabeza. */
 export function casco(res) {
-  const m = res > 0.03 ? 24 : 72, n = res > 0.03 ? 9 : 26, F = []; for (let j = 0; j <= n + 3; j++) { const f = []; for (let i = 0; i < m; i++) { const az = (i / m) * 2 * PI, e = cota(cuerpo, az, bordeCasco(az)), k = Math.min(1, j / n), el = PI / 2 + (e - PI / 2) * Math.pow(k, 0.92), r = cuerpo(az, el); const d = j <= n ? 0 : [0.0042, 0.0125, 0.021][j - n - 1], q = punto(az, el - (j === n + 1 ? 0.028 : j === n + 2 ? 0.022 : 0), r - d); f.push(q); } F.push(f); } return fuera(rejilla(F, m, true), C);
+  const m = res > 0.03 ? 24 : 72, n = res > 0.03 ? 9 : 26, F = []; for (let j = 0; j <= n + (res > 0.03 ? 3 : 5); j++) { const f = []; for (let i = 0; i < m; i++) { const az = (i / m) * 2 * PI, e = cota(cuerpo, az, bordeCasco(az)), k = Math.min(1, j / n), el = PI / 2 + (e - PI / 2) * Math.pow(k, 0.92), r = cuerpo(az, el); const d = j <= n ? 0 : [0.0042, 0.0125, 0.021, 0.029, 0.047][j - n - 1], q = punto(az, el + (j > n ? [-0.028, -0.022, 0, 0.055, 0.13][j - n - 1] : 0), r - d); f.push(q); } F.push(f); } return dentro(fuera(rejilla(F, m, true), C), F.length, m, n + 2);
 }
-/** Cinta plana que sigue una línea, con el canto algo levantado. L: puntos; w: ancho; fuera de `cen`. */
-export function cinta(L, w, g, cen, arriba) {
-  const F = [[], [], [], []]; L.forEach((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], t = b.map((v, e) => v - a[e]); let o = arriba ? arriba(p, i) : p.map((v, e) => v - cen[e]); const l0 = Math.hypot(...o); o = o.map((v) => v / l0); const s = [t[1] * o[2] - t[2] * o[1], t[2] * o[0] - t[0] * o[2], t[0] * o[1] - t[1] * o[0]], l = Math.hypot(...s) || 1; const W = typeof w === 'function' ? w(i / (L.length - 1)) : w; [[-1, 0], [-0.86, 1], [0.86, 1], [1, 0]].forEach(([u, k], j) => F[j].push(p.map((v, e) => v + (s[e] / l) * u * W * 0.5 + o[e] * k * g))); }); return fuera(rejilla(F, L.length, false), cen);
+/** Cinta plana que sigue una línea, con el canto algo levantado. L: puntos; w: ancho; fuera de `cen`; `rev`: también por dentro. */
+export function cinta(L, w, g, cen, arriba, rev) {
+  const F = [[], [], [], []]; L.forEach((p, i) => { const a = L[Math.max(0, i - 1)], b = L[Math.min(L.length - 1, i + 1)], t = b.map((v, e) => v - a[e]); let o = arriba ? arriba(p, i) : p.map((v, e) => v - cen[e]); const l0 = Math.hypot(...o); o = o.map((v) => v / l0); const s = [t[1] * o[2] - t[2] * o[1], t[2] * o[0] - t[0] * o[2], t[0] * o[1] - t[1] * o[0]], l = Math.hypot(...s) || 1; const W = typeof w === 'function' ? w(i / (L.length - 1)) : w; [[-1, 0], [-0.86, 1], [0.86, 1], [1, 0]].forEach(([u, k], j) => F[j].push(p.map((v, e) => v + (s[e] / l) * u * W * 0.5 + o[e] * k * g))); }); return fuera(rejilla(rev ? [...F, F[3], F[0]] : F, L.length, false), cen);
 }
 const barra = (c, h, m) => { const P = [], N = [], I = []; for (let e = 0; e < 3; e++) for (const s of [-1, 1]) { const u = (e + 1) % 3, v = (e + 2) % 3, b = P.length / 3; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const p = [0, 0, 0]; p[e] = s * h[e]; p[u] = i * h[u]; p[v] = j * h[v]; const n = [0, 0, 0]; n[e] = s; const g = (q) => [0, 1, 2].map((k) => m[0][k] * q[0] + m[1][k] * q[1] + m[2][k] * q[2]); P.push(...g(p).map((x, k) => x + c[k])); N.push(...g(n)); } if (s > 0) I.push(b, b + 1, b + 2, b, b + 2, b + 3); else I.push(b, b + 2, b + 1, b, b + 3, b + 2); } return { P, N, I }; };
 /** Correa bajo la barbilla con su hebilla. */
 export function correa(res) {
   const n = res > 0.03 ? 11 : 29, X = curva([[-1, -0.086], [-0.72, -0.0735], [-0.4, -0.048], [0, 0], [0.4, 0.048], [0.72, 0.0735], [1, 0.086]]), Y = curva([[-1, 1.628], [-0.72, 1.586], [-0.4, 1.5525], [0, 1.5415], [0.4, 1.5525], [0.72, 1.586], [1, 1.628]]), Zz = curva([[-1, 0.010], [-0.72, 0.022], [-0.4, 0.039], [0, 0.048], [0.4, 0.039], [0.72, 0.022], [1, 0.010]]);
-  const L = Array.from({ length: n }, (_, i) => { const t = -1 + (2 * i) / (n - 1); return [X(t), Y(t), Zz(t)]; }), cen = [0, 1.61, 0.02], a = cinta(L, 0.0155, 0.0022, cen); if (res > 0.03) return a;
+  const L = Array.from({ length: n }, (_, i) => { const t = -1 + (2 * i) / (n - 1); return [X(t), Y(t), Zz(t)]; }), cen = [0, 1.61, 0.02], a = cinta(L, 0.0155, 0.0022, cen, null, res <= 0.03); if (res > 0.03) return a;
   const p = [X(0.5), Y(0.5), Zz(0.5)], q = [X(0.53), Y(0.53), Zz(0.53)], t = q.map((v, e) => v - p[e]), lt = Math.hypot(...t), T = t.map((v) => v / lt), o = p.map((v, e) => v - cen[e]), lo = Math.hypot(...o), O = o.map((v) => v / lo), S = [T[1] * O[2] - T[2] * O[1], T[2] * O[0] - T[0] * O[2], T[0] * O[1] - T[1] * O[0]]; return junta(a, barra(p.map((v, e) => v + O[e] * 0.003), [0.013, 0.0045, 0.0105], [T, O, S]));
 }
 
@@ -57,7 +59,7 @@ export function marco(res) {
 /** Cinta ancha que abraza el casco (o el gorro) de sien a sien por detrás, con su enganche. */
 export function banda(res, forma = cuerpo) {
   const n = res > 0.03 ? 17 : 49, a0 = 57 * G, a1 = 2 * PI - a0, L = [], y = (a) => 1.6705 + 0.010 * st(70, 150, Math.min(a, 2 * PI - a) / G), e0 = [0.0865, 1.6695, 0.079]; for (let i = 0; i < n; i++) { const a = a0 + ((a1 - a0) * i) / (n - 1), el = cota(forma, a, y(a)); L.push(punto(a, el, forma(a, el) + 0.0012)); }
-  const M = cinta([e0, ...L, [-e0[0], e0[1], e0[2]]], (t) => 0.036 - 0.004 * Math.cos(t * 2 * PI) - 0.003, 0.0026, [0, 1.6705, 0.0], (p) => [p[0], 0, p[2]]); if (res > 0.03) return M;
+  const M = cinta([e0, ...L, [-e0[0], e0[1], e0[2]]], (t) => 0.036 - 0.004 * Math.cos(t * 2 * PI) - 0.003, 0.0026, [0, 1.6705, 0.0], (p) => [p[0], 0, p[2]], res <= 0.03); if (res > 0.03) return M;
   const z = punto(PI, cota(forma, PI, 1.681), forma(PI, cota(forma, PI, 1.681)) + 0.005); return junta(M, barra(z, [0.0155, 0.024, 0.0035], [[1, 0, 0], [0, 1, 0], [0, 0, 1]]));
 }
 
@@ -69,5 +71,5 @@ export function gorro(res) {
   const m = res > 0.03 ? 26 : 132, n = res > 0.03 ? 7 : 20, F = []; for (let j = 0; j <= n; j++) F.push(Array.from({ length: m }, (_, i) => { const az = (i / m) * 2 * PI, y0 = bordeG(az) + 0.020, e = cota(lana, az, y0), el = PI / 2 + (e - PI / 2) * (j / n), s = Math.sin(el), pl = res > 0.03 ? 0 : 0.0014 * Math.cos(az * 33) * st(1, 0.86, s) + 0.0022 * Math.sin(az * 3 + 1 + el * 4) * st(0.95, 0.5, s); return punto(az, el, lana(az, el) + 0.0035 + pl + 0.005 * st(0.55, 0.85, s)); })); return fuera(rejilla(F, m, true), C);
 }
 export function vuelta(res) {
-  const m = res > 0.03 ? 26 : 132, PF = [[0.0, 1.0, 0.002], [0.0055, 0.98, 1], [0.0075, 0.75, 1], [0.0082, 0.45, 1], [0.0078, 0.18, 1], [0.0055, 0.03, 1], [0.0005, 0, 1], [-0.006, 0.05, 1]], F = PF.map(() => []); for (let i = 0; i < m; i++) { const az = (i / m) * 2 * PI, b = bordeG(az), rb = res > 0.03 ? 0 : 0.0016 * Math.cos(az * 44); PF.forEach(([o, h], j) => { const el = cota(lana, az, b + h * 0.040); F[j].push(punto(az, el, lana(az, el) + 0.003 + o + rb * (j && j < 6 ? 1 : 0))); }); } return fuera(rejilla(F, m, true), C);
+  const m = res > 0.03 ? 26 : 132, PF = [[0.0, 1.0, 0.002], [0.0055, 0.98, 1], [0.0075, 0.75, 1], [0.0082, 0.45, 1], [0.0078, 0.18, 1], [0.0055, 0.03, 1], [0.0005, 0, 1], [-0.006, 0.05, 1], ...(res > 0.03 ? [] : [[-0.016, 0.16, 1], [-0.038, 0.42, 1]])], F = PF.map(() => []); for (let i = 0; i < m; i++) { const az = (i / m) * 2 * PI, b = bordeG(az), rb = res > 0.03 ? 0 : 0.0016 * Math.cos(az * 44); PF.forEach(([o, h], j) => { const el = cota(lana, az, b + h * 0.040); F[j].push(punto(az, el, lana(az, el) + 0.003 + o + rb * (j && j < 6 ? 1 : 0))); }); } return dentro(fuera(rejilla(F, m, true), C), F.length, m, 8);
 }

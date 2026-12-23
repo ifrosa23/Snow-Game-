@@ -35,8 +35,26 @@ vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(
 /** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas, 16 con la braga subida, 32 con un disfraz que tapa el cuerpo de la chaqueta, 64 con uno que lo tapa todo. */
 bool tapada(int z, float pieza, int id){ if (z > 1 && z != 10 && z != 9) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return (k & 64) == 64 || ((k & 32) == 32 && (z == 10 || (z == 0 && pieza < 0.5))); }
 bool off(int z, int id){ if (z != 2 && z != 8 && z != 9 && z != 14 && z != 15 && z != 30 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 || z == 15 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : z == 9 ? (k & 16) == 16 : z == 30 ? (k & 16) == 0 : (k & 4) == 4; }
+/* La cinta de las gafas a 75, 110, 145 y 180 grados del frente: su radio de origen y el que le toca en cada cabeza sin nada encima, en milímetros. */
+const vec4 CINTA0 = vec4(106.0, 107.5, 123.0, 128.5), CINTA[10] = vec4[](vec4(86.0, 89.0, 99.0, 104.5), vec4(88.0, 94.0, 96.5, 96.5), vec4(75.0, 84.0, 93.5, 103.5), vec4(79.0, 76.0, 76.0, 78.0), vec4(77.0, 84.0, 97.5, 108.5), vec4(83.0, 92.0, 100.0, 108.0), vec4(81.0, 83.0, 101.5, 110.0), vec4(88.0, 90.0, 98.0, 98.0), vec4(84.0, 84.0, 90.0, 94.0), vec4(82.0, 80.0, 84.0, 87.0));
+float tramo(vec4 v, float az){ float t = clamp((az - 1.309) * 1.637, 0.0, 2.999); int i = int(t); float f = t - float(i), a = v[max(i - 1, 0)], b = v[i], c = v[i + 1], d = v[min(i + 2, 3)]; return b + 0.5 * f * (c - a + f * (2.0 * a - 5.0 * b + 4.0 * c - d + f * (3.0 * (b - c) + d - a))); }
+/** Qué lleva en la cabeza: 0 nada, 1 casco, 2 gorro. */
+int toca(int id){ return int(texelFetch(uBones, ivec2(DAT_ + 5, id), 0).w + 0.5) & 3; }
 /** Gafas subidas al casco: giran por delante y la cinta las sigue. */
-vec3 gafas(vec3 q, int id){ if ((int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 2) == 2) { float w = smoothstep(0.088, 0.045, q.z); q.x *= 1.0 - 0.060 * w; q.z = 0.003 + (q.z - 0.003) * (1.0 - 0.085 * w); } float g = texelFetch(uBones, ivec2(DAT_ + 2, id), 0).z; if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x); return vec3(q.x * (1.0 + 0.05 * g * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z))); }
+vec3 gafas(vec3 q, int id){
+  int t = toca(id); vec4 e = texelFetch(uBones, ivec2(DAT_ + 2, id), 0); float g = e.z, w = t == 1 ? 0.0 : smoothstep(0.088, 0.045, q.z), li = 1.0;
+  if (t == 2) { q.x *= 1.0 - 0.060 * w; q.z = 0.003 + (q.z - 0.003) * (1.0 - 0.085 * w); }
+  else if (t == 0) { vec2 h = q.xz - vec2(0.0, 0.003); float az = atan(abs(h.x), h.y); int p = int(e.w + 0.5); h *= mix(1.0, tramo(CINTA[p], az) / tramo(CINTA0, az), w); q = vec3(h.x, q.y + 0.007 * w * smoothstep(1.05, 1.66, az) * smoothstep(2.62, 1.92, az), h.y + 0.003); li = 1.0 - w; }
+  if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x);
+  return vec3(q.x * (1.0 + 0.05 * g * li * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * li * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z)));
+}
+/** Lo que queda debajo de la cinta (pelo, puntas de las orejas) se aplasta contra la cabeza; m: metros por dentro de ella. */
+vec3 prieta(vec3 q, int id, float m){
+  if (q.y < 1.60 || q.y > 1.79 || (int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 8) == 8 || toca(id) != 0) return q;
+  vec4 e = texelFetch(uBones, ivec2(DAT_ + 2, id), 0); vec2 h = q.xz - vec2(0.0, 0.003); float r = length(h), az = atan(abs(h.x), h.y), R = tramo(CINTA[int(e.w + 0.5)], az) * 0.001 - m; if (az < 0.9 || r < R || r > R + 0.036) return q;
+  float y = 1.6705 + 0.010 * smoothstep(1.22, 2.62, az) + 0.007 * smoothstep(1.05, 1.66, az) * smoothstep(2.62, 1.92, az), a = 0.62 * e.z * smoothstep(-0.13, 0.07, q.z); y = 1.690 + cos(a) * (y - 1.690) + sin(a) * (h.y + 0.015);
+  h *= mix(1.0, R / r, (1.0 - smoothstep(0.026, 0.060, abs(q.y - y))) * smoothstep(0.9, 1.1, az) * (1.0 - smoothstep(0.024, 0.036, r - R))); return vec3(h.x, q.y, h.y + 0.003);
+}
 `;
 
 /** Alas del traje aéreo: celdas infladas entre costillas, paños de color, tomas de aire y bordes reforzados. */
@@ -392,7 +410,7 @@ export class Skins {
           float bo = b.y - 1.7145; if (azc < 0.8 && g0.y < 0.35) { float q = 1.0 - edge(0.0, bo); A = mix(A, vec3(0.018), q); spec *= 1.0 - 0.6 * q; } // ribete de goma sobre las gafas
         }
         else if (z == 5) { // gafas: cinta elástica con su dibujo, marco mate y espuma
-          sheen = 0.0; if (b.z < 0.082 && abs(b.y - 1.672) < 0.03 && g0.y < 0.9 && length(vec2(b.x, b.z - 0.003)) > 0.09) { rough = 0.9; spec = 0.04; sheen = 0.6; float s = b.y - 1.6705 - 0.010 * smoothstep(1.2, 2.6, abs(atan(b.x, b.z - 0.003))), ba = abs(s); vec3 bc = A; A = mix(A, ac, (1.0 - edge(0.0042, ba)) * step(0.02, ax)); A = mix(A, bc * 0.6, bar(0.0125, 0.0150, ba)); A *= 0.86 + 0.28 * smoothstep(-0.6, 0.6, sin(b.y * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px)); if (b.z < -0.12 && ax < 0.017) { A = vec3(0.02); rough = 0.4; spec = 0.3; } }
+          sheen = 0.0; if (b.z < 0.082 && abs(b.y - 1.672) < 0.03 && g0.y < 0.9 && length(vec2(b.x, b.z - 0.003)) > 0.09) { rough = 0.9; spec = 0.04; sheen = 0.6; float s = b.y - 1.6705 - 0.010 * smoothstep(1.2, 2.6, abs(atan(b.x, b.z - 0.003))), ba = abs(s); vec3 bc = A; A = mix(A, ac, (1.0 - edge(0.0042, ba)) * step(0.02, ax)); A = mix(A, bc * 0.6, bar(0.0125, 0.0150, ba)); A *= (0.86 + 0.28 * smoothstep(-0.6, 0.6, sin(b.y * 2600.0)) * (1.0 - smoothstep(0.0004, 0.0012, px))) * (dot(g0.xz, b.xz) < 0.0 ? 0.45 : 1.0); if (b.z < -0.12 && ax < 0.017) { A = vec3(0.02); rough = 0.4; spec = 0.3; } }
           else { float es = smoothstep(0.0125, 0.016, 0.1365 - (0.093 - sqrt(max(0.0, 0.0086 - b.x * b.x))) - b.z); rough = mix(0.45, 1.0, es); spec = mix(0.18, 0.02, es); A = mix(A, vec3(0.020, 0.021, 0.024), es); AO *= mix(1.0, 0.6, es); }
         }
         else if (z == 6) {
@@ -421,6 +439,7 @@ export class Skins {
           } else if (pr.b > 0.0) { float cr = peluche(int(pr.b * 255.0 + 0.5), z, b, an); rough = mix(0.96, 0.10, cr); spec = mix(0.012, 0.7, cr); sheen = 1.5 * (1.0 - cr); wr = 0.22; }
           else { float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w; }
         }
+        { float den = !ropa && (z == 4 || z == 12) ? clamp(vT.x, 0.0, 1.0) : 0.0; if (den > 0.0) { A = mix(A, z == 4 ? vec3(0.020, 0.021, 0.024) : A * 0.55, den); rough = mix(rough, 1.0, den); spec *= 1.0 - 0.9 * den; AO *= mix(1.0, 0.7, den); } } // acolchado del casco y revés del gorro
         // Del espacio de reposo al mundo
         vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = ropa ? normalize(mat3(tx, ty, tz) * G) : normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
         AO *= 0.70 + 0.30 * smoothstep(-0.8, 0.5, n.y);
