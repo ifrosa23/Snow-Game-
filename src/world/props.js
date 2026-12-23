@@ -10,6 +10,7 @@ import { HeightField, HALF, SIZE, CALLES, curva } from './height.js';
 import { pueblo } from './pueblo.js';
 import { sopla } from './viento.js';
 import { Cables } from './cables.js';
+import { trazaCable } from './cable.js';
 import { cojin, gorro, ventana, farol, esquis, banco, carambanos } from './casas.js';
 
 const COL = {
@@ -107,15 +108,14 @@ export class Props {
     };
     const sr = rng(31);
     for (const l of hf.world.lifts) {
-      const [x0, z0] = l.from, [x1, z1] = l.to, L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0), cab = l.kind === 'cabina', hp = cab ? 17 : 9.5;
+      const [x0, z0] = l.from, [x1, z1] = l.to, L = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(x1 - x0, z1 - z0), cab = l.kind === 'cabina', dx = (x1 - x0) / L, dz = (z1 - z0) / L;
       const off = cab ? 3.4 : 2.7, ya = station(x0, z0, a + Math.PI, cab, l.name, sr), yb = station(x1, z1, a, false, l.name, sr);
-      const n = Math.max(2, Math.round(L / (cab ? 210 : 88))), pts = [];
-      pts.push([0, ya + 5.6]);
-      for (let i = 1; i < n; i++) {
-        const s = (i / n) * L, x = x0 + ((x1 - x0) * i) / n, z = z0 + ((z1 - z0) * i) / n, y = hf.at(x, z);
-        pts.push([s, y + hp]);
+      const eje = (t) => hf.at(x0 + dx * t, z0 + dz * t), suelo = (t) => { let m = -1e9; for (const o of [-off - 1, -off + 1, off - 1, off + 1]) m = Math.max(m, hf.at(x0 + dx * t + dz * o, z0 + dz * t - dx * o)); return m; };
+      const { pts, postes, cable } = trazaCable(suelo, eje, L, ya + 5.6, yb + 5.6, { libre: cab ? 11 : 7.2, vano: cab ? 210 : 88, comba: cab ? 0.045 : 0.035, altos: cab ? [15, 19, 24, 30, 38] : [8.5, 10, 12, 14.5, 18, 22], caro: (t) => 4 * hf.mask(x0 + dx * t, z0 + dz * t, 1) });
+      for (const [i, { s, alto: hp }] of postes.entries()) {
+        const x = x0 + dx * s, z = z0 + dz * s, y = hf.at(x, z);
         b.push(x, y, z, a);
-        b.cyl(cab ? 0.85 : 0.42, cab ? 0.5 : 0.3, hp + 2.6, 12, 0, -2, 0, COL.steel); b.box(off + 0.6, 0.42, 0.5, off / 2 + 0.2, hp + 0.55, 0, COL.steel, { sn: 1 }); b.box(off + 0.6, 0.42, 0.5, -off / 2 - 0.2, hp + 0.55, 0, COL.steel, { sn: 1 });
+        b.cyl((cab ? 0.85 : 0.42) * (hp > 13 ? 1.2 : 1), cab ? 0.5 : 0.3, hp + 2.6, 12, 0, -2, 0, COL.steel); b.box(off + 0.6, 0.42, 0.5, off / 2 + 0.2, hp + 0.55, 0, COL.steel, { sn: 1 }); b.box(off + 0.6, 0.42, 0.5, -off / 2 - 0.2, hp + 0.55, 0, COL.steel, { sn: 1 });
         for (const s2 of [-1, 1]) b.box(0.12, 0.26, 3.0, s2 * (off - 0.16), hp - 0.18, 0, COL.yellow);
         b.pop();
         // De cerca: zapata, bridas, escalera con aros, pasarela y poleas.
@@ -124,9 +124,6 @@ export class Props {
         for (const s2 of [-1, 1]) { for (let k = 0; k < 8; k++) { const q = -1.36 + k * 0.389; f.cyl(0.17, 0.17, 0.11, 10, s2 * off + 0.055, hp - 0.21, q, COL.rubber, { rz: Math.PI / 2 }); f.cyl(0.10, 0.10, 0.13, 7, s2 * off + 0.065, hp - 0.21, q, COL.steel, { rz: Math.PI / 2 }); } for (const q of [-1.1, 1.1]) f.box(0.08, 0.66, 0.12, s2 * (off - 0.20), hp + 0.10, q * 0.2, COL.steelD); f.box(0.05, 0.05, 3.1, s2 * (off + 0.85), hp + 1.30, 0, COL.steelD); f.box(0.55, 0.04, 3.1, s2 * (off + 0.58), hp + 0.34, 0, COL.steelD, { sn: 0.8 }); for (const q of [-1.5, 0, 1.5]) f.box(0.05, 0.98, 0.05, s2 * (off + 0.85), hp + 0.82, q, COL.steelD); } cojin(f, off * 2 + 1.2, 0.20, 0.52, 0, hp + 0.75, 0, 0, 8); f.pop();
         this.trees.add(x, y, z, cab ? 0.8 : 0.42, hp);
       }
-      pts.push([L, yb + 5.6]);
-      // Curva del cable: catenaria aproximada por parábola entre apoyos.
-      const K2 = new Float64Array(pts.flat()), cable = (s) => { let i = 0; while (i < K2.length - 4 && s > K2[i + 2]) i += 2; const s0 = K2[i], y0 = K2[i + 1], s1 = K2[i + 2], y1 = K2[i + 3], t = clamp((s - s0) / (s1 - s0)); return lerp(y0, y1, t) - (s1 - s0) * (cab ? 0.045 : 0.035) * 4 * t * (1 - t); };
       for (const sd of [-1, 1]) {
         let prev = null; const cortes = [0], P = []; for (let i = 1; i < pts.length; i++) { const m = Math.ceil((pts[i][0] - pts[i - 1][0]) / 9); for (let k = 1; k <= m; k++) cortes.push(lerp(pts[i - 1][0], pts[i][0], k / m)); }
         for (const s of cortes) {
@@ -136,7 +133,7 @@ export class Props {
         }
         this.cables.tira(P, cab ? 0.055 : 0.035);
       }
-      this.lifts.push({ ...l, x0, z0, a, L, c: [x0 + (Math.sin(a) * L) / 2, (ya + yb) / 2, z0 + (Math.cos(a) * L) / 2, Math.hypot(L, yb - ya) / 2 + 60], cable, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
+      this.lifts.push({ ...l, x0, z0, a, L, c: [x0 + (Math.sin(a) * L) / 2, (ya + yb) / 2, z0 + (Math.cos(a) * L) / 2, Math.hypot(L, yb - ya) / 2 + 60], cable, postes, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
     }
     this._fija(b.build(), this.solid, { lado: 480 }); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 270, 170);
     this.group.add(this.cables.build()); for (const t of trocea(hilo.build(), 32)) this.sombras.pon(t, depthMaterial(), SHADOW_NEAR);

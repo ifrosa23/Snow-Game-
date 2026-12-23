@@ -10,6 +10,7 @@ import { encodePNG } from './lib/png.mjs';
 import { Pather } from './lib/path.mjs';
 import { GORGE } from './lib/places.mjs';
 import { tallaParedes } from './lib/paredes.mjs';
+import { tiendeTaludes, modelaLaderas } from './lib/laderas.mjs';
 import { LAKE, PARK, PISTES, ROUTES, LIFTS, PLACES } from './lib/plan.mjs';
 
 const cache = process.argv[2];
@@ -133,6 +134,25 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
   each((k, d) => { const w = (1 - smooth(12, R, d)) * (1 - groomed[k]); h[k] = lerp(h[k], y, w); depth[k] = Math.max(depth[k], 2.5 * (1 - smooth(14, 24, d))); if (d < 18) groomed[k] = Math.max(groomed[k], 1 - smooth(13, 18, d)); });
 }
 
+// ---------- Taludes: la pista se apoya en la ladera en vez de cortarla
+const alejado = (line, r0, r1, a) => { const { cells, D } = near(line, r1); for (const k of cells) a[k] = Math.min(a[k], smooth(r0, r1, D[k])); };
+const alrededor = (cx, cz, r0, r1, a) => { for (let j = Math.max(1, Math.floor(toCell(cz - r1))); j < Math.min(N - 1, toCell(cz + r1)); j++) for (let i = Math.max(1, Math.floor(toCell(cx - r1))); i < Math.min(N - 1, toCell(cx + r1)); i++) { const k = j * N + i; a[k] = Math.min(a[k], smooth(r0, r1, Math.hypot(toWorld(i) - cx, toWorld(j) - cz))); } };
+{
+  const libre = new Float32Array(M).fill(1), P = new Float32Array(M);
+  for (const q of ROUTES) alejado(routes[q.id], (q.w || 26) / 2 + 12, (q.w || 26) / 2 + 60, libre);
+  alejado(parkLine, PARK.width / 2 + 24, PARK.width / 2 + 110, libre);
+  for (const q of SITES) alrededor(q.x, q.z, q.r * 1.25, q.r * 1.9 + 20, libre);
+  for (const l of LIFTS) for (const [x, z] of [l.from, l.to]) alrededor(x, z, 34, 70, libre);
+  alrededor(LAKE.x, LAKE.z, 330, 420, libre);
+  // La altura de la pista se tomó del punto más próximo de su trazado, que en las curvas va a saltos y deja los bordes dentados: se liman antes de nada.
+  { const B = blur(h, N, 2.6); for (const p of pistes) { const { cells, D } = near(p.pts, p.w / 2 + 48); for (const k of cells) { const d = D[k] - p.w / 2; h[k] = lerp(h[k], B[k], smooth(6, 20, d) * (1 - smooth(32, 48, d)) * libre[k] * (1 - groomed[k])); } } }
+  pistes.forEach((p, i) => {
+    const { cells, D, S } = near(p.pts, p.w / 2 + 210), Y = p.pts.map((q) => H(q[0], q[1])), U = new Float32Array(M); for (const k of cells) { P[k] = lerpAt(Y, S[k]); U[k] = 1; }
+    const B = blur(P, N, 3), W = blur(U, N, 3); for (const k of cells) P[k] = B[k] / W[k];
+    const [mn, mx] = tiendeTaludes(h, cells, D, p.w / 2, P, (k) => groomed[k] > 0, libre, N, i); log('taludes de', p.name + ', de', mn.toFixed(0), 'a +' + mx.toFixed(0), 'm'); P.fill(0);
+  });
+}
+
 // ---------- Crestas y paredes: lo alto y empinado se talla en espolones, canales y repisas
 {
   const guard = new Float32Array(M).fill(1); // 0 = terreno de juego, no se toca
@@ -168,6 +188,18 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
   const t = tallaParedes(h, pared, N); // y lo casi vertical, por estratos
   for (let k = N + 1; k < M - N - 1; k++) if (t.act[k] > 0.02) depth[k] = lerp(depth[k], Math.max(2.6 * (1 - smooth(0.62, 0.98, slopeAt(k))), Math.min(t.s[k], 3)), Math.min(1, t.act[k] * 2));
   log('paredes');
+  // Y las palas de nieve cogen forma: panzas, vaguadas, canales y lomos.
+  const libre = new Float32Array(M).fill(1), amplio = libre.slice(), hecho = new Float32Array(M), calle = (line, r0, r1, r2) => { alejado(line, r0, r1, libre); alejado(line, r0, r2, amplio); }, sitio = (x, z, r0, r1, r2) => { alrededor(x, z, r0, r1, libre); alrededor(x, z, r0, r2, amplio); };
+  for (const p of pistes) calle(p.pts, p.w / 2 + 8, p.w / 2 + 44, p.w / 2 + 100);
+  for (const q of ROUTES) calle(routes[q.id], (q.w || 26) / 2 + 14, (q.w || 26) / 2 + 54, (q.w || 26) / 2 + 110);
+  for (const l of LIFTS) { calle(resample([l.from, l.to], 10), 4, 60, 110); for (const [x, z] of [l.from, l.to]) sitio(x, z, 34, 70, 120); }
+  calle(parkLine, PARK.width / 2 + 20, PARK.width / 2 + 80, PARK.width / 2 + 140);
+  for (const p of PLACES) sitio(p.x, p.z, 26, 80, 130);
+  for (const q of SITES) sitio(q.x, q.z, q.r * 1.2, q.r * 1.8 + 30, q.r * 1.8 + 90);
+  sitio(LAKE.x, LAKE.z, 330, 420, 460);
+  for (let k = 0; k < M; k++) hecho[k] = Math.min(1, Math.max(t.act[k] * 3, Math.abs(d[k]) / 5, 1 - smooth(0.3, 1.2, depth[k])));
+  const e = modelaLaderas(h, rd('base2048.f32'), libre, amplio, hecho, N); let q = 0, c = 0, m = 0; for (let k = 0; k < M; k++) if (e[k]) { q += e[k] * e[k]; c++; m = Math.max(m, Math.abs(e[k])); }
+  log('laderas', c, 'celdas, relieve medio', Math.sqrt(q / c).toFixed(1), 'm, máximo', m.toFixed(1));
 }
 
 // ---------- Máscaras
