@@ -90,23 +90,39 @@ export class Post {
         return s * exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
       }
       vec3 ghost(vec2 p, float r, vec3 c){ float e = length(p); return c * smoothstep(r, r * 0.88, e) * (0.35 + 0.65 * smoothstep(r * 0.45, r, e)); }
+      // Lo que se ve en un punto: nitidez adaptada al contraste (no crea halos en bordes fuertes) y, si el nivel no lleva muestras de sobra, los bordes en escalera alisados.
+      #if HQ < 2
+      float lu(vec3 q){ float l = dot(q, vec3(0.30, 0.59, 0.11)) * uExposure; return sqrt(l / (1.0 + l)); }
+      vec3 baja(vec3 q){ return q / (1.0 + max(q.r, max(q.g, q.b)) * uExposure); }
+      vec3 sube(vec3 q){ return q / max(1.0 - max(q.r, max(q.g, q.b)) * uExposure, 1e-3); }
+      #define ESQ 1.0, 1.0
+      #else
+      #define ESQ 0.0, 1.0
+      #endif
+      vec3 mira(vec2 uv){
+        vec2 e = uPx * vec2(ESQ), f = vec2(e.y * uPx.x / uPx.y, -e.x * uPx.y / uPx.x);
+        vec3 s = texture(uSrc, uv).rgb, n1 = texture(uSrc, uv + e).rgb, n2 = texture(uSrc, uv - e).rgb, n3 = texture(uSrc, uv + f).rgb, n4 = texture(uSrc, uv - f).rgb;
+      #if HQ < 2
+        float m = lu(s), a = lu(n2), b = lu(n3), c = lu(n4), d = lu(n1), mi = min(m, min(min(a, b), min(c, d))), ma = max(m, max(max(a, b), max(c, d)));
+        if (ma - mi > max(0.04, ma * 0.11)) { // hay borde: se promedia a lo largo de él
+          vec2 q = vec2((a + b) - (c + d), (b + d) - (a + c)); q = clamp(q / (min(abs(q.x), abs(q.y)) + max((a + b + c + d) * 0.03125, 0.0078)), -8.0, 8.0) * uPx;
+          vec3 A = 0.5 * (baja(texture(uSrc, uv - q / 6.0).rgb) + baja(texture(uSrc, uv + q / 6.0).rgb)), B = 0.5 * A + 0.25 * (baja(texture(uSrc, uv - q * 0.5).rgb) + baja(texture(uSrc, uv + q * 0.5).rgb));
+          vec3 C = sube(B); float l = lu(C); return l < mi || l > ma ? sube(A) : C;
+        }
+      #endif
+        vec3 mn = min(s, min(min(n1, n2), min(n3, n4))), mx = max(s, max(max(n1, n2), max(n3, n4)));
+        vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * -0.095;
+        return max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
+      }
       void main(){
-        vec2 c = vUv - 0.5; float r = dot(c, c);
+        vec2 c = vUv - 0.5; float r = dot(c, c), k = uP.x > 0.002 ? uP.x * smoothstep(0.02, 0.45, r) : 0.0, kp = k * length(c / uPx); // píxeles que se arrastra
         vec3 s;
-        if (uP.x > 0.002) {
+        if (kp > 1.0) {
           // Desenfoque radial con dispersión de color suave: solo hacia los bordes y solo con velocidad.
           s = vec3(0.0); vec3 W = vec3(0.0); float j = hash12(gl_FragCoord.xy + fract(uTime) * 61.0);
-          float k = uP.x * smoothstep(0.02, 0.45, r);
           for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.0; vec3 w = mix(vec3(1.0), clamp(vec3(1.6 - 2.4 * t, 1.4 - 2.2 * abs(t - 0.5), 2.4 * t - 0.8), 0.0, 1.0), min(1.0, uP.y * 60.0)); s += texture(uSrc, 0.5 + c * (1.0 - k * t)).rgb * w; W += w; }
-          s /= W;
-        } else {
-          s = texture(uSrc, vUv).rgb;
-          // Nitidez adaptada al contraste (no crea halos en bordes fuertes).
-          vec3 n1 = texture(uSrc, vUv + vec2(uPx.x, 0.0)).rgb, n2 = texture(uSrc, vUv - vec2(uPx.x, 0.0)).rgb, n3 = texture(uSrc, vUv + vec2(0.0, uPx.y)).rgb, n4 = texture(uSrc, vUv - vec2(0.0, uPx.y)).rgb;
-          vec3 mn = min(s, min(min(n1, n2), min(n3, n4))), mx = max(s, max(max(n1, n2), max(n3, n4)));
-          vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * -0.095;
-          s = max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
-        }
+          s /= W; if (kp < 4.0) s = mix(mira(vUv), s, smoothstep(1.0, 4.0, kp));
+        } else s = mira(vUv);
         s += texture(uBloom, vUv).rgb * 0.17;
         s += texture(uRays, vUv).rgb * uSun.z;
         if (vFl > 0.01) { // estrella del diafragma y reflejos entre lentes

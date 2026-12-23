@@ -1,5 +1,5 @@
 // El juego: carga el mundo, mueve a todos, decide qué se ve y une eventos, mundo libre, mapa e interfaz.
-import { THREE, U } from '../gfx/shared.js';
+import { THREE, U, adelanta, compila } from '../gfx/shared.js';
 import { clamp, lerp, smooth, damp, wrapPi, Track, rng } from '../core/util.js';
 import { HeightField } from '../world/height.js';
 import { pasos } from '../world/pasos.js';
@@ -36,7 +36,7 @@ import { Save } from './save.js';
 import { EVENTS, EV } from './events.js';
 import { RUNS, BRUJA, buildLeg } from './run.js';
 import { Quality } from './quality.js';
-import { calienta } from './calienta.js';
+import { muestras } from './calienta.js';
 import { Ambient } from './ambient.js';
 import { Sacudidas } from './sacudidas.js';
 import { Bolas } from './bolas.js';
@@ -70,10 +70,10 @@ export class Game {
     const raiz = base.replace(/assets\/world\/$/, ''), justo = (navigator.deviceMemory || 8) <= 4, gente = Promise.all([cargaCaras(raiz, justo), cargaPelo(raiz, justo), cargaRopa(raiz)]); gente.catch(() => {}); // se bajan mientras se levanta la montaña
     await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
     await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra); hf.roca = tx.relieve;
-    await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); const cirros = this.sky.carga(raiz, justo).catch(() => {}); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
-    await step(0.6, 'Plantando 310.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
-    await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props);
-    await step(0.84, 'Encerando las tablas'); await gente; await cirros; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
+    await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); const cirros = this.sky.carga(raiz, justo).catch(() => {}); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh); adelanta(this, this.scene);
+    await step(0.6, 'Plantando 310.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest); adelanta(this, this.forest.group);
+    await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props); adelanta(this, this.props.group, this.props.vivos, this.lines.mesh, this.matas.group);
+    await step(0.84, 'Encerando las tablas'); await gente; await cirros; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh); adelanta(this, this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh, (this.muestras = muestras(this)));
     this.viento = new Viento(); this.sac = new Sacudidas(this); this.bolas = this.fx.bolas = new Bolas(this); this.scene.add(this.bolas.mesh); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this);
@@ -81,7 +81,7 @@ export class Game {
     this._spots(); this.amb = new Ambient(this); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(8.7);
     addEventListener('resize', () => { this.quality.resize(); this._encuadre(); }); this.input.onLost = () => { this.pause(); this.ui.toast('Mando desconectado', 'warn'); };
-    for (const o of [this.forest.group, this.matas.group, this.riders.group]) quieto(o); await this.quality.pulso(); await step(0.97, 'Calentando motores'); await calienta(this); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!');
+    for (const o of [this.forest.group, this.matas.group, this.riders.group]) quieto(o); await this.quality.pulso(); await step(0.97, 'Calentando motores'); await compila(this); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!');
   }
   _outfit() { return tocado(OUTFITS[this.save.d.outfit] || OUTFITS.valle, this.save.d.toca | 0); }
   /** Quién eres y qué llevas en la cabeza. */
