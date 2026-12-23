@@ -39,8 +39,8 @@ const centro = (R, a) => (0.589 * R * Math.sin(a / 2)) / (a / 2);
 /** Gajo de bola de nieve: la piel de fuera, alisada a mano, y dos caras rotas e irregulares por dentro. El origen es su centro; la piel mira a +z. */
 function gajo(b, R, a, s, sy) {
   const q = (g, e) => 1 + (0.045 * Math.sin(3 * g + s) * Math.cos(2.6 * e + s * 1.7) + 0.030 * Math.sin(5 * g - 3.1 * e + s * 2.3) * Math.cos(e)), z0 = centro(R, a), P = (g, e, k) => { const r = R * q(g, e) * k, c = Math.cos(e); return [Math.sin(g) * c * r, Math.sin(e) * r * sy, Math.cos(g) * c * r - z0]; };
-  b.mat(K.NIEVE).grid(9, 8, (u, v) => P(a / 2 - u * a, (v - 0.5) * PI, 1), NIEVE);
-  for (const l of [1, -1]) b.grid(7, 8, (u, v) => { const k = l > 0 ? u : 1 - u, e = (v - 0.5) * PI, y = Math.sin(e) * R * sy * q(0, e), g = (l * a) / 2, x = Math.cos(e) * R * q(g, e) * k, h = l * R * 0.34 * k * (1 - k) * Math.cos(e) * (0.5 + Math.sin(7 * k + 5 * v + s) + 0.6 * Math.sin(17 * k * v + s * 3)); return [Math.sin(g) * x + Math.cos(g) * h, y, Math.cos(g) * x - Math.sin(g) * h - z0]; }, (u, v) => { const k = 0.93 + 0.10 * Math.sin(23 * u + 19 * v + s); return [NIEVE[0] * k, NIEVE[1] * k, NIEVE[2] * k * 1.02]; });
+  b.mat(K.NIEVE).grid(9, 8, (u, v) => P(a / 2 - u * a, (v - 0.5) * PI, 1), NIEVE, { up: [0, 0, 1] });
+  for (const l of [1, -1]) b.grid(7, 8, (u, v) => { const k = l > 0 ? u : 1 - u, e = (v - 0.5) * PI, y = Math.sin(e) * R * sy * q(0, e), g = (l * a) / 2, x = Math.cos(e) * R * q(g, e) * k, h = l * R * 0.34 * k * (1 - k) * Math.cos(e) * (0.5 + Math.sin(7 * k + 5 * v + s) + 0.6 * Math.sin(17 * k * v + s * 3)); return [Math.sin(g) * x + Math.cos(g) * h, y, Math.cos(g) * x - Math.sin(g) * h - z0]; }, (u, v) => { const k = 0.93 + 0.10 * Math.sin(23 * u + 19 * v + s); return [NIEVE[0] * k, NIEVE[1] * k, NIEVE[2] * k * 1.02]; }, { up: [l * Math.cos(a / 2), 0, -Math.sin(a / 2)] });
   b.mat(0);
 }
 /** En qué se rompe: [clave, malla, centro en el muñeco entero (x, y, z), giro, puntos con los que toca el suelo, medio tamaño]. T(k) = color de la bufanda. */

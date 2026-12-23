@@ -113,6 +113,6 @@ export class Ragdoll {
     this.vel.copy(this.center).sub(c0).multiplyScalar(1 / dt);
     if (this.vel.length() > 45) this.vel.setLength(45);
     this.golpe = Math.max(this.golpe, this.hitV); // golpe más fuerte desde la última vez que lo miraron los efectos
-    if (toca && this.t > this.nt) { const sp = this.vel.length(); this.nt = this.t + 0.34 + Math.random() * 0.4 + this.t * 0.16; if (sp > 5.5 && Math.random() > ice * 0.7) this._voltea(Math.min(7.5, 1.2 + sp * 0.32) * (0.75 + Math.random() * 0.5) * (0.85 + 0.25 * pow), nx * l, l, nz * l); } // se engancha un brazo o un esquí
+    if (toca && this.t > this.nt) { const sp = this.vel.length(); this.nt = this.t + 0.34 + Math.random() * 0.4 + this.t * 0.16; if (sp > 5.5 && Math.random() > ice * 0.7) this._voltea(Math.min(7.5, 1.2 + sp * 0.32) * (0.75 + Math.random() * 0.5) * (0.85 + 0.25 * pow) * Math.max(0.3, Math.min(1, 1.3 - this.t * 0.38)), nx * l, l, nz * l); } // se engancha un brazo o un esquí
   }
 }
