@@ -6,11 +6,13 @@ import { rng, lerp, TAU, Track } from '../core/util.js';
 import { CALLES, curva } from './height.js';
 import { label, signMat } from './course.js';
 import { ABETO_PLAZA } from './forest.js';
+import { luces, FAROL, PUNTO } from './luces.js';
 import { C, smooth, manto, cojin, gorro, carambanos, corona, farol, farola, banco, barril, trineo, esquis, casa, piezasVentana } from './casas.js';
 
+const LUCES = [[1, 0.13, 0.06], [1, 0.62, 0.14], [0.14, 0.42, 1], [0.16, 0.95, 0.30]]; // las de colores
 const VIDRIO = [0.010, 0.013, 0.018], pot = (c, e) => Math.sign(c) * Math.pow(Math.abs(c), e);
 
-/** Nieve apoyada contra las paredes de una planta rectangular: recorre el contorno por metros, con las esquinas en abanico. g(lx, lz) = suelo local. */
+/** Nieve apoyada contra las paredes de una planta rectangular: recorre el contorno por metros, con las esquinas en abanico. g(lx, lz) = suelo local. Devuelve lo que levanta en cada punto de fuera. */
 function faldon(b, r, w, d, g, door) {
   const X = w / 2, Z = d / 2, col = []; let s = 0; // cada columna: pie de la pared, normal y metros recorridos
   for (const [x0, z0, x1, z1, a] of [[-X, Z, X, Z, 0], [X, Z, X, -Z, Math.PI / 2], [X, -Z, -X, -Z, Math.PI], [-X, -Z, -X, Z, Math.PI * 1.5]]) {
@@ -19,11 +21,16 @@ function faldon(b, r, w, d, g, door) {
   }
   col.push([col[0][0], col[0][1], TAU, s]); const f = [r() * TAU, r() * TAU, r() * TAU, r() * TAU, r() * TAU], o = (m, k, q) => Math.sin((TAU * Math.round(s / m) * q) / s + f[k]), N = col.length - 1;
   // Seguido entre columna y columna: a saltos, la pendiente sale nula y la malla no sabe hacia dónde mira. La primera vuelta va metida en la pared.
+  const ancho = (q) => 1.55 + 0.42 * o(9, 0, q) + 0.22 * o(4.1, 1, q) + 0.08 * o(1.9, 2, q), alto = (q, puerta) => Math.max(0.03, (0.46 + 0.20 * o(11, 3, q) + 0.13 * o(4.6, 4, q) + 0.05 * o(2.1, 0, q)) * (door !== null && puerta !== null ? smooth(0.7, 1.9, Math.abs(puerta - door)) : 1));
   const sube = (u, v) => {
-    const i = Math.min(N - 1, Math.floor(u * N + 1e-6)), w = u * N - i, [x0, z0, a, q] = col[i].map((c, k) => lerp(c, col[i + 1][k], w)), R = (1.55 + 0.42 * o(9, 0, q) + 0.22 * o(4.1, 1, q) + 0.08 * o(1.9, 2, q)) * v - 0.12 * (1 - v);
-    let h = 0.46 + 0.20 * o(11, 3, q) + 0.13 * o(4.6, 4, q) + 0.05 * o(2.1, 0, q); if (door !== null && a === 0) h *= smooth(0.7, 1.9, Math.abs(x0 - door)); return [x0 + Math.sin(a) * R, Math.max(0.03, h) * Math.pow(1 - v, 1.8) - 0.16 * v * v, z0 + Math.cos(a) * R];
+    const i = Math.min(N - 1, Math.floor(u * N + 1e-6)), w = u * N - i, [x0, z0, a, q] = col[i].map((c, k) => lerp(c, col[i + 1][k], w)), R = ancho(q) * v - 0.12 * (1 - v);
+    return [x0 + Math.sin(a) * R, alto(q, a === 0 ? x0 : null) * Math.pow(1 - v, 1.8) - 0.16 * v * v, z0 + Math.cos(a) * R];
   };
   monticulo(b, N, 7, sube, g, { up: [1, 0.6, 0] });
+  return (lx, lz) => {
+    const dx = Math.abs(lx) - X, dz = Math.abs(lz) - Z, k = dz > dx ? (lz > 0 ? 0 : 2) : lx > 0 ? 1 : 3, R = Math.max(0, dx, dz), q = [lx + X, w + 1.5 + Z - lz, w + d + 3 + X - lx, 2 * w + d + 4.5 + Z + lz][k], v = (R + 0.12) / (ancho(q) + 0.12);
+    return v < 1 ? alto(q, k ? null : lx) * Math.pow(1 - v, 1.8) : 0;
+  };
 }
 /** Montón de nieve sobre el suelo: donde levanta menos de un palmo toma la pendiente y el tono del suelo, así no se le ve el borde. sube(u, v) → [x, metros sobre el suelo, z]. */
 function monticulo(b, nu, nv, sube, g, o = {}) {
@@ -97,7 +104,7 @@ function puesto(b, t, d, r, A, B, k) {
   const T = (v) => [2.70 - 0.40 * v - 0.05 * Math.sin(Math.PI * v), 1.0 + v * 0.98]; for (let i = 0; i < 10; i++) { const x = -1.8 + i * 0.36, x1 = x + 0.36, q = i & 1 ? A : B, o = q.map((c) => c * 0.5); for (let j = 0; j < 3; j++) { const [y0, z0] = T(j / 3), [y1, z1] = T((j + 1) / 3); b.quad([x, y1, z1], [x1, y1, z1], [x1, y0, z0], [x, y0, z0], q, 0.03, 0.5).quad([x1, y1 - 0.01, z1], [x, y1 - 0.01, z1], [x, y0 - 0.01, z0], [x1, y0 - 0.01, z0], o, 0.02); }
     const [y, z] = T(1), P = [[x, y], [x, y - 0.15], [x + 0.07, y - 0.235], [x + 0.18, y - 0.27], [x + 0.29, y - 0.235], [x1, y - 0.15], [x1, y]]; for (let j = 1; j < 6; j++) b.tri([P[0][0] + (j > 2 ? 0.18 : 0), y, z], [P[j][0], P[j][1], z + 0.01], [P[Math.min(6, j + 1)][0], P[Math.min(6, j + 1)][1], z + 0.01], q, 0.03).tri([P[Math.min(6, j + 1)][0], P[Math.min(6, j + 1)][1], z], [P[j][0], P[j][1], z], [P[0][0] + (j > 2 ? 0.18 : 0), y, z], o, 0.02); b.tri([x, y, z], [x + 0.18, y - 0.27, z + 0.01], [x + 0.18, y, z], q, 0.03).tri([x + 0.18, y, z], [x1, y - 0.15, z + 0.01], [x1, y, z], q, 0.03); }
   for (const s of [1, -1]) b.box(2.12, 0.1, 2.6, s * 0.97, 2.84, -0.05, C.oscura, { rz: -s * 0.41 }); b.push(0, 0, -0.05); manto(b, 1.98, 2.44, 0.85, 1.36, 0.30, r() * 9, 12, 8); b.pop(); for (const s of [1, -1]) carambanos(t, r, s * 1.93, 2.40, -1.25, 1.15, 0.42);
-  for (let i = 0; i < 11; i++) { const x = -1.75 + i * 0.35, y = 2.0 - 0.05 * Math.sin(i * 1.4); t.gota(0.045, 0.11, x, y, 2.02, [[1, 0.2, 0.1], [1, 0.7, 0.2], [0.3, 0.6, 1], [0.3, 1, 0.4]][i & 3], { em: 2.4 }); } for (const x of [-0.8, 0.8]) t.gota(0.075, 0.17, x, 2.36, 0.25, C.luz, { em: 2.6, seg: 7 }); d.push(1.62, 0, -0.15, Math.PI / 2); esquis(d, r, 0, 0.30, 0); d.pop(); barril(t, -1.98, 0, 0.55, 0.85);
+  for (let i = 0; i < 11; i++) { const x = -1.75 + i * 0.35, y = 2.0 - 0.05 * Math.sin(i * 1.4); luces.en(t.M, x, y - 0.05, 2.02, 0.042, LUCES[i & 3], { fza: 3.4, late: 0.3 }); } for (const x of [-0.8, 0.8]) { t.bar([x, 2.36, 0.25], [x, 2.47, 0.25], 0.010, C.hierro, 3, { cap: false }); luces.en(t.M, x, 2.26, 0.25, 0.062, [1, 0.62, 0.28], { fza: 4, halo: 0.6 }); } d.push(1.62, 0, -0.15, Math.PI / 2); esquis(d, r, 0, 0.30, 0); d.pop(); barril(t, -1.98, 0, 0.55, 0.85);
 }
 
 /** Coche aparcado: carrocería por secciones, lunas con montantes, ruedas en su hueco y nieve de una noche. */
@@ -131,20 +138,14 @@ function muneco(b, hf, x, z, a, k = 1) { const y = hf.at(x, z) - 0.05, e = k * 0
 
 /** Luces, bolas y estrella del abeto de la plaza (el árbol lo pone el bosque). */
 function adornos(b, t, h) {
-  const r = rng(12), lc = [[1, 0.14, 0.08], [1, 0.62, 0.12], [0.12, 0.45, 1], [0.15, 1, 0.3], [1, 0.85, 0.6]];
+  const r = rng(12), lc = [LUCES[0], LUCES[1], LUCES[2], LUCES[3], [1, 0.85, 0.6]];
   // Radio y caída de las puntas de las ramas, como en el modelo del abeto.
   const P = (k, a, q) => { const R = 0.265 * h * Math.pow(1 - k * 0.93, 0.86) * q, y = h * (0.09 + 0.86 * Math.pow(k, 0.92)) - 0.55 * (0.55 + 0.7 * (1 - k)) * R * 0.80; return [Math.cos(a) * R, Math.max(0.35, y), Math.sin(a) * R]; };
-  let p = null; for (let i = 0; i < 230; i++) { const k = 0.02 + 0.93 * Math.pow(i / 230, 1.12), q = P(k, k * 74, 0.90 + 0.09 * Math.sin(i * 7.3)); t.gota(0.050, 0.125, q[0], q[1] + 0.03, q[2], lc[i % 5], { em: 2.6, seg: 5 }); if (p) t.bar(p, q, 0.012, C.hierro, 3, { cap: false }); p = q; }
+  let p = null; for (let i = 0; i < 230; i++) { const k = 0.02 + 0.93 * Math.pow(i / 230, 1.12), q = P(k, k * 74, 0.90 + 0.09 * Math.sin(i * 7.3)); luces.en(t.M, q[0], q[1] - 0.03, q[2], 0.046, lc[i % 5], { fza: 3.6, halo: 0.30, late: 0.55 }); if (p) t.bar(p, q, 0.012, C.hierro, 3, { cap: false }); p = q; }
   for (let i = 0; i < 64; i++) { const k = 0.03 + 0.86 * (i / 64), q = P(k, i * 2.4, 0.86 + r() * 0.12), c = [C.rojo, C.oro, C.acero][i % 3]; const R = 0.12 + r() * 0.06; t.mat(K.ESMALTE).ball(R, q[0], q[1] - 0.16, q[2], c, { seg: 10 }).mat(0); t.cyl(0.025, 0.02, 0.05, 5, q[0], q[1] - 0.18 + R, q[2], C.oro); }
   b.push(0, h * 1.03, 0); for (let i = 0; i < 5; i++) { const a = (i / 5) * TAU + Math.PI / 2, f = (w, R) => [Math.cos(w) * R, Math.sin(w) * R, 0]; for (const z of [0.13, -0.13]) { const A = f(a, 0.72), L = f(a + TAU / 10, 0.29), M = f(a - TAU / 10, 0.29), y = [1, 0.75, 0.25]; z > 0 ? (b.tri([0, 0, z], A, L, y, 3), b.tri([0, 0, z], M, A, y, 3)) : (b.tri([0, 0, z], L, A, y, 3), b.tri([0, 0, z], A, M, y, 3)); } } b.pop();
   // Regalos al pie
   for (let i = 0; i < 9; i++) { const a = i * 0.7 + r() * 0.3, R = 1.5 + r() * 1.3, w = 0.4 + r() * 0.5, H = 0.3 + r() * 0.5, c = [C.rojo, C.azul, C.verde, C.mostaza, C.vino][(r() * 5) | 0], x = Math.cos(a) * R, z = Math.sin(a) * R, ry = r() * 3; t.box(w, H, w * 0.8, x, H / 2, z, c, { ry }); t.box(w * 1.02, H * 1.02, 0.08, x, H / 2, z, C.blanco, { ry }); t.box(0.08, H * 1.02, w * 0.82, x, H / 2, z, C.blanco, { ry }); }
-}
-
-/** Guirnalda de bombillas entre dos puntos. */
-function guirnalda(t, a, b, sag, cols = null) {
-  const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(4, Math.round(L / 0.75)), P = (k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k) - sag * 4 * k * (1 - k), lerp(a[2], b[2], k)]; let p = P(0);
-  for (let i = 1; i <= n; i++) { const q = P(i / n); if (i % 2 === 0 || i === n) { t.bar(p, q, 0.012, C.hierro, 3, { cap: false }); p = q; } if (i < n) { t.cyl(0.023, 0.023, 0.055, 4, q[0], q[1] - 0.06, q[2], C.hierro, { cap: false }); t.gota(0.047, 0.115, q[0], q[1] - 0.05, q[2], cols ? cols[i % cols.length] : [1, 0.62, 0.26], { em: 2.7 }); } }
 }
 
 const ARBOL = ABETO_PLAZA, IGLESIA = [-138, 2085, 0.35];
@@ -153,23 +154,26 @@ const ARBOL = ABETO_PLAZA, IGLESIA = [-138, 2085, 0.35];
 export function pueblo(P) {
   // Por manzanas, para que solo se dibuje lo que se ve: cuerpo (siempre), luces, piezas finas y detalle menudo (al lado).
   const capas = [[96, 1e9, 1e9, 1], [96, 660, 660, 1], [80, 250, 170, 1], [60, 120, 0, 0]].map(([lado, lejos, baja, sombra]) => { const m = new Map(), f = (x, z) => { const i = Math.floor(x / lado), j = Math.floor(z / lado), k = `${i},${j}`; if (!m.has(k)) m.set(k, { g: new GeoB(), x: (i + 0.5) * lado, z: (j + 0.5) * lado }); return m.get(k).g; }; return Object.assign(f, { m, lejos, baja, sombra }); }), [B, G, F, D] = capas;
-  const V = (P.piezasV = piezasVentana());
+  luces.limpia(); P.luces = luces; const V = (P.piezasV = piezasVentana());
   const { hf } = P, r = rng(77), roads = CALLES.map((c) => new Track(curva(c))), evita = [[-117, 2112, 29]], DOM = typeof document !== 'undefined', q = {};
-  for (const h of hf.world.houses) {
+  for (const [n, h] of hf.world.houses.entries()) {
+    V.vidrios.casa = n;
     const y = hf.at(h.x, h.z), S = Math.sin(h.a), Q = Math.cos(h.a), W = (lx, lz) => [h.x + lx * Q + lz * S, h.z - lx * S + lz * Q], g = (lx, lz) => hf.at(...W(lx, lz)) - y;
-    const b = B(h.x, h.z), t = F(h.x, h.z), d = D(h.x, h.z); for (const e of [b, t, d]) e.push(h.x, y, h.z, h.a); const c = casa(b, t, d, V, r, h); faldon(b, r, h.w + 0.3, h.d + 0.3, g, c.px); for (const e of [b, t, d]) e.pop();
+    const b = B(h.x, h.z), t = F(h.x, h.z), d = D(h.x, h.z); for (const e of [b, t, d]) e.push(h.x, y, h.z, h.a); const c = casa(b, t, d, V, r, h), monton = faldon(b, r, h.w + 0.3, h.d + 0.3, g, c.px); for (const e of [b, t, d]) e.pop();
+    // Lo que cada ventana baja tiende sobre la nieve de fuera
+    const nieve = (X, Z) => hf.at(X, Z) + monton((X - h.x) * Q - (Z - h.z) * S, (X - h.x) * S + (Z - h.z) * Q); for (const v of V.vidrios.huecos.splice(0)) if (v.q[2] < 2 && v.y - hf.at(v.x, v.z) < 3.4) luces.charcos.add(v, nieve);
     P._block(h.x, h.z, h.a, h.w + 0.6, h.d + 0.6, y - 2, y + c.H * 0.86); evita.push([...W(c.px, h.d / 2 + 5), 2.6]); P.puertas.push([...W(c.px, h.d / 2 + 0.7), h.a]);
-    if (r() < 0.62) { const [x, z] = W(c.cx, c.cz); P.smoke.push([x, y + c.cy, z]); }
+    if (r() < 0.62) { const [x, z] = W(c.cx, c.cz); P.smoke.push([x, y + c.cy, z]); luces.humo.add(x, y + c.cy - 0.25, z, { H: 12 + (n * 7) % 9, ancho: 1.25 + ((n * 5) % 7) * 0.12, vel: 0.9 + (n % 5) * 0.12 }); }
     if (r() < 0.8) { const [x, z] = W(c.px, h.d / 2 + 2.6); P.lamps.push([x, z, 0.34, 5]); }
   }
   { const [x, z, a] = IGLESIA, y = hf.at(x, z), b = B(x, z), t = F(x, z), d = D(x, z), S = Math.sin(a), Q = Math.cos(a); for (const e of [b, t, d]) e.push(x, y, z, a); iglesia(b, t, d, r); for (const [w, l, c, p] of [[9.9, 17.8, -4, null], [5.7, 5.7, 6.4, 0], [6.4, 6.4, -13, null]]) { b.push(0, 0, c); faldon(b, r, w, l, (lx, lz) => hf.at(x + lx * Q + (lz + c) * S, z - lx * S + (lz + c) * Q) - y, p); b.pop(); } for (const e of [b, t, d]) e.pop(); P._block(x + S * -1.5, z + Q * -1.5, a, 9, 25, y - 2, y + 20); P.lamps.push([x + S * 13, z + Q * 13, 0.42, 9]); }
   { const [x, z] = ARBOL, y = hf.at(x, z), b = B(x, z), t = G(x, z); b.push(x, y, z); t.push(x, y, z); adornos(b, t, ARBOL[2]); b.pop(); t.pop(); P.lamps.push([x, z, 0.32, 11]); }
   // Farolas: una cada 26 m, alternando acera, enlazadas con guirnaldas.
   const pole = (x, z, h = 4.3) => { const y = hf.at(x, z), b = B(x, z), t = F(x, z); b.push(x, y, z); t.push(x, y, z); farola(b, t, h); b.pop(); t.pop(); P.lamps.push([x, z, 0.46, 9]); P.trees.add(x, y, z, 0.1, 4); return [x, y + h - 0.10, z]; };
-  roads.forEach((R, k) => { let prev = null; for (let s = k ? 17 : 8, i = 0; s < R.length - 3; s += 26, i++) { R.at(s, q); const o = i & 1 ? 5.3 : -5.3, p = pole(q.x + q.dz * o, q.z - q.dx * o); if (prev) guirnalda(G((p[0] + prev[0]) / 2, (p[2] + prev[2]) / 2), prev, p, 1.0); prev = p; } });
+  roads.forEach((R, k) => { let prev = null; for (let s = k ? 17 : 8, i = 0; s < R.length - 3; s += 26, i++) { R.at(s, q); const o = i & 1 ? 5.3 : -5.3, p = pole(q.x + q.dz * o, q.z - q.dx * o); if (prev) luces.b.cordon(prev, p, 1.0); prev = p; } });
   // Plaza: puestos alrededor del abeto y un techo de luces.
   { const [x, z] = ARBOL, y = hf.at(x, z), pal = [[C.rojo, C.blanco], [C.verde, C.blanco], [C.mostaza, C.vino], [C.azul, C.blanco], [C.rojo, C.mostaza]]; [3.35, 4.05, 4.75, 5.55, 0.02].forEach((a, i) => { const R = 11.2, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R, py = hf.at(px, pz), ry = Math.atan2(x - px, z - pz); if (Math.hypot(px - IGLESIA[0], pz - IGLESIA[1]) < 13) return; const b = B(px, pz), t = F(px, pz), d = D(px, pz); for (const e of [b, t, d]) e.push(px, py - 0.05, pz, ry); puesto(b, t, d, r, ...pal[i], i); for (const e of [b, t, d]) e.pop(); P._block(px, pz, ry, 3.4, 2.4, py - 1, py + 2.8); P.lamps.push([x + Math.cos(a) * (R - 2.6), z + Math.sin(a) * (R - 2.6), 0.24, 3.6]); });
-    for (let i = 0; i < 7; i++) { const a = 0.45 + (i / 7) * TAU, R = 15.5, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R; if (Math.hypot(px - IGLESIA[0], pz - IGLESIA[1] + 3) < 14) continue; const p = pole(px, pz, 4.8); guirnalda(G(px, pz), p, [x, y + 10.6, z], 1.6, i & 1 ? null : [[1, 0.2, 0.1], [1, 0.7, 0.2], [0.25, 0.55, 1], [0.25, 1, 0.4]]); }
+    for (let i = 0; i < 7; i++) { const a = 0.45 + (i / 7) * TAU, R = 15.5, px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R; if (Math.hypot(px - IGLESIA[0], pz - IGLESIA[1] + 3) < 14) continue; const p = pole(px, pz, 4.8); luces.b.cordon(p, [x, y + 10.6, z], 1.6, i & 1 ? null : LUCES); }
     // Fuente helada
     { const fx = -157, fz = 2110, fy = hf.at(fx, fz), b = B(fx, fz), t = F(fx, fz); b.push(fx, fy, fz); t.push(fx, fy, fz); for (let i = 0; i < 8; i++) { b.push(0, 0, 0, (i * Math.PI) / 4); b.mat(K.PIEDRA).quad([-0.95, -0.4, 2.29], [0.95, -0.4, 2.29], [0.95, 0.66, 2.29], [-0.95, 0.66, 2.29], C.piedra).box(1.99, 0.17, 0.46, 0, 0.72, 2.19, C.piedra2).quad([0.8, 0.2, 1.94], [-0.8, 0.2, 1.94], [-0.8, 0.66, 1.94], [0.8, 0.66, 1.94], C.piedra).mat(0); cojin(b, 1.88, 0.15 + 0.07 * Math.sin(i * 2.3), 0.44, 0, 0.80, 2.2, 0, 6); b.pop(); }
       b.mat(K.HIELO).cyl(2.05, 2.05, 0.04, 16, 0, 0.52, 0, C.hielo).mat(0); b.mat(K.REVOCO).lathe([[0.62, 0.3], [0.62, 0.62], [0.40, 0.78], [0.30, 1.05], [0.25, 1.5], [0.33, 1.82], [0.30, 1.92], [0.66, 2.02], [1.12, 2.22], [1.20, 2.34], [1.14, 2.40], [0.9, 2.30], [0.2, 2.24], [0.17, 2.75], [0.26, 2.84], [0.24, 2.95], [0.50, 3.05], [0.55, 3.13], [0.4, 3.13], [0, 3.10]], 16, C.piedra2).mat(0); gorro(b, 0.50, 0.30, 0, 3.12, 0, 12); b.mat(K.NIEVE).tube(Array.from({ length: 18 }, (_, i) => [Math.cos((i / 18) * TAU) * 0.98, 2.38, Math.sin((i / 18) * TAU) * 0.98]), 0.13, 6, C.nieve, { closed: true });
