@@ -144,9 +144,9 @@ export class Post {
       vec3 sube(vec3 q){ return q / max(1.0 - max(q.r, max(q.g, q.b)) * uExposure, 1e-3); }
       vec3 mira(vec2 uv){
         vec2 e = uPx, f = vec2(e.y * uPx.x / uPx.y, -e.x * uPx.y / uPx.x);
-        vec3 s = texture(uSrc, uv).rgb, n1 = texture(uSrc, uv + e).rgb, n2 = texture(uSrc, uv - e).rgb, n3 = texture(uSrc, uv + f).rgb, n4 = texture(uSrc, uv - f).rgb;
+        vec4 S = texture(uSrc, uv), N1 = texture(uSrc, uv + e), N2 = texture(uSrc, uv - e), N3 = texture(uSrc, uv + f), N4 = texture(uSrc, uv - f); vec3 s = S.rgb, n1 = N1.rgb, n2 = N2.rgb, n3 = N3.rgb, n4 = N4.rgb;
         float m = lu(s), a = lu(n2), b = lu(n3), c = lu(n4), d = lu(n1), mi = min(m, min(min(a, b), min(c, d))), ma = max(m, max(max(a, b), max(c, d)));
-        if (ma - mi > max(0.04, ma * 0.11)) { // hay borde: se promedia a lo largo de él
+        if (ma - mi > max(0.04, ma * 0.11) && min(S.a, min(min(N1.a, N2.a), min(N3.a, N4.a))) < 1.5) { // hay borde (en el cielo limpio de noche no se toca: son estrellas): se promedia a lo largo de él
           vec2 q = vec2((a + b) - (c + d), (b + d) - (a + c)); q = clamp(q / (min(abs(q.x), abs(q.y)) + max((a + b + c + d) * 0.03125, 0.0078)), -8.0, 8.0) * uPx;
           vec3 A = 0.5 * (baja(texture(uSrc, uv - q / 6.0).rgb) + baja(texture(uSrc, uv + q / 6.0).rgb)), B = 0.5 * A + 0.25 * (baja(texture(uSrc, uv - q * 0.5).rgb) + baja(texture(uSrc, uv + q * 0.5).rgb));
           vec3 C = sube(B); float l = lu(C); return l < mi || l > ma ? sube(A) : C;

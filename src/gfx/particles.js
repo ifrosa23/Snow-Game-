@@ -139,7 +139,7 @@ export class Snowfall {
     this.mesh = new THREE.Mesh(g, mat({
       uniforms: { uD: this.uD, uV: this.uV, uK: this.uK }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vs: LAMPARAS + /* glsl */ `
-      in vec4 aS; uniform vec3 uD, uV; uniform float uK; uniform highp sampler2D uHeightT;
+      in vec4 aS; uniform vec3 uD, uV; uniform float uK, uPix; uniform highp sampler2D uHeightT;
       out vec2 vQ; out vec3 vW; out vec4 vC; flat out float vB;
       void main(){
         vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Y = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]), F = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
@@ -155,6 +155,7 @@ export class Snowfall {
         float raf = smoothstep(0.6, 1.0, uK), rf = step(0.978, fract(aS.w * 53.7)) * lejos * step(0.01, raf), largo = 1.0; // con ventisca, alguno es una racha entera de nieve arrastrada
         if (ante > 0.5) { s = 0.004 + 0.030 * dist * smoothstep(1.9, 0.5, dist) + dist * 0.0022; vB = 1.0; }
         if (rf > 0.5) { s = mix(1.5, 3.6, aS.x); largo = 2.4; vB = 2.0 + aS.x; }
+        float me = dist * uPix * 0.95, fino = min(1.0, s / me); s = max(s, me); // lo que no llega a dos píxeles de ancho se pinta con dos y más tenue: así no sale a puntos
         vW = p + (R * v.x + Y * v.y) * position.y * (s * largo + L * mix(roce ? 0.0034 : 0.0012, mix(0.0080, 0.0130, raf), nv) * (ante > 0.5 ? 0.30 : 1.0)) + (R * -v.y + Y * v.x) * position.x * s; vQ = position.xy;
         float gi = 0.5 + 0.5 * sin(uTime * 7.0 + aS.w * 90.0), tw = mix(pow(gi, mix(6.0, 14.0, uNight)) * 1.3, 1.0, smoothstep(0.1, 0.3, uK)), bri = 1.0 + 9.0 * uNight * tw * (1.0 - smoothstep(0.02, 0.2, uK)); // polvo de diamante: las caras del cristal devuelven la luna y las lámparas un instante
         vec3 V = normalize(uCam - p); float raso = 1.0 - nv, sol = mountainSun(p.xz, 3.0); if (raso > 0.5) { sol *= castShadow(p, vec3(0.0, 1.0, 0.0)) * (0.7 + 7.0 * pow(max(-dot(V, uSunDir), 0.0), 9.0)); tw = mix(tw, 0.9, 0.75 * smoothstep(5.0, 22.0, L)) * mix(0.62, 1.0, smoothstep(2.0, 16.0, L)); } // mirando hacia el sol se encienden; parado son un destello aquí y allá y al correr, rayitas
@@ -162,7 +163,7 @@ export class Snowfall {
         ivec2 c = clamp(ivec2((p.xz + 4096.0) / 4.0), ivec2(0), ivec2(2047)); float alto = p.y - texelFetch(uHeightT, c, 0).r; vec3 hv = uHero - uCam; float hl = length(hv), hz = dot(p - uCam, hv) / hl; if (hl < 16.0 && hz < hl) al *= mix(0.25, 1.0, smoothstep(0.35, 1.0, length(p - uCam - hv * (hz / hl)))); // delante del deportista casi no se ven
         if (ante > 0.5) al = mix(0.50, 0.15, smoothstep(1.9, 0.5, dist)) * smoothstep(0.30, 0.55, dist) * (1.0 - smoothstep(0.38, 0.5, max(e.x, max(e.y, e.z)))) / (1.0 + L * 0.02);
         if (rf > 0.5) al = 0.34 * raf * smoothstep(5.0, 18.0, dist) * (1.0 - smoothstep(0.34, 0.5, max(e.x, max(e.y, e.z)))) * smoothstep(0.2 * s, 1.3 * s, alto) * smoothstep(26.0, 10.0, alto);
-        vC = vec4(bri * ((uSunCol * sol * 0.8 + mix(uBounce, uHor, 0.6)) * (0.95 + 0.30 * cerrado()) + lamparas(p, V, alto, 2.2) * 1.5 + frontal(p, V) * 1.4), al * 0.9);
+        al *= roce ? fino * 0.62 : mix(1.0, fino, 0.8); vC = vec4(bri * ((uSunCol * sol * 0.8 + mix(uBounce, uHor, 0.6)) * (0.95 + 0.30 * cerrado()) + lamparas(p, V, alto, 2.2) * 1.5 + frontal(p, V) * 1.4), al * 0.9);
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: 'in vec2 vQ; in vec3 vW; in vec4 vC; flat in float vB; void main(){ float r = length(vQ), a = vC.a; if (vB > 1.5) a *= smoothstep(1.0, 0.1, r) * smoothstep(0.34, 0.74, texture(uNoiseT, vQ.yx * vec2(0.22, 0.09) + vB * 7.3).g * 0.65 + texture(uNoiseT, vQ.yx * vec2(0.55, 0.20) + vB * 3.1).r * 0.35); else a *= smoothstep(1.0, mix(0.35, 0.72, vB), r); outColor = vec4(finish(vC.rgb, 1.0).rgb * a, a); }',
