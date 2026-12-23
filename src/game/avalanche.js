@@ -67,8 +67,8 @@ export class Avalanche {
   dispose() { this.group.removeFromParent(); for (const o of [this.nube.mesh, this.balls, this.pt.mesh]) o.material.dispose(); this.nube.dispose(); this.bg.dispose(); this.pt.mesh.geometry.dispose(); }
 }
 /** Bloque de nieve: terrón compacto con caras rotas; la superficie grumosa la pone el sombreador. */
-const clod = () => rockGeometry(91, 4, { cuts: 7, hard: 0.8, flat: 0.9, bump: 2.2 });
-const clodMat = () => mat({
+export const clod = (detalle = 4) => rockGeometry(91, detalle, { cuts: 7, hard: 0.8, flat: 0.9, bump: 2.2 });
+export const clodMat = () => mat({
   vs: ALUD_GLSL + 'out vec3 vW, vN, vO; out float vA; void main(){ mat3 m = mat3(instanceMatrix) * smoothstep(1.3, 3.6, distance(instanceMatrix[3].xyz, uCam)); vec4 w = vec4(m * position + instanceMatrix[3].xyz, 1.0); vW = w.xyz; vA = aludVer(vW.xz, 0.8); vO = position * (0.6 + length(m[0])); vN = m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]))); gl_Position = projectionMatrix * viewMatrix * w; }',
   fs: LIT + /* glsl */ `
   in vec3 vW, vN, vO; in float vA;

@@ -93,7 +93,11 @@ export class Fx {
       const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve), fw = sp * (0.88 - 0.4 * u);
       pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.10 + sk * 0.10) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.055 + R() * 0.065 + pow * 0.03, 0.3 + R() * 0.42, 0.95);
     }
-    void n;
+    // Terrones que el canto arranca de una ladera empinada y se van rodando
+    if (this.bolas && n.y < 0.93) {
+      o.bo = (o.bo || 0) + dt * d * snow * smooth(0.40, 0.78, Math.sqrt(1 - n.y * n.y) / n.y) * (carve * 0.8 + sk * 1.5 + pow * 0.12) * (0.25 + pow) * 5;
+      while (o.bo > 1) { o.bo--; const p = C[R() < 0.5 ? 0 : 1], side = out * (0.10 + 0.22 * R()) * sp, fw = sp * (0.15 + 0.3 * R()); this.bolas.suelta(p.x + S() * 0.6, p.y + 0.08, p.z + S() * 0.6, sx * fw + cx * side + S(), 0.5 + R() * 1.4, cx * fw - sx * side + S(), 0.025 + 0.065 * R() * R()); }
+    }
   }
   _sparks(s, o, dt, d) {
     const { r } = s, wood = r.gr && r.gr.R.k === 'tronco', pt = this.pt;
@@ -139,6 +143,7 @@ export class Fx {
     const { r } = s, sn = (1 - r.sf.ice) * (1 - r.sf.rock); if (sn < 0.1 || (!me && s.dist > 90)) return;
     const k = clamp(d.imp / 11, 0.12, 2) * (d.big ? 1 : 0.5);
     this.burst(r.p.x, r.p.y, r.p.z, r.v.x, r.v.z, k, r.sf.pow);
+    if (this.bolas && r.n.y < 0.90 && r.sf.pow > 0.3) for (let i = 2 + k * 3 * (s.dist < 50 || me ? 1 : 0.4); i > 0; i--) this.bolas.suelta(r.p.x + S() * 1.6, r.p.y + 0.1, r.p.z + S() * 1.6, r.v.x * 0.3 + S() * 3, 0.8 + R() * 2, r.v.z * 0.3 + S() * 3, 0.03 + 0.08 * R() * R());
     const v = Math.hypot(r.v.x, r.v.z) || 1; this.tr.stamp(r.p.x, r.p.z, r.v.x / v, r.v.z / v, 0.9 + k * 0.5, 0.42 + k * 0.40, sn * clamp(0.02 + k * 0.05, 0, 0.15) * lerp(0.5, 1.2, r.sf.pow), sn * clamp(0.02 + k * 0.025, 0, 0.07), me ? 0 : 1, M.GOLPE);
   }
   confetti(x, y, z, n = 160) { for (let i = 0; i < n * this.pt.k; i++) { const a = R() * 6.283, q = R() * 5; this.pt.emit(P.CONFETI, x + S() * 2, y + R(), z + S() * 2, Math.cos(a) * q, 5 + R() * 9, Math.sin(a) * q, 0.05 + R() * 0.05, 3 + R() * 3); } }
