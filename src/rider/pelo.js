@@ -54,7 +54,7 @@ export function materialPelo(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
     const vec3 PEL[${n}] = vec3[](${G.map((g) => `vec3(${lin(g.pelo)})`).join(', ')});
     ${SILUETA}
     void main(){
-      float dc = distance(vW, uCam); if (vX.w > 1.5) { luz(vX.w); return; } float al = vX.w > 0.5 && dc < 2.1 ? opaco(smoothstep(0.75, 2.1, dc)) : 1.0;
+      if (vX.w > 1.5) { luz(vX.w); return; } float al = roza(vX.w);
       if (vI.y > 0) { float a = abs(atan(vB.x, vB.z - 0.003)), b = mix(1.717, 1.614, smoothstep(0.8, 1.45, a)); if (vB.y > b + 0.012 || vB.z > 0.056) discard; } // bajo el casco no asoma flequillo
       vec4 t = texture(uPeloT, vU.xy); float a = t.g, l = t.r, w = max(fwidth(a), 0.10); a = clamp((a - 0.42) / w + 0.5, 0.0, 1.0);
     #if HQ

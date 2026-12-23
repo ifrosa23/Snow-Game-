@@ -20,6 +20,9 @@ const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIK
 const SOLE = V(0, -0.085, 0.02), TABLA = { ski: 0.045, speed: 0.045, board: 0.128 };
 
 const EMPTY = [];
+/** Lo que falta de la cámara c al cuerpo: a la línea que va de la cabeza a la cadera y a las de las piernas. */
+const hasta = (c, a, b) => { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, t = clamp(((c.x - a.x) * x + (c.y - a.y) * y + (c.z - a.z) * z) / (x * x + y * y + z * z || 1)); return Math.hypot(a.x + x * t - c.x, a.y + y * t - c.y, a.z + z * t - c.z); };
+const roce = (c, p) => Math.min(hasta(c, p[3], p[0]), hasta(c, p[0], p[12]), hasta(c, p[0], p[15]));
 /** Cómo se apoya en la nieve el deportista s, cuerpo i: lo que le tapa de cielo al suelo. */
 function pisa(i, s) {
   const { r, av } = s, sp = r.sport, T = s.trail, E = av.esc, W = r.W; W.py = r.p.y;
@@ -100,7 +103,7 @@ export class Riders {
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy + (s.hy || 0) + (gr && TABLA[r.sport] ? TABLA[r.sport] * Math.abs(Math.sin(r.lean * 0.98)) : 0); } // de canto, la tabla sube lo que le sobresale el canto de abajo
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
-      s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; s.mez = s.fade > 1.5 || (s.fade === 1 && d < 5 && Math.hypot(r.p.x - cam.position.x, r.p.y + (r.mode === 'fly' && !vela ? 0 : 0.9) - cam.position.y, r.p.z - cam.position.z) < 3.7); // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
+      s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : d > 5 ? 1 : 1 + 0.48 * (1 - smooth(0.8, 2, roce(cam.position, av.p))); if (s.fade > 1.5) s.s1 = s.s2 = false; s.mez = s.fade > 1; // 0 siempre opaco, de 1 a 1.48 se va deshaciendo al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
       s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2; // parado, las gafas van arriba
       if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 16, (s.gorro ? 2 : s.o.helmet === false ? 0 : 1) + (Math.round(clamp(av.ci[0]) * 63) << 2) + (Math.round(clamp(av.ci[1]) * 63) << 8));

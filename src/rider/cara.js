@@ -50,7 +50,7 @@ export function materialCara(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
     const vec3 IRIS[${n}] = vec3[](${G.map((g) => `vec3(${lin(g.ojos)})`).join(', ')});
     ${SILUETA}
     void main(){
-      float dc = distance(vW, uCam); if (vX.w > 1.5) { luz(vX.w); return; } float al = vX.w > 0.5 && dc < 2.1 ? opaco(smoothstep(0.75, 2.1, dc)) : 1.0;
+      if (vX.w > 1.5) { luz(vX.w); return; } float dc = distance(vW, uCam), al = roza(vX.w);
       int z = vI.x; vec3 n = normalize(vN), V = normalize(uCam - vW), A; float AO = clamp(vA.x, 0.0, 1.0), spec = 0.065, p2 = 20.0, piel = 0.0, bri = 1.0;
       if (!gl_FrontFacing && z != 25) n = -n;
       float sm = mountainSun(vW.xz, vX.x + 1.0), s1 = castShadow(vW + uSunDir * 0.30, vec3(0.0)), ndl = dot(n, uSunDir);
