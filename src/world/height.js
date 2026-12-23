@@ -16,6 +16,11 @@ const mir = (i) => { i &= 4095; return i < 2048 ? i : 4095 - i; };
 /** Pasarelas de madera en voladizo: arranque, rumbo, largo, ancho y caída por metro. No son terreno: solo las nota quien está encima. */
 export const PASARELAS = [{ id: 'bruja', x: -2757, z: 636, a: -Math.PI / 2, L: 20, w: 2.8, s: 0.16 }];
 
+// Calles del pueblo: puntos por los que pasa el eje de cada una.
+export const CALLES = [[[-355, 2050], [-240, 2095], [-140, 2125], [-40, 2120], [70, 2165]], [[-150, 2125], [-170, 2200], [-230, 2270]], [[-60, 2118], [-40, 2060], [10, 2010]]];
+/** Curva suave por los puntos (Catmull-Rom), igual que en el generador del mundo. */
+export function curva(P, step = 3) { const out = []; for (let i = 0; i + 1 < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); out.push([f(0), f(1)]); } } out.push(P[P.length - 1]); return out; }
+
 export class HeightField {
   static async load(url, onProgress) {
     const get = async (f) => {
@@ -35,7 +40,7 @@ export class HeightField {
 
   constructor(world, planes, masks) {
     this.world = world;
-    this.masks = masks;
+    this.masks = masks; this._pisado();
     const M = N * N, q = new Uint16Array(M), h = (this.h = new Float32Array(M));
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const z = planes[k] | (planes[M + k] << 8), d = z & 1 ? -((z + 1) >> 1) : z >> 1;
@@ -160,22 +165,37 @@ export class HeightField {
     if (this.features.length) y += this.sculpt(x, z);
     return y;
   }
-  /** Mapa de pisada: distancia lateral (m, con signo) al eje de la pista más cercana y avance por ella. */
+  /** Dónde anda la gente a diario: calles, plaza y estaciones de los remontes. Va a la máscara de pisada, así la nieve es lisa y dura para la vista y para la física. */
+  _pisado() {
+    const Z = (this.zonas = [[-117, 2112, 28], [-157, 2110, 8]]); this.ejes = CALLES.map((c) => curva(c));
+    for (const l of this.world.lifts || []) for (const [a, b] of [[l.from, l.to], [l.to, l.from]]) { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; Z.push([a[0] - ((b[0] - a[0]) / d) * 7, a[1] - ((b[1] - a[1]) / d) * 7, 15]); }
+    const m = this.masks; this._cerca((q, k) => { m[q * 4 + 1] = Math.max(m[q * 4 + 1], 238 * k); });
+  }
+  /** Recorre las celdas pisadas: f(celda, cuánto, metros al eje de la calle o null). */
+  _cerca(f) {
+    const caja = (x0, z0, x1, z1, R, g) => { const c = (v) => Math.max(0, Math.min(N - 1, Math.floor((v + HALF) / CELL))); for (let j = c(z0 - R); j <= c(z1 + R); j++) for (let i = c(x0 - R); i <= c(x1 + R); i++) g((i + 0.5) * CELL - HALF, (j + 0.5) * CELL - HALF, j * N + i); };
+    for (const [x, z, r] of this.zonas) caja(x, z, x, z, r + 5, (u, v, q) => { const k = smooth(r + 4.5, r - 1.5, Math.hypot(u - x, v - z)); if (k > 0) f(q, k, null); });
+    const D = new Map(); for (const P of this.ejes) for (let n = 0; n + 1 < P.length; n++) { const [ax, az] = P[n], bx = P[n + 1][0] - ax, bz = P[n + 1][1] - az, L = bx * bx + bz * bz || 1; caja(Math.min(ax, ax + bx), Math.min(az, az + bz), Math.max(ax, ax + bx), Math.max(az, az + bz), 13, (u, v, q) => { const t = clamp(((u - ax) * bx + (v - az) * bz) / L), ex = u - ax - bx * t, ez = v - az - bz * t, d = Math.hypot(ex, ez); if (d < Math.abs(D.get(q) ?? 13)) D.set(q, bz * ex - bx * ez < 0 ? d : -d); }); }
+    for (const [q, d] of D) f(q, smooth(7.5, 3.6, Math.abs(d)), d);
+  }
+  /** ¿Anda gente por aquí? */
+  hayGente(x, z, R) { return this.zonas.some((c) => Math.hypot(x - c[0], z - c[1]) < R + c[2] + 4) || this.ejes.some((P) => P.some((c) => Math.hypot(x - c[0], z - c[1]) < R + 8)); }
+  /** Mapa de pisada: distancia lateral (m, con signo) al eje de la pista o calle más cercana y cuánto la pisa la gente (más 2 si es calle). */
   pisteMap() {
-    const out = new Float32Array(N * N * 2).fill(900), best = new Float32Array(N * N).fill(1e9);
+    const out = new Float32Array(N * N * 2), best = new Float32Array(N * N).fill(1e9); for (let q = 0; q < N * N; q++) out[q * 2] = 900;
     const pk = this.world.park, kx = (pk.to[0] - pk.from[0]) / 12, kz = (pk.to[1] - pk.from[1]) / 12; // el snowpark también lo pisa la máquina
     for (const p of [...this.world.pistes, { w: pk.width + 20, pts: [[pk.from[0] - kx, pk.from[1] - kz], [pk.to[0] + kx, pk.to[1] + kz]] }]) {
-      const P = p.pts, R = Math.ceil((p.w / 2 + 14) / CELL); let s0 = 0;
+      const P = p.pts, R = Math.ceil((p.w / 2 + 14) / CELL);
       for (let k = 0; k + 1 < P.length; k++) {
         const [ax, az] = P[k], bx = P[k + 1][0] - ax, bz = P[k + 1][1] - az, L = Math.hypot(bx, bz) || 1;
         const i0 = Math.floor((Math.min(ax, ax + bx) + HALF) / CELL) - R, i1 = Math.floor((Math.max(ax, ax + bx) + HALF) / CELL) + R, j0 = Math.floor((Math.min(az, az + bz) + HALF) / CELL) - R, j1 = Math.floor((Math.max(az, az + bz) + HALF) / CELL) + R;
         for (let j = Math.max(0, j0); j <= Math.min(N - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(N - 1, i1); i++) {
           const x = (i + 0.5) * CELL - HALF - ax, z = (j + 0.5) * CELL - HALF - az, t = clamp((x * bx + z * bz) / (L * L)), ex = x - bx * t, ez = z - bz * t, d = Math.hypot(ex, ez), q = j * N + i;
-          if (d < best[q]) { best[q] = d; out[q * 2] = (bz * x - bx * z < 0 ? 1 : -1) * d; out[q * 2 + 1] = s0 + t * L; }
+          if (d < best[q]) { best[q] = d; out[q * 2] = (bz * x - bx * z < 0 ? 1 : -1) * d; }
         }
-        s0 += L;
       }
     }
+    this._cerca((q, k, d) => { if (d !== null) { out[q * 2] = d; out[q * 2 + 1] = 2 + Math.max(k, out[q * 2 + 1] % 2); } else out[q * 2 + 1] = Math.max(out[q * 2 + 1], k); });
     return out;
   }
   onLake(x, z) {

@@ -2,6 +2,7 @@
 import { THREE, mat, LIT } from '../gfx/shared.js';
 import { GeoB, rgb, mengua, ACABADO as K } from '../gfx/geo.js';
 import { rng, lerp, TAU, Track } from '../core/util.js';
+import { CALLES, curva } from './height.js';
 import { label, signMat } from './course.js';
 import { ABETO_PLAZA } from './forest.js';
 import { C, smooth, manto, cojin, gorro, carambanos, corona, farol, farola, banco, barril, trineo, esquis, casa, piezasVentana } from './casas.js';
@@ -133,9 +134,6 @@ function guirnalda(t, a, b, sag, cols = null) {
   for (let i = 1; i <= n; i++) { const q = P(i / n); if (i % 2 === 0 || i === n) { t.bar(p, q, 0.012, C.hierro, 3, { cap: false }); p = q; } if (i < n) { t.cyl(0.023, 0.023, 0.055, 4, q[0], q[1] - 0.06, q[2], C.hierro, { cap: false }); t.gota(0.047, 0.115, q[0], q[1] - 0.05, q[2], cols ? cols[i % cols.length] : [1, 0.62, 0.26], { em: 2.7 }); } }
 }
 
-export const CALLES = [[[-355, 2050], [-240, 2095], [-140, 2125], [-40, 2120], [70, 2165]], [[-150, 2125], [-170, 2200], [-230, 2270]], [[-60, 2118], [-40, 2060], [10, 2010]]];
-/** Curva suave por los puntos (Catmull-Rom), igual que en el generador del mundo. */
-export function curva(P, step = 3) { const out = []; for (let i = 0; i + 1 < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); out.push([f(0), f(1)]); } } out.push(P[P.length - 1]); return out; }
 const ARBOL = ABETO_PLAZA, IGLESIA = [-138, 2085, 0.35];
 
 /** Levanta el pueblo entero dentro de Props. */
@@ -147,7 +145,7 @@ export function pueblo(P) {
   for (const h of hf.world.houses) {
     const y = hf.at(h.x, h.z), S = Math.sin(h.a), Q = Math.cos(h.a), W = (lx, lz) => [h.x + lx * Q + lz * S, h.z - lx * S + lz * Q], g = (lx, lz) => hf.at(...W(lx, lz)) - y;
     const b = B(h.x, h.z), t = F(h.x, h.z), d = D(h.x, h.z); for (const e of [b, t, d]) e.push(h.x, y, h.z, h.a); const c = casa(b, t, d, V, r, h); faldon(b, r, h.w + 0.3, h.d + 0.3, g, c.px); for (const e of [b, t, d]) e.pop();
-    P._block(h.x, h.z, h.a, h.w + 0.6, h.d + 0.6, y - 2, y + c.H * 0.86); evita.push([...W(c.px, h.d / 2 + 5), 2.6]);
+    P._block(h.x, h.z, h.a, h.w + 0.6, h.d + 0.6, y - 2, y + c.H * 0.86); evita.push([...W(c.px, h.d / 2 + 5), 2.6]); P.puertas.push([...W(c.px, h.d / 2 + 0.7), h.a]);
     if (r() < 0.62) { const [x, z] = W(c.cx, c.cz); P.smoke.push([x, y + c.cy, z]); }
     if (r() < 0.8) { const [x, z] = W(c.px, h.d / 2 + 2.6); P.lamps.push([x, z, 0.34, 5]); }
   }
@@ -181,27 +179,8 @@ export function pueblo(P) {
   // Cordones de nieve apartada a los lados de la calle, abiertos en puertas y cruces.
   roads.forEach((R, k) => { for (const sd of [-1, 1]) { const n = Math.ceil(R.length / 0.9), s0 = r() * 50, gap = (x, z) => { let m = 1; for (const [ex, ez, er] of evita) m = Math.min(m, smooth(er, er + 1.6, Math.hypot(x - ex, z - ez))); roads.forEach((o, j) => { if (j !== k) { o.nearest(x, z, -1, 0, q); m = Math.min(m, smooth(4.4, 6.6, Math.abs(q.d))); } }); return m; };
     const col = []; for (let i = 0; i <= n; i++) { const s = (i / n) * R.length; R.at(s, q); const o = (4.15 + 0.35 * Math.sin(s * 0.31 + s0) + 0.2 * Math.sin(s * 0.93)) * sd, x = q.x + q.dz * o, z = q.z - q.dx * o, dx = q.dz * sd, dz = -q.dx * sd; col.push([x, z, dx, dz, gap(x, z) * (0.50 + 0.22 * Math.sin(s * 0.47 + s0 * 2) + 0.16 * Math.sin(s * 1.7 + s0) + 0.10 * Math.sin(s * 3.9)) * smooth(0, 5, s) * smooth(R.length, R.length - 5, s)]); }
-    for (let k0 = 0, T = 56; k0 < n; k0 += T) { const m = Math.min(T, n - k0), c = col[k0 + (m >> 1)]; B(c[0], c[1]).mat(K.NIEVE).grid(m, 6, (u, v) => { const f = k0 + u * m, i = Math.min(n - 1, Math.floor(f)), w = f - i, A = col[i], B = col[i + 1], x0 = lerp(A[0], B[0], w), z0 = lerp(A[1], B[1], w), e = (v - 0.42) * 2.3, x = x0 + lerp(A[2], B[2], w) * e, z = z0 + lerp(A[3], B[3], w) * e, h = lerp(A[4], B[4], w), pr = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.8))), 0.8); return [x, hf.at(x, z) - 0.08 - 0.22 * Math.pow(Math.abs(v * 2 - 1), 3) + h * pr * (1 + 0.15 * Math.sin(f * 2.1 + v * 7)) + Math.min(0.08, h) * 0.6, z]; }, C.nieve, { flat: (u, v) => smooth(0.55, 0.95, Math.abs(v * 2 - 1)) }).mat(0); } } });
+    for (let k0 = 0, T = 56; k0 < n; k0 += T) { const m = Math.min(T, n - k0), c = col[k0 + (m >> 1)]; B(c[0], c[1]).mat(K.NIEVE).grid(m, 6, (u, v) => { const f = k0 + u * m, i = Math.min(n - 1, Math.floor(f)), w = f - i, A = col[i], B = col[i + 1], x0 = lerp(A[0], B[0], w), z0 = lerp(A[1], B[1], w), e = (v - 0.42) * 2.3, x = x0 + lerp(A[2], B[2], w) * e, z = z0 + lerp(A[3], B[3], w) * e, h0 = lerp(A[4], B[4], w), h = h0 * smooth(0.08, 0.24, h0), pr = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(v, 0.8))), 0.8); return [x, hf.at(x, z) - 0.10 - 0.22 * Math.pow(Math.abs(v * 2 - 1), 3) + h * pr * (1 + 0.15 * Math.sin(f * 2.1 + v * 7)) + Math.min(0.08, h) * 0.6, z]; }, C.nieve, { flat: (u, v) => smooth(0.55, 0.95, Math.abs(v * 2 - 1)) }).mat(0); } } });
   // Arco de bienvenida
   if (DOM) { const R = roads[0]; for (const [s, txt] of [[22, 'VALDENIEVE'], [R.length - 30, 'BUEN VIAJE']]) { R.at(s, q); const y = hf.at(q.x, q.z), a = Math.atan2(q.dx, q.dz) + (s < 100 ? Math.PI : 0), b = B(q.x, q.z); b.push(q.x, y, q.z, a); for (const sd of [-1, 1]) { b.mat(K.PIEDRA).box(0.9, 1.5, 0.9, sd * 5.2, 0.4, 0, C.piedra).mat(0); b.box(0.36, 5.4, 0.36, sd * 5.2, 2.7, 0, C.oscura); b.bar([sd * 5.2, 3.7, 0], [sd * 3.8, 5.1, 0], 0.11, C.oscura, 6); } b.box(11.6, 0.34, 0.4, 0, 5.3, 0, C.oscura); b.mat(K.TABLA).box(6.6, 1.05, 0.12, 0, 4.45, 0, C.roble).mat(0); cojin(b, 11.4, 0.3, 0.46, 0, 5.46, 0, 0, 8); b.pop(); const g = new THREE.PlaneGeometry(6.2, 0.86), m = signMat(label(txt, { w: 1024, h: 142, bg: '#4a2d1a', fg: '#ffe9c4', k: 0.74 })); for (const f of [0, Math.PI]) { const o = P._add(g, m, false); o.position.set(q.x + Math.sin(a + f) * 0.08, y + 4.45, q.z + Math.cos(a + f) * 0.08); o.rotation.y = a + f; } } }
   P.pueblo = capas.flatMap((c) => [...c.m.values()].map((n) => { const g = n.g.build(), o = P._fija(g, P.solid, { sombra: !!c.sombra }); Object.assign(o.userData, { x: n.x, z: n.z, lejos: c.lejos, baja: c.baja }); if (c.lejos > 1e6) o.userData.g = [g, mengua(g, 0.5, true)]; return o; }));
-  P.group.add(calzada(hf, roads));
-}
-
-/** Calzada: nieve pisada y sucia con roderas, fundida con la de alrededor. */
-function calzada(hf, roads) {
-  const v = [], uv = [], ix = [], q = {}, nv = 10; let k = 0;
-  for (const R of roads) { const n = Math.ceil(R.length / 2), o = k; for (let i = 0; i <= n; i++) { const s = (i / n) * R.length; R.at(s, q); for (let j = 0; j <= nv; j++) { const l = (j / nv - 0.5) * 9.6, x = q.x + q.dz * l, z = q.z - q.dx * l; v.push(x, hf.at(x, z) + 0.035, z); uv.push(l, s, R.length); k++; } } for (let i = 0; i < n; i++) for (let j = 0; j < nv; j++) { const a = o + i * (nv + 1) + j, b = a + nv + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aL', new THREE.Float32BufferAttribute(uv, 3)); g.setIndex(ix); g.computeVertexNormals(); g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, mat({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
-    vs: 'in vec3 aL; out vec3 vW, vN, vL; void main(){ vW = position; vN = normal; vL = aL; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fs: LIT + `in vec3 vW, vN, vL;
-    void main(){ vec3 n = normalize(vN); if (n.y < 0.0) n = -n; float l = vL.x, d = distance(vW, uCam), nz = texture(uNoiseT, vW.xz * 0.045).r, n2 = texture(uNoiseT, vW.xz * 0.31).g;
-      float w = l + (texture(uNoiseT, vec2(vL.y * 0.011, 0.2)).r - 0.5) * 1.6, rut = 0.0; for (int i = 0; i < 4; i++) { float c = float(i) * 1.55 - 2.55 + (i > 1 ? 0.5 : 0.0); rut += exp(-pow((w - c) / 0.17, 2.0)); }
-      vec4 t = texture(uSnowT, vW.xz * 0.52), b = texture(uSnowT, vec2(l * 0.9, vL.y * 0.12)); float worn = sat(rut) * smoothstep(0.25, 0.6, nz + 0.12), dirt = smoothstep(0.42, 0.75, nz * 0.7 + n2 * 0.35);
-      vec3 a = mix(vec3(0.565, 0.58, 0.605), vec3(0.40, 0.385, 0.37), worn * 0.62 + dirt * 0.22) * (0.90 + 0.18 * t.b);
-      n = normalize(n + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.55 * (1.0 - smoothstep(20.0, 80.0, d)) + vec3(b.r - 0.5, 0.0, b.g - 0.5) * 0.25);
-      float e = smoothstep(4.75, 3.7, abs(l) + (n2 - 0.5) * 1.3) * smoothstep(0.0, 6.0, vL.y) * smoothstep(0.0, 6.0, vL.z - vL.y) * (1.0 - smoothstep(260.0, 700.0, d) * 0.5);
-      outColor = finish(applyFog(lit(a, n, vW, 0.3, 0.92, 0.7, 0.10 + worn * 0.25, 0.15), vW), 1.0); outColor.a = e * 0.86; }` }));
-  m.renderOrder = 6; return m;
 }
