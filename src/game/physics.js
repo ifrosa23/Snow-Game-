@@ -72,13 +72,19 @@ export class Rider {
     this.pat = 0;                 // 0..1: rueda u oruga patinando
     this.aLat = 0; this.apoyo = 0; // empuje de lado que da la nieve y el que pide la curva
     this.ine = 1;                 // lo recogido que va en el aire (1 = estirado); recogerse acelera el giro
-    this.pen = 0; this.penV = 0; this.cab = 0; this.cabV = 0; // vaivén de quien cuelga de una vela, de lado y de delante atrás
+    this.pen = 0; this.penV = 0; this.cab = 0; this.cabV = 0; // vaivén de quien cuelga de una vela, de lado y de delante atrás; cab es también el cabeceo de motos, bicis y trineos
+    this.rolV = 0;                // lo deprisa que se está ladeando en vuelo
+    this.perdida = 0; this.suelo = 0; // 0..1: alas sin velocidad que las sujete y cojín de aire junto a la ladera
+    this.raso = 60; this.golpes = 0; // metros hasta la ladera a escuadra y lo movido que está el aire (m/s)
+    this.bache = 0; this.golpe = 0; // sacudidas que mete el terreno (o el aire), en m/s² y con signo, para la cámara, el sonido y la vibración; golpe: solo las del relieve
     this.onEvent = null;
     this.rag = null;
   }
   emit(type, d = {}) { if (this.onEvent) this.onEvent(type, d, this); }
+  /** Fuera de la nieve y del aire (a pie, por un raíl, rodando), lo que leen la cámara y el sonido se va a su sitio. */
+  _calma(peso, hondo) { this.load += (peso - this.load) * K[8]; this.hondo += (hondo - this.hondo) * K[8]; this.beta -= this.beta * K[10]; this.bache -= this.bache * K[12]; this.golpe = 0; this.der -= this.der * K[8]; }
   /** Lo que se acumula al deslizar, volar o caer, a cero. */
-  _suelta() { this.canto = this.cantoV = this.der = this.hondo = this.rod = this.celda = this.pat = this.aLat = this.apoyo = this.pen = this.penV = this.cab = this.cabV = 0; this.load = this.ine = 1; this.abs = false; this.nx = this.nz = 1e9; }
+  _suelta() { this.canto = this.cantoV = this.der = this.hondo = this.rod = this.celda = this.pat = this.aLat = this.apoyo = this.pen = this.penV = this.cab = this.cabV = this.rolV = this.perdida = this.suelo = this.bache = this.golpe = 0; this.load = this.ine = 1; this.abs = false; this.nx = this.nz = 1e9; }
 
   place(x, z, yaw, speed = 0, y = null) {
     this.W.py = y ?? 1e9; const h = this.W.h(x, z);
@@ -125,7 +131,7 @@ export class Rider {
     return true;
   }
   _startFly() {
-    this.mode = 'fly'; this.flyT = 0; this.cl = 1; this.lockF = Math.sign(Math.round(this.in.fwd)); this.roll = 0; this.fuel = 1; this.canopy = 0; this.sw = false;
+    this.mode = 'fly'; this.flyT = 0; this.cl = 1; this.lockF = Math.sign(Math.round(this.in.fwd)); this.roll = this.rolV = this.perdida = this.suelo = this.golpes = 0; this.raso = 60; this.fuel = 1; this.canopy = 0; this.sw = false;
     if (this.v.lengthSq() > 1) this.yaw = Math.atan2(this.v.x, this.v.z);
   }
 
@@ -135,15 +141,15 @@ export class Rider {
     if (this.invul > 0) this.invul -= dt;
     this.stab = Math.min(100, this.stab + dt * (this.stab < 100 ? 11 : 0));
     // Piernas: un muelle amortiguado con el peso del cuerpo encima. Lo empujan la nieve y las recepciones; es lo que se ve doblar.
-    this.compV += (-this.comp * 95 - this.compV * 14) * dt; this.comp += this.compV * dt;
+    this.compV += (-this.comp * 95 - this.compV * (this.S.amort || 14)) * dt; this.comp += this.compV * dt;
     const sp0 = this.v.length();
     switch (this.mode) {
       case 'ground': { const h = this.W.hf; h.fijo = h.relieve(this.p.x, this.p.y, this.p.z); this._ground(dt); h.fijo = -1; break; }
       case 'air': this._air(dt); break;
-      case 'grind': this._grind(dt); break;
+      case 'grind': this._calma(1, 0); this._grind(dt); break;
       case 'fly': this._fly(dt); break;
-      case 'foot': this._foot(dt); break;
-      case 'crash': this._crash(dt); break;
+      case 'foot': this._calma(1, 0.45 * this.sf.pow); this._foot(dt); break;
+      case 'crash': this._calma(0, 0); this._crash(dt); break;
     }
     this.speed = this.v.length();
     this.accel += ((this.speed - sp0) / dt - this.accel) * K[6];
@@ -169,7 +175,7 @@ export class Rider {
 
     // Nieve honda: despacio se hunde y frena; con velocidad planea. Por una huella ya abierta se va mejor.
     if (sf.pow > 0.1) this._rodera(); else this.rod = 0;
-    this.hondo += (sf.pow * (1 - 0.75 * smooth(2.5, 13, sp)) * (1 - 0.6 * this.rod) - this.hondo) * K[7];
+    const hu = sf.pow * (1 - 0.75 * smooth(2.5, 13, sp)) * (1 - 0.6 * this.rod); this.hondo += (hu - this.hondo) * K[hu < this.hondo ? 4 : 7]; // hundirse es rápido; salir a flote cuesta más
     const F = this._curva(dt, sp, vf, vr, brk, tk, nieve);
 
     // Rozamiento, aire, freno y empuje
@@ -218,7 +224,9 @@ export class Rider {
       if (vn > -4 && l > 0.01) v.multiplyScalar(sp1 / l);
     } else if (this.pred.T < 0.3) this.hop = dt;
     else { this._leave(0); return; }
-    this.load += (clamp(pisa / (G * dt), 0, 3.4) - this.load) * K[15];
+    // Repiqueteo: en pista un cosquilleo, en hielo tiembla, en roca golpea y en polvo flota; derrapando, más. Va con los metros recorridos, no con el reloj.
+    const d = this.dist, tq = (0.55 * sf.groom + 1.5 * sf.ice + 3.5 * sf.rock + sf.pow * (0.12 + 0.8 * this.rod) + 1.1 * this.der) * smooth(3, 30, sp) * Math.min(this.load, 1.6) * (Math.sin(d * 3.1) + Math.sin(d * 4.7 + 2 * Math.sin(d * 0.37)));
+    const pe = clamp(pisa / (G * dt), 0, 3.4); this.golpe += ((pe - this.load) * G - this.golpe) * K[20]; this.bache = this.golpe + tq; this.load += (pe - this.load) * K[15];
     this.compV += (pisa - cae) * 2.2;
     n.copy(n2); this.nx = p.x; this.nz = p.z;
 
@@ -285,7 +293,12 @@ export class Rider {
   _groundQ(dt) {
     const a = this.yaw + (this.sw ? PI : 0) + this.yawOff;
     f.set(Math.sin(a), 0, Math.cos(a));
-    frame(f, this.n, qa);
+    frame(f, this.n, qa); const B = this.S.balan;
+    if (B && dt) {
+      // Chasis con amortiguadores: el morro sube al dar gas, baja al frenar y cabecea con los baches. t2 es el frente que ha dejado frame().
+      this.cabV += ((clamp((this.accel + G * t2.y) * B, -0.035, 0.1) - this.cab) * 90 - this.cabV * 7.5 + clamp(this.golpe, -12, 12) * B * 9) * dt; this.cab = clamp(this.cab + this.cabV * dt, -0.05, 0.13);
+      qa.multiply(qb.setFromAxisAngle(t3.set(1, 0, 0), -this.cab));
+    }
     if (dt) this.q.slerp(qa, K[22]); else this.q.copy(qa);
   }
 
@@ -361,7 +374,7 @@ export class Rider {
 
   _air(dt) {
     const { S, W, p, v } = this, I = this.in;
-    this.airT += dt; this.load = damp(this.load, 0, 12, dt); this.der = damp(this.der, 0, 5, dt); this.pat = damp(this.pat, this.S.engine ? Math.max(0, this.in.fwd) * 0.4 : 0, 6, dt);
+    this.airT += dt; this.load = damp(this.load, 0, 12, dt); this.bache -= this.bache * K[12]; this.golpe = 0; this.beta -= this.beta * K[5]; this.hondo -= this.hondo * K[5]; this.der = damp(this.der, 0, 5, dt); this.pat = damp(this.pat, this.S.engine ? Math.max(0, this.in.fwd) * 0.4 : 0, 6, dt);
     if (this.step3 % (this.ai ? 9 : 6) === 0) this.predict(); else this.pred.T = Math.max(0, this.pred.T - dt);
     const T = this.pred.T, sp = v.length();
     v.y -= G * dt; v.multiplyScalar(1 - AIR_K * sp * dt);
@@ -441,7 +454,7 @@ export class Rider {
       if (ok === 1) v.multiplyScalar(0.78); else if (ok === 2) v.multiplyScalar(0.96); else if (S.kind === 'snow') v.multiplyScalar(1.025);
       if (S.kind === 'snow') v.multiplyScalar(1 - 0.12 * smooth(7, 18, imp)); // cuanto más a plomo contra la nieve, más se pierde; siguiendo la ladera casi nada
     }
-    this.compV += Math.min(13, imp) * 2.3 + 1; this.load = Math.min(3, 1 + imp * 0.16); this.abs = false; this.ine = 1;
+    this.compV += Math.min(13, imp) * 2.3 + 1; this.load = Math.min(3, 1 + imp * 0.16); if (S.kind === 'snow') this.hondo = Math.max(this.hondo, sf.pow * smooth(2.5, 9, imp)); this.abs = false; this.ine = 1;
     const nyaw = v.lengthSq() > 1 ? Math.atan2(v.x, v.z) : this.yaw;
     const body = Math.atan2(2 * (this.q.x * this.q.z + this.q.w * this.q.y), 1 - 2 * (this.q.x * this.q.x + this.q.y * this.q.y));
     this.yaw = nyaw; this.sw = S.two ? back : false;
@@ -507,12 +520,15 @@ export class Rider {
     const open = S.canopy ? smooth(0.1, 1, this.canopy) : smooth(0, 0.5, this.flyT);
     W.air(p.x, p.y, p.z, A);
     if (!S.canopy) A.multiplyScalar(0.6);
+    // Aire movido: junto al monte y con viento llega a golpes; en calma y lejos de todo apenas se nota.
+    const tb = this.golpes * smooth(0.5, 3, this.flyT), T = this.t, gy = tb * Math.sin(T * 2.3 + p.x * 0.05) * Math.sin(T * 1.27 + p.z * 0.043), gr = tb * Math.sin(T * 1.7 + p.z * 0.06 + 1) * Math.sin(T * 0.93 - p.x * 0.037); A.y += gy;
     // Velocidad respecto al aire
     f.copy(v).sub(A); const va = Math.max(0.5, f.length()); f.multiplyScalar(1 / va);
     t1.copy(Y).addScaledVector(f, -f.y);
     if (t1.lengthSq() < 0.01) t1.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); t1.normalize();
     r.crossVectors(f, t1);
-    this.roll = damp(this.roll, I.steer * S.roll, S.rollR, dt);
+    // Ladear lleva su tiempo: cuerpo y tela pesan, y con poco aire las alas mandan menos.
+    const wr = S.rollR * 1.85 * (0.62 + 0.38 * smooth(S.vs, S.vs * 1.8, va)); this.rolV += ((I.steer * S.roll - this.roll) * wr * wr - this.rolV * 1.75 * wr + gr * 1.4 + this.perdida * 5 * Math.sin(T * 7.1)) * dt; this.roll += this.rolV * dt;
     const cr = Math.cos(this.roll), sr = Math.sin(this.roll);
     // Si se venía agachado, hay que soltar antes de que "adelante" signifique picar.
     if (this.lockF && Math.sign(Math.round(I.fwd)) !== this.lockF) this.lockF = 0;
@@ -520,18 +536,23 @@ export class Rider {
     this.cl = damp(this.cl, want, S.clR, dt);
     // Picar o tirar solo si hay velocidad para ello.
     const stall = S.canopy ? smooth(3, 8, va) : smooth(8, 22, va);
+    // Tirar sin velocidad: las alas avisan temblando, dejan de sujetar y el morro cae solo; al soltar, vuelven.
+    const pd = smooth(1.08, 1.6, this.cl) * (1 - smooth(S.vs, S.vs * 1.45, va)); this.perdida += (pd - this.perdida) * K[pd > this.perdida ? 4 : 3];
+    // Cojín de aire: rozando la ladera se planea algo mejor y cuesta más tocarla.
+    this.suelo += ((this.flyT > 1.5 ? 1 - smooth(1, S.canopy ? 5 : 7, this.raso) : 0) - this.suelo) * K[5]; const ge = this.suelo, ka = (1 + 0.15 * ge) * (1 - 0.45 * this.perdida);
     let kLift, side = 0;
     if (S.pull) {
       // Mando asistido del cohete: sin tocar nada mantiene el rumbo y tiende a un planeo suave.
       kLift = Math.sqrt(1 - f.y * f.y) * G - fw * S.pull * smooth(12, 38, va) * (fw < 0 ? 1 - smooth(0.55, 0.85, f.y) : 1 - smooth(0.7, 0.93, -f.y)) + (Math.abs(fw) < 0.15 ? clamp((S.trim - f.y) * va * 0.3, -7, 7) : 0);
-      side = Math.min(S.gmax, G * Math.tan(this.roll) * S.turnK) * open; kLift *= open * lerp(0.2, 1, smooth(9, 21, va)); // sin aire en las alas no hay quien lo sujete
+      side = Math.min(S.gmax, G * Math.tan(this.roll) * S.turnK) * open; kLift *= open * lerp(0.2, 1, smooth(9, 21, va)) * (1 - 0.25 * this.perdida); // sin aire en las alas no hay quien lo sujete
     } else {
       // Amortigua el cabeceo: si cae más de la cuenta, algo más de sustentación, y al revés.
       let ph = 1 + S.damp * clamp(S.trim - f.y, -0.45, 0.6) * (1 - Math.abs(fw));
       if (S.canopy && fw > 0) ph *= 1 - 0.36 * fw * smooth(0.25, 0.6, Math.abs(sr)); // barrena: girar y soltar mandos a la vez para bajar deprisa
-      kLift = Math.min(S.kL * this.cl * ph * (1 + S.turnK * Math.abs(sr) * Math.min(1, this.cl)) * va * va * open, S.gmax) * lerp(0.5, 1, stall);
+      kLift = Math.min(S.kL * this.cl * ph * (1 + S.turnK * Math.abs(sr) * Math.min(1, this.cl)) * va * va * open, S.gmax) * lerp(0.5, 1, stall) * ka;
     }
-    const Dg = Math.min((S.kD0 + S.kDi * this.cl * this.cl * (1 + 0.35 * Math.abs(sr))) * va * va * lerp(0.35, 1, open) * this.dragK, S.canopy ? 26 : 40);
+    const Dg = Math.min((S.kD0 + S.kDi * this.cl * this.cl * (1 + 0.35 * Math.abs(sr)) * (1 - 0.25 * ge) * (1 + 0.5 * this.perdida)) * va * va * lerp(0.35, 1, open) * this.dragK, S.canopy ? 26 : 40);
+    this.bache = this.golpe = this.golpes * smooth(6, 45, va) * 3.5 * Math.sin(T * 41) * Math.sin(T * 26.3 + 1) + this.perdida * 4 * Math.sin(T * 61); this.load += (clamp((S.pull ? Math.sqrt(kLift * kLift + side * side) : kLift) / G, 0, 3.4) - this.load) * K[8]; this.hondo = this.beta = this.der = 0;
     t2.copy(t1).multiplyScalar(cr).addScaledVector(r, sr);
     if (S.pull) v.addScaledVector(t1, kLift * dt).addScaledVector(r, side * dt); else v.addScaledVector(t2, kLift * dt);
     v.addScaledVector(f, -Dg * dt); v.y -= G * dt;
@@ -555,7 +576,7 @@ export class Rider {
       this.cabV += ((clamp(-this.accel * 0.05, -0.35, 0.35) - this.cab) * wl * wl - this.cabV * 0.7 * wl) * dt; this.cab += this.cabV * dt;
       f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); t2.copy(Y).addScaledVector(t3.crossVectors(f, Y), Math.tan(clamp(this.pen, -1.1, 1.1))).normalize(); f.y = clamp(this.cab, -0.5, 0.5); frame(f, t2, qa);
     }
-    else { t2.copy(t1).multiplyScalar(cr).addScaledVector(r, sr); frame(f, t2, qa); }
+    else { t2.copy(t1).multiplyScalar(cr).addScaledVector(r, sr); frame(f, t2, qa).multiply(qb.setFromAxisAngle(t3.set(1, 0, 0), -(0.03 + 0.09 * (this.cl - 1) + 0.28 * this.perdida))); } // el pecho mira algo por encima de hacia donde se va
     this.q.slerp(qa, 1 - Math.exp(-(S.canopy ? 11 : 9) * dt));
     this._proximity();
 
@@ -576,7 +597,8 @@ export class Rider {
     const { p, W, v } = this, hs = Math.hypot(v.x, v.z) || 1, rx = -v.z / hs, rz = v.x / hs;
     let m = 60;
     const g0 = p.y - W.h(p.x, p.z), e = 3, gx = (W.hf.base(p.x + e, p.z) - W.hf.base(p.x - e, p.z)) / (2 * e), gz = (W.hf.base(p.x, p.z + e) - W.hf.base(p.x, p.z - e)) / (2 * e);
-    m = Math.min(m, g0 / Math.sqrt(1 + gx * gx + gz * gz)); this.agl = g0;
+    this.raso = g0 / Math.sqrt(1 + gx * gx + gz * gz); m = Math.min(m, this.raso); this.agl = g0;
+    this.golpes = (0.18 + 0.12 * (Math.abs(W.windX || 0) + Math.abs(W.windZ || 0)) * (0.3 + (W.racha ? W.racha(p.x, p.z) : 0))) * (1 - 0.75 * smooth(20, 160, g0));
     for (const sd of [-1, 1]) for (const d of [3, 6, 11, 18]) { const g = p.y - W.hf.base(p.x + rx * d * sd, p.z + rz * d * sd); if (g < 0) { m = Math.min(m, d - 0.5); break; } }
     this.prox = m;
   }
