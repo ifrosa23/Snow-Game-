@@ -57,7 +57,7 @@ export class UI {
   level(n, un) { if (this.G.state === 'results') { this.scr.gained(un); return; } this.banner(`<span class="nv">${n}</span><p><b>Nivel ${n}</b><small>${un.length ? `Ropa nueva: ${un.map(esc).join(', ')}` : 'Sigue así'}</small></p>`, 4400); }
   flash() { pulse(this.e.flash, 'on'); }
   count(n) { const c = this.e.cuenta; txt(c, n || '¡Ya!'); c.className = `u-cuenta${n ? '' : ' ya'}`; pulse(c, 'on'); if (n === 3) show(this.e.intro, false); }
-  event(e) { this.hud.event(e); this.ev = e; this.e.intro.innerHTML = `${disc(e.dif, e.sport, 'gr')}<div><h2>${esc(e.name)}</h2><p class="in-l">${esc(legsText(e))}</p><p>${esc(e.desc)}</p><ul class="metas">${e.goals.map((g, i) => `<li class="${(this.G.save.d.stars[e.id] || [])[i] ? 'on' : ''}">${icon('star')}<span>${goalText(g, e)}</span></li>`).join('')}</ul></div>`; show(this.e.intro, true); pulse(this.e.intro, 'on'); }
+  event(e) { this.hud.event(e); this.ev = e; this.e.intro.innerHTML = `${disc(e.dif, e.sport, 'gr')}<div><h2>${esc(e.name)}</h2><p class="in-l">${esc(legsText(e))}</p><p>${esc(e.desc)}</p><ul class="metas">${e.goals.map((g, i) => `<li class="${(this.G.save.d.stars[e.id] || [])[i] ? 'on' : ''}">${icon('star')}<span>${goalText(g, e)}</span></li>`).join('')}</ul><p class="in-s">${this.G.input.device === 'touch' ? 'Toca para empezar' : `${key('jump', this.G.input.device)} Empezar ya`}</p></div>`; show(this.e.intro, true); pulse(this.e.intro, 'on'); }
   gate(ok, pen) { if (!ok) this.toast(`Puerta fallada: +${pen} s`, 'warn'); }
   smash(n) { if (n > 2) this.hud.trick('trick', { name: `¡Racha de ${n}!`, pts: n * 50, mult: 1, n: 1, pot: 0 }), this.hud.trT = 1.2; }
   land(q) { this.hud.quality(q); }
