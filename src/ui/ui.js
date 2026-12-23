@@ -89,13 +89,13 @@ export class UI {
   _tutorial() {
     const u = this.G.save.d.tut; if (u.base) return; const G = this.G, D = () => G.input.device, r = G.player.r; let y0 = null, tk = 0;
     this.tips = [
-      { h: () => `${key('fwd', D())} Tírate cuesta abajo.`, t: 14, done: () => r.speed > 8 }, { h: () => `${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd>' : key('steer', D())} Inclínate para girar. Cuanto más rápido vas, más ancha es la curva.`, t: 12, done: () => { if (y0 === null) y0 = r.yaw; tk += Math.abs(G.input.steer) * 0.016; return tk > 1.3; } },
+      { h: () => `${key('fwd', D())} Tírate cuesta abajo.`, t: 14, done: () => r.speed > 8 }, { h: () => `${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd>' : key('steer', D())} Inclínate para girar. Más rápido, curva más ancha.`, t: 12, done: () => { if (y0 === null) y0 = r.yaw; tk += Math.abs(G.input.steer) * 0.016; return tk > 1.3; } },
       { h: () => `${key('jump', D())} Mantén para cargar el salto y suelta para despegar.`, t: 14, done: () => r.mode === 'air' && r.airT > 0.35 }, { h: () => (D() === 'touch' ? 'En el aire, mueve la palanca para rotar y pulsa un agarre.' : `En el aire: ${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd> giras, <kbd>W</kbd><kbd>S</kbd> volteas y <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><kbd>I</kbd> agarras.' : 'palanca para girar o voltear y X, B, Y o RB para agarrar.'}`), t: 14, done: () => G.tricks.count > 0 },
       { h: () => `${key('boost', D())} Gasta el impulso para salir disparado.`, t: 10, done: () => r.boosting }, { h: () => `${key('wheel', D())} ${D() === 'touch' ? 'Toca y elige' : `Mantén, señala ${D() === 'kb' ? 'con el ratón' : 'con la palanca'} y suelta`} para cambiar de deporte, hasta en el aire.`, t: 12, done: () => r.sport !== 'ski' }, { h: () => `${key('map', D())} Abre la Vista de Montaña para ir a cualquier prueba.`, t: 12, done: () => { if (G.state === 'map') { u.base = 1; G.save.soon(); return true; } return false; } },
     ];
   }
   _tips(dt) {
-    const G = this.G, n = this.hud.e.tip, live = G.state === 'free' || (G.state === 'event' && G.run?.state === 'go'), T = this.tips[0]; if (!T || !live) { if (n._v !== false && (!T || !live)) show(n, false); if (T?.done?.()) this.tips.shift(); return; }
+    const G = this.G, n = this.hud.e.tip, live = !this.wheelOpen && (G.state === 'free' || (G.state === 'event' && G.run?.state === 'go')), T = this.tips[0]; if (!T || !live) { if (n._v !== false && (!T || !live)) show(n, false); if (T?.done?.()) this.tips.shift(); return; }
     if (this.tipO !== T) { this.tipO = T; this.tipT = 0; this.tipK = null; } const D = G.input.device; if (this.tipK !== D) { this.tipK = D; html(n, typeof T.h === 'function' ? T.h() : T.h); } this.tipT += dt; show(n, true); if (this.tipT > T.t || (this.tipT > 1.2 && T.done?.())) { this.tips.shift(); show(n, false); if (!this.tips.length && !G.save.d.tut.base && G.save.d.time > 60) { G.save.d.tut.base = 1; G.save.soon(); } }
   }
 
