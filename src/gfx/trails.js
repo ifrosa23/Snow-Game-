@@ -6,7 +6,7 @@ import { smooth } from '../core/util.js';
 const LADO = [20, 80, 180, 720], SNAP = 2.8125, E = 12; // SNAP es múltiplo de texel en todos los mapas y tamaños; E = datos por tramo
 export const HONDO = 0.25, CORDON = 0.10; // metros que valen un 1 en los mapas amplios
 /** Qué deja la marca: canto o patín, rueda con tacos, oruga, bota, bastón, y cuerpo o golpe. */
-export const M = { SURCO: 0, RUEDA: 1, ORUGA: 2, BOTA: 3, BASTON: 4, GOLPE: 5 };
+export const M = { SURCO: 0, RUEDA: 1, ORUGA: 2, BOTA: 3, BASTON: 4, GOLPE: 5, MONTON: 6 };
 
 class Ring {
   constructor(n, life) {
@@ -56,12 +56,16 @@ const MARCA = /* glsl */ `
     else if (k == 5) { // golpe o revolcón: una hondonada de pared tendida, con el borde comido, bultos de dos palmos a dos dedos y la nieve echada a montones desiguales
       float g0 = texture(uNoiseT, vP * 0.33 + 0.1).r - 0.5, g1 = texture(uNoiseT, vP * 0.61 + 0.6).g - 0.5; wob = 0.0; x += hw * (0.10 + 0.95 * g0 + 0.40 * g1);
       fondo = 1.0 + 1.5 * g0 + 0.55 * g1 + (texture(uNoiseT, vec2(lat * 0.55 + 0.4, s * 0.05), 1.0).b - 0.5) * ras * 1.3; ww = max(tx * 1.5, 0.012 + D * 0.5 + hw * 0.55); monton = smoothstep(-0.10, 0.22, g1 - 0.6 * g0);
+    } else if (k == 6) { // montón: nieve echada encima, en terrones de un palmo a dos dedos que se amontonan hacia el centro
+      float g0 = texture(uNoiseT, vP * 0.33 + 0.1).r - 0.5, g1 = texture(uNoiseT, vP * 0.61 + 0.6).g - 0.5; x += hw * (0.12 + 0.9 * g0 + 0.5 * g1);
+      monton = (1.0 - smoothstep(-0.85 * hw, 0.12 * hw, x)) * (0.34 + 0.80 * smoothstep(-0.20, 0.16, n0 + 0.45 * n1) + 0.5 * n1) + 0.22 * smoothstep(0.10, 0.26, n0 + 0.4 * n1) * (1.0 - smoothstep(0.0, 0.7 * hw, x));
     }
     float T = 1.0 - smoothstep(-ww, 0.25 * ww, x + wob);
     // Cordón: nieve echada a los lados, en grumos, y migas sueltas algo más allá.
     float bw = max(0.022 + B * 2.0, tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, n1);
     float ber = B * lado * C * (0.55 + 0.60 * gr) * mix(1.0, 0.25 + 1.1 * monton, gol) + min(B * 0.7, mix(0.012, 0.030, gol * monton)) * lado * smoothstep(0.17, 0.32, n1) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
     if (k < 3) ber *= 1.0 - smoothstep(0.0, tx + 0.3 * hw, max(-hr, hr - 1.0) * L); // una cinta no levanta cordón en el corte entre un tramo y el siguiente: sin esto, las anchas salían como una cremallera
+    if (k == 6) { T = 0.0; ber = B * max(monton, 0.0); }
     outColor = vec4(max(D * T * fondo, 0.0) * uK.x, (k == 4 ? 0.0 : ber) * uK.y, 0.0, 1.0);
   }`;
 

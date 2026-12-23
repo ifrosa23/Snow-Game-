@@ -120,18 +120,26 @@ export class Light {
     return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], this.k) - above);
   }
 
+  /** Sol que deja pasar la sombra de las nubes en un punto: lo mismo que calcula `mountainSun` al dibujar. */
+  nube(x, z) {
+    const D = U.uNoiseT.value?.image?.data, C = U.uCloudS.value, W = 256; if (!D) return 1;
+    const lee = (u, v, c) => { u = u * W - 0.5; v = v * W - 0.5; const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = (m, n) => D[(((j + n) & 255) * W + ((i + m) & 255)) * 4 + c]; return lerp(lerp(p(0, 0), p(1, 0), a), lerp(p(0, 1), p(1, 1), a), b) / 255; };
+    const u = x / 5200 + C.x, v = z / 5200 + C.y; return 1 - C.w * smooth(C.z, C.z + 0.17, lee(u, v, 0) * 0.7 + lee(u * 2.9 + 0.37, v * 2.9 + 0.37, 1) * 0.3);
+  }
+
   /** Adapta la exposición según cuánta ladera al sol hay delante y cómo de frente le da. dt = 0 → al instante. */
   adapt(cam, dt) {
     const e = cam.matrixWorld.elements, fx = -e[8], fz = -e[10], l = Math.hypot(fx, fz) || 1, X = fx / l, Z = fz / l, p = cam.position, S = this.sun, hf = this.hf; let s = 0, n = 0, q = 0;
     for (const d of [4, 9, 18, 40, 90, 200]) for (const o of [-0.35, 0, 0.35]) {
-      const k = d < 30 ? 2 : 1, x = p.x + (X - Z * o) * d, z = p.z + (Z + X * o) * d, on = k * this.sunAtPoint(x, z, 1), h = hf.base(x, z), a = (hf.base(x + 6, z) - h) / 6, b = (hf.base(x, z + 6) - h) / 6;
+      const k = d < 30 ? 2 : 1, x = p.x + (X - Z * o) * d, z = p.z + (Z + X * o) * d, on = k * this.sunAtPoint(x, z, 1) * this.nube(x, z), h = hf.base(x, z), a = (hf.base(x + 6, z) - h) / 6, b = (hf.base(x, z + 6) - h) / 6;
       s += on; n += k; q += on * Math.max(0, (S.y - a * S.x - b * S.z) / Math.sqrt(1 + a * a + b * b));
     }
     // Nieve de cara al sol: se cierra el diafragma para que conserve el relieve.
     const lit = smooth(0.02, 0.6, s / n) * clamp(this.w.sun), front = s > 0.01 ? q / s : 0;
-    this.eyeT = this.elev > -3 ? lerp(1.62, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit) : 1;
+    this.eyeT = this.elev > -3 ? lerp(1.78, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit) : 1;
     this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
     U.uExposure.value = this.ex * this.eye;
+    const b = smooth(1.12, 1.6, this.eye) * clamp(this.w.sun) * (1 - this.night); U.uBal.value.set(1 + 0.12 * b, 1 + 0.015 * b, 1 - 0.08 * b);
   }
 
   update(dt) {

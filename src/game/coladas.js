@@ -65,7 +65,7 @@ export class Coladas {
   /** Lo que queda al pararse: un abanico de nieve revuelta. */
   _posa(c, d) {
     const { hf, trails: T } = this.G; if (hf.mask(c.x, c.z, 0) > 0.5 || c.t < 0.5) return; const s = Math.hypot(c.vx, c.vz), ux = s > 0.05 ? c.vx / s : 0, uz = s > 0.05 ? c.vz / s : 1;
-    for (let i = 0; i < 5; i++) { const a = S() * c.w * 1.1, b = R() * 1.6 - 0.4, q = 0.35 + R() * 0.55; T.stamp(c.x + uz * a + ux * b, c.z - ux * a + uz * b, ux + S(), uz + S(), q, q * 0.8, 0.012 + 0.02 * R(), 0.03 + 0.05 * R(), 1, M.GOLPE); }
+    for (let i = 0; i < 9; i++) { const a = S() * c.w * 1.3, b = R() * 2.2 - 0.9, q = 0.35 + R() * 0.55; T.stamp(c.x + uz * a + ux * b, c.z - ux * a + uz * b, ux + S(), uz + S(), q, q * (0.9 + 0.6 * R()), 0, 0.05 + 0.08 * R() * (0.5 + c.w * 0.3), 1, M.MONTON); }
     if (d < 60) for (let i = 0; i < 3; i++) { const x = c.x + S() * c.w + ux * R(), z = c.z + S() * c.w + uz * R(); this.G.bolas.suelta(x, hf.at(x, z) + 0.05, z, ux * R() * 1.5, 0.2, uz * R() * 1.5, 0.03 + 0.07 * R()); }
   }
 }

@@ -82,7 +82,7 @@ export class Post {
         for (int i = 0; i < 26; i++) { s += texture(uSrc, p).rgb * w; w *= 0.95; p += d; }
         outColor = vec4(s / 15.0, 1.0);
       }`, { uSrc: this.uSrc, uSun: this.uSun });
-    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost; uniform sampler2D uZona; uniform vec4 uLoc;
+    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost; uniform sampler2D uZona; uniform vec4 uLoc; uniform vec3 uBal;
       // Revelado por zonas, como hace el ojo: lo que está mucho más claro que la escena se baja y lo muy oscuro se abre un poco, zona a zona, para que el relieve de cada una se siga viendo. Lo propio de cada píxel pone el límite y así no salen halos.
       vec3 zonas(vec3 s){
         float z = 0.25 * (texture(uZona, vUv + uLoc.zw).a + texture(uZona, vUv - uLoc.zw).a + texture(uZona, vUv + uLoc.zw * vec2(1.0, -1.0)).a + texture(uZona, vUv + uLoc.zw * vec2(-1.0, 1.0)).a);
@@ -116,7 +116,7 @@ export class Post {
           f += ghost(p + ax * 0.42, 0.020, vec3(0.050, 0.030, 0.012)) + ghost(p - ax * 0.22, 0.034, vec3(0.030, 0.026, 0.012)) + ghost(p - ax * 0.62, 0.075, vec3(0.008, 0.022, 0.018)) + ghost(p - ax * 1.18, 0.150, vec3(0.008, 0.014, 0.026));
           s += f * vFl / uExposure;
         }
-        s = tonemap(zonas(s) * (1.0 - r * uP.z));
+        s = tonemap(zonas(s) * uBal * (1.0 - r * uP.z));
         float l = dot(s, vec3(0.25, 0.62, 0.13));
         s = mix(vec3(l), s, uTint.w) * uTint.rgb;
         // Contraste suave con sombras frías y luces cálidas.

@@ -43,6 +43,7 @@ export const U = {
   uPieK: { value: Array.from({ length: 15 }, () => new THREE.Vector4(0, 1, 0, 0)) },
   uFocus: V3(0, 0, 0),
   uExposure: { value: 1 },
+  uBal: V3(1, 1, 1), // balance de blancos: en umbría el ojo se acostumbra a la luz azul del cielo (solo lo usa el revelado final)
   uWind: { value: new THREE.Vector2(1, 0) },
   uDrift: { value: new THREE.Vector4(1, 0, 0, 0) }, // nieve a ras de suelo: rumbo, fuerza y metros recorridos
   uLakeY: { value: 1046 },
