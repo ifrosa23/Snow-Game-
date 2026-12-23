@@ -58,7 +58,7 @@ export class Props {
     this.shiny = propMaterial({ rough: 0.35, spec: 0.5 });
     this.boxes = []; // colisiones orientadas {x,z,a,w,d,y0,y1}
     this.lamps = [];
-    this.smoke = []; this.puertas = [];
+    this.smoke = []; this.puertas = []; this.terrones = [];
     this.rails = []; this.cables = new Cables();
     pueblo(this); this._lifts(); this._features(); this._rails(); this._rocks(); this._balloons(); this._markers();
     for (const k in this.piezasV) this.piezasV[k].monta(this);

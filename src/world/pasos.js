@@ -12,7 +12,8 @@ function camina(T, hf, P, r, { hondo = 0, k = 1, ida = 1 } = {}) {
 }
 const arco = (a, b, c, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, u = 1 - t; return [u * u * a[0] + 2 * u * t * b[0] + t * t * c[0], u * u * a[1] + 2 * u * t * b[1] + t * t * c[1]]; });
 
-export function pasos(hf, puertas, T, r) {
+export function pasos(hf, puertas, T, r, terrones = []) {
+  for (const [x, z, a, b] of terrones) T._vieja(x - a * 0.3, z - a * 0.2, x + a * 0.3, z + a * 0.2, a * 2, 0, b, a * 2, 0, 0, M.MONTON, 0); // migas al pie de los cordones de la quitanieves
   const calles = hf.ejes.map((P) => new Track(P)), q = {}, S = () => r() - 0.5, D = [];
   for (const [x, z, a] of puertas) {
     // De la puerta a la calle más cercana: una senda honda, porque siempre se pasa por el mismo sitio.

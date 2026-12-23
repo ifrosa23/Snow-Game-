@@ -185,10 +185,11 @@ export class GeoB {
     return this;
   }
   /** Rejilla: fn(u, v) → [x, y, z] con u, v en 0..1. Las normales salen de la propia superficie y miran hacia up. */
-  grid(nu, nv, fn, col, { em = 0, sn = 0, up = [0, 1, 0], flat = null, uv = null } = {}) {
-    const k = this.p.length / 3, e = 2e-3, N = (u, v) => { const a = fn(Math.min(1, u + e), v), b = fn(Math.max(0, u - e), v), c = fn(u, Math.min(1, v + e)), d = fn(u, Math.max(0, v - e)), x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; };
+  grid(nu, nv, fn, col, { em = 0, sn = 0, up = [0, 1, 0], flat = null, uv = null, red = false } = {}) {
+    const k = this.p.length / 3, e = 2e-3, W = [], P = (i, j) => W[Math.min(nu, Math.max(0, i)) * (nv + 1) + Math.min(nv, Math.max(0, j))]; if (red) for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) W.push(fn(i / nu, j / nv)); // red: la pendiente sale de los vértices vecinos, con una sola cuenta por vértice
+    const N = (u, v) => { const i = Math.round(u * nu), j = Math.round(v * nv), [a, b, c, d] = red ? [P(i + 1, j), P(i - 1, j), P(i, j + 1), P(i, j - 1)] : [fn(Math.min(1, u + e), v), fn(Math.max(0, u - e), v), fn(u, Math.min(1, v + e)), fn(u, Math.max(0, v - e))], x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; };
     const m = N(0.5, 0.5), s = m[0] * up[0] + m[1] * up[1] + m[2] * up[2] < 0 ? -1 : 1;
-    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, n = N(u, v), l = Math.hypot(...n) < 1e-12 ? [0, s, 0] : n; if (flat) { const q = Math.hypot(...l) || 1, w = flat(u, v); for (let c = 0; c < 3; c++) l[c] = (l[c] / q) * (1 - w) + (c === 1 ? s * w : 0); } const p = fn(u, v), w = uv ? uv(p, u, v) : [0, 0]; this.vert(...p, l[0] * s, l[1] * s, l[2] * s, typeof col === 'function' ? col(u, v) : col, em, sn, w[0], w[1]); }
+    for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, p = red ? P(i, j) : fn(u, v), n = N(u, v), l = Math.hypot(...n) < 1e-12 ? [0, s, 0] : n; if (flat) { const q = Math.hypot(...l) || 1, w = flat(u, v, p); for (let c = 0; c < 3; c++) l[c] = (l[c] / q) * (1 - w) + (c === 1 ? s * w : 0); } const w = uv ? uv(p, u, v) : [0, 0]; this.vert(p[0], p[1], p[2], l[0] * s, l[1] * s, l[2] * s, typeof col === 'function' ? col(u, v, p) : col, em, sn, w[0], w[1]); }
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = k + i * (nv + 1) + j, b = a + nv + 1; if (s > 0) this.i.push(a, b, a + 1, a + 1, b, b + 1); else this.i.push(a, a + 1, b, b, a + 1, b + 1); }
     return this;
   }
@@ -206,10 +207,12 @@ export class GeoB {
 }
 
 /** Tipos de acabado: tablas tumbadas, tablas de pie, mampostería, revoco, nieve mullida, lajas, cristal, leña, hielo, librea de estación, barandilla calada, troncos, hormigón, chapa, esmalte brillante, malla. */
-export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9, LIBREA: 10, CALADO: 11, TRONCO: 12, HORMIGON: 13, CHAPA: 14, ESMALTE: 15, MALLA: 16 };
+export const ACABADO = { TABLA: 1, PIE: 2, PIEDRA: 3, REVOCO: 4, NIEVE: 5, REVUELTA: 5.3, LAJA: 6, VIDRIO: 7, LENA: 8, HIELO: 9, LIBREA: 10, CALADO: 11, TRONCO: 12, HORMIGON: 13, CHAPA: 14, ESMALTE: 15, MALLA: 16 };
 const SURF = /* glsl */ `
   // Relieve a partir de una altura cualquiera (derivadas de pantalla).
   vec3 bump(vec3 n, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p), a = cross(dy, n), b = cross(n, dx); float det = dot(dx, a); vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b); g *= min(1.0, 0.75 * abs(det) / max(length(g), 1e-12)); return normalize(abs(det) * n - g + n * 1e-9); }
+  // Terrones amontonados (casquetes de tamaño desigual). x = altura 0..1, yz = su pendiente en unidades de celda.
+  vec3 terron(vec2 p){ vec2 i = floor(p), f = p - i, g = vec2(0.0); float b = 1.0; for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(x, y); vec3 h = hash32(i + o); vec2 e = f - o - 0.12 - 0.76 * h.xy; float r = mix(0.34, 0.86, h.z), q = dot(e, e) / (r * r); if (q < b) { b = q; g = -2.0 * e / (r * r); } } return vec3(1.0 - b, g); }
   // Madera vieja: veta fina, nudos y zonas que el sol ha dejado grises. p.x a lo largo de la tabla, p.y a lo ancho, en metros.
   vec3 madera(vec3 a, vec2 p, float id, float gr, vec3 wp, float near){
     float fi = texture(uNoiseT, vec2(p.x * 0.55 + id * 9.1, p.y * 7.0 + id * 3.0)).g, vj = texture(uNoiseT, wp.xz * 0.045 + wp.y * 0.09 + 0.3).r, l = dot(a, vec3(0.3, 0.55, 0.15));
@@ -233,7 +236,11 @@ const SURF = /* glsl */ `
     else if (k < 5.5) { // nieve mullida: proyección desde arriba y, en los costados, de lado para que no se estire
       vec3 an = abs(n); float lado = 1.0 - smoothstep(0.42, 0.78, an.y); bool ex = an.x > an.z; vec2 s2 = ex ? wp.zy : wp.xy; vec4 t = texture(uSnowT, wp.xz * 0.38), u = texture(uSnowT, wp.zx * 1.7), g = texture(uSnowT, wp.xz * 0.105); vec3 d1 = vec3(t.r - 0.5, 0.0, t.g - 0.5) * 0.55 + vec3(u.r - 0.5, 0.0, u.g - 0.5) * 0.30 + vec3(g.r - 0.5, 0.0, g.g - 0.5) * 0.45;
       if (lado > 0.01) { vec4 t2 = texture(uSnowT, s2 * 0.38), u2 = texture(uSnowT, s2.yx * 1.7), g2 = texture(uSnowT, s2 * 0.105); vec2 e = (t2.rg - 0.5) * 0.55 + (u2.gr - 0.5) * 0.30 + (g2.rg - 0.5) * 0.45; d1 = mix(d1, ex ? vec3(0.0, e.y, e.x) : vec3(e.x, e.y, 0.0), lado); t = mix(t, t2, lado); u = mix(u, u2, lado); g = mix(g, g2, lado); }
-      float cv = (t.b - 0.45) * 0.7 + (u.b - 0.45) * 0.5 * near + (g.b - 0.45) * 0.5; a = vec3(0.585, 0.61, 0.645) * (1.0 + 0.18 * cv); a = mix(a, a * vec3(0.82, 0.95, 1.10), sat(-cv * 1.9)); n = normalize(n + d1 * near); rough = 1.0; spec = 0.0; ao *= 0.80 + 0.26 * t.b; }
+      float cv = (t.b - 0.45) * 0.7 + (u.b - 0.45) * 0.5 * near + (g.b - 0.45) * 0.5; a = vec3(0.585, 0.61, 0.645) * (a.r / 0.60) * (1.0 + 0.18 * cv); a = mix(a, a * vec3(0.82, 0.95, 1.10), sat(-cv * 1.9)); n = normalize(n + d1 * near); rough = 1.0; spec = 0.0; ao *= 0.80 + 0.26 * t.b;
+      float k0 = k > 5.2 ? 1.0 - smoothstep(18.0, 55.0, d) : 0.0; if (k0 > 0.0) { // nieve apartada por la máquina: terrones de dos palmos a tres dedos, amontonados
+        float k1 = 1.0 - smoothstep(6.0, 20.0, d); vec2 p = q + (texture(uNoiseT, q * 0.31).rg - 0.5) * 0.22; vec3 A = terron(p / 0.34 + 3.7), B = k1 > 0.0 ? terron(p.yx / 0.115) : vec3(0.0); vec2 g2 = A.yz * 0.15 * k0 + B.zy * 0.12 * k1 * (0.4 + 0.6 * (1.0 - A.x)), e1 = dFdx(q), e2 = dFdy(q);
+        vec3 w1 = cross(n, dFdx(wp)), w2 = cross(dFdy(wp), n), tu = w2 * e1.x + w1 * e2.x, tv = w2 * e1.y + w1 * e2.y; n = normalize(n - (tu * g2.x + tv * g2.y) * inversesqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-12))); // q va desenrollado por la superficie: en los costados no se estira
+        float hu = (1.0 - A.x) * k0 * 0.7 + (1.0 - B.x) * k1 * 0.3; ao *= 1.0 - 0.34 * hu; a = mix(a, a * vec3(0.86, 0.96, 1.07), hu * 0.6); } }
     else if (k < 6.5) { vec2 p = q / vec2(0.34, 0.26); float i = floor(p.y), c = p.x + mod(i, 2.0) * 0.5, j = floor(c), f = p.y - i, g = c - j, aa = fwidth(p.y), id = hash12(vec2(i, j)), z = sat(aa * 1.5 - 0.3); a *= mix(mix(0.6, 1.35, id) * smoothstep(0.0, 0.10 + aa, min(g, 1.0 - g)) * mix(0.55, 1.0, smoothstep(0.0, 0.18 + aa, f)), 0.9, z); h = (1.0 - f) * 0.02 * (1.0 - z); }
     else if (k < 7.5) { // cristal: refleja el cielo; dentro hay visillos y luz de hogar
       vec2 p = q; float c = smoothstep(0.30, 0.20, p.x) + smoothstep(0.52, 0.62, p.x), fold = 0.75 + 0.25 * sin(p.x * 95.0); em *= mix(0.55 + 0.75 * smoothstep(0.0, 0.9, p.y), 0.65 * fold, sat(c)); if (near > 0.0) { // habitación detrás del cristal: suelo, techo, paredes y una lámpara

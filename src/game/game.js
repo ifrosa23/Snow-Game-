@@ -89,7 +89,7 @@ export class Game {
   _oldTracks() {
     const w = this.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.021 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 0.085 });
     const P = w.park; for (const o of [30, -36, 0]) { const l = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / l, dz = (P.to[1] - P.from[1]) / l; L.push({ track: new Track([[P.from[0] - dz * o, P.from[1] + dx * o], [P.to[0] - dz * o, P.to[1] + dx * o]]), w: 14, n: 12, deep: 0.02 }); }
-    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19));
+    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19), this.props.terrones);
   }
   applyCfg() { const c = this.save.d.cfg; this.cam.shakeK = c.shake; this.input.vib = c.vib; this.player.r.assist = c.assist; this.audio.volume(c.music, c.sfx); }
   setCfg(k, val) { this.save.d.cfg[k] = val; this.save.soon(); if (k === 'q') this.quality.set(val, true); this.applyCfg(); }

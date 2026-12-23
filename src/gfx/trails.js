@@ -56,15 +56,15 @@ const MARCA = /* glsl */ `
     } else if (k == 4) { fondo = (1.0 - smoothstep(0.009, 0.009 + max(tx, 0.007), d)) + 0.16 * (1.0 - smoothstep(0.040, 0.040 + max(tx, 0.008), d + n1 * 0.01)); x = -1.0; } // agujero de la punta y plato de la roseta
     else if (k == 5) { // golpe o revolcón: una hondonada de pared tendida, con el borde comido, bultos de dos palmos a dos dedos y la nieve echada a montones desiguales
       float g0 = texture(uNoiseT, vP * 0.33 + 0.1).r - 0.5, g1 = texture(uNoiseT, vP * 0.61 + 0.6).g - 0.5; wob = 0.0; x += hw * (0.10 + 0.95 * g0 + 0.40 * g1);
-      fondo = 1.0 + 1.5 * g0 + 0.55 * g1 + (texture(uNoiseT, vec2(lat * 0.55 + 0.4, s * 0.05), 1.0).b - 0.5) * ras * 1.3; ww = max(tx * 1.5, 0.012 + D * 0.5 + hw * 0.55); monton = smoothstep(-0.10, 0.22, g1 - 0.6 * g0);
+      fondo = 1.0 + 1.5 * g0 + 0.55 * g1 + (texture(uNoiseT, vec2(lat * 0.55 + 0.4, s * 0.05), 1.0).b - 0.5) * ras * 1.3; ww = max(tx * 1.5, 0.012 + D * 0.5 + hw * 0.55); monton = smoothstep(-0.06, 0.26, g1 - 0.6 * g0);
     } else if (k == 6) { // montón: nieve echada encima, en terrones de un palmo a dos dedos que se amontonan hacia el centro
       float g0 = texture(uNoiseT, vP * 0.33 + 0.1).r - 0.5, g1 = texture(uNoiseT, vP * 0.61 + 0.6).g - 0.5; x += hw * (0.12 + 0.9 * g0 + 0.5 * g1);
       monton = (1.0 - smoothstep(-0.85 * hw, 0.12 * hw, x)) * (0.34 + 0.80 * smoothstep(-0.20, 0.16, n0 + 0.45 * n1) + 0.5 * n1) + 0.22 * smoothstep(0.10, 0.26, n0 + 0.4 * n1) * (1.0 - smoothstep(0.0, 0.7 * hw, x));
     }
     float T = 1.0 - smoothstep(-ww, 0.25 * ww, x + wob);
     // Cordón: nieve echada a los lados, en grumos, y migas sueltas algo más allá.
-    float bw = max((0.022 + B * 2.0) * (1.0 + 0.8 * ras), tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, mix(n1, n0 + 0.3 * n1, ras));
-    float ber = B * lado * C * mix(0.55 + 0.60 * gr, 0.66 + 0.34 * gr, ras) * mix(1.0, 0.25 + 1.1 * monton, gol) + min(B * 0.7, mix(0.012, 0.030, gol * monton)) * lado * smoothstep(0.17, 0.32, n1) * (1.0 - 0.6 * ras) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
+    float bw = max((0.022 + B * 2.0) * (1.0 + 0.8 * ras) + gol * hw * 0.34, tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, mix(n1, n0 + 0.3 * n1, ras));
+    float ber = B * lado * C * mix(0.55 + 0.60 * gr, 0.66 + 0.34 * gr, ras) * mix(1.0, 0.04 + 1.05 * monton, gol) + min(B * 0.7, mix(0.012, 0.030, gol * monton)) * lado * smoothstep(0.17, 0.32, n1) * (1.0 - 0.6 * ras) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
     if (k < 3) ber *= 1.0 - smoothstep(0.0, tx + 0.3 * hw, max(-hr, hr - 1.0) * L); // una cinta no levanta cordón en el corte entre un tramo y el siguiente: sin esto, las anchas salían como una cremallera
     if (k == 6) { T = 0.0; ber = B * max(monton, 0.0); }
     outColor = vec4(max(D * T * fondo, 0.0) * uK.x, (k == 4 ? 0.0 : ber) * uK.y, 0.0, 1.0);
@@ -89,7 +89,7 @@ export class Trails {
           float age = uOld > 0.5 ? 0.0 : (uNow - aB.w) / uLife;
           if (age > 1.0 || age < 0.0) { gl_Position = vec4(3.0); return; }
           vec2 d = aA.zw - aA.xy; float L = length(d); vec2 t = L > 1e-4 ? d / L : vec2(0.0, 1.0), n = vec2(-t.y, t.x);
-          float mi = uRect.w * 1.35, h0 = max(aB.x * 0.5, mi), h1 = max(aC.w * 0.5, mi), e = max(h0, h1) + 0.05 + aB.z * 4.0 + uRect.w * 1.5; // lo que no llega a verse en este mapa se ensancha y se rebaja
+          float mi = uRect.w * 1.35, h0 = max(aB.x * 0.5, mi), h1 = max(aC.w * 0.5, mi), e = max(h0, h1) * (int(aC.x) == 5 ? 1.45 : 1.0) + 0.05 + aB.z * 4.0 + uRect.w * 1.5; // lo que no llega a verse en este mapa se ensancha y se rebaja
           vP = (position.y < 0.0 ? aA.xy : aA.zw) + t * e * position.y + n * e * position.x;
           float f = 1.0 - smoothstep(0.7, 1.0, age);
           vS = aA; vK = vec4(h0, aB.y * f * min(1.0, aB.x * 0.5 / h0 + 0.12), aB.z * f * min(1.0, (0.03 + aB.z * 2.2) / uRect.w), h1); vC = aC;
@@ -111,21 +111,28 @@ export class Trails {
     this.om.frustumCulled = false; this.scene.add(this.om);
     this.setSize(size);
   }
-  /** Botas en todas direcciones donde anda la gente. Salen de una cuadrícula fija del terreno: cada pisada está siempre en el mismo sitio y no ocupa memoria. */
+  /** Pasos de quien anda por el pueblo y las estaciones: tandas de ocho, un pie y otro, calle arriba o cruzando. Salen de una cuadrícula fija del terreno: cada pisada está siempre en el mismo sitio y no ocupa memoria. */
   _pisoteo() {
     this.gente = null; this.uMalla = { value: new THREE.Vector3() }; const g = QUAD(); g.instanceCount = 0;
     this.pm = new THREE.Mesh(g, mat({
       uniforms: { uRect: this.uRect, uK: this.uK, uMalla: this.uMalla, uPisteT: U.uPisteT }, ...MAX,
       vs: /* glsl */ `
       uniform highp sampler2D uPisteT; uniform vec4 uRect; uniform vec3 uMalla; out vec2 vP; flat out vec4 vS, vK, vC;
-      float pisa(ivec2 i){ return mod(texelFetch(uPisteT, i, 0).g, 2.0); }
+      vec2 lee(ivec2 i){ return texelFetch(uPisteT, clamp(i, ivec2(0), ivec2(2047)), 0).rg; }
+      float pisa(ivec2 i){ return mod(lee(i).y, 2.0); }
       void main(){
-        int n = int(uMalla.y); vec2 c = (floor(uRect.xy / (uMalla.x * uMalla.z)) + vec2(gl_InstanceID % n, gl_InstanceID / n) - floor(uMalla.y * 0.5)) * uMalla.z; vec3 h = hash32(c), k = hash32(c + 71.3);
-        vec2 p = (c + h.xy) * uMalla.x, f = (p + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
-        float ge = mix(mix(pisa(i), pisa(i + ivec2(1, 0)), u.x), mix(pisa(i + ivec2(0, 1)), pisa(i + ivec2(1, 1)), u.x), u.y);
-        if (k.x > ge * 1.15 - 0.12) { gl_Position = vec4(3.0); return; }
-        float a = h.z * 6.2832, L = mix(0.25, 0.31, k.z), w = L * 0.185; vec2 t = vec2(sin(a), cos(a)), n2 = vec2(-t.y, t.x); float mi = uRect.w * 1.35, e = 0.025 + uRect.w * 1.5, hw = max(w, mi), D = mix(0.004, 0.030, k.y * k.y * k.y);
-        vS = vec4(p - t * L * 0.5, p + t * L * 0.5); vK = vec4(hw, D * (w / hw), 0.004, hw); vC = vec4(3.0, k.z < 0.5 ? -1.0 : 1.0, 0.0, w * 2.0);
+        int T = gl_InstanceID >> 3, j = gl_InstanceID & 7, n = int(uMalla.y); vec2 c = (floor(uRect.xy / (uMalla.x * uMalla.z)) + vec2(T % n, T / n) - floor(uMalla.y * 0.5)) * uMalla.z; vec3 h = hash32(c), k = hash32(c + 71.3), m = hash32(c * 1.3 + 13.7);
+        vec2 o = (c + h.xy) * uMalla.x; ivec2 q = ivec2(floor((o + 4096.0) / 4.0)); float calle = step(1.5, lee(q).y), an = h.z * 6.2832;
+        if (m.x < 0.82) { // casi todos siguen la calle; en las plazas, el rumbo de moda en ese rincón
+          vec2 gr = vec2(lee(q + ivec2(1, 0)).x - lee(q - ivec2(1, 0)).x, lee(q + ivec2(0, 1)).x - lee(q - ivec2(0, 1)).x);
+          an = calle > 0.5 ? (dot(gr, gr) > 9.0 && dot(gr, gr) < 200.0 ? atan(-gr.y, gr.x) : an) + (k.z - 0.5) * 0.55 : m.x < 0.5 ? texture(uNoiseT, o / 110.0).r * 12.566 + (k.z - 0.5) * 1.3 : an; if (h.z > 0.5) an += 3.1416;
+        }
+        float paso = mix(0.58, 0.76, m.y), s = (float(j) - 3.5) * paso, giro = (m.z - 0.5) * 0.30, pie = (j & 1) == 0 ? 1.0 : -1.0, a = an + giro * s; vec2 u0 = vec2(sin(an), cos(an)), d = vec2(sin(a), cos(a)), p = o + u0 * s + vec2(u0.y, -u0.x) * giro * s * s * 0.5 + vec2(d.y, -d.x) * pie * 0.095; float z = hash12(c + float(j) * 7.31);
+        p += (vec2(z, fract(z * 17.0)) - 0.5) * 0.09; vec2 f = (p + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
+        float ge = mix(mix(pisa(i), pisa(i + ivec2(1, 0)), u.x), mix(pisa(i + ivec2(0, 1)), pisa(i + ivec2(1, 1)), u.x), u.y), corro = mix(smoothstep(0.30, 0.66, texture(uNoiseT, o / 47.0 + 0.2).r), 1.0, calle);
+        if (k.x > ge * 1.15 - 0.12 - 0.62 * (1.0 - corro)) { gl_Position = vec4(3.0); return; }
+        a += pie * mix(0.06, 0.18, k.z) + (z - 0.5) * 0.12; float L = mix(0.25, 0.31, k.z), w = L * 0.185; vec2 t = vec2(sin(a), cos(a)), n2 = vec2(-t.y, t.x); float mi = uRect.w * 1.35, e = 0.025 + uRect.w * 1.5, hw = max(w, mi), D = mix(0.003, 0.030, k.y * k.y * k.y) * (0.7 + 0.6 * z) * (2.0 - ge);
+        vS = vec4(p - t * L * 0.5, p + t * L * 0.5); vK = vec4(hw, D * (w / hw), 0.004, hw); vC = vec4(3.0, pie, 0.0, w * 2.0);
         vP = p + t * position.y * (L * 0.5 + e) + n2 * position.x * (hw + e); gl_Position = vec4((vP - uRect.xy) * uRect.z * 2.0, 0.0, 1.0);
       }`,
       fs: MARCA,
@@ -209,8 +216,8 @@ export class Trails {
       if (!L[i] && !hay) continue; const rt = this.rt[i >> 1], w = i < 2 ? N : 1024, a = i ? cx : px, b = i ? cz : pz; rt.viewport.set((i & 1) * w, 0, w, w); rt.scissor.copy(rt.viewport);
       this.uRect.value.set(a, b, 1 / LADO[i], LADO[i] / w); if (i < 2) this.uK.value.set(1, 1); else this.uK.value.set(1 / HONDO, 1 / CORDON);
       renderer.setRenderTarget(rt);
-      if (L[i]) { // pisoteo: entero de cerca y una de cada cuatro en el mapa de 80 m
-        if ((P.visible = i < 2 && !!this.gente?.(a, b, LADO[i] * 0.72))) { const c = 0.23, k = i ? 2 : 1, n = Math.ceil(LADO[i] / (c * k)) + 2; this.uMalla.value.set(c, n, k); P.geometry.instanceCount = n * n; }
+      if (L[i]) { // pisoteo: entero de cerca y una tanda de cada cuatro en el mapa de 80 m
+        if ((P.visible = i < 2 && !!this.gente?.(a, b, LADO[i] * 0.72))) { const c = 0.65, k = i ? 2 : 1, n = Math.ceil((LADO[i] + 6) / (c * k)) + 1; this.uMalla.value.set(c, n, k); P.geometry.instanceCount = n * n * 8; }
         renderer.clear(true, false, false); renderer.render(this.scene, this.cam);
       } else renderer.render(this.sn, this.cam);
     }
