@@ -205,6 +205,16 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 #endif
     sl += (t0.rg * 2.0 - 1.0) * mix(0.12, 0.36, wind) * f1; cav += (t0.b - 0.45) * mix(0.35, 0.8, wind) * f1; }
 #if HQ
+  // Regueros: en lo empinado la nieve suelta baja y deja canalillos por la línea de máxima pendiente. Se usan las dos direcciones fijas más próximas a la de la ladera, así el dibujo no se retuerce.
+  float emp = smoothstep(0.50, 0.92, length(S)) * (1.0 - groom) * rgh * (1.0 - smoothstep(1500.0, 3200.0, d)) * smoothstep(0.30, 0.62, nzA.r * 0.6 + nzB.r * 0.4);
+  if (emp > 0.01) {
+    float an = atan(S.y, S.x) / 0.3926991, i0 = floor(an), fi = smoothstep(0.25, 0.75, an - i0), le = smoothstep(110.0, 420.0, d);
+    for (int i = 0; i < 2; i++) {
+      float a = (i0 + float(i)) * 0.3926991, w = i == 0 ? 1.0 - fi : fi; if (w < 0.01) continue; vec2 e = vec2(cos(a), sin(a)), t = vec2(-e.y, e.x); mat2 B = mat2(t.x, e.x * 0.085, t.y, e.y * 0.085);
+      vec2 q = B * wp.xz, gx = B * dx.xz, gy = B * dy.xz; vec4 r = le < 1.0 ? mix(textureGrad(uSnowT, q * 0.034 + a, gx * 0.034, gy * 0.034), vec4(0.5, 0.5, 0.45, 0.5), le) : vec4(0.5, 0.5, 0.45, 0.5), r2 = textureGrad(uSnowT, q * 0.0093 + a * 1.7, gx * 0.0093, gy * 0.0093);
+      sl += w * emp * (t * ((r.r * 2.0 - 1.0) * 0.80 + (r2.r * 2.0 - 1.0) * 0.60) + e * ((r.g + r2.g) * 2.0 - 2.0) * 0.05); cav += w * emp * ((r.b - 0.45) * 0.55 + (r2.b - 0.45) * 0.55);
+    }
+  }
   if (f3 > 0.0) { // a esta escala solo interesan los bultos blandos
     vec4 t3 = texture(uSnowT, wp.zx * 0.62, 1.6); sl += (t3.rg * 2.0 - 1.0) * mix(0.20, 0.10, groom) * f3 * rgh; cav += (t3.b - 0.45) * f3 * mix(0.5, 0.2, groom);
   }

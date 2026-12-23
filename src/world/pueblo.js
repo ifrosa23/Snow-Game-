@@ -9,11 +9,17 @@ import { C, smooth, manto, cojin, gorro, carambanos, corona, farol, farola, banc
 
 const VIDRIO = [0.010, 0.013, 0.018], pot = (c, e) => Math.sign(c) * Math.pow(Math.abs(c), e);
 
-/** Nieve apoyada contra las paredes de una planta rectangular. g(lx, lz) = suelo local. */
+/** Nieve apoyada contra las paredes de una planta rectangular: recorre el contorno por metros, con las esquinas en abanico. g(lx, lz) = suelo local. */
 function faldon(b, r, w, d, g, door) {
-  const s1 = r() * 9, s2 = r() * 9; b.mat(K.NIEVE).grid(84, 7, (u, v) => {
-    const a = u * TAU, c = Math.cos(a), s = Math.sin(a), k = Math.min((w / 2) / Math.max(1e-4, Math.abs(c)), (d / 2) / Math.max(1e-4, Math.abs(s))), R = k * (1 + (v * (1.7 + 0.55 * Math.sin(a * 5 + s1) + 0.35 * Math.sin(a * 13 + s2) + 0.16 * Math.sin(a * 31 + s1))) / k), x = c * R, z = s * R;
-    let h = 0.42 + 0.26 * Math.sin(a * 3 + s1) + 0.16 * Math.sin(a * 7 + s2); if (door !== null && z > 0) h *= smooth(0.7, 1.7, Math.abs(x - door)); return [x, g(x, z) + Math.max(0.03, h) * Math.pow(1 - v, 1.8) - 0.16 * v * v, z];
+  const X = w / 2, Z = d / 2, col = []; let s = 0; // cada columna: pie de la pared, normal y metros recorridos
+  for (const [x0, z0, x1, z1, a] of [[-X, Z, X, Z, 0], [X, Z, X, -Z, Math.PI / 2], [X, -Z, -X, -Z, Math.PI], [-X, -Z, -X, Z, Math.PI * 1.5]]) {
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(4, Math.round(L / 0.62)); for (let k = 0; k <= n; k++) col.push([lerp(x0, x1, k / n), lerp(z0, z1, k / n), a, s + (L * k) / n]); s += L;
+    for (let k = 1; k < 5; k++) col.push([x1, z1, a + (Math.PI / 2) * (k / 5), s + k * 0.3]); s += 1.5;
+  }
+  col.push([...col[0].slice(0, 3), s]); const f = [r() * TAU, r() * TAU, r() * TAU, r() * TAU, r() * TAU], o = (m, k, q) => Math.sin((TAU * Math.round(s / m) * q) / s + f[k]), N = col.length - 1;
+  b.mat(K.NIEVE).grid(N, 7, (u, v) => {
+    const [x0, z0, a, q] = col[Math.round(u * N)], R = 1.55 + 0.42 * o(9, 0, q) + 0.22 * o(4.1, 1, q) + 0.08 * o(1.9, 2, q), x = x0 + Math.sin(a) * R * v, z = z0 + Math.cos(a) * R * v;
+    let h = 0.46 + 0.20 * o(11, 3, q) + 0.13 * o(4.6, 4, q) + 0.05 * o(2.1, 0, q); if (door !== null && a === 0) h *= smooth(0.7, 1.9, Math.abs(x0 - door)); return [x, g(x, z) + Math.max(0.03, h) * Math.pow(1 - v, 1.8) - 0.16 * v * v, z];
   }, C.nieve, { up: [1, 0.6, 0], flat: (u, v) => smooth(0.35, 0.8, v) }).mat(0);
 }
 

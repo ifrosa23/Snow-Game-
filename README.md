@@ -53,7 +53,7 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 
 | Carpeta | Contenido |
 | --- | --- |
-| `src/world` | Terreno con detalle continuo y paredes de roca con volumen, bosque de más de 400.000 árboles, nubes y mar de nubes con volumen, cielo, luz, pueblo, remontes, pasarela, señales y aves |
+| `src/world` | Terreno con detalle continuo y paredes de roca con volumen, bosque de más de 300.000 árboles, con rodales, claros y canales de alud, nubes y mar de nubes con volumen, cielo, luz, pueblo, remontes, pasarela, señales y aves |
 | `src/rider` | Personajes, ropa, manos, botas, equipo y animación procedural |
 | `src/game` | Físicas a 120 Hz, trucos, eventos, rivales, alud, cámara y partida guardada |
 | `src/gfx` | Texturas generadas, huellas en la nieve (cuatro mapas, de 20 a 720 metros), partículas, sombras y postproceso |
