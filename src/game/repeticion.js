@@ -99,7 +99,7 @@ export class Repeticion {
   /** Muñecos en pie o caídos según el momento. */
   _menea(t) { const M = this.G.run.men; M.reset(); for (const x of this.M) if (x.k === 'muñeco' && x.t <= t) { x.o.on = false; M._set(x.o); } M.m.instanceMatrix.needsUpdate = true; }
   _puertas(t) { const R = this.G.run; if (!R?.gl) return; let n = 0; for (const x of this.M) if (x.k === 'puerta' && x.t <= t) n = x.o.n; R._paint(true, n); }
-  _corta() { const G = this.G; for (const s of G.riders.slots) { s.av.first = true; s.dy = s.hy = 0; s.loose = null; G.fx.st.delete(s); } if (this.arr && this.shot?.k === 'dron') this.shot.y = undefined; else this.shot = null; this.listo = false; G.trails.dirty = 2; G.eyeCut = true; G.cam.cut(); }
+  _corta() { const G = this.G; for (const s of G.riders.slots) { s.av.first = true; s.dy = s.hy = 0; s.loose = s.sue = null; G.fx.st.delete(s); } if (this.arr && this.shot?.k === 'dron') this.shot.y = undefined; else this.shot = null; this.listo = false; G.trails.dirty = 2; G.eyeCut = true; G.cam.cut(); }
 
   update(dt) {
     const G = this.G; this.dt = 0; if (this.play && !this.fin) {
@@ -121,7 +121,7 @@ export class Repeticion {
     });
     for (const x of G.bots) if (!x.static && !seen.has(x.slot)) x.slot.hide = true;
     G.trails.t = lerp(A.tr, B.cut ? A.tr : B.tr, k); { const h = B.h - A.h; G.light.hour = (A.h + (h - Math.round(h / 24) * 24) * k + 24) % 24; } if (dt > 0) for (const s of G.riders.slots) if (!s.hide && !s.r.static) G.fx.rider(s, dt, s === G.player.slot);
-    if (G.run?.men) G.run.men.update(dt);
+    if (G.run?.men) G.run.men.update(dt); G.run?.c?.update(dt, -1, G.riders.slots);
     const L = G.run?.av; if (L && A.av) { const f = (n) => A.av[n] + ((B.av || A.av)[n] - A.av[n]) * k; L.s = f(0); L.v = f(1); L.t = f(2); L.roll = f(3); L.F = f(4); L.rise = f(5); L.gap = f(6); L.on = A.av[7] > 0; if (L.on && dt > 0) L._emit(dt, f(8), false); L.nube.update(); L._balls(dt); L.pt.update(dt); const g = L.on ? clamp(1 - Math.max(0, f(8) - L.s - L.flank(f(9))) / 110) : 0; G.audio.rumble(this.play ? g : 0); }
   }
 

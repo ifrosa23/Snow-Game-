@@ -48,7 +48,7 @@ class Run {
   }
   get T() { return this.G.tricks; }
   setup() {
-    const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf); G.scene.add(this.c.group);
+    const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf, G.world); this.c.avisa = (s, v, q) => G.onPalo(s, v, q); G.scene.add(this.c.group);
     this.known = G.save.d.best[ev.id] !== undefined || (G.save.d.stars[ev.id] || []).some(Boolean); // la primera vez hay que dar tiempo a leer los objetivos
     this.build(); this.begin(true);
   }
@@ -71,7 +71,7 @@ class Run {
       const n = 3 - Math.floor(this.t / 0.72); if (n !== this.beep && n > 0) { this.beep = n; G.ui.count(n); G.audio.beep(false); }
       if (this.t > 2.16) { this.state = 'go'; this.t = 0; G.ui.count(0); G.audio.beep(true); this.go(); }
     } else if (this.state === 'go') { this.time += dt; this.tick(dt); } else if (this.state === 'end') { this.endT += dt; this.post(dt); if (this.endT > 1.7 && !this.shown) { this.shown = true; G.showResults(this); } }
-    this.c.update(dt, this.nextRing ?? -1); this.view?.(dt); this.G.fan.update(this, dt);
+    this.c.update(dt, this.nextRing ?? -1, this.G.riders.slots); this.view?.(dt); this.G.fan.update(this, dt);
   }
   go() {}
   tick() {}

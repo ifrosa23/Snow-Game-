@@ -6,6 +6,8 @@ import { M } from '../gfx/trails.js';
 import { HUECOS, ABETO_PLAZA } from '../world/forest.js';
 import { soplo } from '../world/viento.js';
 import { clamp, lerp, smooth } from '../core/util.js';
+import { Varas, estaciones } from '../world/varas.js';
+import { Snowmen } from '../world/course.js';
 
 const R = Math.random, S = () => R() - 0.5, TAU = 6.2832;
 const ANCHO = [0.215, 0.265, 0.175, 0.20], CAIDA = [0.66, 0.55, 0.80, 0.30], ALERCE = 3, MATA = 4; // de cada tipo de árbol de forest.js: media falda y lo que cuelgan sus ramas
@@ -17,16 +19,25 @@ const copa = (tipo, h) => ANCHO[tipo] * Math.pow(1 - 0.93 * Math.pow(clamp((h - 
 const baja = (v0, T) => { const e = (1 - Math.exp(-1.3 * T)) / 1.3; return v0 * e + 6.15 * (T - e); };
 
 export class Sacudidas {
-  constructor(G) { this.G = G; this.S = Array.from({ length: HUECOS }, (_, i) => ({ i, on: false })); this.de = new Map(); this.sola = 4; this.rac = 0; this.rep = false; this.lejos = 90; this.hoyos = []; }
+  constructor(G) { this.G = G; this.S = Array.from({ length: HUECOS }, (_, i) => ({ i, on: false })); this.de = new Map(); this.sola = 4; this.rac = 0; this.rep = false; this.lejos = 90; this.hoyos = []; this.varas = new Varas(G.hf, G.props); estaciones(G.props, G.world); this.toca = (s, v, q) => G.onPalo(s, v, q); if (G.props.munecos) { this.men = new Snowmen(G.world, G.props.munecos, G.fx); G.scene.add(this.men.group); } }
 
   /** dt: segundos de juego que pasan; en pausa, cero. Va antes de repartir los árboles del fotograma. */
   update(dt) {
     const { G } = this, c = G.camera.position; if (G.rep.on !== this.rep) { this.rep = G.rep.on; this.limpia(); } // la repetición empieza con los árboles cargados, para verlos descargar otra vez
-    if (dt > 1e-4 && G.state !== 'map') { this.lejos = G.forest.near + 25; if (!G.rewOn) this._roces(dt); this._solas(dt, c); }
-    for (const s of this.S) if (s.on) this._mueve(s, dt, c);
+    if (dt > 1e-4 && G.state !== 'map') { this.lejos = G.forest.near + 25; if (!G.rewOn) { this._roces(dt); this.varas.update(dt, G.riders.slots, this.toca); } this._solas(dt, c); }
+    if (this.men) this._munecos(dt > 1e-4 && G.state !== 'map' && !G.rewOn ? dt : 0, c); for (const s of this.S) if (s.on) this._mueve(s, dt, c);
     for (let i = this.hoyos.length - 1; i >= 0; i--) { const q = this.hoyos[i]; if ((q[0] -= dt) < 0) { const a = R() * TAU; G.trails.stamp(q[1], q[2], Math.cos(a), Math.sin(a), q[3] * 0.6, q[3], q[3] * 0.32, q[3] * 0.13, 0, M.GOLPE); this.hoyos.splice(i, 1); } } // el terrón ha llegado al suelo
   }
-  limpia() { for (const s of this.S) if (s.on) this._suelta(s); this.hoyos.length = 0; }
+  /** Los muñecos de nieve del pueblo: a la carrera se rompen, despacio cortan el paso, y alguien los vuelve a hacer cuando no miras. */
+  _munecos(dt, c) {
+    const { G, men: M } = this; M.group.visible = Math.hypot(c.x + 130, c.z - 2115) < 420; if (!M.group.visible && !M.left0) return; if (dt) for (const s of G.riders.slots) {
+      const r = s.r; if (s.hide || r.static || s.dist > 90 || s.ghost !== undefined) continue; const v = Math.hypot(r.v.x, r.v.z);
+      if (v > 4) { if (M.touch(r, 0.42).length) { M.left0 = true; if (s.dist < 60) G.audio.pop(1); if (s === G.player.slot && !G.rep.on) { r.v.multiplyScalar(0.94); G.cam.bump(0.35); G.input.buzz(0.5, 80); } } }
+      else if (!G.rep.on) for (const o of M.list) if (o.on) { const dx = r.p.x - o.x, dz = r.p.z - o.z, d = Math.hypot(dx, dz) || 1, m = 0.82 * o.s + 0.02 - d; if (m > 0 && m < 0.8) { r.p.x += (dx / d) * m; r.p.z += (dz / d) * m; } }
+    }
+    M.update(dt); if (M.left0) { let q = false; for (const o of M.list) if (!o.on) { if ((o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 32400) { o.on = true; M._set(o); M.m.instanceMatrix.needsUpdate = true; } else q = true; } M.left0 = q; }
+  }
+  limpia() { this.men?.reset(); for (const s of this.S) if (s.on) this._suelta(s); this.hoyos.length = 0; }
 
   // ---------------------------------------------------------------- Quién toca qué
   _roces(dt) {

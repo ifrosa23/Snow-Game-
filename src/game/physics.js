@@ -88,7 +88,7 @@ export class Rider {
 
   place(x, z, yaw, speed = 0, y = null) {
     this.W.py = y ?? 1e9; const h = this.W.h(x, z);
-    this.p.set(x, y ?? h, z); this.yaw = yaw;
+    this.p.set(x, y ?? h, z); this.yaw = yaw; if (this.roce) this.roce.o = null;
     this.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
     this.w = this.spin = this.flip = this.spinV = this.flipV = this.lean = this.skid = this.comp = this.compV = this.charge = this.yawOff = this.roll = this.pitch = 0;
     this.sw = false; this.grab = 0; this.airT = 0; this.flyT = 0; this.hop = 0; this.stab = 100; this.rag = null; this.cl = 1; this.fuel = 1; this.invul = 1.5; this.accel = 0; this._suelta();
@@ -312,7 +312,7 @@ export class Rider {
   }
 
   _collide() {
-    if (this.step3 & 1) return;
+    if (this.step3 & 1 || this._blando()) return;
     const { p, v, W } = this, h = W.hit(p.x, p.y + 0.35, p.z, 0.34, H);
     if (!h) return;
     const vn = v.x * h.nx + v.z * h.nz;
@@ -322,6 +322,23 @@ export class Rider {
     v.x -= 1.5 * vn * h.nx; v.z -= 1.5 * vn * h.nz; v.multiplyScalar(0.8);
     this.yaw = Math.atan2(v.x, v.z); this.stab -= -vn * 5;
     this.emit('bump', { kind: h.kind, v: -vn });
+  }
+
+  /** Vallas de lona y patas de arco de los eventos: ceden un palmo, se quedan con casi todo el golpe y no dejan pasar. Solo tiran a quien les entra de frente y muy deprisa; entonces devuelve true. */
+  _blando() {
+    const { p, v, W } = this, m = (this.roce ||= { t: 0, o: null, d: 0, s: 1, nx: 0, nz: 0, v: 0, kind: '' }), T = Math.min(0.05, this.t - m.t), ya = m.o; m.t = this.t;
+    if (!W.vallas.length || T <= 0 || !W.blando(p, v, 0.34, T, m)) { m.o = null; return false; }
+    const vn = v.x * m.nx + v.z * m.nz, x = m.d - 0.3;
+    if (!ya) {
+      m.v = Math.max(0, -vn); if (m.v > (m.o.duro || 13) && this.invul <= 0) { this.crash(m.kind); return true; }
+      if (m.v > 1) { this.stab -= m.v * 2.5; this.emit('bump', { kind: m.kind, v: m.v }); }
+    }
+    if (x > 0) { p.x += m.nx * x; p.z += m.nz * x; }
+    let a = Math.min((Math.min(m.d, 0.3) * 480 - vn * 15) * T, Math.max(1.2, m.v * 0.35) - vn); if (x > 0) a = Math.max(a, -vn); if (a <= 0) return false;
+    const tx = v.x - vn * m.nx, tz = v.z - vn * m.nz, vt = Math.hypot(tx, tz), k = vt > 0.1 ? 1 - Math.min(0.2, (0.22 * a) / vt) : 1; // lo que empuja, también roza
+    v.x = tx * k + (vn + a) * m.nx; v.z = tz * k + (vn + a) * m.nz;
+    const g = wrapPi(Math.atan2(v.x, v.z) - this.yaw); if (this.mode !== 'air' && Math.hypot(v.x, v.z) > 3 && Math.abs(g) < 1.6) this.yaw += g * Math.min(1, 10 * T); // los esquís acaban mirando a donde se va
+    return false;
   }
 
   // ---------- Aire
@@ -409,7 +426,7 @@ export class Rider {
     if (this.rails(0.8, 0.45, 0.35)) return;
     const h = W.h(p.x, p.z);
     if (p.y <= h) this._land(h);
-    else if (!(this.step3 & 1)) {
+    else if (!(this.step3 & 1) && !this._blando()) {
       const c = W.hit(p.x, p.y + 0.35, p.z, 0.32, H);
       if (c) {
         const vn = v.x * c.nx + v.z * c.nz;
@@ -679,16 +696,16 @@ export class Rider {
     this.rag.step(dt);
     this.p.copy(this.rag.center); this.p.y = Math.max(this.W.h(this.p.x, this.p.z), this.p.y - 0.25);
     this.v.copy(this.rag.vel);
-    const still = this.v.length() < 3;
-    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.3) || this.crashT > 3.6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
+    const still = this.v.length() < 1.8; // ya no resbala
+    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.15) || this.crashT > 3.6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
     if (!this.in.jump) this.jumpHeld = false;
   }
   recover() {
-    const y = Math.atan2(this.v.x, this.v.z), a = this.v.length() > 1 ? y : this.yaw;
+    const y = Math.atan2(this.v.x, this.v.z), vs = this.v.length(), a = vs > 1 ? y : this.yaw;
     if (this.S.kind === 'fly' && !this.S.ski) { this.sport = SPORTS[this.last].kind === 'snow' ? this.last : 'foot'; this.S = SPORTS[this.sport]; }
     // Mira cuesta abajo para arrancar.
     const { p, W } = this, e = 3, gx = W.h(p.x + e, p.z) - W.h(p.x - e, p.z), gz = W.h(p.x, p.z + e) - W.h(p.x, p.z - e);
-    this.place(p.x, p.z, Math.hypot(gx, gz) > 0.4 ? Math.atan2(-gx, -gz) : a, this.S.kind === 'snow' ? 3 : 0);
+    this.place(p.x, p.z, Math.hypot(gx, gz) > 0.4 ? Math.atan2(-gx, -gz) : a, this.S.kind === 'snow' ? Math.min(9, Math.max(2, vs * 0.75)) : 0); // quien aún resbala se levanta en marcha
     this.stab = 60;
     this.emit('recover');
   }

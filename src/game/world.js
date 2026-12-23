@@ -13,7 +13,7 @@ export class World {
     this.rails = props ? props.rails : [];
     this.windX = 0; this.windZ = 0; this.py = 1e9;
     this.lim = 4060;
-    this.solids = []; // obstáculos móviles de los eventos (muñecos, aludes...)
+    this.vallas = []; // lo blando que montan los eventos, por grupos { x, z, r, L }: tramos de valla de lona y patas de arcos hinchables
   }
   /** Suelo bajo un punto. `py` es la altura de quien pregunta: por debajo de una pasarela, la pasarela no es suelo. */
   h(x, z) { const y = this.hf.ride(x, z), d = this.hf.deck(x, z); return d > y && d < this.py + 1.2 ? d : y; }
@@ -65,12 +65,35 @@ export class World {
     }
     return null;
   }
+  /**
+   * Vallas de lona y patas de arco: quien las toca se hunde en ellas un palmo y lo devuelven por donde venía. El lado sale de dónde estaba en la comprobación anterior, T segundos antes,
+   * así nadie se cuela por deprisa que vaya; mientras sigue apoyado no cambia. Una valla se salva volando por encima. `m` es la memoria de quien pregunta: deja en ella { nx, nz, d, o, kind }.
+   */
+  blando(p, v, rad, T, m) {
+    let hay = false; const antes = m.o; m.d = 0;
+    for (const g of this.vallas) {
+      const gx = p.x - g.x, gz = p.z - g.z; if (gx * gx + gz * gz > g.r * g.r) continue;
+      for (const t of g.L) {
+        const dx = p.x - t.x, dz = p.z - t.z;
+        if (t.R) { // pata: empuja desde su eje hacia donde estaba
+          const R = t.R + rad; if (dx * dx + dz * dz > R * R || p.y > t.y + t.h || p.y < t.y - 2) continue;
+          const qx = dx - v.x * T, qz = dz - v.z * T, k = Math.hypot(qx, qz) || 1, d = R - (dx * qx + dz * qz) / k; if (d <= m.d) continue;
+          m.d = d; m.nx = qx / k; m.nz = qz / k; m.o = t; m.kind = 'arco'; hay = true; continue;
+        }
+        const u = dx * t.ux + dz * t.uz; if (u < -0.25 || u > t.l + 0.25) continue;
+        const e = dx * t.nx + dz * t.nz; if (e > 2 || e < -2 || p.y > t.y + t.k * u + 1.05 || (t.hueco && p.y < t.y + t.k * u + 1.05 - t.hueco)) continue; // hueco: a esa altura ya se pasa por debajo
+        const s = t === antes ? m.s : e - (v.x * t.nx + v.z * t.nz) * T < 0 ? -1 : 1, d = rad - e * s; if (d <= m.d) continue;
+        m.d = d; m.s = s; m.nx = t.nx * s; m.nz = t.nz * s; m.o = t; m.kind = t.kind || 'valla'; hay = true;
+      }
+    }
+    if (!hay) m.o = null; return hay;
+  }
   /** Obstáculo sólido: tronco, roca, casa. Devuelve { nx, nz, d, kind } o null. */
   hit(x, y, z, rad, out) {
     const t = this.trees && this.trees.hit(x, y, z, rad);
     if (t) {
       const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz) || 1e-3;
-      out.nx = dx / l; out.nz = dz / l; out.d = t.r + rad - l; out.kind = t.kind ? 'roca' : 'árbol'; out.o = t;
+      out.nx = dx / l; out.nz = dz / l; out.d = t.r + rad - l; out.kind = t.kind ? 'roca' : Math.abs(t.r - 0.13 - t.h * 0.018) > 1e-9 ? 'poste' : 'árbol'; out.o = t; // los troncos tienen el grueso que les da su altura (TreeIndex)
       return out;
     }
     if (this.props && this.props.hitBox(x, y, z, rad, out)) { out.kind = 'casa'; out.o = null; return out; }

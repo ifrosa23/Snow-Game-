@@ -76,7 +76,7 @@ export class Tricks {
     // Rozar un árbol a toda velocidad
     this.near -= dt;
     if (r.mode === 'ground' && r.speed > 15 && this.near < 0) {
-      const p = r.p, h = r.W.hit(p.x, p.y + 0.5, p.z, 1.45, this._h ||= {}); if (h && h.kind === 'árbol') { this.near = 1.4; this.push('Por los pelos', 60 + r.speed * 3.5, 'pelos'); }
+      const p = r.p, h = r.W.hit(p.x, p.y + 0.5, p.z, 1.45, this._h ||= {}); if (h && (h.kind === 'árbol' || h.kind === 'poste')) { this.near = 1.4; this.push('Por los pelos', 60 + r.speed * 3.5, 'pelos'); }
     }
     void I;
   }
