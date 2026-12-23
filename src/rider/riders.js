@@ -126,11 +126,11 @@ export class Riders {
     const H = r.W.hf, x = r.p.x, z = r.p.z; if (r.sf.deck) return r.p.y; const h = H.at(x, z); if (!fine || r.mode !== 'ground' || r.S.wheels) return h;
     const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), n = r.n, k = -(n.x * fx + n.z * fz) / Math.max(0.3, n.y); let m = h; for (const o of [-0.6, -0.3, 0.3, 0.6]) m = Math.max(m, H.at(x + fx * o, z + fz * o) - k * o); return h + (m - h) * 0.8;
   }
-  /** Mide lo que sobresale la tabla de la nieve que se ve y va corrigiendo hasta que solo se clava el canto. p, q: dónde está; h: de su origen a la base; w: media anchura. */
+  /** Mide lo que sobresale la tabla de la nieve que se ve y va corrigiendo hasta que solo se clava el canto; en nieve blanda se hunde al deslizar, y parado descansa a la vista en su propia huella. p, q: dónde está; h: de su origen a la base; w: media anchura. */
   _asienta(s, k, dt, h, w, solo = 0) {
     const r = s.r; if (r.mode !== 'ground' || r.sf.deck || s.dist > 32) { if (s.hy) s.hy = damp(s.hy, 0, 8, dt); return; }
     const H = r.W.hf; let m = 1e9, u = 0; for (const z of [-0.45, 0, 0.45]) { a.set(0, 0, z).applyQuaternion(q).add(p); const y = a.y - H.at(a.x, a.z); if (y < m) m = y; u += y / 3; }
-    const y = lerp(m, u, 0.35), f = Math.abs(Math.sin(r.lean * 0.98)), e = h * Math.sqrt(1 - f * f) + w * f - lerp(lerp(0.003, 0.016, f), 0.034 - 0.016 * clamp(r.speed / 14), r.sf.pow) - y; s.he = k && !solo ? (s.he + e) / 2 : e;
+    const y = lerp(m, u, 0.35), f = Math.abs(Math.sin(r.lean * 0.98)), e = h * Math.sqrt(1 - f * f) + w * f - lerp(lerp(0.003, 0.016, f), lerp(0.001, 0.034 - 0.016 * clamp(r.speed / 14), smooth(0.2, 3, r.speed)), r.sf.pow) - y; s.he = k && !solo ? (s.he + e) / 2 : e;
     if (k && dt > 1e-4) s.hy = clamp((s.hy || 0) + s.he * (1 - Math.exp(-9 * dt)), -0.07, 0.09);
   }
   _put(key, pos, rot, s, scale = one) {
