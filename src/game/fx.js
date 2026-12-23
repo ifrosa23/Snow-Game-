@@ -21,7 +21,7 @@ export class Fx {
     const ground = m === 'ground' || m === 'foot', near = me || far < 40 ? 1 : 0;
     if (m === 'ground') {
       // Metros de verdad: en pista los cantos cortan un par de centímetros; en polvo el esquí se hunde a media bota.
-      const pw = sf.pow, lean = r.lean, al = Math.abs(lean), sk = Math.min(1, Math.abs(r.skid)), edge = smooth(0.15, 0.7, al), dep = snow * (lerp(0.013, 0.080, pw) + edge * lerp(0.016, 0.040, pw)), berm = snow * (lerp(0.005, 0.020, pw) + edge * lerp(0.008, 0.016, pw) + sk * lerp(0.030, 0.050, pw)), lado = -Math.sign(lean) * Math.max(edge, sk * 0.85), ras = sk * (1 - pw * 0.5), sc = Math.min(1, sk * 1.3);
+      const pw = sf.pow, lean = r.lean, al = Math.abs(lean), sk = Math.min(1, Math.abs(r.skid)), edge = smooth(0.15, 0.7, al), dep = snow * (lerp(0.013, 0.080, pw) + edge * lerp(0.016, 0.040, pw) + r.hondo * 0.055) * clamp(0.55 + 0.45 * r.load, 0.6, 1.5), berm = snow * (lerp(0.005, 0.020, pw) + edge * lerp(0.008, 0.016, pw) + sk * lerp(0.030, 0.050, pw)), lado = -Math.sign(lean) * Math.max(edge, sk * 0.85), ras = sk * (1 - pw * 0.5), sc = Math.min(1, sk * 1.3);
       // El surco se abre ya bajo la espátula, no solo por detrás de la bota.
       const f = near * 0.6 * (1 - Math.min(1, sk * 1.2)), fx = Math.sin(r.yaw) * f, fz = Math.cos(r.yaw) * f, dos = me || far < 45; if (near && sp < 0.9 && snow > 0.05) this._rest(s, o, dep, ring); else o.rest = null;
       if (sport === 'ski' || sport === 'speed') {
@@ -68,7 +68,7 @@ export class Fx {
   _spray(s, o, dt, d, snow, pow, me) {
     const { r } = s, sp = r.speed, pt = this.pt; if (sp < 2.5 || snow < 0.05) return;
     const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
-    const carve = smooth(0.12, 0.7, al) * smooth(5, 16, sp), eng = r.S.engine ? 0.8 * Math.max(0, r.in.fwd) : 0;
+    const carve = smooth(0.12, 0.7, al) * smooth(5, 16, sp), eng = r.S.engine ? 0.8 * Math.max(0, r.in.fwd) * (1 + 1.6 * r.pat) : 0;
     const k = snow * (carve * 0.8 + sk * 1.3 + pow * smooth(6, 22, sp) * 0.75 + eng + smooth(18, 38, sp) * 0.18);
     const C = s.trail, n = r.n;
     // Polvo en suspensión

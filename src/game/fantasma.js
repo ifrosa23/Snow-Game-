@@ -47,7 +47,7 @@ export class Fantasma {
     if (!TIPOS.has(R.ev.type) || this.F.length < 10) return; const o = { v: 1, at: Date.now(), w: this.G.save.d.outfit, g: Array.from(this.cp, (v) => +(v || 0).toFixed(2)), ...empaca(this.F) };
     this.id = R.ev.id; this.o = { ...o, F: this.F }; this.F = []; this._hueco(o.d.length); try { localStorage.setItem(FAN + R.ev.id, JSON.stringify(o)); } catch { /* sin sitio: vale para esta sesión */ }
   }
-  _lee(id) { try { const o = JSON.parse(localStorage.getItem(FAN + id)); if (o?.v !== 1 || !(o.n > 9) || o.C.length !== M) return null; o.F = desempaca(o); return o; } catch { return null; } }
+  _lee(id) { try { const o = JSON.parse(localStorage.getItem(FAN + id)); if (o?.C?.length === M - 5) o.C.splice(N - 18, 0, [1], [0], [0], [0], [0]); /* bajadas guardadas antes de apuntar la carga, el motor, la hondura, los baches y la pérdida */ if (o?.v !== 1 || !(o.n > 9) || o.C.length !== M) return null; o.F = desempaca(o); return o; } catch { return null; } }
   /** Los fantasmas no pueden quitarle el sitio a la partida guardada: sobran los más antiguos. */
   _hueco(mas) {
     try {

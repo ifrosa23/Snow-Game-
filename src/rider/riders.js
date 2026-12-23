@@ -106,7 +106,9 @@ export class Riders {
       const every = d > 260 || !so ? 4 : d > 90 ? 2 : 1; s.acc += dt; const toca = every === 1 || (this.tick + s.id) % every === 0 || !s.drawn; if (!so && !toca) continue;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
-      if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy + (s.hy || 0) + (gr && TABLA[r.sport] ? TABLA[r.sport] * Math.abs(Math.sin(r.lean * 0.98)) : 0); } // de canto, la tabla sube lo que le sobresale el canto de abajo
+      if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) - Math.min(0.075, r.hondo * 0.085) * smooth(0.5, 2.5, r.speed) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy + (s.hy || 0) + (gr && TABLA[r.sport] ? TABLA[r.sport] * Math.abs(Math.sin(r.lean * 0.98)) : 0); } // de canto, la tabla sube lo que le sobresale el canto de abajo
+      // Las piernas amortiguan: un bulto de la nieve levanta los pies, no la cadera.
+      const c0 = r.comp; if (d < 32 && gr) { s.dl = dt > 1e-4 ? damp(s.dl ?? s.dy, s.dy, 3.5, dt) : s.dl ?? s.dy; r.comp += clamp((s.dy - s.dl) * 3.5, -0.3, 0.5); }
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1 + 0.48 * this._quita(s, d > 6 ? 9 : roce(cam.position, av.p), corte ? 0 : dt); if (s.fade > 1.5) s.s1 = s.s2 = false; else if (s.fade > 1.479) s.ve = false; s.mez = s.fade > 1; // 0 siempre opaco, de 1 a 1.48 se va deshaciendo al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
@@ -123,7 +125,7 @@ export class Riders {
         if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, w); if (s.o.helmet === false) { S.push('sien' + n, s.id, w); if (!s.gorro) S.push('craneo' + n, s.id, w); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, w); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, w); }
         if (s.o.costume) S.push(s.o.costume + n, s.id, w); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, w);
       }
-      this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; // esc: talla infantil
+      this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; r.comp = c0; // esc: talla infantil
       if (so && d < 80 && s.ghost === undefined) cuerpo(d, r.p.x, r.p.y, r.p.z, pisa, s);
     }
     if (C.length > this.finos) { C.sort((a, b) => a - b); this.tope = C[this.finos - 1] + 0.01; } else this.tope = 1e9; // en un pelotón solo los primeros llevan todo el detalle
@@ -199,8 +201,8 @@ export class Riders {
         p.copy(RA).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2); this._put('wheel', p, q, s); s.trail[1].copy(p); s.trail[1].y -= 0.36;
         p.copy(BB).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Xv, av.crank)); this._put('crank', p, q, s);
       } else {
-        this._put('moto', base, r0, s);
-        for (const k of [1, -1]) { p.set(k * 0.42, 0.3, 0.62).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Yv, av.steer * 0.8)); this._put('motoSki', p, q, s); s.trail[k > 0 ? 0 : 1].copy(p); s.trail[k > 0 ? 0 : 1].y -= 0.3; }
+        this._put('moto', base, r0, s); const cb = r.mode === 'ground' ? (r.cab || 0) * 0.85 : 0; // el morro sube y baja; los esquís se quedan en la nieve
+        for (const k of [1, -1]) { q.copy(r0).multiply(q2.setFromAxisAngle(Xv, cb)); p.set(k * 0.42, 0.3, 0.62).applyQuaternion(q).add(base); q.multiply(q2.setFromAxisAngle(Yv, av.steer * 0.8)); this._put('motoSki', p, q, s); s.trail[k > 0 ? 0 : 1].copy(p); s.trail[k > 0 ? 0 : 1].y -= 0.3; }
         p.set(0, 0.98, 0.26).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Yv, av.steer)); this._put('motoBar', p, q, s);
       }
     } else for (const [k, i] of [[0, 12], [1, 15]]) foot(i, s.trail[k]);
@@ -211,7 +213,7 @@ export class Riders {
     }
     const S = r.S;
     if (S.canopy && !crash) {
-      const k = s.can = lerp(s.can ?? 0, r.canopy, 1 - Math.exp(-9 * dt)), up = smooth(0.15, 0.85, k);
+      const k = s.can = lerp(s.can ?? 0, r.canopy * (1 - (r.perdida || 0) * (0.3 + 0.12 * Math.sin(t * 27))), 1 - Math.exp(-9 * dt)), up = smooth(0.15, 0.85, k);
       p.copy(av.p[0]).addScaledVector(a.set(0, 0.1, 0.08).applyQuaternion(R), 1); q.copy(av.p[0].y > -1e9 ? r.q : r.q);
       if (sp === 'para') this._put('harness', p, av.q[0], s);
       if (k > 0.05) {

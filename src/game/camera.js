@@ -18,9 +18,9 @@ export class Camera {
   bump(k) { this.golpe?.(k); this.shake = Math.min(1.4, this.shake + k); this.kick = Math.min(1, this.kick + k * 0.6); if (this.mu) this.mu.v -= Math.min(1.5, k * 1.7); }
   /** Lo que nota quien lleva la cámara, que baja con el deportista: un muelle amortiguado recoge los baches, los aterrizajes y el traqueteo de la nieve dura; en llano, el pulso de tenerla en la mano. */
   _nota(dt, r, k) {
-    const m = (this.mu ||= { y: 0, v: 0, x: 0, u: 0, z: 0, a: 0, vy: r.v.y }), g = r.mode === 'ground' || r.mode === 'grind', sp = r.speed, f = r.sf || {}; if (dt < 1e-4) return m;
-    let b = r.bache; if (b === undefined) { const a = clamp((r.v.y - m.vy) / dt, -90, 90); m.a = damp(m.a, a, 7, dt); b = a - m.a; } m.vy = r.v.y; if (!g) b = 0; b = clamp(b, -45, 45) * k;
-    const N = Math.max(1, Math.ceil(dt / 0.012)), h = dt / N; for (let i = 0; i < N; i++) { m.v += (-300 * m.y - 17 * m.v - 0.42 * b) * h; m.y += m.v * h; m.u += (-260 * m.x - 15 * m.u + (Math.random() - 0.5) * Math.abs(b) * 2.6) * h; m.x += m.u * h; }
+    const m = (this.mu ||= { y: 0, v: 0, x: 0, u: 0, z: 0 }), g = r.mode === 'ground' || r.mode === 'grind', sp = r.speed, f = r.sf || {}; if (dt < 1e-4) return m;
+    const b = g ? clamp(r.bache || 0, -26, 26) * k : 0; // m/s²: unas décimas en pista, 3 o 4 en los baches y más de 15 al caer
+    const N = Math.max(1, Math.ceil(dt / 0.012)), h = dt / N; for (let i = 0; i < N; i++) { m.v += (-300 * m.y - 17 * m.v - 1.9 * b) * h; m.y += m.v * h; m.u += (-260 * m.x - 15 * m.u + (Math.random() - 0.5) * Math.abs(b) * 9) * h; m.x += m.u * h; }
     m.y = clamp(m.y, -0.24, 0.16); m.x = clamp(m.x, -0.10, 0.10); m.z = g && r.S.kind !== 'foot' ? smooth(9, 40, sp) * (0.10 + 0.42 * (f.ice || 0) + 0.5 * (f.rock || 0) + 0.10 * (1 - (f.pow || 0))) : 0; return m;
   }
 

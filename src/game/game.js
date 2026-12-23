@@ -27,7 +27,7 @@ import { cargaCaras } from '../rider/cara.js';
 import { cargaPelo } from '../rider/pelo.js';
 import { World, THERMALS } from './world.js';
 import { Dentro } from './dentro.js';
-import { Rider } from './physics.js';
+import { Rider, choque } from './physics.js';
 import { SPORTS, WHEEL } from './sports.js';
 import { Fx } from './fx.js';
 import { Input } from './input.js';
@@ -45,7 +45,7 @@ import { Coladas } from './coladas.js';
 import { Tejados } from './tejados.js';
 import { Portada } from './portada.js';
 import { Penachos } from '../world/penachos.js';
-import { Viento } from '../world/viento.js';
+import { Viento, racha } from '../world/viento.js';
 import { Aves } from '../world/aves.js';
 import { Maquinas } from '../world/maquinas.js';
 import { Fauna } from '../world/fauna.js';
@@ -75,7 +75,7 @@ export class Game {
     await step(0.6, 'Plantando 310.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest); adelanta(this, this.forest.group);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.light.focos = this.shadows.focos = this.props.focos; this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props); adelanta(this, this.props.group, this.props.vivos, this.lines.mesh, this.matas.group);
     await step(0.84, 'Encerando las tablas'); await gente; await cirros; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh); adelanta(this, this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh, (this.muestras = muestras(this)));
-    this.viento = new Viento(); this.sac = new Sacudidas(this); this.bolas = this.fx.bolas = new Bolas(this); this.scene.add(this.bolas.mesh); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
+    this.viento = new Viento(); this.world.racha = racha; this.sac = new Sacudidas(this); this.bolas = this.fx.bolas = new Bolas(this); this.scene.add(this.bolas.mesh); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this); this.dentro = new Dentro(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true; this.persona();
@@ -249,10 +249,13 @@ export class Game {
       const o = b.r, dx = r.p.x - o.p.x, dz = r.p.z - o.p.z, d2 = dx * dx + dz * dz; if (d2 > 160 || o.mode === 'crash' || Math.abs(r.p.y - o.p.y) > 2.2) continue; const d = Math.sqrt(d2) || 0.01;
       // Rebufo: pegarse a la estela de alguien carga el impulso.
       if (!b.static && d > 1.5 && d < 11 && r.speed > 9) { const f = -(dx * r.v.x + dz * r.v.z) / (d * r.speed); if (f > 0.94) draft = true; }
-      const R = vh; if (d >= R) continue; const nx = dx / d, nz = dz / d, rel = (r.v.x - o.v.x) * nx + (r.v.z - o.v.z) * nz, pen = R - d; if (b.static) { if (r.speed > 5 && o.mode !== 'crash') { o.v.set(r.v.x * 0.6, 2, r.v.z * 0.6); o.crash('choque'); b.static = false; b.amb = true; b.line = { t: this.amb.lines[0].t }; b.drv = { s: 1e9 }; b.far = 0; } continue; }
-      r.p.x += nx * pen * 0.5; r.p.z += nz * pen * 0.5; o.p.x -= nx * pen * 0.5; o.p.z -= nz * pen * 0.5;
-      if (rel < 0) { const j = -rel * 0.8; r.v.x += nx * j * 0.45; r.v.z += nz * j * 0.45; o.v.x -= nx * j * 0.75; o.v.z -= nz * j * 0.75; if (-rel > 1.6 && (b.bt || 0) < this.t) { b.bt = this.t + 0.7; this.audio.thud(clamp(-rel / 9)); this.cam.bump(clamp(-rel / 14)); this.input.buzz(0.5, 80); if (-rel > 6.5 && r.invul <= 0) { if (Math.random() < 0.62) { o.crash('choque'); this.tricks.push('¡Strike!', 180, 'strike'); } else r.stab -= 25; } } }
+      if (b.static) { if (d < vh && r.speed > 5) { o.v.set(r.v.x * 0.6, 2, r.v.z * 0.6); o.crash('choque'); b.static = false; b.amb = true; b.line = { t: this.amb.lines[0].t }; b.drv = { s: 1e9 }; b.far = 0; } continue; }
+      const c = d < 3 ? choque(r, o, dt, 0.75) : 0; if (c < 1.4 || (b.bt || 0) > this.t) continue; b.bt = this.t + 0.7;
+      const k = clamp(c / 9), x = (r.p.x + o.p.x) / 2, z = (r.p.z + o.p.z) / 2; this.audio.thud(k); this.cam.bump(k * 0.65); this.input.buzz(0.3 + 0.5 * k, 60 + 60 * k); this.fx.burst(x, r.p.y + 0.5, z, r.v.x * 0.6, r.v.z * 0.6, 0.25 + 0.6 * k, r.sf.pow);
+      if (c > 5.5 && r.invul <= 0 && Math.random() < smooth(4.5, 9.5, c)) { o.crash('choque'); this.tricks.push('¡Strike!', 180, 'strike'); }
     }
+    // Cerca de quien juega, los rivales también se empujan entre ellos.
+    for (let i = 1; i < this.bots.length; i++) { const a = this.bots[i], p = a.r; if (a.static || p.mode !== 'ground' || (p.p.x - r.p.x) ** 2 + (p.p.z - r.p.z) ** 2 > 3600) continue; for (let j = 0; j < i; j++) { const e = this.bots[j], q = e.r, x = p.p.x - q.p.x, z = p.p.z - q.p.z; if (x * x + z * z > 1.6 || q.mode !== 'ground' || e.static) continue; const c = choque(p, q, dt); if (c > 2.4) this.fx.burst((p.p.x + q.p.x) / 2, p.p.y + 0.4, (p.p.z + q.p.z) / 2, p.v.x * 0.6, p.v.z * 0.6, clamp(c / 12, 0.2, 0.6), p.sf.pow); } }
     this.draft = draft; if (draft) this.flow = Math.min(1, this.flow + dt * 0.13);
   }
 
