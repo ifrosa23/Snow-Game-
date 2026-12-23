@@ -16,9 +16,9 @@ export class Focos {
     this.tiras = [0, 1].map(() => ({ q: null, k: 0 })); // qué lámpara pinta sombra en cada recuadro y con cuánta fuerza
   }
 
-  /** x, z: centro del charco de luz; I: fuerza; R: radio. `o`: altura `h` de la lámpara y sitio (hx, hz) si no cuelga encima, y su color. */
-  pon(x, z, I, R, { h = 4.1, hx = x, hz = z, col = null, foco = false } = {}) {
-    const g = this.hf.at(hx, hz); this.l.push({ x, z, I, R, iR: 1 / (R * R), hx, hz, y: g + h, g, h, foco, col: col || (Math.hypot(x - PUEBLO[0], z - PUEBLO[1]) < 520 ? CALIDA : BLANCA), s: 0 });
+  /** x, z: centro del charco de luz; I: fuerza; R: radio. `o`: altura `h` de la lámpara y sitio (hx, hz) si no cuelga encima, su color y si lleva destello (`halo`). */
+  pon(x, z, I, R, { h = 4.1, hx = x, hz = z, col = null, foco = false, halo = true } = {}) {
+    const g = this.hf.at(hx, hz); this.l.push({ x, z, I, R, iR: 1 / (R * R), hx, hz, y: g + h, g, h, foco, halo, col: col || (Math.hypot(x - PUEBLO[0], z - PUEBLO[1]) < 520 ? CALIDA : BLANCA), s: 0 });
   }
 
   /** Suma todas en el mapa del suelo. Se guarda la raíz: así los bordes oscuros de cada charco no salen a escalones. */
@@ -66,7 +66,7 @@ export class Focos {
 
   /** Destello de cada lámpara: de lejos es un punto con rayos; de cerca, un resplandor que ciega si te mira. Un solo dibujo para todas. */
   destellos() {
-    const L = this.l.filter((l) => l.I > 0.3 || l.foco), g = new THREE.InstancedBufferGeometry(), n = L.length; g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const L = this.l.filter((l) => l.halo && (l.I > 0.3 || l.foco)), g = new THREE.InstancedBufferGeometry(), n = L.length; g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     const A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3);
     L.forEach((l, i) => { A.set([l.hx, l.y, l.hz, l.foco ? 1 : 0.42], i * 4); const x = l.x - l.hx, y = l.g - l.y, z = l.z - l.hz, m = Math.hypot(x, y, z) || 1; B.set([x / m, y / m, z / m, l.foco ? 1 : 0], i * 4); C.set(l.col, i * 3); });
     g.setAttribute('aL', new THREE.InstancedBufferAttribute(A, 4)); g.setAttribute('aD', new THREE.InstancedBufferAttribute(B, 4)); g.setAttribute('aC', new THREE.InstancedBufferAttribute(C, 3)); g.instanceCount = n;
