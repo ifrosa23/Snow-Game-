@@ -65,7 +65,7 @@ const MARCA = /* glsl */ `
     // Cordón: nieve echada a los lados, en grumos, y migas sueltas algo más allá.
     float bw = max((0.022 + B * 2.0) * (1.0 + 0.8 * ras) + gol * hw * 0.34, tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, mix(n1, n0 + 0.3 * n1, ras));
     float ber = B * lado * C * mix(0.55 + 0.60 * gr, 0.66 + 0.34 * gr, ras) * mix(1.0, 0.04 + 1.05 * monton, gol) + min(B * 0.7, mix(0.012, 0.030, gol * monton)) * lado * smoothstep(0.17, 0.32, n1) * (1.0 - 0.6 * ras) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
-    if (k < 3) ber *= 1.0 - smoothstep(0.0, tx + 0.3 * hw, max(-hr, hr - 1.0) * L); // una cinta no levanta cordón en el corte entre un tramo y el siguiente: sin esto, las anchas salían como una cremallera
+    if (k < 3) { float ex = max(-hr, hr - 1.0) * L; ber *= 1.0 - smoothstep(0.0, tx + 0.3 * hw, ex); T *= 1.0 - smoothstep(0.0, tx + 0.7 * hw, ex); } // más allá de su punta manda el tramo siguiente: si no, en las curvas el cordón sale como una cremallera y el fondo, en escalones
     if (k == 6) { T = 0.0; ber = B * max(monton, 0.0); }
     outColor = vec4(max(D * T * fondo, 0.0) * uK.x, (k == 4 ? 0.0 : ber) * uK.y, 0.0, 1.0);
   }`;
