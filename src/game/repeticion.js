@@ -7,7 +7,7 @@ import { VP } from '../core/pantalla.js';
 
 const PASO = 0.05, LIBRE = 90, PRUEBA = 260, LEJOS = 230 * 230;
 const MODOS = ['ground', 'air', 'grind', 'fly', 'foot', 'crash'], DEP = Object.keys(SPORTS);
-const NUM = ['w', 'yawOff', 'pitch', 'roll', 'cl', 'airT', 'charge', 'fuel', 'spin', 'flip', 'spinV', 'flipV', 'grabT', 'lean', 'skid', 'comp', 'tuck', 'beta', 'accel', 'dist', 'prox', 'phase', 'hop', 'canopy', 'agl', 'vT'];
+const NUM = ['w', 'yawOff', 'pitch', 'roll', 'cl', 'airT', 'charge', 'fuel', 'spin', 'flip', 'spinV', 'flipV', 'grabT', 'lean', 'skid', 'comp', 'tuck', 'beta', 'accel', 'dist', 'prox', 'phase', 'hop', 'canopy', 'agl', 'vT', 'load', 'pat', 'hondo'];
 const INS = ['steer', 'fwd', 'mx', 'mz'], NIEVE = ['groom', 'rock', 'ice', 'pow'];
 const N0 = 18, N1 = N0 + NUM.length, N2 = N1 + INS.length, N3 = N2 + NIEVE.length;
 export const N = N3 + 5; // números por deportista: los cinco últimos son el tiempo hasta caer y cuatro enteros

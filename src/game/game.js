@@ -26,7 +26,7 @@ import { OUTFITS, NOMBRES, tocado } from '../rider/outfits.js';
 import { cargaCaras } from '../rider/cara.js';
 import { cargaPelo } from '../rider/pelo.js';
 import { World, THERMALS } from './world.js';
-import { Rider } from './physics.js';
+import { Rider, choque } from './physics.js';
 import { SPORTS, WHEEL } from './sports.js';
 import { Fx } from './fx.js';
 import { Input } from './input.js';
@@ -248,10 +248,13 @@ export class Game {
       const o = b.r, dx = r.p.x - o.p.x, dz = r.p.z - o.p.z, d2 = dx * dx + dz * dz; if (d2 > 160 || o.mode === 'crash' || Math.abs(r.p.y - o.p.y) > 2.2) continue; const d = Math.sqrt(d2) || 0.01;
       // Rebufo: pegarse a la estela de alguien carga el impulso.
       if (!b.static && d > 1.5 && d < 11 && r.speed > 9) { const f = -(dx * r.v.x + dz * r.v.z) / (d * r.speed); if (f > 0.94) draft = true; }
-      const R = vh; if (d >= R) continue; const nx = dx / d, nz = dz / d, rel = (r.v.x - o.v.x) * nx + (r.v.z - o.v.z) * nz, pen = R - d; if (b.static) { if (r.speed > 5 && o.mode !== 'crash') { o.v.set(r.v.x * 0.6, 2, r.v.z * 0.6); o.crash('choque'); b.static = false; b.amb = true; b.line = { t: this.amb.lines[0].t }; b.drv = { s: 1e9 }; b.far = 0; } continue; }
-      r.p.x += nx * pen * 0.5; r.p.z += nz * pen * 0.5; o.p.x -= nx * pen * 0.5; o.p.z -= nz * pen * 0.5;
-      if (rel < 0) { const j = -rel * 0.8; r.v.x += nx * j * 0.45; r.v.z += nz * j * 0.45; o.v.x -= nx * j * 0.75; o.v.z -= nz * j * 0.75; if (-rel > 1.6 && (b.bt || 0) < this.t) { b.bt = this.t + 0.7; this.audio.thud(clamp(-rel / 9)); this.cam.bump(clamp(-rel / 14)); this.input.buzz(0.5, 80); if (-rel > 6.5 && r.invul <= 0) { if (Math.random() < 0.62) { o.crash('choque'); this.tricks.push('¡Strike!', 180, 'strike'); } else r.stab -= 25; } } }
+      if (b.static) { if (d < vh && r.speed > 5) { o.v.set(r.v.x * 0.6, 2, r.v.z * 0.6); o.crash('choque'); b.static = false; b.amb = true; b.line = { t: this.amb.lines[0].t }; b.drv = { s: 1e9 }; b.far = 0; } continue; }
+      const c = d < 3 ? choque(r, o, dt, 0.75) : 0; if (c < 1.4 || (b.bt || 0) > this.t) continue; b.bt = this.t + 0.7;
+      const k = clamp(c / 9), x = (r.p.x + o.p.x) / 2, z = (r.p.z + o.p.z) / 2; this.audio.thud(k); this.cam.bump(k * 0.65); this.input.buzz(0.3 + 0.5 * k, 60 + 60 * k); this.fx.burst(x, r.p.y + 0.5, z, r.v.x * 0.6, r.v.z * 0.6, 0.25 + 0.6 * k, r.sf.pow);
+      if (c > 5.5 && r.invul <= 0 && Math.random() < smooth(4.5, 9.5, c)) { o.crash('choque'); this.tricks.push('¡Strike!', 180, 'strike'); }
     }
+    // Los rivales tampoco se atraviesan entre ellos.
+    for (let i = 1; i < this.bots.length; i++) { const a = this.bots[i], p = a.r; if (a.static || p.mode !== 'ground') continue; for (let j = 0; j < i; j++) { const q = this.bots[j].r, x = p.p.x - q.p.x, z = p.p.z - q.p.z; if (x * x + z * z < 1.6 && q.mode === 'ground' && !this.bots[j].static) choque(p, q, dt); } }
     this.draft = draft; if (draft) this.flow = Math.min(1, this.flow + dt * 0.13);
   }
 

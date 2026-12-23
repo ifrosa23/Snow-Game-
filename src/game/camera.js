@@ -12,7 +12,7 @@ export class Camera {
   constructor(cam, world) {
     this.c = cam; this.W = world; this.pos = V(); this.look = V(); this.yaw = 0; this.pitch = 0; this.dist = 5; this.fov = 62; this.roll = 0;
     this.mode = 0; // 0 cerca, 1 lejos, 2 primera persona
-    this.az = 0; this.el = 0; this.idle = 9; this.zoomK = 1; this.shake = 0; this.kick = 0; this.t = 0; this.back = false; this.ready = false; this.lag = V(); this.shakeK = 1; this.orbit = null; this.up = 1.5; this.slowT = 0; this.lift = 0; this.pull = 1;
+    this.az = 0; this.el = 0; this.idle = 9; this.zoomK = 1; this.shake = 0; this.kick = 0; this.t = 0; this.back = false; this.ready = false; this.lag = V(); this.shakeK = 1; this.orbit = null; this.up = 1.5; this.slowT = 0; this.lift = 0; this.pull = 1; this.vs = this.va = 0;
   }
   cut() { this.ready = false; this.az = this.el = 0; }
   bump(k) { this.shake = Math.min(1.4, this.shake + k); this.kick = Math.min(1, this.kick + k * 0.6); }
@@ -88,7 +88,9 @@ export class Camera {
     d.set(-Math.sin(yw) * ce * this.dist, this.up + se * this.dist, -Math.cos(yw) * ce * this.dist);
 
     // Punto de mira con algo de inercia: el jugador se mueve dentro del cuadro.
-    t.copy(r.p); t.y += aim; if (P && (air || M === 'crash') && P.p[0].distanceToSquared(r.p) < 16) { t.lerp(P.p[0], 0.7); t.y += air ? 0.2 : 0; }
+    // La cámara pesa: en los valles sigue bajando un instante y en los labios se queda atrás, así se nota la carga.
+    this.vs = this.ready ? damp(this.vs, v.y, 6, dt) : v.y; this.va = this.ready ? damp(this.va, fly || foot || M === 'crash' ? 0 : clamp((this.vs - v.y) * 0.055, -0.42, 0.42), 11, dt) : 0;
+    t.copy(r.p); t.y += aim + this.va; if (P && (air || M === 'crash') && P.p[0].distanceToSquared(r.p) < 16) { t.lerp(P.p[0], 0.7); t.y += air ? 0.2 : 0; }
     const lead = Math.min(ahead * sp, 3.2) * (back ? -0.4 : Math.cos(this.az)); const sq = Math.max(sp, hs, 1); u.set(hs > 1 ? v.x / sq * lead : 0, sp > 1 ? (v.y / sq) * lead * 0.75 : 0, hs > 1 ? v.z / sq * lead : 0);
     if (!this.ready || back !== this.wasBack) { this.lag.copy(u); if (!this.ready) this.accel = 0; this.wasBack = back; } else this.lag.lerp(u, 1 - Math.exp(-4 * dt));
     b.copy(t).add(this.lag);
