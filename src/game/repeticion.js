@@ -121,7 +121,7 @@ export class Repeticion {
     });
     for (const x of G.bots) if (!x.static && !seen.has(x.slot)) x.slot.hide = true;
     G.trails.t = lerp(A.tr, B.cut ? A.tr : B.tr, k); { const h = B.h - A.h; G.light.hour = (A.h + (h - Math.round(h / 24) * 24) * k + 24) % 24; } if (dt > 0) for (const s of G.riders.slots) if (!s.hide && !s.r.static) G.fx.rider(s, dt, s === G.player.slot);
-    if (G.run?.men) G.run.men.update(dt);
+    if (G.run?.men) G.run.men.update(dt); G.run?.c?.update(dt, -1, G.riders.slots);
     const L = G.run?.av; if (L && A.av) { const f = (n) => A.av[n] + ((B.av || A.av)[n] - A.av[n]) * k; L.s = f(0); L.v = f(1); L.t = f(2); L.roll = f(3); L.F = f(4); L.rise = f(5); L.gap = f(6); L.on = A.av[7] > 0; if (L.on && dt > 0) L._emit(dt, f(8), false); L.nube.update(); L._balls(dt); L.pt.update(dt); const g = L.on ? clamp(1 - Math.max(0, f(8) - L.s - L.flank(f(9))) / 110) : 0; G.audio.rumble(this.play ? g : 0); }
   }
 

@@ -16,7 +16,7 @@ const LINKS = [
 const LEN = LINKS.map(([a, b]) => Math.hypot(...REST[a].map((v, i) => v - REST[b][i])));
 // Topes blandos: que rodillas y codos no se plieguen del todo.
 const MIN = [[3, 5, 0.2], [6, 8, 0.2], [9, 11, 0.32], [12, 14, 0.32], [5, 8, 0.12], [11, 14, 0.14], [2, 0, 0.5], [1, 10, 0.34], [1, 13, 0.34]];
-const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, UP = new Vector3(0, 1, 0);
+const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, bajo = { x: 0, y: 0, z: 0 }, UP = new Vector3(0, 1, 0);
 
 export class Ragdoll {
   constructor(rider, joints = null) {
@@ -33,6 +33,7 @@ export class Ragdoll {
       a.copy(p).sub(rider.p); v.crossVectors(w, a).add(vel); a.copy(p).sub(cm); a.y -= 0.12; v.add(b.crossVectors(vu, a));
       this.x.push(p); this.o.push(p.clone().addScaledVector(v, -dt));
     });
+    this.roce = { ...(rider.roce || { o: null, s: 1 }), nx: 0, nz: 0, d: 0 }; // la valla o el arco en que ya venía apoyado
     this.dt = dt; this.t = 0; this.hitV = 0; this.nt = 0.35 + Math.random() * 0.3; this.golpe = 0;
     this._center();
   }
@@ -41,6 +42,18 @@ export class Ragdoll {
   _voltea(k, nx, ny, nz) {
     const { x, o, center: c, vel } = this, sp = vel.length(); v.set(ny * vel.z - nz * vel.y, nz * vel.x - nx * vel.z, nx * vel.y - ny * vel.x).multiplyScalar(k / sp); v.x += (Math.random() - 0.5) * k * 0.9; v.y += (Math.random() - 0.5) * k * 1.1; v.z += (Math.random() - 0.5) * k * 0.9;
     for (let i = 0; i < x.length; i++) { a.copy(x[i]).sub(c); const ax = v.y * a.z - v.z * a.y - vel.x * 0.16 + nx * k * 0.13, ay = v.z * a.x - v.x * a.z - vel.y * 0.16 + ny * k * 0.13, az = v.x * a.y - v.y * a.x - vel.z * 0.16 + nz * k * 0.13; o[i].x -= ax * this.dt; o[i].y -= ay * this.dt; o[i].z -= az * this.dt; }
+  }
+  /** Lonas y arcos: el cuerpo entero se queda del lado por el que llegó y cada parte se hunde lo que dan de sí. */
+  _valla(dt) {
+    const { x, o, center: c, vel, roce: m } = this; bajo.x = c.x; bajo.y = c.y - 0.55; bajo.z = c.z; if (!this.W.blando(bajo, vel, 0.8, dt, m)) return;
+    const t = m.o, nx = m.nx, nz = m.nz, T2 = dt * dt;
+    for (let i = 0; i < x.length; i++) {
+      const p = x[i], q2 = o[i], e = t.R ? Math.hypot(p.x - t.x, p.z - t.z) - t.R : (p.x - t.x) * nx + (p.z - t.z) * nz, pen = RAD[i] - e; if (pen <= 0) continue;
+      const vn = (p.x - q2.x) * nx + (p.z - q2.z) * nz, dura = pen - 0.32; let k = Math.max(0, Math.min(pen, 0.32) * 420 * T2 - vn * 9 * dt); this.hitV = Math.max(this.hitV, (-vn / dt) * 0.5);
+      if (dura > 0) { const j = Math.min(dura, 0.6); p.x += nx * j; p.z += nz * j; q2.x += nx * j; q2.z += nz * j; k = Math.max(k, -vn); }
+      q2.x -= nx * k; q2.z -= nz * k;
+    }
+    this._center();
   }
   step(dt) {
     if (dt < 1e-3) return; // un fotograma casi nulo dispararía las correcciones
@@ -87,6 +100,7 @@ export class Ragdoll {
       for (let i = 0; i < x.length; i++) { const p = x[i], q2 = o[i], vn = (p.x - q2.x) * t.nx + (p.z - q2.z) * t.nz; p.x += X; p.z += Z; q2.x += X; q2.z += Z; if (vn < 0) { q2.x += t.nx * vn * 1.35; q2.z += t.nz * vn * 1.35; this.hitV = Math.max(this.hitV, -vn / dt); } }
       this._center();
     }
+    if (W.vallas.length) this._valla(dt);
     this.vel.copy(this.center).sub(c0).multiplyScalar(1 / dt);
     if (this.vel.length() > 45) this.vel.setLength(45);
     this.golpe = Math.max(this.golpe, this.hitV); // golpe más fuerte desde la última vez que lo miraron los efectos

@@ -18,6 +18,63 @@ export function signMat(tex, { alpha = 1 } = {}) {
     fs: LIT + 'uniform sampler2D uTex; uniform float uAl; in vec2 vUv; in vec3 vW, vN; void main(){ vec3 n = normalize(vN); vec2 u = vUv; if (!gl_FrontFacing) { n = -n; u.x = 1.0 - u.x; } vec4 t = texture(uTex, u); if (t.a < 0.4) discard; vec3 a = pow(t.rgb, vec3(2.2)); vec3 c = lit(a, n, vW, 2.5, 1.0, 0.7, 0.1, 0.25) + a * uNight * 0.35; outColor = finish(applyFog(c, vW), uAl); }',
   });
 }
+/** Golpes recientes en las vallas: dónde (x, z), metros que se apartan hacia fuera y temblor de la lona. */
+const GOLPES = { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) };
+/** aLona: hacia la pista (x, z) y metros sobre la nieve. comba(): metros que se aparta la valla en un punto de su hilera y cuánto cambian a lo largo. */
+const COMBA = /* glsl */ `
+uniform vec4 uGolpe[4]; in vec3 aLona;
+vec2 comba(vec2 xz){
+  vec2 t = vec2(aLona.y, -aLona.x), r = vec2(0.0);
+  for (int i = 0; i < 4; i++) {
+    vec4 g = uGolpe[i]; if (abs(g.z) + g.w < 1e-4) continue;
+    vec2 d = xz - g.xy; float u = dot(d, t), a = abs(u), c = step(abs(dot(d, aLona.xy)), 1.5), e = g.z * exp(-0.9 * u * u), o = g.w * exp(-0.8 * a), f = a * 6.5 - uTime * 34.0;
+    r += c * vec2(e + o * sin(f), -1.8 * u * e + o * 6.5 * sign(u) * cos(f));
+  }
+  return r;
+}
+`;
+/** Lo que se cruza entre la cámara y el deportista, o la roza, se deshace en una trama. */
+const VELO = /* glsl */ `
+float velo(vec3 w){
+  float a = smoothstep(0.35, 0.9, distance(w, uCam)); vec3 h = uHero - uCam; float hl = length(h), k = dot(w - uCam, h) / hl; if (hl > 16.0 || k < 0.0) return a;
+  vec3 l = w - uCam - h * k / hl; float f = min(1.0, k / hl); return a * max(smoothstep(0.75, 1.25, length(vec2(length(l.xz) / mix(0.7, 0.36, f), l.y / mix(0.7, 1.1, f)))), smoothstep(-0.35, -0.05, k - hl)); // la silueta de quien corre, más holgada cerca de la cámara
+}
+float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+float trama(float fd){
+  float g = ign(gl_FragCoord.xy); if (fd < 0.03) discard;
+#if !HQ
+  if (g > fd) discard;
+#endif
+  return sat(fd + (g - 0.5) * 0.30 * step(fd, 0.985));
+}
+`;
+/** Lona impresa de las vallas: el viento la hincha un poco entre poste y poste y los golpes la comban. */
+export function lonaMat(tex) {
+  return mat({
+    side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uTex: { value: tex }, uGolpe: GOLPES },
+    vs: VIENTO_GLSL + COMBA + /* glsl */ `out vec2 vUv; out vec3 vW, vN;
+      void main(){
+        vec3 p = position; vec2 t = vec2(aLona.y, -aLona.x), c = comba(p.xz) * mix(0.5, 1.0, aLona.z); float v = uv.y, s = dot(p.xz, t), b = sin(3.1416 * v) * 0.0035 * min(9.0, soplo(p.xz) * length(uWind)), f = s * 2.6 - uTime * 5.0;
+        p.xz -= aLona.xy * (c.x + b * (1.2 + sin(f) + 0.5 * sin(f * 1.7 + v * 3.0))); p.y -= 0.45 * c.x * c.x * aLona.z;
+        vW = p; vUv = uv; vN = normalize(vec3(aLona.x, 0.05, aLona.y) + vec3(t.x, 0.0, t.y) * (c.y + b * (2.6 * cos(f) + 2.2 * cos(f * 1.7 + v * 3.0)))); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+      }`,
+    fs: LIT + VELO + /* glsl */ `uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN;
+      void main(){
+        float al = trama(velo(vW)); vec3 n = normalize(vN); vec2 u = vUv; if (!gl_FrontFacing) { n = -n; u.x = 1.0 - u.x; }
+        vec3 a = pow(texture(uTex, u).rgb, vec3(2.2)), c = lit(a, n, vW, 2.5, 1.0, 0.7, 0.1, 0.25) + a * uNight * 0.35; outColor = finish(applyFog(c, vW), al);
+      }`,
+  });
+}
+/** Postes y largueros de las vallas, que se vencen con ellas, y su sombra. Sin comba, los tubos de los arcos. */
+function posteMat(valla = true) {
+  return mat({
+    side: THREE.DoubleSide, alphaToCoverage: true, uniforms: valla ? { uGolpe: GOLPES } : {},
+    vs: (valla ? COMBA + 'void vence(inout vec3 p){ float h = max(0.0, aLona.z); vec2 c = comba(p.xz) * pow(h, 1.3); p.xz -= aLona.xy * c.x; p.y -= 0.45 * c.x * c.x * h; }' : 'void vence(inout vec3 p){}') + /* glsl */ `
+      in vec3 aCol; out vec3 vC, vN, vW; void main(){ vec3 p = position; vence(p); vec4 w = modelMatrix * vec4(p, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; vC = aCol; gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fs: LIT + VELO + 'in vec3 vC, vN, vW; void main(){ float al = trama(velo(vW)); vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; outColor = finish(applyFog(lit(vC, n, vW, 2.5, 1.0, 0.55, 0.2, 0.0), vW), al); }',
+  });
+}
+const sombraLona = () => mat({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 }, uniforms: { uGolpe: GOLPES }, vs: COMBA + 'void main(){ vec3 p = position; float h = max(0.0, aLona.z); vec2 c = comba(p.xz) * h; p.xz -= aLona.xy * c.x; p.y -= 0.45 * c.x * c.x * h; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
 /** Lienzo con texto; devuelve textura. */
 export function label(text, { w = 1024, h = 128, bg = '#d8232a', fg = '#fff', font = 'italic 800 {h}px "Barlow Condensed", sans-serif', k = 0.78, stripe = null } = {}) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
@@ -108,7 +165,7 @@ function kit() {
   for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria]]) { const b = new GeoB(); f(b); K[k] = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
+  K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mPoste = posteMat(); K.mTubo = posteMat(false); K.mLonaS = sombraLona(); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
   return K;
 }
 /** Pintura sobre la nieve: deja ver algo del suelo. */
@@ -117,8 +174,11 @@ export { kit, inst, pintura, HIDE };
 
 /** Conjunto de piezas de un evento. Todo cuelga de `group` y se libera con dispose(). */
 export class Course {
-  constructor(hf) { this.hf = hf; this.group = new THREE.Group(); this.k = kit(); this.gates = null; this.rings = null; this.texs = []; this.own = []; this.t = 0; }
-  _mesh(g, m, shadow = true) { const o = new THREE.Mesh(g, m); if (shadow) castShadow(o); this.group.add(o); this.own.push(g); return o; }
+  /** W: el mundo donde se apuntan los bultos con los que se choca; sin él, son solo adorno. */
+  constructor(hf, W = null) { this.hf = hf; this.W = W; this.group = new THREE.Group(); this.k = kit(); this.gates = null; this.rings = null; this.texs = []; this.own = []; this.t = 0; this.golpes = GOLPES.value.map((g) => { g.set(0, 0, 0, 0); return { g, x: 0, z: 0, a: 0, v: 0, r: 0, on: false }; }); this.arcos = []; }
+  _mesh(g, m, shadow = true) { const o = new THREE.Mesh(g, m); if (shadow) castShadow(o, shadow === true ? undefined : shadow); this.group.add(o); this.own.push(g); return o; }
+  /** Apunta en el mundo un grupo de tramos de valla o de patas. */
+  _solido(L) { if (!this.W || !L.length) return; let x = 0, z = 0, r = 0; for (const t of L) { x += t.x / L.length; z += t.z / L.length; } for (const t of L) r = Math.max(r, Math.hypot(t.x - x, t.z - z) + (t.l || t.R) + 2); this.W.vallas.push({ x, z, r, L, c: this }); }
 
   /** Arco hinchable de lado a lado: gajos con costuras, vientos anclados a la nieve, ventilador y rótulo impreso por las dos caras. */
   arch(x, z, yaw, w, text, col = 'red', bg = null) {
@@ -134,33 +194,39 @@ export class Course {
     // Vientos con su piqueta, a los cuatro lados
     for (const t of [0.24, 0.76]) for (const d of [-1, 1]) { const q = at(t * L), out = t < 0.5 ? -1 : 1, ex = q.p[0] + rx * out * 2.6 + fx * d * 5, ez = q.p[2] + rz * out * 2.6 + fz * d * 5, ey = hf.at(ex, ez); b.bar([q.p[0] + fx * d * R * 0.9, q.p[1] + R * 0.35, q.p[2] + fz * d * R * 0.9], [ex, ey + 0.12, ez], 0.013, C.orange, 5); b.bar([ex, ey - 0.2, ez], [ex + rx * out * 0.08, ey + 0.26, ez + rz * out * 0.08], 0.022, C.steel, 6); }
     { const e = 1.5, vx = x - rx * (w / 2 + e) + fx * 0.3, vz = z - rz * (w / 2 + e) + fz * 0.3, vy = hf.at(vx, vz); b.push(vx, vy, vz, yaw + Math.PI / 2); b.cyl(0.3, 0.3, 0.34, 16, 0, 0.42, -0.17, C.yellow, { rx: Math.PI / 2 }).cyl(0.22, 0.22, 0.02, 16, 0, 0.42, 0.18, C.black, { rx: Math.PI / 2 }).box(0.5, 0.05, 0.42, 0, 0.06, 0, C.steel).box(0.05, 0.3, 0.3, 0.2, 0.2, 0, C.steel).box(0.05, 0.3, 0.3, -0.2, 0.2, 0, C.steel); b.pop(); b.bar([vx + rx * 0.1, vy + 0.4, vz + rz * 0.1], [vx + rx * (e - 0.5), vy + 0.42, vz + rz * (e - 0.5)], 0.17, C.black, 10); } // ventilador
-    this._mesh(b.build(), this.k.mSolid);
+    const arco = { g: new THREE.Group(), x, y: (yl + yr) / 2, fx, fz, rx, rz, a: 0, va: 0, b: 0, vb: 0 }; arco.g.matrixAutoUpdate = false; this.group.add(arco.g); this.arcos.push(arco); // se cimbrea entero si alguien le da a una pata
+    arco.g.add(this._mesh(b.build(), this.k.mTubo)); this._solido([[-1, yl], [1, yr]].map(([k, y]) => ({ x: x + (rx * w * k) / 2, z: z + (rz * w * k) / 2, y, R, h: top - y - 1.5, arco })));
     // Rótulo impreso sobre el tubo, legible al llegar y al salir
     const bw = Math.min(w * 0.6, 12.5), F = 0.72, hh = 2 * F * R, tx = label(text, { w: 1024, h: Math.round((1024 * hh) / bw), k: 0.92, bg: bg || { red: '#d8232a', blue: '#1f6fd6', green: '#2fa84f', orange: '#ff6a13', black: '#17191c', yellow: '#ffc21a' }[col] || '#d8232a', fg: col === 'yellow' ? '#17191c' : '#fff', stripe: '#ffffff' }); this.texs.push(tx);
     const p = [], n = [], u = [], ix = [], NU = 36, NV = 6;
     for (const sd of [-1, 1]) { const o = p.length / 3; for (let i = 0; i <= NU; i++) { const q = at(L / 2 + (i / NU - 0.5) * bw * -sd); for (let j = 0; j <= NV; j++) { const a = (j / NV - 0.5) * 2 * F, cs = Math.cos(a) * sd, sn = Math.sin(a), m = [fx * cs + q.B[0] * sn, q.B[1] * sn, fz * cs + q.B[2] * sn], r = R * 1.022 + 0.012; p.push(q.p[0] + m[0] * r, q.p[1] + m[1] * r, q.p[2] + m[2] * r); n.push(...m); u.push(i / NU, j / NV); } } for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = o + i * (NV + 1) + j, e = a + NV + 1; ix.push(a, e, a + 1, a + 1, e, e + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); this.own.push(this._mesh(g, signMat(tx), false).material);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); const rot = this._mesh(g, signMat(tx), false); this.own.push(rot.material); arco.g.add(rot);
     return top;
   }
   /** Vallas publicitarias a ambos lados entre s0 y s1 de un trazado. */
   boards(track, s0, s1, half, seed = 1) {
     const r = rng(seed), q = {}, by = new Map(), b = new GeoB(), at = (s, sd) => { track.at(clamp(s, 0, track.length), q); const x = q.x - q.dz * half * sd, z = q.z + q.dx * half * sd; return [x, this.hf.at(x, z), z, q.dz * sd, -q.dx * sd]; };
     // Se avanza midiendo sobre la propia fila: en las curvas no se montan unas encima de otras.
+    const LN = [], T = []; // de cada vértice de la armadura: hacia dónde mira su tramo y a qué altura está
     for (const sd of [-1, 1]) for (let s = s0; s < s1;) {
-      const a = at(s, sd); let e = s + 1, c = at(e, sd); while (Math.hypot(c[0] - a[0], c[2] - a[2]) < 5.8 && e < s + 24) { e += 0.25; c = at(e, sd); } const i = (r() * SPONSORS.length) | 0; (by.get(i) || by.set(i, []).get(i)).push([a, c, sd]); s = e + 0.45;
+      const a = at(s, sd), n0 = b.p.length / 3; let e = s + 1, c = at(e, sd); while (Math.hypot(c[0] - a[0], c[2] - a[2]) < 5.8 && e < s + 24) { e += 0.25; c = at(e, sd); } const i = (r() * SPONSORS.length) | 0; (by.get(i) || by.set(i, []).get(i)).push([a, c, sd]); s = e + 0.45;
       for (const k of [0.03, 0.5, 0.97]) { const x = a[0] + (c[0] - a[0]) * k, y = a[1] + (c[1] - a[1]) * k, z = a[2] + (c[2] - a[2]) * k, nx = a[3], nz = a[4]; b.bar([x - nx * 0.03, y - 0.3, z - nz * 0.03], [x - nx * 0.03, y + 1.14, z - nz * 0.03], 0.024, C.steel, 6); b.bar([x - nx * 0.03, y + 0.95, z - nz * 0.03], [x - nx * 0.6, y - 0.1, z - nz * 0.6], 0.018, C.steel, 5); }
-      b.bar([a[0], a[1] + 1.12, a[2]], [c[0], c[1] + 1.12, c[2]], 0.035, C.white, 6);
+      b.tube(Array.from({ length: 11 }, (_, i) => { const k = i / 10; return [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k + 1.12, a[2] + (c[2] - a[2]) * k]; }), 0.035, 6, C.white);
+      const l = Math.hypot(c[0] - a[0], c[2] - a[2]), ux = (c[0] - a[0]) / l, uz = (c[2] - a[2]) / l, g = uz * a[3] - ux * a[4] < 0 ? -1 : 1, t = { x: a[0], z: a[2], ux, uz, l, nx: uz * g, nz: -ux * g, y: a[1], k: (c[1] - a[1]) / l, sd }; T.push(t);
+      for (let i = n0; i < b.p.length / 3; i++) { const u = (b.p[i * 3] - t.x) * ux + (b.p[i * 3 + 2] - t.z) * uz; LN.push(t.nx, t.nz, b.p[i * 3 + 1] - t.y - t.k * u); }
+      by.get(i)[by.get(i).length - 1].push(t);
     }
-    this._mesh(b.build(), this.k.mSolid);
+    for (const sd of [-1, 1]) this._solido(T.filter((t) => t.sd === sd));
+    const ar = b.build(); ar.setAttribute('aLona', new THREE.Float32BufferAttribute(LN, 3)); this._mesh(ar, this.k.mPoste, this.k.mLonaS);
     for (const [i, list] of by) {
-      const [t, bg, fg] = SPONSORS[i], tx = label(t, { w: 768, h: 128, bg, fg, k: 0.62 }), P = [], N = [], U = [], I = []; this.texs.push(tx);
-      for (const [p0, p1, sd] of list) {
-        const p = [p0, p1], k = P.length / 3, fl = sd > 0 ? 1 : 0;
-        for (const [j, a] of p.entries()) for (const h of [0.12, 1.1]) { P.push(a[0], a[1] + h, a[2]); N.push(a[3], 0.05, a[4]); U.push(j ? fl : 1 - fl, h > 1 ? 1 : 0); }
-        if (sd > 0) I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); else I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      const [t, bg, fg] = SPONSORS[i], tx = label(t, { w: 768, h: 128, bg, fg, k: 0.62 }), P = [], N = [], U = [], I = [], NU = 14, NV = 3; this.texs.push(tx);
+      for (const [a, c, sd, q] of list) {
+        const k = P.length / 3;
+        for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) { const u = i / NU, v = j / NV, h = 0.12 + 0.98 * v; P.push(a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u + h, a[2] + (c[2] - a[2]) * u); N.push(q.nx, q.nz, h); U.push(sd > 0 ? u : 1 - u, v); }
+        for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const o = k + i * (NV + 1) + j, e = o + NV + 1; if (sd > 0) I.push(o, e, o + 1, o + 1, e, e + 1); else I.push(o, o + 1, e, o + 1, e + 1, e); }
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeBoundingSphere();
-      const m = signMat(tx); this.own.push(m); this._mesh(g, m);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aLona', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); g.computeBoundingSphere();
+      const m = lonaMat(tx); this.own.push(m); this._mesh(g, m, this.k.mLonaS);
     }
   }
   /** list: [{ x, z, yaw, w }] — dos paños por puerta. */
@@ -191,8 +257,30 @@ export class Course {
     const m = pintura(); this.own.push(m);
     const o = this._mesh(b.build(), m, false); o.renderOrder = 20; return o;
   }
-  update(dt, next = -1) { this.t += dt; if (this.rings && next >= 0 && next < this.rl.length) { this._ring(next, 1 + 0.05 * Math.sin(this.t * 5)); } }
-  dispose() { this.group.removeFromParent(); this.texs.forEach((t) => t.dispose()); this.own.forEach((o) => o.dispose()); }
+  /** Empujón de alguien en una valla: a metros hacia fuera, v a qué velocidad iba. */
+  _golpe(x, z, a, v) {
+    let q = null, m = 1e9; for (const g of this.golpes) { const c = (Math.abs(g.a) + g.r > 0.002 || g.on) ? Math.hypot(g.x - x, g.z - z) < 1.3 ? -1 : 1 + Math.abs(g.a) + (g.on ? 9 : 0) : 0; if (c < m) { m = c; q = g; } } if (m > 9) return; // cuatro a la vez de sobra
+    if (m >= 0) q.a = q.v = q.r = 0; q.x = x; q.z = z; q.v = 0; q.a = Math.abs(a) > Math.abs(q.on ? q.a : 0) ? a : q.a; q.on = true; q.r = Math.max(q.r, Math.min(0.055, v * 0.006));
+  }
+  /** Quién se apoya ahora en las vallas y en los arcos. Sale de dónde está cada uno, así que la repetición las mueve igual. */
+  _tocan(slots, dt) {
+    if (!this.W?.vallas.length) return;
+    for (const s of slots) {
+      const r = s.r; if (s.hide || r.static || s.dist > 160) continue; const m = (s.roza ||= { o: null, d: 0, s: 1, nx: 0, nz: 0, kind: '' }), ya = m.o; if (!this.W.blando(r.p, r.v, 0.34, dt, m)) continue;
+      const t = m.o, vn = Math.max(0, -(r.v.x * m.nx + r.v.z * m.nz)); if (m.kind === 'arco') { if (!ya) t.arco.va = clamp(t.arco.va + (r.v.x * t.arco.fx + r.v.z * t.arco.fz) * 0.02, -0.3, 0.3), t.arco.vb = clamp(t.arco.vb + (r.v.x * t.arco.rx + r.v.z * t.arco.rz) * 0.02, -0.3, 0.3); continue; }
+      const e = (r.p.x - t.x) * t.nx + (r.p.z - t.z) * t.nz; this._golpe(r.p.x - t.nx * e, r.p.z - t.nz * e, Math.min(m.d, 0.32) * (m.nx * t.nx + m.nz * t.nz < 0 ? -1 : 1), vn);
+    }
+  }
+  /** Lonas y arcos vuelven a su sitio con unas cuantas oscilaciones. */
+  _muelles(dt) {
+    const u = Math.min(dt, 0.04); for (const q of this.golpes) { if (!q.on && (q.a || q.r)) { q.v -= (q.a * 420 + q.v * 5.5) * u; q.a += q.v * u; q.r *= Math.exp(-3.2 * u); if (Math.abs(q.a) + Math.abs(q.v) * 0.05 + q.r < 0.002) q.a = q.v = q.r = 0; } q.on = false; q.g.set(q.x, q.z, q.a, q.r); }
+    for (const o of this.arcos) {
+      const w = Math.sin(this.t * 1.1 + o.x) * 0.0025; o.va -= (o.a * 90 + o.va * 2.6) * u; o.a += o.va * u; o.vb -= (o.b * 110 + o.vb * 2.6) * u; o.b += o.vb * u; const x = o.fx * (o.a + w) + o.rx * o.b, z = o.fz * (o.a + w) + o.rz * o.b;
+      o.g.matrix.set(1, x, 0, -x * o.y, 0, 1, 0, 0, 0, z, 1, -z * o.y, 0, 0, 0, 1); o.g.matrixWorldNeedsUpdate = true; // se inclina sin despegar los pies
+    }
+  }
+  update(dt, next = -1, slots = null) { this.t += dt; if (slots && dt > 1e-4) { this._tocan(slots, dt); this._muelles(dt); } if (this.rings && next >= 0 && next < this.rl.length) { this._ring(next, 1 + 0.05 * Math.sin(this.t * 5)); } }
+  dispose() { this.group.removeFromParent(); if (this.W) this.W.vallas = this.W.vallas.filter((g) => g.c !== this); this.texs.forEach((t) => t.dispose()); this.own.forEach((o) => o.dispose()); }
 }
 
 /** Muñecos de nieve que revientan, y los trozos que saltan. */
