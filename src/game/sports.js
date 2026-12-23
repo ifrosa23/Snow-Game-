@@ -22,11 +22,11 @@ export const SPORTS = {
   },
   bike: {
     name: 'Bici de nieve', kind: 'snow', two: false, wheels: true, turn: 2.5, aC: 13, k: 9, slide: 5.6, resp: 7, mu: [0.028, 0.072, 0.02, 0.07], drag: 0.0056, tuck: 0.0042,
-    push: 5.2, pushV: 11.5, climb: 0.5, brake: 7.5, pop: [2.6, 5.4], absorb: 17, spin: 6.4, flip: 5.2, grabs: ['Sin manos', 'Superman', 'Sin pies', 'Nada'],
+    push: 5.2, pushV: 11.5, climb: 0.5, brake: 7.5, pop: [2.6, 5.4], absorb: 17, spin: 6.4, flip: 5.2, grabs: ['Sin manos', 'Superman', 'Sin pies', 'Todo suelto'],
   },
   moto: {
     name: 'Moto de nieve', kind: 'snow', two: false, engine: true, turn: 1.9, aC: 15, k: 6.2, slide: 6.2, resp: 5, mu: [0.075, 0.09, 0.05, 0.3], drag: 0.0046, tuck: 0.0046,
-    push: 11.5, pushV: 39, climb: 1.2, brake: 9, pop: [1.4, 3.2], absorb: 15, spin: 3.2, flip: 4.2, grabs: ['Sin manos', 'Superman', 'Sin pies', 'Nada'],
+    push: 11.5, pushV: 39, climb: 1.2, brake: 9, pop: [1.4, 3.2], absorb: 15, spin: 3.2, flip: 4.2, grabs: ['Sin manos', 'Superman', 'Sin pies', 'Todo suelto'],
   },
   foot: { name: 'A pie', kind: 'foot', walk: 3.2, run: 7.4, jump: 4.4, spin: 6, flip: 6, drag: 0.004, tuck: 0.004, pop: [4.4, 4.4], absorb: 12, grabs: ['Estrella', 'Estrella', 'Estrella', 'Estrella'] },
   wing: {
