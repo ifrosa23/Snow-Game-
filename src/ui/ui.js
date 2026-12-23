@@ -87,11 +87,11 @@ export class UI {
   // ----- Consejos
   tip(h, t = 6, done = null) { this.tips.push({ h, t, done }); }
   _tutorial() {
-    const u = this.G.save.d.tut; if (u.base) return; const G = this.G, D = () => G.input.device, r = G.player.r; let y0 = null, tk = 0;
+    const u = this.G.save.d.tut, G = this.G, D = () => G.input.device, r = G.player.r, cam = { h: () => `${key('camera', D())} Cambia de cámara: con las gafas puestas, la montaña se te echa encima.`, t: 11, done: () => { if (G.cam.mode === 2) u.camara = 1; return u.camara; } }; if (u.base) { if (!u.camara) { u.camara = 1; G.save.soon(); this.tips = [{ ...cam, done: () => G.cam.mode === 2 }]; } return; } let y0 = null, tk = 0;
     this.tips = [
       { h: () => `${key('fwd', D())} Tírate cuesta abajo.`, t: 14, done: () => r.speed > 8 }, { h: () => `${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd>' : key('steer', D())} Inclínate para girar. Más rápido, curva más ancha.`, t: 12, done: () => { if (y0 === null) y0 = r.yaw; tk += Math.abs(G.input.steer) * 0.016; return tk > 1.3; } },
       { h: () => `${key('jump', D())} Mantén para cargar el salto y suelta para despegar.`, t: 14, done: () => r.mode === 'air' && r.airT > 0.35 }, { h: () => (D() === 'touch' ? 'En el aire, mueve la palanca para rotar y pulsa un agarre.' : `En el aire: ${D() === 'kb' ? '<kbd>A</kbd><kbd>D</kbd> giras, <kbd>W</kbd><kbd>S</kbd> volteas y <kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><kbd>I</kbd> agarras.' : 'palanca para girar o voltear y X, B, Y o RB para agarrar.'}`), t: 14, done: () => G.tricks.count > 0 },
-      { h: () => `${key('boost', D())} Gasta el impulso para salir disparado.`, t: 10, done: () => r.boosting }, { h: () => `${key('wheel', D())} ${D() === 'touch' ? 'Toca y elige' : `Mantén, señala ${D() === 'kb' ? 'con el ratón' : 'con la palanca'} y suelta`} para cambiar de deporte, hasta en el aire.`, t: 12, done: () => r.sport !== 'ski' }, { h: () => `${key('map', D())} Abre la Vista de Montaña para ir a cualquier prueba.`, t: 12, done: () => { if (G.state === 'map') { u.base = 1; G.save.soon(); return true; } return false; } },
+      { h: () => `${key('boost', D())} Gasta el impulso para salir disparado.`, t: 10, done: () => r.boosting }, cam, { h: () => `${key('wheel', D())} ${D() === 'touch' ? 'Toca y elige' : `Mantén, señala ${D() === 'kb' ? 'con el ratón' : 'con la palanca'} y suelta`} para cambiar de deporte, hasta en el aire.`, t: 12, done: () => r.sport !== 'ski' }, { h: () => `${key('map', D())} Abre la Vista de Montaña para ir a cualquier prueba.`, t: 12, done: () => { if (G.state === 'map') { u.base = 1; G.save.soon(); return true; } return false; } },
     ];
   }
   _tips(dt) {

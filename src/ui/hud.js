@@ -110,6 +110,8 @@ export class Hud {
     const ch = r.mode === 'ground' && r.charge > 0.02 ? clamp(r.charge) : 0; sty(E.salto, '--k', ch.toFixed(3)); cls(E.salto, 'on', ch > 0.05); cls(E.salto, 'top', ch > 0.98);
     if (this.trT > 0) { this.trT -= dt; if (this.trT <= 0) E.truco.className = 'h-truco'; } if (this.calT > 0) { this.calT -= dt; if (this.calT <= 0) E.cal.className = 'h-cal'; }
     show(E.rew, G.rewOn);
+    // En calma: bajando por libre, los rótulos se apartan a los pocos segundos y vuelven si cambia el sitio, si hay un objetivo o al pararse.
+    { const si = E.sitio.textContent; if (si !== this.siA || r.speed < 4 || this.ui.target || G.binoc || G.rewOn || R) { this.siA = si; this.cal = 0; } else this.cal = (this.cal || 0) + dt; cls(document.documentElement, 'calma', !R && this.cal > 6 && G.save.d.cfg.calma !== false); }
     // Acción contextual
     const c = G.ctx, u = c && !(c.soft && dev !== 'touch' && this.seenSoft?.[c.k] > 6); if (c?.soft && u) { (this.seenSoft ||= {})[c.k] = (this.seenSoft[c.k] || 0) + dt; }
     show(E.usar, !!u && !G.binoc); if (u) { html(E.usar, c.k === 'lock' ? `${icon('lock')}<span>${esc(c.text)}</span>` : `${dev === 'touch' ? '' : key('use', dev)}<span>${esc(c.text)}</span>`); cls(E.usar, 'no', c.k === 'lock'); cls(E.usar, 'ev', c.k === 'ev'); E.usar.disabled = c.k === 'lock'; }

@@ -38,13 +38,18 @@ function pisa(i, s) {
   for (const k of [0, 1]) { b.set(0, 0, 1).applyQuaternion(av.q[pie[k]]); const y = alto(T[k]) - (ski ? 0.055 : 0); apoyo(i, k, T[k].x + b.x * c, T[k].z + b.z * c, b.x * l, b.z * l, ski ? 0.046 : 0.047 * E, y, 0.72, (ski ? 0.085 : 0.065) * E); }
   b.copy(av.p[0]); apoyo(i, 2, b.x, b.z, 0.25 * E, 0, 0.25 * E, Math.max(0.3, alto(b) - 0.25), 1.3); // el bulto del cuerpo
 }
-/** Ropa, guantes y botas sin cabeza ni mochila, para la cámara en primera persona. */
+/** Ropa sin cabeza, cuello ni mochila, para la cámara en primera persona: quedan mangas, hombros y pecho, cerrados por arriba como si no hubiera hueco para el cuello. */
 function headless(g) {
-  const z = g.attributes.aZ, T = g.attributes.aT, P = g.attributes.position, forro = (i) => T && T.getW(i) < 0.5 && T.getX(i) < -0.5 && P.getY(i) > 1.3; // el forro del cuello, visto desde los ojos, taparía media pantalla
-  const out = [], ok = (i) => { const n = Math.round(z.getX(i)); return (n < 4 || n === 14) && !forro(i); }, I = g.index.array;
-  for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]);
-  const o = new THREE.BufferGeometry(), c = z.clone(); for (let i = 0; i < c.count; i++) if (Math.round(c.getX(i)) === 0) { const k = 0.9 * smooth(1.16, 1.32, P.getY(i)); c.setY(i, lerp(c.getY(i), 1, k)); c.setZ(i, lerp(c.getZ(i), 1, k)); } // sin capucha ni mochila ya no hay nada que haga sombra en los hombros
-  for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setAttribute('aZ', c); o.setIndex(out);
+  const z = g.attributes.aZ, P = g.attributes.position.clone(), K = g.attributes.aK, W = g.attributes.aW, N = P.count, qu = new Uint8Array(N), X0 = P.array.slice();
+  for (let i = 0; i < N; i++) { // lo que hay entre los hombros se recoge en tres puntos, uno a cada lado y otro sobre el pecho
+    const x = P.getX(i), n = Math.round(z.getX(i)); let br = 0; for (let k = 0; k < 4; k++) { const b = K.getComponent(i, k); if (b >= 4 && b <= 9) br += W.getComponent(i, k); }
+    if (P.getY(i) > 1.2 && Math.abs(x) < 0.155 && br < 0.6) { const c = P.getY(i) < 1.236 && Math.abs(x) < 0.11; qu[i] = c ? 3 : x < 0 ? 1 : 2; P.setXYZ(i, c ? 0 : x < 0 ? -0.14 : 0.14, c ? 1.235 : 1.31, c ? 0.01 : -0.01); } else if (!(n < 4 || n === 14)) qu[i] = 4;
+  }
+  const out = [], I = g.index.array; for (let i = 0; i < I.length; i += 3) {
+    const a = qu[I[i]], b = qu[I[i + 1]], c = qu[I[i + 2]]; if (a === 4 || b === 4 || c === 4 || (a && b && c) || (a && (a === b || a === c)) || (b && b === c)) continue; out.push(I[i], I[i + 1], I[i + 2]);
+  }
+  const o = new THREE.BufferGeometry(), c = z.clone(); for (let i = 0; i < N; i++) if (Math.round(c.getX(i)) === 0) { const k = 0.9 * smooth(1.16, 1.32, X0[i * 3 + 1]); c.setY(i, lerp(c.getY(i), 1, k)); c.setZ(i, lerp(c.getZ(i), 1, k)); } // sin capucha ni mochila ya no hay nada que haga sombra en los hombros
+  for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setAttribute('position', P); o.setAttribute('aZ', c); o.setIndex(out);
   return o;
 }
 

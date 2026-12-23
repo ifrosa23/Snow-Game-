@@ -1,4 +1,5 @@
 // Posprocesado: HDR con MSAA, desenfoque de fondo en las fotos, resplandor, rayos de sol, desenfoque por velocidad y etalonaje.
+import { Lente, LENTE_GLSL } from './lente.js';
 import { THREE, U, mat } from './shared.js';
 import { clamp } from '../core/util.js';
 
@@ -32,7 +33,7 @@ export class Post {
     this.uSun = { value: new THREE.Vector3(0.5, 0.5, 0) };
     this.uBloom = { value: null }; this.uRays = { value: null };
     this.uTint = { value: new THREE.Vector4(1, 1, 1, 1) }; // rgb + saturación
-    this.uFrost = { value: 0 };
+    this.uFrost = { value: 0 }; this.lente = new Lente(renderer); // lo que se pega al cristal
     this.uZona = { value: null }; this.uLoc = { value: new THREE.Vector4(1.0, 0.22, 0, 0) }; // cuánto se bajan las luces y se abren las sombras, y tamaño de la mancha
     // Desenfoque de lente (solo en fotos y vestuario): fuerza y distancia de enfoque. Mientras está a cero no se guarda la profundidad.
     this.dof = 0; this.focus = 5; this.uDepth = { value: null }; this.uLen = { value: new THREE.Vector2(0.3, 3e4) }; this.uDof = { value: new THREE.Vector3() };
@@ -90,6 +91,7 @@ export class Post {
         outColor = S / W;
       }`, { uSrc: this.uSrc, uPx: this.uPx });
     this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost; uniform sampler2D uZona; uniform vec4 uLoc; uniform vec3 uBal;
+${LENTE_GLSL}
       // Revelado por zonas, como hace el ojo: lo que está mucho más claro que la escena se baja y lo muy oscuro se abre un poco, zona a zona, para que el relieve de cada una se siga viendo. Lo propio de cada píxel pone el límite y así no salen halos.
       vec3 zonas(vec3 s){
         vec4 Z = 0.25 * (texture(uZona, vUv + uLoc.zw) + texture(uZona, vUv - uLoc.zw) + texture(uZona, vUv + uLoc.zw * vec2(1.0, -1.0)) + texture(uZona, vUv + uLoc.zw * vec2(-1.0, 1.0)));
@@ -123,15 +125,15 @@ export class Post {
         return max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
       }
       void main(){
-        vec2 c = vUv - 0.5; float r = dot(c, c), k = uP.x > 0.002 ? uP.x * smoothstep(0.02, 0.45, r) : 0.0, kp = k * length(c / uPx); // píxeles que se arrastra
+        vec4 pe = pegado(); vec2 u0 = vUv + pe.xy, c = u0 - 0.5; float r = dot(c, c), k = uP.x > 0.002 ? uP.x * smoothstep(0.02, 0.45, r) : 0.0, kp = k * length(c / uPx); // píxeles que se arrastra
         vec3 s;
         if (kp > 1.0) {
           // Desenfoque radial con dispersión de color suave: solo hacia los bordes y solo con velocidad.
           s = vec3(0.0); vec3 W = vec3(0.0); float j = hash12(gl_FragCoord.xy + fract(uTime) * 61.0);
           for (int i = 0; i < 9; i++) { float t = (float(i) + j) / 9.0; vec3 w = mix(vec3(1.0), clamp(vec3(1.6 - 2.4 * t, 1.4 - 2.2 * abs(t - 0.5), 2.4 * t - 0.8), 0.0, 1.0), min(1.0, uP.y * 60.0)); s += texture(uSrc, 0.5 + c * (1.0 - k * t)).rgb * w; W += w; }
-          s /= W; if (kp < 4.0) s = mix(mira(vUv), s, smoothstep(1.0, 4.0, kp));
-        } else s = mira(vUv);
-        s += texture(uBloom, vUv).rgb * 0.17;
+          s /= W; if (kp < 4.0) s = mix(mira(u0), s, smoothstep(1.0, 4.0, kp));
+        } else s = mira(u0);
+        vec3 bl = texture(uBloom, vUv).rgb; s += bl * 0.17;
         s += texture(uRays, vUv).rgb * uSun.z;
         if (vFl > 0.01) { // estrella del diafragma y reflejos entre lentes
           vec2 as = vec2(uPx.y / uPx.x, 1.0), q = (vUv - uSun.xy) * as, ax = (0.5 - uSun.xy) * as, p = c * as; float d = length(q), an = atan(q.y, q.x);
@@ -140,7 +142,8 @@ export class Post {
           f += ghost(p + ax * 0.42, 0.020, vec3(0.050, 0.030, 0.012)) + ghost(p - ax * 0.22, 0.034, vec3(0.030, 0.026, 0.012)) + ghost(p - ax * 0.62, 0.075, vec3(0.008, 0.022, 0.018)) + ghost(p - ax * 1.18, 0.150, vec3(0.008, 0.014, 0.026));
           s += f * vFl / uExposure;
         }
-        s = tonemap(zonas(s) * uBal * (1.0 - r * uP.z));
+        if (uVid.x + uVid.y + uVid.z > 0.0) s = cristal(s, pe, bl);
+        s = marco(tonemap(zonas(s) * uBal * (1.0 - r * uP.z)));
         float l = dot(s, vec3(0.25, 0.62, 0.13));
         s = mix(vec3(l), s, uTint.w) * uTint.rgb;
         // Contraste suave con sombras frías y luces cálidas.
@@ -155,7 +158,7 @@ export class Post {
         s = toSRGB(clamp(s, 0.0, 1.0));
         s += (hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5) / 140.0;
         outColor = vec4(s, 1.0);
-      }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost, uZona: this.uZona, uLoc: this.uLoc }, { vs: VSF });
+      }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost, uZona: this.uZona, uLoc: this.uLoc, uLente: this.lente.tex, uVid: this.lente.k }, { vs: VSF });
     this.w = this.h = 0;
   }
   resize(w, h) {
@@ -205,7 +208,7 @@ export class Post {
       this._draw(this.up, c[i - 1]);
     }
     this.renderer.autoClear = auto;
-    this.uSrc.value = full.texture;
+    this.lente.render(this.w, this.h); this.uSrc.value = full.texture;
     this.uBloom.value = c[0].texture; const z = this.zonaRT; this.uZona.value = z.texture; this.uLoc.value.z = 0.75 / z.width; this.uLoc.value.w = 0.75 / z.height;
     this.uRays.value = this.rayRT.texture;
     this.uPx.value.set(1 / this.w, 1 / this.h);

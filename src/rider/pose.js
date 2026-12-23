@@ -236,6 +236,7 @@ export class Avatar {
     desde(A, 1, 1, -0.1 - 0.12 * pu + 0.02 * ta, y + w + 0.05 * ta + 0.08 * pu, 0.27 + E.o + 0.03 * aw, 0.75, -0.55, 0.05); desde(B, -1, 1, -0.12 - 0.05 * pu - 0.12 * ta, y + 0.03 - w + 0.1 * pu + 0.06 * ta, -0.25 - E.o - 0.05 * aw, 0.75, -0.55, -0.1);
     palma(A, 1, 0.75, -0.35, -0.45, 0.82, 0, -1, -0.45); palma(B, -1, 0.75, -0.4, -0.5, -0.76, 0, -1, 0.5);
     if (tk > 0 && !air) { desde(A, 1, tk, -0.12, -0.34, 0.2, 0.8, -0.5, 0.1); desde(B, -1, tk, -0.15, -0.34, -0.05, 0.8, -0.5, -0.5); }
+    if (F && !air && !grind) desde(A, 1, 1 - id, -0.05 - 0.10 * pu + 0.06 * ta, -0.20 + w + 0.05 * ta - 0.10 * pu, 0.42, 0.7, -0.6, 0.1); // con las gafas puestas, la mano de delante señala el camino y se ve
     raiz(); if (!air && aw > 0.7) { const k = smooth(0.74, 0.98, aw); if (ph > 0) pon(B, k, T.pel.x - 0.36, 0.09, T.pel.z - 0.1, 0.4, 0.3, -0.9); else pon(B, k, T.pel.x + 0.22, 0.09, T.pel.z - 0.40, -0.3, 0.5, -0.8); palma(B, -1, k, ph > 0 ? -0.5 : 0.3, -0.6, -0.5, 0, -1, 0); } // la mano roza la nieve
     if (air || grind) {
       const b = Math.sin(t * 5 + this.seed) * (grind ? 0.07 : 0.04) * (1 - fv), v = 1 - fv * 0.6, gi = Math.max(0, sv);
