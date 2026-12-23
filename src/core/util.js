@@ -27,6 +27,8 @@ export const hash2 = (x, y) => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
+/** Ruido suave de valor (0..1), para agrupar cosas en manchas. */
+export const manchas = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(hash2(i, j), hash2(i + 1, j), a), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), a), b); };
 export const fmtTime = (s) => {
   if (!isFinite(s)) return '--:--.--';
   const m = Math.floor(s / 60), r = s - m * 60;

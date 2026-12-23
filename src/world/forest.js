@@ -1,10 +1,10 @@
-// Bosque de abetos nevados: malla de ramas cerca del jugador, siluetas orientadas a media distancia.
+// Bosque nevado de abetos y alerces: malla de ramas cerca del jugador, siluetas orientadas a media distancia.
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { Copias } from '../gfx/vista.js';
-import { rng, hash2, clamp, lerp } from '../core/util.js';
+import { rng, hash2, clamp, lerp, smooth, manchas } from '../core/util.js';
 import { HALF, SIZE } from './height.js';
-import { branchTextures } from './ramas.js';
+import { branchTextures, ALERCE } from './ramas.js';
 import { VIENTO_GLSL } from './viento.js';
 
 const CH = 256, NC = SIZE / CH, STEP = 7.6;
@@ -68,6 +68,11 @@ function malla() {
     }
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const o = k + a * 3 + b; I.push(o, o + 3, o + 1, o + 1, o + 3, o + 4); }
   };
+  const tronco = (y1, w0, w1, S = 6) => {
+    const k = P.length / 3;
+    for (const [y, w] of [[-0.06, w0], [y1, w1]]) for (let j = 0; j < S; j++) { const a = (j / S) * 6.283; P.push(Math.cos(a) * w, y, Math.sin(a) * w); Nn.push(Math.cos(a), 0, Math.sin(a)); Uv.push(-1, 0); C.push(0.7); B.push(0, 0, 0, 0); }
+    for (let j = 0; j < S; j++) { const a = k + j, b = k + ((j + 1) % S); I.push(a, a + S, b, b, a + S, b + S); }
+  };
   const geo = () => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -77,7 +82,7 @@ function malla() {
     g.setIndex(I);
     return g;
   };
-  return { P, Nn, Uv, C, I, B, rama, quad, branch, geo };
+  return { rama, quad, branch, tronco, geo };
 }
 
 /** Pino negro achaparrado: un montículo irregular de tres copas bajas, de ramas que se arquean y se vencen bajo la nieve y vuelven a levantar la punta. */
@@ -96,7 +101,7 @@ function bushGeometry(seed) {
 
 /** Abeto por verticilos de ramas caídas. Altura unitaria ~1 (se escala por instancia). */
 function treeGeometry(seed, { whorls, per, radius, droop, top }) {
-  const r = rng(seed), { P, Nn, Uv, C, I, B, rama, quad, branch, geo } = malla();
+  const r = rng(seed), { rama, quad, branch, tronco, geo } = malla();
   for (let i = 0; i < whorls; i++) {
     const t = i / (whorls - 1), y = 0.09 + 0.86 * Math.pow(t, 0.92), R = radius * Math.pow(1 - t * 0.93, 0.86) * (0.86 + 0.28 * r());
     const n = Math.max(3, Math.round(per * (1 - t * 0.35))), a0 = r() * 6.28;
@@ -116,16 +121,22 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
   }
   // Copa: láminas verticales cruzadas.
   for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; rama(s[0], s[2], 0.95, j * 0.4); quad([0, 0.90 - top, 0], [0, 1.035, 0], 0.024, 0.005, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
-  // Tronco.
-  const k = P.length / 3, S = 6;
-  for (const [y, w] of [[-0.06, 0.021], [0.9, 0.005]]) for (let j = 0; j < S; j++) {
-    const a = (j / S) * 6.283; P.push(Math.cos(a) * w, y, Math.sin(a) * w); Nn.push(Math.cos(a), 0, Math.sin(a)); Uv.push(-1, 0); C.push(0.7); B.push(0, 0, 0, 0);
-  }
-  for (let j = 0; j < S; j++) { const a = k + j, b = k + ((j + 1) % S); I.push(a, a + S, b, b, a + S, b + S); }
-  return geo();
+  tronco(0.9, 0.021, 0.005); return geo();
 }
 
-const HEIGHTS = [12.5, 10.5, 14.5];
+/** Alerce en invierno: el tronco a la vista y ramas sueltas repartidas en espiral, que abajo se vencen y levantan la punta y arriba suben. */
+function alerceGeometry(seed) {
+  const r = rng(seed), { rama, quad, branch, tronco, geo } = malla(), n = 148;
+  for (let i = 0; i < n; i++) {
+    const t = Math.pow((i + 0.5) / n, 0.76), y = 0.11 + 0.85 * t + (r() - 0.5) * 0.016, R = 0.235 * Math.pow(1 - t * 0.92, 0.80) * (0.50 + 0.62 * r()), a = i * 2.39996 + (r() - 0.5) * 0.9, dx = Math.cos(a), dz = Math.sin(a), dr = lerp(0.52, -0.30, smooth(0, 0.9, t)) + (r() - 0.5) * 0.18;
+    const q = (u, v) => [dx * R * u, y - R * v, dz * R * u], roll = (r() - 0.5) * 1.5, w = R * (0.27 + 0.12 * r()); rama(dx, dz, y, i * 0.618);
+    branch([[q(0, 0), w * 0.75, 0, 0.78], [q(0.55, dr * 0.46), w, 0.5, 0.92], [q(1, dr * 0.62 - 0.06), w * 0.85, 1, 1]], [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)], [dx * 0.2, 1, dz * 0.2], r() < 0.55 ? 0 : 0.5, 0.15 + 0.50 * r());
+  }
+  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; rama(s[0], s[2], 0.95, j * 0.4); quad([0, 0.88, 0], [0, 1.03, 0], 0.030, 0.008, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
+  tronco(0.985, 0.0150, 0.0015); return geo();
+}
+
+const HEIGHTS = [12.5, 10.5, 14.5], LARCH = 3; // el alerce es el cuarto tipo
 /** Siembra el bosque según la máscara: por celda de 256 m, [x, y, z, altura, tipo, azar]. No necesita GPU. */
 export function sowTrees(hf) {
   const cells = Array.from({ length: NC * NC }, () => []), M = (SIZE / STEP) | 0;
@@ -139,7 +150,9 @@ export function sowTrees(hf) {
     const s = lerp(1.12, 0.62, alt * alt) * (0.62 + 0.62 * Math.pow(h4, 0.8)) * (t < 0.5 ? 0.82 : 1);
     const kind = h4 < 0.42 ? 0 : h4 < 0.74 ? 1 : 2;
     const c = Math.min(NC - 1, ((z + HALF) / CH) | 0) * NC + Math.min(NC - 1, ((x + HALF) / CH) | 0);
-    cells[c].push(x, y - 0.18, z, s * HEIGHTS[kind], kind, h1);
+    // Los alerces van por rodales, sobre todo hacia el límite del bosque; abajo hay alguno suelto.
+    const rodal = 0.65 * manchas(x / 210 + 7, z / 210) + 0.35 * manchas(x / 74, z / 74 + 5), ale = hash2(i + 331, j * 7 + 4) < 0.02 + 0.80 * smooth(0.50, 0.68, rodal) * smooth(1450, 1740, y) * (1 - smooth(2140, 2240, y));
+    cells[c].push(x, y - 0.18, z, s * HEIGHTS[kind], ale ? LARCH : kind, h1);
     count++;
   }
   { const [x, z, h] = ABETO_PLAZA; cells[(((z + HALF) / CH) | 0) * NC + (((x + HALF) / CH) | 0)].unshift(x, hf.at(x, z) - 0.1, z, h, 1, 0.31); count++; }
@@ -164,9 +177,10 @@ export class Forest {
       { h: HEIGHTS[0], geo: treeGeometry(3, { whorls: 17, per: 8, radius: 0.215, droop: 0.66, top: 0.02 }) },
       { h: HEIGHTS[1], geo: treeGeometry(11, { whorls: 14, per: 9, radius: 0.265, droop: 0.55, top: 0.0 }) },
       { h: HEIGHTS[2], geo: treeGeometry(27, { whorls: 19, per: 7, radius: 0.175, droop: 0.8, top: 0.02 }) },
+      { h: 12.5, geo: alerceGeometry(41) },
     ];
     this.bush = bushGeometry(9);
-    [this.tex, this.nor] = branchTextures();
+    const T = (q, fina, bajo) => { const [tex, nor] = branchTextures(q); return { tex, nor, fina, bajo: new THREE.Vector3(...bajo) }; }, ab = T(undefined, 0, [0.046, 0.067, 0.043]), al = T(ALERCE, 1, [0.150, 0.120, 0.088]); this.kinds.forEach((k, i) => { k.rama = i === LARCH ? al : ab; }); // fina: entre sus ramillas se ve lo de detrás; bajo: lo más clara que se ve una rama por debajo
     const V4 = () => ({ value: Array.from({ length: HUECOS }, () => new THREE.Vector4()) }); this.uSA = V4(); this.uSB = V4(); this.huecos = new Map(); // árbol (por su x en coma flotante corta) → hueco
     const sown = sowTrees(hf);
     this.cells = sown.cells; this.count = sown.count;
@@ -175,20 +189,20 @@ export class Forest {
     this._far();
   }
 
-  /** Retrata cada abeto en un atlas para las siluetas lejanas. */
+  /** Retrata cada tipo de árbol en un atlas para las siluetas lejanas. */
   _impostors(renderer) {
-    const W = 256, H = 512, rt = new THREE.WebGLRenderTarget(W * 3, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
+    const W = 256, H = 512, K = this.kinds, rt = new THREE.WebGLRenderTarget(W * K.length, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
     rt.texture.anisotropy = 4;
     const m = mat({
-      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor } }, side: THREE.DoubleSide, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 },
+      uniforms: { uBr: { value: null }, uBn: { value: null }, uCorte: { value: 0 }, uBajo: { value: null } }, side: THREE.DoubleSide, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 },
       vs: 'in float aAo; out vec2 vUv; out float vA; out vec3 vN; void main(){ vUv = uv; vA = aAo; vN = position; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
-      fs: `uniform sampler2D uBr, uBn; in vec2 vUv; in float vA; in vec3 vN;
+      fs: `uniform sampler2D uBr, uBn; uniform float uCorte; uniform vec3 uBajo; in vec2 vUv; in float vA; in vec3 vN;
       void main(){
-        if (vUv.x < -0.5) { outColor = vec4(0.30, 0.23, 0.19, 1.0); return; }
+        if (vUv.x < -0.5) { outColor = vec4(uCorte > 0.0 ? vec3(0.30, 0.23, 0.19) : vec3(0.35, 0.31, 0.27), 1.0); return; }
         vec4 t = texture(uBr, vUv);
-        if (t.a < 0.45) discard;
+        if (t.a < (uCorte > 0.0 ? uCorte : fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + vUv.x * 91.7 + gl_FragCoord.z * 57.0) * 43758.5))) discard; // lo ralo, al azar: al encoger el retrato queda la transparencia justa
         float top = smoothstep(-0.16, 0.10, normalize(cross(dFdx(vN), dFdy(vN))).y); vec4 b = texture(uBn, vUv);
-        outColor = vec4(mix(mix(t.rgb, vec3(0.16, 0.20, 0.165), b.b * 0.9) * 0.8, t.rgb, top) * mix(0.55, 1.0, vA) * mix(0.85, 1.0, b.a), 1.0);
+        outColor = vec4(mix(mix(t.rgb, uBajo, b.b * 0.9) * 0.8, t.rgb, top) * mix(0.55, 1.0, vA) * mix(0.85, 1.0, b.a), 1.0);
       }`,
     });
     const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-0.27, 0.27, 1.04, -0.04, -2, 2), mesh = new THREE.Mesh(this.kinds[0].geo, m);
@@ -196,15 +210,15 @@ export class Forest {
     const old = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
     renderer.setRenderTarget(rt); renderer.setClearColor(0x3c4a48, 0); renderer.clear();
     const ac = renderer.autoClear; renderer.autoClear = false;
-    this.kinds.forEach((k, i) => { mesh.geometry = k.geo; rt.viewport.set(i * W, 0, W, H); rt.scissor.set(i * W, 0, W, H); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(s, cam); });
+    K.forEach((k, i) => { mesh.geometry = k.geo; const u = m.uniforms, al = i === LARCH; u.uBr.value = k.rama.tex; u.uBn.value = k.rama.nor; u.uCorte.value = al ? 0 : 0.45; u.uBajo.value = al ? new THREE.Vector3(0.40, 0.35, 0.29) : new THREE.Vector3(0.16, 0.20, 0.165); m.uniformsNeedUpdate = true; rt.viewport.set(i * W, 0, W, H); rt.scissor.set(i * W, 0, W, H); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(s, cam); });
     renderer.autoClear = ac; renderer.setRenderTarget(null); renderer.setClearColor(old, oa);
     this.atlas = rt.texture;
   }
 
-  /** Material de rama y su sombra; uLod decide a qué distancia se retira. */
-  nearMaterials(uLod) {
+  /** Material de rama y su sombra; uLod decide a qué distancia se retira y `rama` son sus texturas. */
+  nearMaterials(uLod, rama = this.kinds[0].rama) {
     const S = { uSA: this.uSA, uSB: this.uSB }, m = mat({
-      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod, ...S }, side: THREE.DoubleSide, alphaToCoverage: true,
+      uniforms: { uBr: { value: rama.tex }, uBn: { value: rama.nor }, uBajo: { value: rama.bajo }, uFina: { value: rama.fina }, uLod, ...S }, side: THREE.DoubleSide, alphaToCoverage: true,
       vs: VIENTO_GLSL + MECE + LADERA + /* glsl */ `
       in float aAo;
       uniform vec4 uLod;
@@ -220,7 +234,7 @@ export class Forest {
         gl_Position = vK >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + DITHER + ALPHA + /* glsl */ `
-      uniform sampler2D uBr, uBn; uniform vec4 uLod;
+      uniform sampler2D uBr, uBn; uniform vec4 uLod; uniform vec3 uBajo; uniform float uFina;
       in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW; flat in float vC, vG;
       void main(){
         float g = ign(gl_FragCoord.xy), dc = distance(vW, uCam);
@@ -243,9 +257,17 @@ export class Forest {
         else {
           vec2 uv = vUv; if (vC < 0.99 && uv.y < 0.5 && smoothstep(0.28, 0.70, texture(uNoiseT, vUv * vec2(1.7, 3.4) + vT * 3.0).g) * 0.96 + 0.02 > vC) uv.y += 0.5; // la rama que ha soltado la nieve enseña la fila verde del atlas
           vec4 t = textureGrad(uBr, uv, ux, uy);
-          al = alphaFix(uBr, vUv, t.a, 1024.0);
-          if (al < 0.25) discard;
-          al = clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
+          float tam = float(textureSize(uBr, 0).x), lod = 0.5 * log2(max(dot(ux, ux), dot(uy, uy)) * tam * tam + 1e-8);
+          al = alphaFix(uBr, vUv, t.a, tam); float af = clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
+          if (uFina > 0.5) { // ramillas más finas que un píxel: tapan lo que tapan, ni desaparecen ni se empastan
+            af = mix(af, sat(t.a * 1.25), smoothstep(-0.6, 0.8, lod));
+#if HQ
+            if (af < 0.05) discard; af = sat(af + (g - 0.5) * 0.4 * step(af, 0.95));
+#else
+            if (af < 0.08 + 0.84 * fract(g + 0.37)) discard; af = 1.0;
+#endif
+          } else if (al < 0.25) discard;
+          al = af;
           alb = pow(t.rgb, vec3(2.2)) * mix(0.82, 1.12, vT);
           // Por debajo no hay nieve: agujas oscuras y sombra.
           float top = smoothstep(-0.16, 0.10, normalize(cross(px, py)).y);
@@ -256,11 +278,12 @@ export class Forest {
             n = normalize(n - (T * sl.x + B * sl.y) * k); ao *= mix(1.0, b.a, nf);
           }
           if (top < 0.99) { // las agujas del envés salen de la fila verde del atlas, donde esta rama enseña nieve
-            vec2 u2 = vec2(uv.x, fract(uv.y + 0.5)); vec3 ud = pow(textureGrad(uBr, u2, ux, uy).rgb, vec3(2.2)); ud = mix(ud, vec3(0.012, 0.024, 0.015), max(textureGrad(uBn, u2, ux, uy).b, 0.25));
-            alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)), vec3(0.062, 0.082, 0.058)) * vec3(0.74, 0.82, 0.74), alb, top);
+            vec2 u2 = vec2(uv.x, fract(uv.y + 0.5)); vec3 ud = pow(textureGrad(uBr, u2, ux, uy).rgb, vec3(2.2)); ud = mix(ud, uBajo * vec3(0.26, 0.36, 0.35), max(textureGrad(uBn, u2, ux, uy).b, 0.25));
+            alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)) * vec3(0.74, 0.82, 0.74), uBajo), alb, top);
           }
 #else
-          alb = mix(min(alb, vec3(0.022, 0.036, 0.024)), alb, top);
+          vec4 b = textureGrad(uBn, uv, ux, uy); vec2 rl = b.rg * 2.0 - 1.0; float hu = dot(rl, rl); // el volumen de la nieve, sin cambiar la normal: cada cojín se apaga hacia su borde y más por el lado que mira abajo
+          alb = mix(min(alb, uBajo * 0.52), alb * (1.0 - b.b * min(0.60, 0.09 + 0.75 * hu + 0.22 * max(rl.x, 0.0))), top); ao *= mix(1.0, b.a, top);
 #endif
           n = normalize(mix(n - vec3(0.0, 0.9, 0.0), n, top)); ao *= mix(0.80, 1.0, top);
         }
@@ -276,16 +299,15 @@ export class Forest {
       }`,
     });
     const sh = mat({
-      uniforms: { uBr: { value: this.tex }, uLod, ...S }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
+      uniforms: { uBr: { value: rama.tex }, uFina: { value: rama.fina }, uLod, ...S }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
       vs: VIENTO_GLSL + MECE + PORTE + LADERA + 'uniform vec4 uLod; out vec2 vUv; void main(){ float a = aR.x * 6.283, c = cos(a), s = sin(a), q; mat2 G = mat2(c, -s, s, c); vec3 p = position * aP.w * porte(aR.x, uLod); p.xz = G * p.xz; p += mece(p, position.y, G * aB.xy, q); p.y += ladera(aP.xz, p.xz, uLod); vUv = uv; if (q < 0.5 && uv.x > -0.5 && uv.y < 0.5) vUv.y += 0.5; gl_Position = projectionMatrix * viewMatrix * vec4(p + aP.xyz, 1.0); }',
-      fs: 'uniform sampler2D uBr; in vec2 vUv; void main(){ if (vUv.x > -0.5 && texture(uBr, vUv).a < 0.4) discard; outColor = vec4(1.0); }',
+      fs: DITHER + 'uniform sampler2D uBr; uniform float uFina; in vec2 vUv; void main(){ if (vUv.x > -0.5 && texture(uBr, vUv).a < mix(0.4, 0.06 + 0.8 * ign(gl_FragCoord.xy), uFina)) discard; outColor = vec4(1.0); }',
     });
     return [m, sh];
   }
 
   _near() {
-    [this.nearMat, this.nearShadow] = this.nearMaterials(this.uLod);
-    this.cerca = this.kinds.map((k) => { const c = new Copias(k.geo, this.nearMat, this.nearShadow, 900, SHADOW_NEAR); this.group.add(...c.mallas); return c; });
+    const M = new Map(); this.cerca = this.kinds.map((k) => { if (!M.has(k.rama)) M.set(k.rama, this.nearMaterials(this.uLod, k.rama)); const [m, s] = M.get(k.rama), c = new Copias(k.geo, m, s, 900, SHADOW_NEAR); this.group.add(...c.mallas); return c; });
   }
 
   _far() {
@@ -295,9 +317,9 @@ export class Forest {
     const vs = (shadow) => (shadow ? '' : VIENTO_GLSL) + /* glsl */ `
       in vec4 aP; in vec2 aR;
       uniform vec4 uLod; uniform float uDen;
-      out vec2 vUv, vB; out float vD, vH, vT, vK, vE, vR; out vec3 vN, vW, vF;${RELEVO}
+      out vec2 vUv, vB; out float vD, vH, vT, vK, vE, vR; out vec3 vN, vW, vF; flat out float vL;${RELEVO}
       void main(){
-        vec3 b = aP.xyz;
+        vec3 b = aP.xyz; vL = step(${LARCH}.0 - 0.5, aR.y);
         vD = distance(b, uCam); vK = relevo(vD, aR.x, uLod);
         ${shadow ? 'vec3 f = uSunDir;' : 'vec3 f = uCam - b; if (vK <= 0.0 || vD > uLod.z) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }'}
         ${shadow ? 'const float gw = 1.0;' : `// Al fondo cada árbol encoge a su propia distancia: el bosque se aclara poco a poco sobre el pintado en el terreno.
@@ -312,7 +334,7 @@ export class Forest {
         vec3 p = b + (r * position.x * (1.0 + 0.62 * en) + up * position.y * (1.0 + 0.22 * en)) * (aP.w * gw);
         ${shadow ? 'vR = 0.0;' : 'vR = racha(b.xz); if (vD < 700.0) p.xz += cimbreo(b.xz, aP.w, aR.x, (1.0 - 0.3 * uRacha.w + uRacha.w * vR) * length(uWind)) * position.y * position.y * ' + SUELTO + ';'}
         vW = p; vF = h; vN = r * (position.x * 3.2); vH = position.y * aP.w; vT = fract(aR.x * 7.31); vB = vec2(position.x / 0.27, position.y); vE = e;
-        vUv = vec2((aR.y + position.x * fl / 0.54 + 0.5) / 3.0, (position.y + 0.04) / 1.08);
+        vUv = vec2((aR.y + position.x * fl / 0.54 + 0.5) / ${this.kinds.length}.0, (position.y + 0.04) / 1.08);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`;
     this.farMat = mat({
@@ -320,16 +342,19 @@ export class Forest {
       vs: vs(false),
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uAt; uniform vec4 uLod;
-      in vec2 vUv, vB; in float vD, vH, vT, vK, vE, vR; in vec3 vN, vW, vF;
+      in vec2 vUv, vB; in float vD, vH, vT, vK, vE, vR; in vec3 vN, vW, vF; flat in float vL;
       void main(){
         float q = ign(gl_FragCoord.xy);
         if (q >= vK) discard;
         vec4 t = texture(uAt, vUv);
-        float al = alphaFix(uAt, vUv, t.a, 700.0) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
-        if (al < 0.28) discard;
-        vec3 alb = pow(t.rgb / max(t.a, 0.2), vec3(2.2)) * mix(0.82, 1.12, vT);
+        float al = (vL > 0.5 ? sat(t.a * 1.2) : alphaFix(uAt, vUv, t.a, 700.0)) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
+        if (al < mix(0.28, 0.05, vL)) discard;
+#if !HQ
+        if (vL > 0.5 && al < 0.08 + 0.84 * fract(q + 0.37)) discard;
+#endif
+        vec3 alb = pow(t.rgb / max(t.a, mix(0.2, 0.05, vL)), vec3(2.2)) * mix(0.82, 1.12, vT);
         // La nieve de las ramas mira al cielo, las agujas al frente; desde arriba se ve más nieve.
-        float sn = smoothstep(0.07, 0.28, alb.g); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)) * (1.0 - 0.6 * vR)); alb *= 1.0 - 0.24 * vR; // la racha vuelve las ramas y el bosque se oscurece a su paso, como un trigal
+        float sn = smoothstep(0.07, 0.28, alb.g) * smoothstep(0.72, 0.95, alb.b / (alb.r + 0.001)); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)) * (1.0 - 0.6 * vR)); alb *= 1.0 - 0.24 * vR; // la racha vuelve las ramas y el bosque se oscurece a su paso, como un trigal
         vec3 n = normalize(vN * mix(0.9, 0.55, sn) + vF * mix(0.5, 0.25, sn) + vec3(0.0, mix(0.45, 1.05, sn), 0.0));
         float ao = mix(0.55 + 0.45 * smoothstep(0.0, 0.8, vUv.y), 1.0, sn * 0.5);
         vec3 V = normalize(uCam - vW);
@@ -337,13 +362,17 @@ export class Forest {
         if (vD < 260.0) sun *= mix(castShadow(vW, n), 1.0, 0.35);
         vec3 c = alb * (uSunCol * sat((ndl + 0.45) / 1.45) * sun + ambient(n, ao) + headlamp(vW, n));
         c += alb * uSunCol * pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.45 * sun;
-        al = clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
+#if HQ
+        al = vL > 0.5 ? sat(al + (fract(q + 0.37) - 0.5) * 0.4 * step(al, 0.95)) : clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
+#else
+        al = 1.0;
+#endif
         outColor = finish(applyFog(c, vW), al);
       }`,
     });
     this.farShadow = mat({
       uniforms: { uAt: { value: this.atlas }, uLod: this.uLod, uDen: this.uDen }, colorWrite: false, side: THREE.DoubleSide, defines: { SHADOWS: 0 },
-      vs: vs(true), fs: 'uniform sampler2D uAt; in vec2 vUv, vB; void main(){ if (texture(uAt, vUv).a < 0.4 || vB.y < 0.15 * vB.x * vB.x - 0.02) discard; outColor = vec4(1.0); }',
+      vs: vs(true), fs: DITHER + 'uniform sampler2D uAt; in vec2 vUv, vB; flat in float vL; void main(){ if (texture(uAt, vUv).a < mix(0.4, 0.06 + 0.8 * ign(gl_FragCoord.xy), vL) || vB.y < 0.15 * vB.x * vB.x - 0.02) discard; outColor = vec4(1.0); }',
     });
     this.chunks = [];
     this.cells.forEach((l, c) => {

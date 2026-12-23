@@ -69,6 +69,7 @@ uniform highp sampler2D uHeightT;
 float altT(vec2 xz){ vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(f); f -= vec2(i); return mix(mix(texelFetch(uHeightT, i, 0).r, texelFetch(uHeightT, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uHeightT, i + ivec2(0, 1), 0).r, texelFetch(uHeightT, i + ivec2(1, 1), 0).r, f.x), f.y); }
 vec3 gRel = vec3(0.0); // de lo que se ve a la pared lisa de la que sobresale
 float gFar = 0.0; // 1 = sierra exterior: allí el detalle inventado sobra
+float gFuera = 0.0; // 1 = fuera del mapa: no hay árboles sueltos y el bosque va pintado a cualquier distancia
 float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
 vec2 gEje = vec2(0.0); // lado largo de lo que abarca el píxel sobre el suelo (m): a ras de ladera, varias rodadas
 float gFino = 0.0, gSurco = 1.0; // su lado corto; sol que llega al fondo de la huella
@@ -373,7 +374,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     glit *= 1.0 - ice * (1.0 - dust * dust);
   }
   // --- Bosque lejano: a partir de donde ya no se dibujan árboles. Mismo tono medio que los de verdad: copas nevadas que se hacen sombra unas a otras.
-  float far = smoothstep(uFocus.y, uFocus.z, d) * sat(m.b * 1.35), copa = 0.0;
+  float far = max(smoothstep(uFocus.y, uFocus.z, d), gFuera) * sat(m.b * 1.35), copa = 0.0;
   ao *= 1.0 - 0.30 * m.b;
   if (far > 0.0) {
     vec2 q = wp.xz; // copas sueltas: grano de ~9 m que se funde al alejarse
@@ -390,7 +391,13 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   if (sun > 0.001 && d < 420.0) sun *= mix(sombraSuelo(wp, nb), 1.0, 0.86 * cerrado());
   float sol = sun; sun *= gSurco;
   // Más allá de las sombras dibujadas, el suelo del bosque queda en la penumbra media que darían los árboles.
-  if (m.b > 0.02) { float fz = smoothstep(260.0, 640.0, d) * (1.0 - far); sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
+  if (m.b > 0.02) {
+#if SHADOWS == 1
+    vec2 bs = abs((uSV0 * vec4(wp, 1.0)).xy - 0.5); float fz = smoothstep(0.34, 0.488, max(bs.x, bs.y)) * (1.0 - far);
+#else
+    float fz = smoothstep(260.0, 640.0, d) * (1.0 - far);
+#endif
+    sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
   sun *= smoothstep(-0.08, 0.10, mix(nbl, dot(nL, uSunDir), muro * rock)) * tapa * sr * (1.0 - copa);
   float dif = sat((ndl + 0.10) / 1.10);
   dif = mix(dif * mix(0.66, 1.0, dif), sat(ndl), rock);
@@ -548,7 +555,8 @@ export class Terrain {
         vec2 e = abs(vW.xz);
         if (max(e.x, e.y) > 4096.0) { // sierra exterior: sin pistas, más roca en lo empinado y bosque solo abajo
           vec4 f = farH(vW.xz, -1.0); S += f.yz; gAbove = f.x * 0.9; gFar = farW(vW.xz); float w = smoothstep(0.0, 260.0, f.x), st = length(S);
-          m.g *= 1.0 - smoothstep(4096.0, 4160.0, max(e.x, e.y));
+          m.g *= 1.0 - smoothstep(4096.0, 4160.0, max(e.x, e.y)); gFuera = smoothstep(4096.0, 4150.0, max(e.x, e.y));
+          m.b = mix(m.b, textureLod(uMaskT, uv, 4.0).b, smoothstep(4096.0, 4260.0, max(e.x, e.y))); // sin el trazado de las pistas, que aquí sale reflejado
           m.r = mix(m.r, max(m.r * 0.5, smoothstep(0.50, 1.02, st + (0.5 - f.w) * 0.35 + (texture(uNoiseT, vW.xz * 0.0011).g - 0.5) * 0.55)), w);
           m.b *= 1.0 - smoothstep(1650.0, 2150.0, vW.y + (texture(uNoiseT, vW.xz * 0.0007).r - 0.5) * 500.0); m.a = mix(m.a, 0.62 + 0.38 * smoothstep(0.1, 0.6, f.w), w);
         }

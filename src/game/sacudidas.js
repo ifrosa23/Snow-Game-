@@ -8,7 +8,7 @@ import { soplo } from '../world/viento.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 
 const R = Math.random, S = () => R() - 0.5, TAU = 6.2832;
-const ANCHO = [0.215, 0.265, 0.175], CAIDA = [0.66, 0.55, 0.80]; // de cada tipo de abeto de forest.js: media falda y lo que cuelgan sus ramas
+const ANCHO = [0.215, 0.265, 0.175, 0.20], CAIDA = [0.66, 0.55, 0.80, 0.30], ALERCE = 3, MATA = 4; // de cada tipo de árbol de forest.js: media falda y lo que cuelgan sus ramas
 const LLENO = -0.2, PELADO = 1.95; // hasta dónde ha llegado la descarga: a ninguna rama, a todas
 
 /** Media copa a una altura; las dos en partes de la altura del árbol. */
@@ -80,7 +80,7 @@ export class Sacudidas {
   _hueco(id, t, k, m) {
     const { G } = this, c = G.camera.position, lej = (q) => Math.hypot(q.x - c.x, q.z - c.z); let s = this.S.find((q) => !q.on);
     if (!s) { for (const q of this.S) if (!s || lej(q) > lej(s)) s = q; if (lej(s) < 12) return null; this._suelta(s); } // sin huecos, recupera la nieve el más lejano
-    let tipo = 0; if (m) { if (!G.matas.marca(k, s.i + 1)) return null; tipo = m[0] === 'joven' ? 0 : 3; } else { if (Math.hypot(t.x - ABETO_PLAZA[0], t.z - ABETO_PLAZA[1]) < 2) return null; tipo = G.forest.marca(t.x, t.z, s.i + 1); if (tipo < 0) return null; } // el de las luces no se toca
+    let tipo = 0; if (m) { if (!G.matas.marca(k, s.i + 1)) return null; tipo = m[0] === 'joven' ? 0 : MATA; } else { if (Math.hypot(t.x - ABETO_PLAZA[0], t.z - ABETO_PLAZA[1]) < 2) return null; tipo = G.forest.marca(t.x, t.z, s.i + 1); if (tipo < 0) return null; } // el de las luces no se toca
     this.de.set(id, s); return Object.assign(s, { on: true, id, k, mata: m || null, tipo, x: m ? m[1] : t.x, y: m ? m[2] : t.y, z: m ? m[3] : t.z, H: m ? m[4] : t.h, w: LLENO, obj: LLENO, tc: 0, ts: 9, amp: 0, hx: 1, hz: 0, hy: 0.1, dx: 0, dz: 0, vx: 0, vz: 0, edad: 0 });
   }
   _suelta(s) { s.on = false; this.de.delete(s.id); if (s.mata) this.G.matas.marca(s.k, 0); else this.G.forest.marca(s.x, s.z, 0); }
@@ -98,14 +98,14 @@ export class Sacudidas {
   }
   /** Suelta la nieve de las ramas a las que acaba de llegar la descarga: se tantean puntos de la copa con la misma cuenta que usa el árbol para ponerlas verdes. */
   _cae(s, a, b, d) {
-    const n = Math.ceil((s.mata ? 9 + s.H * 5 : 16 + s.H * 2.6) * this.G.parts.k * (d > 34 ? 0.55 : 1));
+    const n = Math.ceil((s.mata ? 9 + s.H * 5 : 16 + s.H * 2.6) * this.G.parts.k * (d > 34 ? 0.55 : 1) * (s.tipo === ALERCE ? 0.45 : 1)); // sin agujas aguanta menos nieve
     for (let i = 0; i < n; i++) {
       const h = 0.09 + 0.85 * (1 - Math.sqrt(R())), an = R() * TAU, ux = Math.cos(an), uz = Math.sin(an), dy = h - s.hy, q = (dy > 0 ? dy * 1.5 : dy * -0.7) + (0.5 - 0.5 * (ux * s.hx + uz * s.hz)) * 0.5 * (1 - 0.6 * h) + R() * 0.3; if (q >= a && q < b) this._rama(s, h, ux, uz);
     }
   }
   /** Una rama que se vacía: el bloque resbala y se estira, unos terrones saltan, las ramas de abajo lo reciben y lo vuelven a soltar más deshecho, y queda colgando el velo que se lleva el aire. */
   _rama(s, h, ux, uz) {
-    const { hf, parts: pt } = this.G, bush = s.tipo === 3, rc = bush ? s.H * (1 - 0.5 * h) : copa(s.tipo, h) * s.H, r = rc * (0.30 + 0.62 * Math.sqrt(R())), x = s.x + ux * r + s.dx * h * h, z = s.z + uz * r + s.dz * h * h, g = hf.at(x, z), y = Math.max(g + 0.12, s.y + h * s.H * (bush ? 0.7 : 1) - (bush ? 0 : CAIDA[s.tipo] * (1.25 - 0.7 * h) * r * 0.7));
+    const { hf, parts: pt } = this.G, bush = s.tipo === MATA, rc = bush ? s.H * (1 - 0.5 * h) : copa(s.tipo, h) * s.H, r = rc * (0.30 + 0.62 * Math.sqrt(R())), x = s.x + ux * r + s.dx * h * h, z = s.z + uz * r + s.dz * h * h, g = hf.at(x, z), y = Math.max(g + 0.12, s.y + h * s.H * (bush ? 0.7 : 1) - (bush ? 0 : CAIDA[s.tipo] * (1.25 - 0.7 * h) * r * 0.7));
     const k = clamp(rc * 0.42, 0.16, 1.1) * (0.6 + 0.8 * R()), al = y - g, v0 = 0.4 + R() * 1.1, ts = Math.sqrt(al * 0.24) + 0.05, T = Math.min(ts, 0.30 + R() * 0.32), e = R() * 0.12, ox = ux * 0.5 + S() * 0.6, oz = uz * 0.5 + S() * 0.6;
     for (let i = 0; i < 3; i++) pt.emit(P.CORTINA, x + S() * 0.35 * k * i, y, z + S() * 0.35 * k * i, ox + S() * 0.5 * i, -v0 + i * 0.2, oz + S() * 0.5 * i, (0.055 + 0.115 * k) * (1 - 0.16 * i), T + 0.05 + R() * 0.15, 0.95 - 0.12 * i, e + i * 0.055); // el bloque y la cola que deja
     for (let i = R() < 0.5 ? 2 : 1; i > 0; i--) pt.emit(P.TERRON, x + S() * 0.6 * k, y, z + S() * 0.6 * k, ox * 1.4 + S(), -R() * 0.8, oz * 1.4 + S(), (0.018 + 0.07 * R() * R()) * (0.7 + 0.6 * k), Math.min(ts, 0.7 + R() * 0.8), 1, e);

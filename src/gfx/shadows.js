@@ -106,6 +106,8 @@ float sombraSuelo(vec3 wp, vec3 n){
 #endif
 #if SHADOWS > 1
     if (m > 0.40) s = mix(s, sombraAmplia(wp, n), (m - 0.40) / 0.09);
+#else
+    s = mix(s, 1.0, smoothstep(0.34, 0.488, m)); // con un solo mapa la sombra se deshace antes de llegar a su borde
 #endif
     return s;
   }

@@ -143,6 +143,8 @@ float sombraDura(vec3 wp, vec3 n){
     float s = pcf(uSM0, a, 1.1);
   #if SHADOWS > 1
     if (m > 0.42) { vec3 b = (uSV1 * vec4(wp + n * 0.35, 1.0)).xyz; s = mix(s, pcf(uSM1, b, 1.0), (m - 0.42) / 0.07); }
+  #else
+    s = mix(s, 1.0, smoothstep(0.34, 0.488, m));
   #endif
     return s;
   }

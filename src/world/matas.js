@@ -2,13 +2,10 @@
 // siempre las mismas en el mismo sitio, y se quedan fuera de pistas, rutas, casas y lago.
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR } from '../gfx/shadows.js';
-import { rng, hash2, clamp, lerp, smooth } from '../core/util.js';
+import { rng, hash2, clamp, lerp, smooth, manchas } from '../core/util.js';
 import { VIENTO_GLSL } from './viento.js';
 
 const C = 2.6, MAX = { hierba: 900, arbusto: 90, joven: 60, piedra: 200 };
-
-/** Ruido suave de valor para agrupar las plantas en manchas. */
-const manchas = (x, z) => { const i = Math.floor(x), j = Math.floor(z), u = x - i, v = z - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(hash2(i, j), hash2(i + 1, j), a), lerp(hash2(i, j + 1), hash2(i + 1, j + 1), a), b); };
 
 function mataDeHierba(seed, n) {
   const r = rng(seed), P = [], B = [], I = [];

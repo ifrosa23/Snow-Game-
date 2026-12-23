@@ -14,7 +14,7 @@ const FOC = 'button:not([disabled]):not([hidden]), input:not([disabled]), select
 const SCREEN = { title: 'portada', pause: 'pausa', map: 'mapa', results: 'resultados', wardrobe: 'vestuario', photo: 'foto', replay: 'repe' };
 
 export class UI {
-  constructor(root) { this.root = root; this.wheelOpen = false; this.target = null; this.tips = []; this.tipT = 0; }
+  constructor(root) { this.root = root; this.wheelOpen = false; this.target = null; this.tips = []; this.tipT = 0; this.cola = []; this.cartel = null; }
   attach(G) {
     this.G = G; this.hud = new Hud(this);
     this.root.append(...[
@@ -51,8 +51,13 @@ export class UI {
   select(sel) { if (sel) { this.map.open(sel); } }
 
   // ----- Avisos
-  toast(t, kind = '') { const A = this.e.avisos; if (t === null) { A.innerHTML = ''; return; } for (const x of [...A.children]) if (x.dataset.t === t) x.remove(); while (A.children.length > 2) A.firstElementChild.remove(); const n = el(`<p class="aviso ${kind}">${kind === 'gold' ? icon('bell') : ''}${esc(t)}</p>`); n.dataset.t = t; A.append(n); setTimeout(() => n.classList.add('fuera'), kind === 'warn' ? 3600 : 2600); setTimeout(() => n.remove(), kind === 'warn' ? 4000 : 3000); }
-  banner(h, ms = 3800) { const n = el(`<div class="cartel">${h}</div>`); this.e.avisos.append(n); setTimeout(() => n.classList.add('fuera'), ms); setTimeout(() => n.remove(), ms + 400); }
+  toast(t, kind = '') { const A = this.e.avisos; if (t === null) { A.innerHTML = ''; this.cola.length = 0; return; } const V = [...A.querySelectorAll('.aviso')].filter((x) => x.dataset.t !== t || x.remove()); if (V.length > 1) V[0].remove(); const n = el(`<p class="aviso ${kind}">${kind === 'gold' ? icon('bell') : ''}${esc(t)}</p>`); n.dataset.t = t; A.append(n); setTimeout(() => n.classList.add('fuera'), kind === 'warn' ? 3600 : 2600); setTimeout(() => n.remove(), kind === 'warn' ? 4000 : 3000); }
+  /** Carteles grandes: de uno en uno, que varios seguidos taparían al jugador. Con otro esperando, el que está dura menos. */
+  banner(h, ms = 3800) { this.cola.push([h, ms]); if (!this.cartel) this._cartel(); }
+  _cartel() {
+    const q = this.cola.shift(); if (!q) { this.cartel = null; return; } const n = (this.cartel = el(`<div class="cartel">${q[0]}</div>`)), t0 = performance.now(); this.e.avisos.prepend(n);
+    const mira = () => { if (n.isConnected && performance.now() - t0 < (this.cola.length ? Math.min(q[1], 2300) : q[1])) { setTimeout(mira, 150); return; } n.classList.add('fuera'); setTimeout(() => { n.remove(); this._cartel(); }, 380); }; mira();
+  }
   discover(name, n, of) { this.banner(`${icon('map')}<p><b>${esc(name)}</b><small>Sitio descubierto · ${n} de ${of}</small></p>`); }
   level(n, un) { if (this.G.state === 'results') { this.scr.gained(un); return; } this.banner(`<span class="nv">${n}</span><p><b>Nivel ${n}</b><small>${un.length ? `Ropa nueva: ${un.map(esc).join(', ')}` : 'Sigue así'}</small></p>`, 4400); }
   flash() { pulse(this.e.flash, 'on'); }
