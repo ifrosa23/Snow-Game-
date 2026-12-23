@@ -7,6 +7,7 @@ import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
 import { label, signMat } from './course.js';
 import { HeightField, HALF, SIZE } from './height.js';
+import { sopla } from './viento.js';
 import { pueblo, CALLES, curva } from './pueblo.js';
 import { cojin, gorro, ventana, farol, esquis, banco, carambanos } from './casas.js';
 
@@ -17,7 +18,7 @@ const COL = {
 export { COL };
 const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan el mundo sin rótulos
 
-const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), UNO = new THREE.Vector3(1, 1, 1), EU = new THREE.Euler();
+const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), UNO = new THREE.Vector3(1, 1, 1), EU = new THREE.Euler(), ESI = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /** Discos de baliza: el color de la pista, su nombre y un número que baja hasta el 1 según te acercas al final. */
 function discos() {
@@ -351,7 +352,7 @@ export class Props {
     for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2; for (let i = 0; i < l.n; i++) {
       const d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2)) % T, up = d < l.L, sd = up ? 1 : -1, t = up ? d : T - d, x = l.x0 + S * t + C * l.off * sd, z = l.z0 + C * t - S * l.off * sd, y = l.cable(t);
       const ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
-      M4.compose(V3.set(x, y, z), QT.setFromEuler(EU.set(Math.sin(time * 1.1 + i) * 0.03, l.a + (up ? 0 : Math.PI), 0)), UNO);
+      const wv = Math.min(17, sopla(x, z)), W = U.uWind.value, tr = (W.x * C - W.y * S) / (Math.hypot(W.x, W.y) + 0.01) * sd; M4.compose(V3.set(x, y, z), QT.setFromEuler(ESI.set(Math.sin(time * 1.1 + i) * (0.014 + wv * 0.004), l.a + (up ? 0 : Math.PI), tr * wv * 0.007 + Math.sin(time * 1.45 + i * 2.3) * (0.004 + wv * 0.0055))), UNO); // la racha las ladea y las deja columpiándose
       const s = this.sillas[l.cab ? 2 : cam && this.sillas[1][0].count < 48 && this.sillas[1][1].count < 48 && this.rockNear > 0 && Math.hypot(x - cam.x, y - cam.y, z - cam.z) < 85 ? 1 : 0]; if (ve) s[0].setMatrixAt(s[0].count++, M4); if (so) s[1].setMatrixAt(s[1].count++, M4); if (up && !l.cab && this.viaja) this.viaja(M4, l, i); // quien sube sentado: gente.js
     } }
     for (const s of this.sillas) for (const m of s) { m.visible = m.count > 0; if (m.count) { const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 16); a.needsUpdate = true; } }

@@ -3,6 +3,7 @@
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR } from '../gfx/shadows.js';
 import { rng, hash2, clamp, lerp, smooth } from '../core/util.js';
+import { VIENTO_GLSL } from './viento.js';
 
 const C = 2.6, MAX = { hierba: 900, arbusto: 90, joven: 60, piedra: 200 };
 
@@ -24,20 +25,21 @@ export class Matas {
   constructor(hf, forest, props, fuera) {
     this.hf = hf; this.fuera = fuera; this.R = 46; this.k = 1; this.at = new THREE.Vector3(1e9, 0, 0); this.cache = new Map(); this.group = new THREE.Group(); this.uR = { value: 46 };
     const inst = (geo, m, max, sombra) => {
-      const g = geo.isInstancedBufferGeometry ? geo : new THREE.InstancedBufferGeometry(); if (g !== geo) { for (const a of ['position', 'normal', 'uv', 'aAo']) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index); }
+      const g = geo.isInstancedBufferGeometry ? geo : new THREE.InstancedBufferGeometry(); if (g !== geo) { for (const a of ['position', 'normal', 'uv', 'aAo', 'aB']) g.setAttribute(a, geo.attributes[a]); g.setIndex(geo.index); }
       const P = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4), R = new THREE.InstancedBufferAttribute(new Float32Array(max * 2), 2); P.setUsage(THREE.DynamicDrawUsage); R.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aP', P); g.setAttribute('aR', R); g.instanceCount = 0;
       const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 2; this.group.add(o); if (sombra) { const s = new THREE.Mesh(g, sombra); s.frustumCulled = false; s.layers.set(SHADOW_NEAR); this.group.add(s); }
       return { g, P, R, o, max, n: 0 };
     };
     const hierba = mat({
       uniforms: { uR: this.uR }, side: THREE.DoubleSide,
-      vs: /* glsl */ `
+      vs: VIENTO_GLSL + /* glsl */ `
       in vec3 aB; in vec4 aP; in vec2 aR; uniform float uR; out vec3 vW; out vec3 vT;
       void main(){
         float a = aR.x * 6.283, c = cos(a), s = sin(a), t = aB.z, d = distance(aP.xyz, uCam), H = aP.w * smoothstep(uR, uR - 9.0, d);
         vec3 p = position * H; p.xz = mat2(c, -s, s, c) * p.xz;
         float wv = sin(uTime * 2.3 + aP.x * 0.7 + aP.z * 0.5) + 0.5 * sin(uTime * 5.1 + aP.x * 2.1 + position.x * 20.0);
-        p.xz += (uWind * (0.030 + 0.022 * wv) + vec2(0.012, 0.007) * wv) * t * t * H * 2.0;
+        float so = soplo(aP.xz); vec2 vi = uWind * so; vi *= min(1.0, 16.0 / max(length(vi), 0.01)); wv *= 0.5 + 0.7 * so;
+        p.xz += (vi * (0.034 + 0.019 * wv) + vec2(0.012, 0.007) * wv) * t * t * H * 2.0; p.y *= 1.0 - min(0.45, dot(vi, vi) * 0.0021) * t; // con la racha se tumba
         vec3 q = aP.xyz + p - uHero + vec3(0.0, 0.9, 0.0); float dh = length(q.xz), k = smoothstep(1.25, 0.15, dh) * step(abs(q.y), 1.6) * t; p.xz += q.xz / max(dh, 0.05) * k * 0.55 * H; p.y *= 1.0 - 0.65 * k; // se aparta a tu paso
         p.xz += mat2(c, -s, s, c) * aB.xy * max(0.0095 * (1.0 - 0.75 * t), d * 0.00042 * (1.0 - 0.5 * t)) * step(0.02, H); // nunca más fina que un píxel
         vW = p + aP.xyz; vT = vec3(t, aR.y, a); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
@@ -71,6 +73,15 @@ export class Matas {
     if (es(smooth(0.45, 0.72, m2) * 0.085 * (1 - smooth(2150, 2420, y)))) return ['arbusto', x, at() - 0.10, z, 0.55 + 0.75 * u, tono, u];
     if (es(Math.max(smooth(0.52, 0.80, m) * low * (1 - 0.8 * smooth(0.35, 0.85, t)), smooth(0.02, 0.12, ro) * (1 - smooth(0.35, 0.7, ro)) * 0.30) * 0.85)) return ['hierba', x, at(), z, 0.24 + 0.34 * u, tono, u];
     return null;
+  }
+
+  /** Arbustos y abetos jóvenes a un paso de (x, z). */
+  junto(x, z, fn) { for (let i = Math.floor((x - 1.3) / C); i <= Math.floor((x + 1.3) / C); i++) for (let j = Math.floor((z - 1.3) / C); j <= Math.floor((z + 1.3) / C); j++) { const k = (i + 4096) * 8192 + j + 4096, c = this.cache.get(k); if (c && c[5] <= this.k && (c[0] === 'joven' || c[0] === 'arbusto')) fn(k, c); } }
+  /** Da o quita (n = 0) hueco de sacudida a la mata de una celda. */
+  marca(k, n) {
+    const c = this.cache.get(k); if (!c) return false; c[6] = (c[6] % 1) * 0.9999 + n; const s = this.S[c[0]], X = Math.fround(c[1]);
+    for (let i = 0; i < s.g.instanceCount; i++) if (s.P.array[i * 4] === X) { s.R.array[i * 2 + 1] = c[6]; s.R.needsUpdate = true; break; }
+    return true;
   }
 
   update(cam) {

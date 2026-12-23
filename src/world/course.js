@@ -3,6 +3,7 @@ import { THREE, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
 import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
 import { rng, clamp, TAU } from '../core/util.js';
+import { VIENTO_GLSL } from './viento.js';
 
 const C = { red: rgb(0xd8232a), blue: rgb(0x1f6fd6), white: rgb(0xf2f4f5), black: rgb(0x17191c), yellow: rgb(0xffc21a), orange: rgb(0xff6a13), green: rgb(0x2fa84f), steel: rgb(0x9aa4ad), snow: [0.74, 0.76, 0.80], navy: rgb(0x14233c), pink: rgb(0xe64a9b) };
 export const TINT = { rojo: C.red, azul: C.blue, amarillo: C.yellow, verde: C.green, naranja: C.orange, gris: rgb(0x8b95a0) };
@@ -47,10 +48,10 @@ function panoMat() {
   draw(); document.fonts?.load('italic 800 40px "Barlow Condensed"').then(draw, () => {});
   return mat({
     side: THREE.DoubleSide, uniforms: { uTex: { value: t } },
-    vs: /* glsl */ `in vec3 aTint; out vec2 vUv; out vec3 vW, vN, vC;
+    vs: VIENTO_GLSL + /* glsl */ `in vec3 aTint; out vec2 vUv; out vec3 vW, vN, vC;
       void main(){
-        vec3 p = position; float u = uv.x, v = uv.y, k = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z, e = sin(3.1416 * u), t = uTime * 5.5 + k;
-        float z = e * (0.075 + 0.035 * sin(t - u * 5.0) + 0.018 * sin(t * 2.3 + v * 5.0 - u * 9.0)), dz = 3.1416 * cos(3.1416 * u) * 0.075 - e * (0.175 * cos(t - u * 5.0) + 0.16 * cos(t * 2.3 + v * 5.0 - u * 9.0));
+        vec3 p = position; float u = uv.x, v = uv.y, k = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z, so = 0.62 + 0.11 * min(16.0, soplo(instanceMatrix[3].xz) * length(uWind)), e = sin(3.1416 * u) * so, t = uTime * 5.5 + k;
+        float z = e * (0.075 + 0.035 * sin(t - u * 5.0) + 0.018 * sin(t * 2.3 + v * 5.0 - u * 9.0)), dz = 3.1416 * cos(3.1416 * u) * 0.075 * so - e * (0.175 * cos(t - u * 5.0) + 0.16 * cos(t * 2.3 + v * 5.0 - u * 9.0));
         p.z += z; p.y -= 0.02 * e * (1.0 - 2.0 * v) * 0.5; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = w.xyz; vUv = uv; vC = aTint; vN = mat3(instanceMatrix) * normalize(vec3(-dz / 1.24, 0.09 * e * cos(t * 2.3 + v * 5.0 - u * 9.0), 1.0));
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,

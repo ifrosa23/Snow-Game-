@@ -1,9 +1,10 @@
 // Partículas sin estado: la CPU solo escribe el nacimiento; el movimiento entero se calcula en la GPU.
 import { THREE, U, mat, ALUD_GLSL } from './shared.js';
+import { soplo } from '../world/viento.js';
 
-export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, FUEGO: 6, VAHO: 7, CORTINA: 8 };
+export const P = { POLVO: 0, GRANO: 1, HUMO: 2, CHISPA: 3, CONFETI: 4, ALUD: 5, FUEGO: 6, VAHO: 7, CORTINA: 8, TERRON: 9, VELO: 10 };
 //             rozamiento, gravedad, crece hasta ×, opacidad
-const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.13], [1.3, 8.0, 3.0, 0.70]];
+const KIND = [[2.4, 0.9, 4.2, 0.42], [0.45, 9.0, 1.0, 1.0], [1.6, -0.7, 5.0, 0.30], [0.7, 9.0, 1.0, 1.0], [2.4, 2.4, 1.0, 1.0], [0.8, -0.15, 2.3, 0.85], [3.2, -1.2, 2.6, 0.9], [3.0, -0.35, 5.0, 0.13], [1.3, 8.0, 3.0, 0.70], [0.3, 9.0, 1.0, 1.0], [1.8, 0.95, 2.6, 0.46]];
 
 const BL = 128; // las partículas se reparten por bloques: cada bloque nuevo ocupa el primero que esté libre y solo se dibuja hasta el último con alguna viva
 
@@ -23,24 +24,24 @@ export class Particles {
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vs: ALUD_GLSL + /* glsl */ `
       in vec4 aP, aV, aS; uniform float uNow;
-      const vec4 KI[9] = vec4[9](${KIND.map((k) => `vec4(${k.map((v) => v.toFixed(2)).join(',')})`).join(',')});
+      const vec4 KI[${KIND.length}] = vec4[${KIND.length}](${KIND.map((k) => `vec4(${k.map((v) => v.toFixed(2)).join(',')})`).join(',')});
       out vec2 vQ; out vec3 vW; out vec4 vL; flat out vec4 vI; flat out vec3 vSd; out float vG; flat out float vSz;
       uniform highp sampler2D uHeightT;
       int mi(int i){ i &= 4095; return i < 2048 ? i : 4095 - i; }
       void main(){
         float t = uNow - aP.w, u = t / aV.w;
         if (u < 0.0 || u >= 1.0) { gl_Position = vec4(3.0); return; }
-        int k = int(aS.y + 0.5); vec4 K = KI[k];
+        int k = int(aS.y); vec4 K = KI[k]; // la fracción lleva cuánto soplaba donde nació (de 0 a 5 veces el viento medio)
         float e = (1.0 - exp(-K.x * t)) / K.x;
-        vec3 vt = vec3(uWind.x * 0.35, -K.y / K.x, uWind.y * 0.35);
-        if (k == 1 || k == 3) vt.xz *= 0.2;
+        vec3 vt = vec3(0.0, -K.y / K.x, 0.0); vt.xz = uWind * fract(aS.y) * 5.0 * (k == 1 || k == 3 || k == 9 ? 0.07 : k == 10 ? 0.62 : 0.35);
         vec3 p = aP.xyz + aV.xyz * e + vt * (t - e);
         vec3 vel = aV.xyz * exp(-K.x * t) + vt * (1.0 - exp(-K.x * t));
         float sz = aS.x * mix(1.0, K.z, pow(u, 0.6));
         vec3 R = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), Uu = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
-        float a = aS.z * 6.283 + (k == 4 ? t * 5.0 : (aS.z - 0.5) * t * 1.2), c = cos(a), s = sin(a);
+        float a = k == 10 ? 0.0 : aS.z * 6.283 + (k == 4 ? t * 5.0 : (aS.z - 0.5) * t * (k == 9 ? 11.0 : 1.2)), c = cos(a), s = sin(a);
         vec2 q = position.xy; vec3 off;
         if (k == 8) { vec2 d = vec2(dot(vel, R), dot(vel, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1); c = d.y; s = -d.x; q.y *= 1.0 + min(L * 0.09, 1.2); } // nieve lanzada: se alarga en el sentido en que vuela
+        if (k == 10) q.y *= 1.7; // el velo cuelga: más alto que ancho
         if (k == 1 || k == 3) { // estelas cortas en el sentido del movimiento
           vec3 vv = vel - (k == 1 ? vec3(0.0) : vec3(0.0)); vec2 d = vec2(dot(vv, R), dot(vv, Uu)); float L = length(d); d = L > 0.01 ? d / L : vec2(0, 1);
           float len = sz + L * (k == 3 ? 0.022 : 0.0045); off = (R * d.x + Uu * d.y) * q.y * len + (R * -d.y + Uu * d.x) * q.x * sz;
@@ -52,11 +53,12 @@ export class Particles {
           vec2 sl = vec2(mix(hb - ha, hd - hc, f.y), mix(hc - ha, hd - hb, f.x)) / 4.0;
           float gy = mix(mix(ha, hb, f.x), mix(hc, hd, f.x), f.y); vG = (vW.y - gy - dot(sl, off.xz)) / sqrt(1.0 + dot(sl, sl)) / max(sz, 0.02); gAlud = aludVer(p.xz, p.y - gy); }
         float d = distance(p, uCam);
-        float al = K.w * smoothstep(0.0, k == 8 ? 0.015 : k == 0 ? 0.03 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : k == 8 ? 9.0 : 3.2, d - sz * 0.4) * aS.w;
-        if (k == 0 || k == 8) { // el polvo que queda entre la cámara y el deportista se aclara para no taparle los colores
+        float al = K.w * smoothstep(0.0, k == 8 || k == 9 ? 0.015 : k == 0 ? 0.03 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 || k == 9 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : k == 8 ? 9.0 : k == 10 ? 6.0 : 3.2, d - sz * 0.4) * aS.w;
+        if (k == 0 || k == 8 || k == 10) { // el polvo que queda entre la cámara y el deportista se aclara para no taparle los colores
           vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) { vec3 lv = rp - hv * (hz / hl); lv.y = max(0.0, abs(lv.y + 0.15) - 0.35); al *= 1.0 - (k == 8 ? 0.75 : 0.9) * smoothstep((k == 8 ? 0.7 : 1.5) + sz, 0.25 + sz * 0.5, length(lv)) * smoothstep(0.3, -0.5, hz - hl); } // solo lo que cae justo encima de su cuerpo: el chorro del canto se ve entero
         }
-        vL = vec4(uSunCol * mountainSun(p.xz, 2.0), al);
+        if (al < 0.003) { gl_Position = vec4(3.0); return; }
+        vL = vec4(uSunCol * mountainSun(p.xz, 2.0) * (k > 7 && d < 60.0 ? 0.22 + 0.78 * castShadow(k == 10 ? vW : p, vec3(0.0, 1.0, 0.0)) : 1.0), al); // la nieve que cae bajo los árboles entra y sale del sol
         vI = vec4(float(k), aS.z, u, cos(a)); vSd = vec3(dot(uSunDir, R), dot(uSunDir, Uu), sin(a)); vSz = dot(uSunDir, vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]));
         gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
@@ -68,9 +70,14 @@ export class Particles {
         if (k == 1) { a = vL.a * pow(max(0.0, 1.0 - r * r), 1.6); c = 0.9 * (vL.rgb * 0.75 + amb) + headlamp(vW, V) * 0.7; }
         else if (k == 3) { a = vL.a * smoothstep(1.0, 0.0, abs(vQ.x)) * smoothstep(1.0, 0.2, abs(vQ.y)); c = vec3(2.6, 1.1, 0.25) * 5.0 * (1.0 - vI.z); add = 1.0; }
         else if (k == 4) { a = vL.a * step(abs(vQ.y), 0.55); float h = fract(vI.y * 7.0); vec3 t = h < 0.25 ? vec3(0.75, 0.05, 0.03) : h < 0.5 ? vec3(0.9, 0.6, 0.03) : h < 0.75 ? vec3(0.03, 0.3, 0.65) : vec3(0.9); c = t * (vL.rgb * 0.8 + amb) + t * uNight * 0.6; }
+        else if (k == 9) { // terrón: un trozo opaco con caras
+          vec2 o = vec2(vI.y * 13.7, vI.y * 7.3); a = vL.a * smoothstep(0.90, 0.70, r + (texture(uNoiseT, vQ * 0.10 + o).g - 0.5) * 1.1); if (a < 0.02) discard;
+          vec3 n = normalize(vec3(vQ.x * vI.w - vQ.y * vSd.z, vQ.x * vSd.z + vQ.y * vI.w, sqrt(max(0.05, 1.0 - r * r))) + vec3(texture(uNoiseT, vQ * 0.21 + o.yx).rg - 0.5, 0.0) * 1.6);
+          c = 0.90 * (vL.rgb * sat(dot(n, vec3(vSd.xy, vSz)) * 0.8 + 0.25) + ambient(normalize(n * mat3(viewMatrix)), 0.85) + headlamp(vW, V) * 0.8);
+        }
         else {
-          vec2 o = vec2(vI.y * 13.7, vI.y * 7.3);
-          float nz = texture(uNoiseT, vQ * 0.17 + o).g * 0.62 + texture(uNoiseT, vQ * 0.43 + o.yx).r * 0.38;
+          vec2 o = vec2(vI.y * 13.7, vI.y * 7.3), e = k == 10 ? vQ * vec2(1.25, 0.62) + vec2(0.0, vI.z * 0.8) : vQ; // el velo se deshilacha según cae
+          float nz = texture(uNoiseT, e * 0.17 + o).g * 0.62 + texture(uNoiseT, e * 0.43 + o.yx).r * 0.38; if (k == 10) nz += (texture(uSnowT, vQ * vec2(0.55, 0.36) + o).b - 0.5) * 0.42;
           a = smoothstep(1.0, 0.0, r + (nz - 0.5) * 1.35) * smoothstep(1.0, 0.8, r);
           if (k == 8) a *= smoothstep(0.30, 0.58, texture(uSnowT, vQ * vec2(0.26, 0.40) + o).b * 0.6 + texture(uNoiseT, vQ * 0.9 + o).g * 0.4 + 0.22 * (1.0 - vI.z)); // granulada, no de algodón
           a = pow(a, k == 5 ? 0.65 : 1.0) * vL.a * smoothstep(-0.12, 0.62, vG);
@@ -83,7 +90,7 @@ export class Particles {
           // La luz del cielo entra azul en las sombras del polvo; los pliegues profundos se oscurecen.
           vec3 wn = normalize(vec3(n.x * viewMatrix[0][0] + n.y * viewMatrix[0][1] + n.z * viewMatrix[0][2], n.x * viewMatrix[1][0] + n.y * viewMatrix[1][1] + n.z * viewMatrix[1][2], n.x * viewMatrix[2][0] + n.y * viewMatrix[2][1] + n.z * viewMatrix[2][2]));
           vec3 amS = k == 2 || k == 6 ? amb * (0.72 + 0.28 * n.y) : ambient(normalize(wn + vec3(0.0, 0.5, 0.0)), 0.78 + 0.34 * nz);
-          c = alb * vec3(0.97, 0.985, 1.0) * (vL.rgb * vec3(0.92, 0.98, 1.08) * (0.40 + 0.64 * wr * wr + bk * 0.9 * (1.0 - a)) + amS + headlamp(vW, V) * 0.8);
+          c = alb * vec3(0.97, 0.985, 1.0) * (vL.rgb * vec3(0.92, 0.98, 1.08) * (0.40 + 0.64 * wr * wr + bk * (k == 10 ? 2.6 : 0.9) * (1.0 - a)) + amS + headlamp(vW, V) * 0.8);
           if (k == 6) { float f = 1.0 - vI.z, h = pow(f, 11.0); c += mix(vec3(1.6, 0.35, 0.05), vec3(2.4, 1.6, 0.8), h) * h * 7.0; add = h * 0.9; } // llama al salir de la tobera y, enseguida, vapor blanco
         }
         vec3 o3 = finish(add > 0.0 ? applyFog(c, vW) : sinQuemar(applyFog(c, vW)), 1.0).rgb;
@@ -92,10 +99,11 @@ export class Particles {
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 930;
   }
-  emit(kind, x, y, z, vx, vy, vz, size, life, alpha = 1) {
-    const k = this.i, o = k * 12, a = this.a, b = (k / BL) | 0; this.fin[b] = Math.max(this.fin[b], this.t + life);
+  /** ret: segundos que tarda en salir; sirve para encadenar caídas sin seguirlas. El viento que la lleva es el que sopla donde nace. */
+  emit(kind, x, y, z, vx, vy, vz, size, life, alpha = 1, ret = 0) {
+    const k = this.i, o = k * 12, a = this.a, b = (k / BL) | 0; this.fin[b] = Math.max(this.fin[b], this.t + ret + life);
     if ((this.i = k + 1) % BL === 0 || this.i >= this.max) { const n = this.fin.length; let j = 0; while (j < n && this.fin[j] >= this.t) j++; this.i = j < n ? j * BL : ((b + 1) % n) * BL; this.fin[(this.i / BL) | 0] = -1; }
-    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = this.t; a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = size; a[o + 9] = kind; a[o + 10] = Math.random(); a[o + 11] = alpha;
+    a[o] = x; a[o + 1] = y; a[o + 2] = z; a[o + 3] = this.t + ret; a[o + 4] = vx; a[o + 5] = vy; a[o + 6] = vz; a[o + 7] = life; a[o + 8] = size; a[o + 9] = kind + Math.min(0.98, soplo(x, z) * 0.2); a[o + 10] = Math.random(); a[o + 11] = alpha;
     if (k < this.lo) this.lo = k; if (k + 1 > this.hi) this.hi = k + 1;
   }
   clear() { for (let i = 0; i < this.max; i++) this.a[i * 12 + 3] = -1e3; this.lo = 0; this.hi = this.max; this.fin.fill(-1); }
@@ -141,8 +149,9 @@ export class Snowfall {
     }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 940; this.k = 1; this.pc = null;
   }
-  update(dt, light, cam) {
-    const s = light.w.snow, B = [104, 54, 104], f = 1.1 + s * 1.4, d = this.uD.value, wx = light.windX * 0.75, wz = light.windZ * 0.75;
+  /** so: cuántas veces el viento medio sopla donde está la cámara. */
+  update(dt, light, cam, so = 1) {
+    const s = light.w.snow, B = [104, 54, 104], f = 1.1 + s * 1.4, d = this.uD.value, wx = light.windX * 0.75 * so, wz = light.windZ * 0.75 * so;
     d.x = (d.x + wx * dt) % B[0]; d.y = (d.y - f * dt) % B[1]; d.z = (d.z + wz * dt) % B[2];
     if (this.pc && dt > 0) { const v = this.uV.value, k = 1 - Math.exp(-14 * dt); v.x += (wx - (cam.position.x - this.pc.x) / dt - v.x) * k; v.y += (-f - (cam.position.y - this.pc.y) / dt - v.y) * k; v.z += (wz - (cam.position.z - this.pc.z) / dt - v.z) * k; if (v.lengthSq() > 14000) v.setLength(118); }
     (this.pc ||= new THREE.Vector3()).copy(cam.position);

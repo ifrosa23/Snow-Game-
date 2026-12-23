@@ -2,6 +2,7 @@
 import { THREE, U, mat, ALUD_GLSL } from '../gfx/shared.js';
 import { FAR_H } from '../gfx/textures.js';
 import { N, SIZE, HALF, CELL, CRAG, SAL, slopeTexels } from './height.js';
+import { VIENTO_GLSL } from './viento.js';
 
 export const HEIGHT_GLSL = /* glsl */ `
 #ifndef ALT_T
@@ -58,7 +59,7 @@ float saliente(vec3 p, vec3 w, vec2 k, vec2 l){
 `;
 
 /** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
-export const GROUND_GLSL = TRAIL_H + PARED_GLSL + /* glsl */ `
+export const GROUND_GLSL = TRAIL_H + PARED_GLSL + VIENTO_GLSL + /* glsl */ `
 #ifndef ALT_T
 #define ALT_T
 uniform highp sampler2D uHeightT;
@@ -398,9 +399,9 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     vec3 Rs = normalize(R + vec3((nzB.b - 0.5) * 0.05, 0.0, (nzB.g - 0.5) * 0.05)), Dl = Rs - uSunDir; Dl.y *= 0.42; float sd = dot(Dl, Dl);
     c += uSunCol * sun * spec * (0.03 + fr) * (exp(-sd * 5200.0) * 26.0 + exp(-sd * 260.0) * 1.1 + exp(-sd * 26.0) * 0.10);
   }
-  // Nieve que el viento arrastra a ras de suelo, en hilos largos que serpentean.
+  // Nieve que el viento arrastra a ras de suelo, en hilos largos que serpentean; la racha la levanta a su paso.
   if (d < 260.0) {
-    float kw = max(uDrift.z, 0.30 * smoothstep(2350.0, 3000.0, wp.y) * step(0.001, uDrift.z)) * (1.0 - smoothstep(110.0, 260.0, d)) * smoothstep(1.5, 9.0, d) * smoothstep(0.66, 0.86, nb.y);
+    float ra = racha(wp.xz), vv = length(uWind), kw = min(1.0, max(uDrift.z, 0.30 * smoothstep(2350.0, 3000.0, wp.y) * step(0.001, uDrift.z)) * (0.5 + 0.75 * ra) + 0.42 * ra * smoothstep(5.0, 12.0, vv * (1.0 + 0.7 * uRacha.w)) * min(1.0, uDrift.z / max(smoothstep(2.4, 11.0, vv), 0.001))) * (1.0 - smoothstep(110.0, 260.0, d)) * smoothstep(1.5, 9.0, d) * smoothstep(0.66, 0.86, nb.y);
     if (kw > 0.01) {
       vec2 q = vec2(dot(wp.xz, uDrift.xy), wp.z * uDrift.x - wp.x * uDrift.y); q.y += (texture(uNoiseT, vec2(q.x - uDrift.w * 0.7, q.y) * vec2(0.0034, 0.0075)).b - 0.5) * 8.0;
       float a = texture(uNoiseT, vec2((q.x - uDrift.w * 1.5) * 0.0105, q.y * 0.082)).g, b = texture(uNoiseT, vec2((q.x - uDrift.w * 1.15) * 0.0041, q.y * 0.019 + 0.4)).r, h = smoothstep(0.50, 0.80, a * 0.62 + b * 0.46) * kw;

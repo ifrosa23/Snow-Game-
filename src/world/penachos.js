@@ -1,6 +1,7 @@
 // Penachos: la nieve que el viento arranca de las crestas altas. Sin estado: todo el movimiento se calcula en la GPU.
 import { THREE, mat } from '../gfx/shared.js';
 import { rng } from '../core/util.js';
+import { VIENTO_GLSL } from './viento.js';
 
 const PER = 12;
 
@@ -18,13 +19,13 @@ export class Penachos {
     g.setAttribute('aP', new THREE.InstancedBufferAttribute(a, 4)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(b, 4)); g.instanceCount = n; this.uK = { value: 0 }; this.n = P.length;
     this.mesh = new THREE.Mesh(g, mat({
       uniforms: { uK: this.uK }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-      vs: /* glsl */ `
+      vs: VIENTO_GLSL + /* glsl */ `
       in vec4 aP, aS; uniform float uK; out vec2 vQ; out vec3 vW; out vec3 vL; flat out vec4 vI;
       void main(){
-        float T = 15.0 + aS.y * 7.0, t = fract(uTime / T + aP.w + aS.x), w = max(length(uWind), 0.01); vec2 d = uWind / w; float gust = 0.55 + 0.45 * sin(uTime * 0.21 + aP.x * 0.0021 + aP.z * 0.0017);
+        float T = 15.0 + aS.y * 7.0, t = fract(uTime / T + aP.w + aS.x), w = max(length(uWind), 0.01); vec2 d = uWind / w;
         float run = t * T * (6.5 + w * 1.25), sz = mix(4.0, 52.0, pow(t, 0.75)) * aS.z;
         vec3 p = aP.xyz + vec3(d.x, 0.0, d.y) * run + vec3(-d.y, 0.0, d.x) * sin(t * 5.0 + aS.x * 30.0) * 9.0 * t; p.y += 1.0 + 30.0 * sin(t * 2.2) * aS.z - 14.0 * t * t;
-        float dist = distance(p, uCam), al = uK * aS.w * gust * smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.5) * smoothstep(40.0, 130.0, dist) * (1.0 - smoothstep(6500.0, 9000.0, dist));
+        float dist = distance(p, uCam), al = uK * aS.w * (0.5 + 0.85 * racha(p.xz)) * smoothstep(0.0, 0.05, t) * pow(1.0 - t, 1.5) * smoothstep(40.0, 130.0, dist) * (1.0 - smoothstep(6500.0, 9000.0, dist));
         if (al < 0.004) { gl_Position = vec4(3.0); return; }
         // Alargado a favor del viento, siempre de cara a la cámara
         vec3 F = normalize(p - uCam), A = vec3(d.x, -0.12, d.y); A = normalize(A - F * dot(A, F) + 1e-4); vec3 B = cross(F, A); float el = length(cross(F, vec3(d.x, 0.0, d.y))), st = 1.0 + 1.1 * el; A = normalize(mix(normalize(cross(vec3(0.0, 1.0, 0.0), F)) * (dot(cross(vec3(0.0, 1.0, 0.0), F), A) < 0.0 ? -1.0 : 1.0), A, smoothstep(0.15, 0.6, el))); B = cross(F, A);
