@@ -73,7 +73,7 @@ export class Particles {
         else if (k == 9) { // terrón: un trozo opaco con caras
           vec2 o = vec2(vI.y * 13.7, vI.y * 7.3); a = vL.a * smoothstep(0.90, 0.70, r + (texture(uNoiseT, vQ * 0.10 + o).g - 0.5) * 1.1); if (a < 0.02) discard;
           vec3 n = normalize(vec3(vQ.x * vI.w - vQ.y * vSd.z, vQ.x * vSd.z + vQ.y * vI.w, sqrt(max(0.05, 1.0 - r * r))) + vec3(texture(uNoiseT, vQ * 0.21 + o.yx).rg - 0.5, 0.0) * 1.6);
-          c = 0.90 * (vL.rgb * sat(dot(n, vec3(vSd.xy, vSz)) * 0.8 + 0.25) + ambient(normalize(n * mat3(viewMatrix)), 0.85) + headlamp(vW, V) * 0.8);
+          float w = sat(dot(n, vec3(vSd.xy, vSz)) * 0.62 + 0.38); c = 0.92 * (vL.rgb * (0.30 + 0.70 * w * w) + ambient(normalize(n * mat3(viewMatrix) + vec3(0.0, 0.6, 0.0)), 1.0) * 1.12 + headlamp(vW, V) * 0.8); // tan pequeño que la luz lo atraviesa: nunca se ve oscuro
         }
         else {
           vec2 o = vec2(vI.y * 13.7, vI.y * 7.3), e = k == 10 ? vQ * vec2(1.25, 0.62) + vec2(0.0, vI.z * 0.8) : vQ; // el velo se deshilacha según cae

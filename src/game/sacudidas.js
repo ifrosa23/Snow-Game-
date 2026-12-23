@@ -2,6 +2,7 @@
 // Aquí solo se lleva la cuenta de los pocos tocados, uno por hueco: el vaivén y el verde los pone forest.js en la tarjeta, y la nieve que cae son partículas que se lanzan y se olvidan.
 import { vista } from '../gfx/vista.js';
 import { P } from '../gfx/particles.js';
+import { M } from '../gfx/trails.js';
 import { HUECOS, ABETO_PLAZA } from '../world/forest.js';
 import { soplo } from '../world/viento.js';
 import { clamp, lerp, smooth } from '../core/util.js';
@@ -37,11 +38,19 @@ export class Sacudidas {
         const L = T.get(i * 65536 + j); if (L) for (const t of L) {
           const dx = x - t.x, dz = z - t.z, d2 = dx * dx + dz * dz; if (d2 > 49 || t.kind || Math.abs(t.r - 0.13 - t.h * 0.018) > 1e-9) continue; // en el índice también hay postes y piedras
           const h = (y - t.y) / t.h; if (h < 0 || h > 1) continue; const d = Math.sqrt(d2) + 1e-3, rc = copa(0, h) * t.h + 0.25;
-          if (d < rc) { const tr = d < t.r + 0.8, f = tr ? clamp(0.3 + v / 15) : clamp(v / 18) * (0.25 + 0.75 * (1 - d / rc)); this.golpea(t, dx / d, dz / d, h, f, tr ? lerp(0.7, PELADO, f) : lerp(-0.05, 1.0, f), r.v.x / v, r.v.z / v); }
+          if (d < rc) { const tr = d < t.r + 0.8, f = tr ? clamp(0.3 + v / 15) : clamp(v / 18) * (0.25 + 0.75 * (1 - d / rc)); const s = this.golpea(t, dx / d, dz / d, h, f, tr ? lerp(0.7, PELADO, f) : lerp(-0.05, 1.0, f), r.v.x / v, r.v.z / v); if (s && s.w < 1.7) this._abre(q, dx / d, dz / d, d, v, f, dt); }
           else if (d < rc + 1.8 && v > 13) { const f = 0.34 * smooth(12, 34, v) * (1 - (d - rc) / 1.8); if (f > 0.04) this.golpea(t, dx / d, dz / d, h, f, lerp(-0.2, 0.55, f * 2.2 * R()), -dx / d, -dz / d); } // el aire que arrastra
         }
       }
       if (q.dist < 40) G.matas.junto(x, z, (k, m) => { const jo = m[0] === 'joven', dx = x - m[1], dz = z - m[3], d = Math.hypot(dx, dz) + 1e-3; if (d < (jo ? m[4] * 0.24 + 0.3 : m[4] * 0.9 + 0.15) && y - 0.8 - m[2] < m[4] * (jo ? 1 : 0.8)) this.golpea(null, dx / d, dz / d, 0.3, clamp(0.25 + v / 12), PELADO, r.v.x / v, r.v.z / v, k, m); });
+    }
+  }
+  /** Lo que salta alrededor de quien se mete entre las ramas: nieve en bloque, terrones y polvo que se lleva por delante. */
+  _abre(q, ux, uz, d, v, f, dt) {
+    const { parts: pt } = this.G, r = q.r; q.ra = Math.min(40, (q.ra || 0) + dt * (70 + 26 * v) * (0.25 + f) * pt.k * (q.dist < 30 ? 1 : 0.4));
+    while (q.ra > 1) {
+      q.ra--; const e = Math.min(d, 0.2 + R() * 1.1), y = r.p.y + 0.3 + R() * 2.0, k = 0.25 + R() * 0.4, u = R(), x = r.p.x - ux * e + r.v.x * R() * 0.05, z = r.p.z - uz * e + r.v.z * R() * 0.05, w = 0.8 + v * 0.10, vx = r.v.x * k + S() * w, vz = r.v.z * k + S() * w;
+      if (u < 0.55) pt.emit(P.CORTINA, x, y, z, vx, S() * 1.6 + 0.3, vz, 0.06 + R() * 0.09, 0.45 + R() * 0.5, 0.9); else if (u < 0.78) pt.emit(P.TERRON, x, y, z, vx * 1.2, S() * 2 + 0.6, vz * 1.2, 0.012 + 0.05 * R() * R(), 0.5 + R() * 0.5); else pt.emit(P.VELO, x, y, z, vx * 0.6, -0.3, vz * 0.6, 0.22 + R() * 0.25, 1.4 + R() * 1.6, 0.8);
     }
   }
   /** Las que descargan solas, y las que vacía una racha: por el lado de donde viene. */
@@ -60,10 +69,11 @@ export class Sacudidas {
   // ---------------------------------------------------------------- Golpe
   /** Golpea un árbol por el lado (hx, hz) y a la altura h (0..1). f: fuerza; alc: hasta dónde se descarga; (ex, ez): hacia dónde se va la punta. Con k y m, una mata: su celda y sus datos. */
   golpea(t, hx, hz, h, f, alc, ex, ez, k, m) {
-    const id = m ? 1e6 + k : Math.fround(t.x); let s = this.de.get(id); if (!s && !(s = this._hueco(id, t, k, m))) return;
+    const id = m ? 1e6 + k : Math.fround(t.x); let s = this.de.get(id); if (!s && !(s = this._hueco(id, t, k, m))) return null;
     const q = s.amp * Math.exp(-2.1 * s.ts), otro = s.ts > 0.9; if (f > q * 1.25 || otro) { const e = Math.max(0, f - q * 0.5) * lerp(2.4, 1.1, smooth(2, 14, s.H)); s.amp = Math.max(f, q); s.ts = 0; s.vx += ex * e; s.vz += ez * e; if (f > 0.2) this._suena(s, 'ramas', f); }
     if (s.w <= LLENO) { s.hx = hx; s.hz = hz; s.hy = clamp(h); } // a medio descargar, el resto sigue cayendo desde donde empezó
     if (alc > s.obj) { if (alc - s.w > 0.12) { s.tc = 0; this._suena(s, 'descarga', clamp((alc - s.w) * 0.55) * (s.mata ? 0.4 : 1)); } s.obj = Math.min(PELADO, alc); s.edad = 0; }
+    return s;
   }
   _suena(s, v, k) { const c = this.G.camera, e = c.matrixWorld.elements, dx = s.x - c.position.x, dz = s.z - c.position.z, d = Math.hypot(dx, dz); if (d < 60) this.G.audio[v]?.(k / (1 + (d / 13) ** 2), ((dx * e[0] + dz * e[2]) / (d + 0.5)) * 0.7); }
   _hueco(id, t, k, m) {
@@ -99,6 +109,7 @@ export class Sacudidas {
     for (let i = 0; i < 3; i++) pt.emit(P.CORTINA, x + S() * 0.35 * k * i, y, z + S() * 0.35 * k * i, ox + S() * 0.5 * i, -v0 + i * 0.2, oz + S() * 0.5 * i, (0.055 + 0.115 * k) * (1 - 0.16 * i), T + 0.05 + R() * 0.15, 0.95 - 0.12 * i, e + i * 0.055); // el bloque y la cola que deja
     for (let i = R() < 0.5 ? 2 : 1; i > 0; i--) pt.emit(P.TERRON, x + S() * 0.6 * k, y, z + S() * 0.6 * k, ox * 1.4 + S(), -R() * 0.8, oz * 1.4 + S(), (0.018 + 0.07 * R() * R()) * (0.7 + 0.6 * k), Math.min(ts, 0.7 + R() * 0.8), 1, e);
     if (R() < 0.42) pt.emit(P.VELO, x, y - 0.2, z, ox * 0.6, -0.9 - R() * 0.9, oz * 0.6, (0.32 + 0.30 * R()) * (0.7 + 0.6 * k), 2.4 + R() * 2.8, 0.85, e + 0.06 + R() * 0.2);
+    if (R() < (bush ? 0.3 : 0.45) && !this.G.trails.hold) { const w = 0.05 + 0.10 * R() * (0.6 + k), a = R() * TAU; this.G.trails.rings[0].push(x + ox * ts, z + oz * ts, x + ox * ts + Math.cos(a) * w * 0.6, z + oz * ts + Math.sin(a) * w * 0.6, w, w * 0.32, w * 0.13, this.G.trails.t + ts + 0.1, M.GOLPE, 0, 0, w * 0.8, 0); } // el hoyo que abre al caer
     if (al > 1.5) { const y2 = y - baja(v0, T), T2 = Math.min(Math.sqrt(Math.max(0.1, y2 - g) * 0.24) + 0.05, 0.4 + R() * 0.35), x2 = x + ox * T * 0.8, z2 = z + oz * T * 0.8; pt.emit(P.CORTINA, x2, y2, z2, ox * 1.5 + S() * 1.6, -0.2, oz * 1.5 + S() * 1.6, 0.06 + 0.10 * k, T2, 0.8, e + T); pt.emit(P.TERRON, x2, y2, z2, S() * 2.2, 0.3 + R() * 0.5, S() * 2.2, (0.014 + 0.04 * R()) * (0.7 + 0.5 * k), T2 + 0.15, 1, e + T); if (R() < 0.16) pt.emit(P.VELO, x2, y2, z2, S() * 0.8, -0.6, S() * 0.8, 0.30 + 0.25 * k, 2 + R() * 2.4, 0.7, e + T); }
     else if (R() < 0.5) pt.emit(P.POLVO, x, g + 0.06, z, S() * 1.2, 0.35, S() * 1.2, 0.09 + 0.06 * k, 0.6 + R() * 0.5, 0.5, e + ts);
   }

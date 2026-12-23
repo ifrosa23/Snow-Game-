@@ -321,7 +321,7 @@ export class Forest {
         if (al < 0.28) discard;
         vec3 alb = pow(t.rgb / max(t.a, 0.2), vec3(2.2)) * mix(0.82, 1.12, vT);
         // La nieve de las ramas mira al cielo, las agujas al frente; desde arriba se ve más nieve.
-        float sn = smoothstep(0.07, 0.28, alb.g); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)) * (1.0 - 0.45 * vR)); alb *= 1.0 - 0.15 * vR; // la racha vuelve las ramas y el bosque se oscurece a su paso, como un trigal
+        float sn = smoothstep(0.07, 0.28, alb.g); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)) * (1.0 - 0.6 * vR)); alb *= 1.0 - 0.24 * vR; // la racha vuelve las ramas y el bosque se oscurece a su paso, como un trigal
         vec3 n = normalize(vN * mix(0.9, 0.55, sn) + vF * mix(0.5, 0.25, sn) + vec3(0.0, mix(0.45, 1.05, sn), 0.0));
         float ao = mix(0.55 + 0.45 * smoothstep(0.0, 0.8, vUv.y), 1.0, sn * 0.5);
         vec3 V = normalize(uCam - vW);
