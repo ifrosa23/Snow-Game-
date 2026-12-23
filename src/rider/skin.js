@@ -414,7 +414,7 @@ export class Skins {
       }`,
     });
     this.mat = make(false); this.matW = make(true); this.matC = CARAS.ok ? materialCara(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null; this.matP = PELO.ok ? materialPelo(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null;
-    this.mz = new Map([this.mat, this.matC, this.matP].filter(Boolean).map((m) => [m, gemelo(m, { MEZCLA: 1 }, TRASLUZ)]));
+    this.mz = new Map([this.mat, this.matW, this.matC, this.matP].filter(Boolean).map((m) => [m, gemelo(m, { MEZCLA: 1 }, TRASLUZ)]));
     const sombra = (extra, pos) => mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
       vs: SKIN_VS + extra + 'void main(){ int id = int(aId + 0.5), z = int(aZ.x + 0.5); if (off(z, id) || tapada(z, aT.z + aT.w, id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(' + pos + ', 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
     this.depth = sombra('', 'put(z == 5 || z == 6 ? gafas(position, id) : forma(id))'); this.depthP = PELO.ok ? sombra(PELO_VS(DAT), 'vaiven(put(pelo(position, id)), position)') : null;
@@ -484,7 +484,7 @@ const LLAMA = /* glsl */ `
     float y = clamp(vY / (vM.y > 0.5 ? 1.5 : 1.0), 0.0, 1.0); e = min(1.0, e / sqrt(max(1.0 - ca * ca, 0.03)));
     I = vM.y > 0.5 ? pow(e, 2.4) * pow(1.0 - y, 1.7) : pow(e, 1.5) * pow(1.0 - y, 1.2) * (0.55 + 0.75 * pow(0.5 + 0.5 * cos(y * 23.0), 2.0));
   }
-  outColor = finish(vC * vM.x * I, 1.0); return;`;
+  outColor = finish(vC * vM.x * I * al, 1.0); return;`;
 
 /** Piezas rígidas (esquís, tablas, bicis, velas) instanciadas con dos tintes por copia. */
 export class Rigids {
@@ -509,7 +509,7 @@ export class Rigids {
       in vec3 vC, vN, vW; in vec4 vM; ${glow ? 'in vec3 vE; in float vY;' : ''}
       ${SILUETA}${cloth ? VELA : ''}
       void main(){
-        ${glow ? '' : 'if (vM.w > 1.5) { luz(vM.w); return; }'} float dc = vM.w > 0.5 ? distance(vW, uCam) : 9.0, al = dc < 2.1 ? opaco(smoothstep(0.75, 2.1, dc)) : 1.0;
+        ${glow ? '' : 'if (vM.w > 1.5) { luz(vM.w); return; }'} float dc = vM.w > 0.5 ? distance(vW, uCam) : 9.0, al = dc < 2.1 ? ${glow ? 'smoothstep(0.75, 2.1, dc)' : 'opaco(smoothstep(0.75, 2.1, dc))'} : 1.0;
         vec3 n = normalize(vN);
         ${glow ? LLAMA : ''}
         ${cloth ? 'if (!gl_FrontFacing) n = -n;' : ''}
