@@ -1,5 +1,5 @@
 // Valdenieve: casas de montaña, iglesia, mercadillo, calles despejadas, cordones de nieve y todo lo que hay por el suelo.
-import { muneco as hombre } from './muneco.js';
+import { muneco as hombre, falda } from './muneco.js';
 import { THREE, mat, LIT } from '../gfx/shared.js';
 import { GeoB, rgb, mengua, ACABADO as K } from '../gfx/geo.js';
 import { rng, lerp, TAU, Track } from '../core/util.js';
@@ -127,7 +127,7 @@ function brasero(t, r) {
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; t.bar([Math.cos(a) * 0.34, -0.05, Math.sin(a) * 0.34], [Math.cos(a) * 0.22, 0.42, Math.sin(a) * 0.22], 0.022, C.hierro, 5); } for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, c = Math.cos(a), s = Math.sin(a); t.bar([c * 0.22, 0.42, s * 0.22], [c * 0.33, 0.80, s * 0.33], 0.013, C.hierro, 4, { cap: false }); } for (const [y, R] of [[0.42, 0.22], [0.60, 0.275], [0.80, 0.33]]) t.arco(R - 0.014, R + 0.014, 0.001, 0, 0, 0, C.hierro, { a1: 0.001, seg: 1 }).tube(Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * R, y, Math.sin((i / 14) * TAU) * R]), 0.016, 4, C.hierro, { closed: true });
   t.ball(0.21, 0, 0.55, 0, [1.0, 0.20, 0.03], { sy: 0.6, seg: 9, em: 0.9 }); for (let i = 0; i < 7; i++) { const a = r() * TAU, q = 0.10 + r() * 0.12; t.bar([Math.cos(a) * q, 0.50 + r() * 0.08, Math.sin(a) * q], [-Math.cos(a) * q * 0.7, 0.78 + r() * 0.14, -Math.sin(a) * q * 0.7], 0.034, i & 1 ? C.oscura : [0.9, 0.16, 0.02], 6, { em: i & 1 ? 0 : 0.6 }); } for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3, h = 0.20 + r() * 0.20; t.cyl(0.060, 0.004, h, 5, Math.cos(a) * 0.09, 0.70, Math.sin(a) * 0.09, [1.0, 0.36, 0.05], { em: 1.15, rx: (r() - 0.5) * 0.3, rz: (r() - 0.5) * 0.3, cap: false }); }
 }
-function muneco(b, x, y, z, a, k = 1) { b.push(x, y, z, a, 0, 0, k * 0.86); hombre(b, (q) => C.rojo.map((c) => c * q)); b.pop(); }
+function muneco(b, hf, x, z, a, k = 1) { const y = hf.at(x, z) - 0.05, e = k * 0.86, S = Math.sin(a) * e, Q = Math.cos(a) * e; b.push(x, y, z, a, 0, 0, e); hombre(b, (q) => C.rojo.map((c) => c * q)); const hondo = 0.05 + 0.13 * (1 - hf.mask(x, z, 1)); monticulo(b, 28, 9, (u, v) => falda(u, v, hondo), (lx, lz) => (hf.at(x + lx * Q + lz * S, z - lx * S + lz * Q) - y) / e); b.pop(); }
 
 /** Luces, bolas y estrella del abeto de la plaza (el árbol lo pone el bosque). */
 function adornos(b, t, h) {
@@ -182,7 +182,7 @@ export function pueblo(P) {
     for (const [a, R] of [[1.62, 7.6], [3.72, 7.2]]) { const px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R, py = hf.at(px, pz); t.push(px, py, pz); brasero(t, r); t.pop(); P.trees.add(px, py, pz, 0.4, 1); P.lamps.push([px, pz, 0.34, 3.6]); }
     for (const [a, R] of [[4.42, 7.3], [5.12, 7.6], [5.9, 7.9]]) { const px = x + Math.cos(a) * R, pz = z + Math.sin(a) * R, py = hf.at(px, pz); barril(t, px, py - 0.04, pz, 1.15); P.trees.add(px, py, pz, 0.36, 1); }
     trineo(t, x + 6.3, hf.at(x + 6.3, z + 5.2) + 0.02, z + 5.2, 0.7);
-    for (const [mx, mz, ma, k] of [[-103.5, 2107.5, -0.6, 1], [-124, 2096, 0.7, 1.15], [-196, 2099, 2.6, 0.9], [-70, 2110, 0.2, 1], [-157, 2160, 1.2, 1.05]]) { muneco(b, mx, hf.at(mx, mz) - 0.05, mz, ma, k); P.trees.add(mx, hf.at(mx, mz), mz, 0.5, 1.6, 1); }
+    for (const [mx, mz, ma, k] of [[-103.5, 2107.5, -0.6, 1], [-124, 2096, 0.7, 1.15], [-196, 2099, 2.6, 0.9], [-70, 2110, 0.2, 1], [-157, 2160, 1.2, 1.05]]) { muneco(B(mx, mz), hf, mx, mz, ma, k); P.trees.add(mx, hf.at(mx, mz), mz, 0.5, 1.6, 1); }
   }
   // Coches arrimados a la acera y la máquina pisapistas al pie de las pistas.
   for (const [k, s, o] of [[0, 34, 3.5], [0, 60, -3.5], [0, 96, 3.5], [0, 122, 3.5], [0, 152, -3.5], [0, 332, 3.5], [0, 372, -3.5], [0, 404, 3.5], [1, 58, 3.4], [1, 116, -3.4], [2, 66, 3.4]]) { const R = roads[k]; if (s > R.length - 8) continue; R.at(s, q); const x = q.x + q.dz * o, z = q.z - q.dx * o, y = hf.at(x, z), a = Math.atan2(q.dx, q.dz) + (o > 0 ? Math.PI : 0); const b = B(x, z), t = F(x, z), d = D(x, z), n = hf.normal(x, z, 1.6, {}), S = Math.sin(a), Q = Math.cos(a), px = Math.atan2(-(n.x * S + n.z * Q), n.y), pr = Math.atan2(n.x * Q - n.z * S, n.y); for (const e of [b, t, d]) e.push(x, y + 0.03, z, a, -px, -pr); coche(b, t, d, r); for (const e of [b, t, d]) e.pop(); P._block(x, z, a, 2, 4.3, y - 1, y + 1.7); }

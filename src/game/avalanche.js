@@ -1,9 +1,9 @@
 // El alud: un frente que persigue al jugador ladera abajo, con su nube de polvo (nube.js), salpicaduras en el borde y bolas que ruedan por delante.
-import { THREE, mat, LIT, ALUD_GLSL } from '../gfx/shared.js';
+import { THREE } from '../gfx/shared.js';
 import { Particles, P } from '../gfx/particles.js';
 import { inst, HIDE } from '../world/course.js';
 import { Nube } from './nube.js';
-import { rockGeometry } from '../gfx/geo.js';
+import { clod, clodMat } from '../gfx/terron.js';
 import { clamp, lerp, smooth, damp } from '../core/util.js';
 
 const NB = 96, R = Math.random, S = () => R() - 0.5;
@@ -66,20 +66,5 @@ export class Avalanche {
   hit(p) { for (let i = 0; i < NB; i++) { const b = this.bl[i]; if (b && b.x !== undefined && (b.x - p.x) ** 2 + (b.z - p.z) ** 2 < (b.r + 0.4) ** 2 && Math.abs(b.y - p.y - 0.6) < b.r + 1) { this.bl[i] = null; this.balls.setMatrixAt(i, HIDE); return b; } } return null; }
   dispose() { this.group.removeFromParent(); for (const o of [this.nube.mesh, this.balls, this.pt.mesh]) o.material.dispose(); this.nube.dispose(); this.bg.dispose(); this.pt.mesh.geometry.dispose(); }
 }
-/** Bloque de nieve: terrón compacto con caras rotas; la superficie grumosa la pone el sombreador. */
-export const clod = (detalle = 4) => rockGeometry(91, detalle, { cuts: 7, hard: 0.8, flat: 0.9, bump: 2.2 });
-export const clodMat = () => mat({
-  vs: ALUD_GLSL + 'out vec3 vW, vN, vO; out float vA; void main(){ mat3 m = mat3(instanceMatrix) * smoothstep(1.3, 3.6, distance(instanceMatrix[3].xyz, uCam)); vec4 w = vec4(m * position + instanceMatrix[3].xyz, 1.0); vW = w.xyz; vA = aludVer(vW.xz, 0.8); vO = position * (0.6 + length(m[0])); vN = m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]))); gl_Position = projectionMatrix * viewMatrix * w; }',
-  fs: LIT + /* glsl */ `
-  in vec3 vW, vN, vO; in float vA;
-  void main(){
-    gAlud = vA;     vec3 N = normalize(vN), w = pow(abs(normalize(vO)), vec3(4.0)); w /= w.x + w.y + w.z;
-    vec4 t = texture(uSnowT, vO.zy * 0.34) * w.x + texture(uSnowT, vO.xz * 0.34) * w.y + texture(uSnowT, vO.xy * 0.34) * w.z, u = texture(uSnowT, vO.zy * 1.1) * w.x + texture(uSnowT, vO.xz * 1.1) * w.y + texture(uSnowT, vO.xy * 1.1) * w.z;
-    vec3 n = normalize(N + vec3(t.r - 0.5, 0.0, t.g - 0.5) * 1.1 + vec3(0.0, u.r - 0.5, u.g - 0.5) * 0.6);
-    float ao = clamp(0.80 + 0.22 * N.y + (t.b - 0.5) * 0.5 + (u.b - 0.5) * 0.35, 0.4, 1.15), s = mountainSun(vW.xz, 1.0) * castShadow(vW, N), nl = sat((dot(n, uSunDir) + 0.40) / 1.40);
-    vec3 c = vec3(0.80, 0.84, 0.90) * (uSunCol * s * nl * nl * mix(0.8, 1.0, ao) + ambient(normalize(n + vec3(0.0, 0.9, 0.0)), ao) + headlamp(vW, n));
-    outColor = finish(applyFog(c, vW), 1.0);
-  }`,
-});
 /** Punto del trazado que también funciona antes del inicio y después del final. */
 function T0(t, s, q) { const c = clamp(s, 0.01, t.length - 0.01); t.at(c, q); q.x += q.dx * (s - c); q.z += q.dz * (s - c); return q; }

@@ -3,7 +3,7 @@ import { THREE } from '../gfx/shared.js';
 import { P } from '../gfx/particles.js';
 import { M } from '../gfx/trails.js';
 import { inst } from '../world/course.js';
-import { clod, clodMat } from './avalanche.js';
+import { clod, clodMat } from '../gfx/terron.js';
 import { clamp, lerp } from '../core/util.js';
 
 const N = 56, G0 = 9.81, R = Math.random, S = () => R() - 0.5;

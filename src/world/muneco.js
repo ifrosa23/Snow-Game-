@@ -6,14 +6,12 @@ const PI = Math.PI, NIEVE = [0.60, 0.62, 0.66], FIELTRO = rgb(0x17181d), CARBON 
 const zana = (t, i) => { const k = (i & 1 ? 0.80 : 1.0) * (1 - 0.15 * t); return [0.76 * k, 0.17 * k, 0.012 * k]; };
 
 /** Bola de nieve apretada con las manoplas. */
-function bola(b, R, x, y, z, s, nu, nv, { sy = 1, k = 1 } = {}) {
+function bola(b, R, x, y, z, s, nu, nv, { sy = 1 } = {}) {
   b.mat(K.NIEVE).grid(nu, nv, (u, v) => {
-    const a = u * TAU - PI / 2, e = (v - 0.5) * PI, c = Math.cos(e), q = 1 + k * (0.045 * Math.sin(3 * a + s) * Math.cos(2.6 * e + s * 1.7) + 0.030 * Math.sin(5 * a - 3.1 * e + s * 2.3) * c + 0.014 * Math.sin(11 * a + 7 * e + s * 4.1) * c);
+    const a = u * TAU - PI / 2, e = (v - 0.5) * PI, c = Math.cos(e), q = 1 + (0.045 * Math.sin(3 * a + s) * Math.cos(2.6 * e + s * 1.7) + 0.030 * Math.sin(5 * a - 3.1 * e + s * 2.3) * c + 0.014 * Math.sin(11 * a + 7 * e + s * 4.1) * c);
     return [x + Math.cos(a) * c * R * q, y + Math.sin(e) * R * q * sy, z + Math.sin(a) * c * R * q];
   }, NIEVE, { up: [0, 0, 1] }).mat(0);
 }
-/** Terrón que salta cuando revienta (radio 1). */
-export function terron(b) { bola(b, 1, 0, 0, 0, 3.3, 12, 8, { k: 3.2 }); }
 /** Zanahoria a lo largo de y, algo torcida. */
 export function zanahoria(b, n = 8) { b.tube(Array.from({ length: 8 }, (_, i) => { const t = i / 7; return [0.02 * Math.sin(t * 2.6), t * 0.36 - 0.16, 0.014 * t]; }), (t) => 0.050 * Math.pow(1 - t, 0.75) + 0.004, n, zana); }
 /** Chistera; el origen queda en la base del ala. T = color de la cinta. */
@@ -22,11 +20,14 @@ export function chistera(b, T, n = 20) {
   b.mat(K.NIEVE).lathe([[0.206, 0.385], [0.196, 0.425], [0.14, 0.452], [0.06, 0.462], [0, 0.464]], n, NIEVE);
   b.grid(n, 4, (u, v) => { const a = u * TAU - PI / 2, g = 0.5 + 0.5 * Math.sin(2 * a + 1), R = 0.362 - 0.075 * g * g, r = 0.220 + (R - 0.220) * v; return [Math.cos(a) * r, 0.040 + (0.020 + 0.024 * g + 0.006 * Math.sin(5 * a)) * Math.sin(PI * (0.12 + 0.88 * v)) + 0.006 * v, Math.sin(a) * r]; }, NIEVE).mat(0); // lo que ha cuajado en el ala
 }
-/** El muñeco entero: 2,3 m, mira a +z, la base en el origen. T(k) = color de la bufanda, más o menos claro. fino = de cerca. */
+/** Nieve amontonada al pie, a mano, que muere en el suelo: (u, v) → [x, metros sobre el suelo, z]. hondo: cuánto se mete el borde bajo la nieve (más donde el suelo hace ondas). */
+export function falda(u, v, hondo = 0.05) {
+  const a = u * TAU - PI / 2, w = 1 + 0.12 * Math.sin(2 * a + 0.6) + 0.10 * Math.sin(3 * a + 1) + 0.05 * Math.sin(7 * a + 2), r = 1.52 * w * v, q = v * v, l = 1 + v * (0.30 * Math.sin(3 * a + 2.2) + 0.14 * Math.sin(5 * a) + 0.10 * Math.sin(9 * a + v * 8));
+  return [Math.cos(a) * r, 0.40 * l * Math.pow(1 - q, 2.4) - hondo * q * q, Math.sin(a) * r];
+}
+/** El muñeco entero, sin el montón del pie: 2,3 m, mira a +z, la base en el origen. T(k) = color de la bufanda, más o menos claro. fino = de cerca. */
 export function muneco(b, T, fino = true) {
   const f = (a, c) => (fino ? a : c);
-  // Falda de nieve: tapa el corte con el suelo aunque esté en cuesta.
-  b.mat(K.NIEVE).grid(f(24, 10), f(7, 3), (u, v) => { const a = u * TAU - PI / 2, w = 1 + 0.09 * Math.sin(3 * a + 1) + 0.05 * Math.sin(7 * a + 2), r = (0.48 + 0.80 * v) * w; return [Math.cos(a) * r, 0.46 * Math.pow(1 - v, 3) - 0.46 * v * v * v + 0.025 * Math.sin(5 * a + v * 6) * v, Math.sin(a) * r]; }, NIEVE).mat(0);
   bola(b, 0.62, 0, 0.52, 0, 0.4, f(26, 13), f(15, 7), { sy: 0.92 }); bola(b, 0.445, 0.01, 1.28, 0, 2.1, f(24, 12), f(13, 7), { sy: 0.97 }); bola(b, 0.315, -0.01, 1.86, 0.01, 4.4, f(22, 11), f(12, 6), { sy: 0.97 });
   const aro = (R, y, r, n, seg, col, w = 0) => b.tube(Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [Math.cos(a) * R, y + 0.014 * Math.sin(a * 2 + w) + w * 0.02 * Math.cos(a), Math.sin(a) * R]; }), r, seg, col, { closed: true });
   if (fino) b.mat(K.NIEVE), aro(0.335, 1.00, (t) => 0.058 + 0.016 * Math.sin(t * 31), 18, 7, NIEVE), b.mat(0); // nieve apretada en la junta

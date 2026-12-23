@@ -2,9 +2,10 @@
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
 import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
-import { rng, clamp, TAU } from '../core/util.js';
+import { rng, clamp, smooth, TAU } from '../core/util.js';
 import { VIENTO_GLSL } from './viento.js';
-import { muneco, chistera, zanahoria, terron } from './muneco.js';
+import { muneco, falda, chistera, zanahoria } from './muneco.js';
+import { clod, clodMat } from '../gfx/terron.js';
 
 const C = { red: rgb(0xd8232a), blue: rgb(0x1f6fd6), white: rgb(0xf2f4f5), black: rgb(0x17191c), yellow: rgb(0xffc21a), orange: rgb(0xff6a13), green: rgb(0x2fa84f), steel: rgb(0x9aa4ad), snow: [0.74, 0.76, 0.80], navy: rgb(0x14233c), pink: rgb(0xe64a9b) };
 export const TINT = { rojo: C.red, azul: C.blue, amarillo: C.yellow, verde: C.green, naranja: C.orange, gris: rgb(0x8b95a0) };
@@ -28,7 +29,7 @@ export function label(text, { w = 1024, h = 128, bg = '#d8232a', fg = '#fff', fo
 }
 export const SPONSORS = [['QUESOS ROYA', '#f0b429', '#22180a'], ['HOTEL IBÓN HELADO', '#12497a', '#eaf6ff'], ['CHOCOLATES UMBRÍA', '#4a2413', '#ffe2b8'], ['ESQUÍS LOBATO', '#f2f4f5', '#c3162b'], ['RADIO VALDENIEVE 97.3', '#c3162b', '#fff'], ['CALDO DE LA ABUELA', '#2f7d4c', '#fff4cf'], ['GUANTES MARMOTA', '#e8590c', '#fff'], ['SOCORRO ALUD 112', '#14233c', '#ffd23a']];
 
-const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), CERCA = 16;
+const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), q5 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), CERCA = 16;
 
 function inst(geo, material, n, shadow = true) {
   const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; const col = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); geo.setAttribute('aTint', col); m.tint = col;
@@ -101,13 +102,13 @@ function kit() {
     for (const x of [-0.62, 0.62]) {
       b.cyl(0.05, 0.05, 0.62, 10, x, -0.5, 0, C.black).cyl(0.05, 0.034, 0.05, 10, x, 0.12, 0, C.black).cyl(0.032, 0.03, 1.86, 10, x, 0.16, 0, T_(0.95)).cyl(0.034, 0.034, 0.05, 10, x, 0.52, 0, C.white).cyl(0.034, 0.034, 0.05, 10, x, 1.86, 0, C.white).ball(0.031, x, 2.02, 0, C.white, { seg: 10, sy: 0.7 });
     }
-    K.monton = new GeoB().lathe([[0.8, -0.035], [0.56, 0], [0.4, 0.028], [0.27, 0.068], [0.16, 0.118], [0.08, 0.15], [0.03, 0.157]], 18, C.snow).build(); K.mMonton = montonMat();
+    K.monton = new GeoB().lathe([[0.8, -0.035], [0.56, 0], [0.4, 0.028], [0.27, 0.068], [0.16, 0.118], [0.08, 0.15], [0.03, 0.157]], 18, C.snow).build(); K.mMonton = montonMat(); K.falda = new GeoB().grid(26, 8, (u, v) => falda(u, v), C.snow, { flat: (u, v) => smooth(0.45, 1, v) }).build();
     K.gate = b.build(); K.pano = new THREE.PlaneGeometry(1.24, 0.98, 12, 6).translate(0, 1.29, 0); }
   K.ring = aro();
-  for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['ball', terron], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria]]) { const b = new GeoB(); f(b); K[k] = b.build(); }
+  for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria]]) { const b = new GeoB(); f(b); K[k] = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
+  K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
   return K;
 }
 /** Pintura sobre la nieve: deja ver algo del suelo. */
@@ -168,7 +169,7 @@ export class Course {
     const p = inst(h, this.k.mPano, list.length * 2); p.instanceMatrix = p.children[0].instanceMatrix = this.gates.instanceMatrix; h.setAttribute('aTint', this.gates.tint); this.group.add(p);
     list.forEach((o, i) => { for (const [j, sd] of [[0, -1], [1, 1]]) { const x = o.x - Math.cos(o.yaw) * sd * o.w / 2, z = o.z + Math.sin(o.yaw) * sd * o.w / 2; this.gates.setMatrixAt(i * 2 + j, m4.compose(v3.set(x, this.hf.at(x, z), z), q4.setFromAxisAngle(Y, o.yaw), s3.set(1.15, 1.15, 1.15))); } this.gate(i, i & 1 ? 'azul' : 'rojo'); });
     this.gates.instanceMatrix.needsUpdate = true;
-    const f = this.k.monton.clone(), mo = inst(f, this.k.mMonton, list.length * 4, false), no = new THREE.Vector3(), q5 = new THREE.Quaternion(), r = rng(list.length * 7 + 3); this.own.push(f); this.group.add(mo); let c = 0;
+    const f = this.k.monton.clone(), mo = inst(f, this.k.mMonton, list.length * 4, false), no = new THREE.Vector3(), r = rng(list.length * 7 + 3); this.own.push(f); this.group.add(mo); let c = 0;
     for (const o of list) for (const sd of [-1, 1]) for (const e of [-0.71, 0.71]) {
       const l = -sd * o.w / 2 + e, x = o.x + Math.cos(o.yaw) * l, z = o.z - Math.sin(o.yaw) * l, a = 0.8 + r() * 0.45; this.hf.normal(x, z, 0.8, no);
       mo.setMatrixAt(c++, m4.compose(v3.set(x, this.hf.at(x, z), z), q5.setFromUnitVectors(Y, no).multiply(q4.setFromAxisAngle(Y, r() * TAU)), s3.set(a, 0.8 + r() * 0.5, a * (0.8 + r() * 0.4))));
@@ -200,10 +201,12 @@ export class Snowmen {
     this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.fell = []; this.group = new THREE.Group(); this.left = list.length;
     this.g = this.k.man.clone(); this.m = inst(this.g, this.k.mBall, list.length); this.group.add(this.m);
     this.gf = this.k.manF.clone(); this.f = inst(this.gf, this.k.mBall, CERCA); this.sitio = Array(CERCA).fill(null); this.group.add(this.f); // los que se ven de cerca, con todo el detalle
-    const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.on = true; o.i = i; o.f = -1; o.s ||= 1; o.col = cols[i % cols.length]; this.m.tint.setXYZ(i, ...o.col); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
-    this.bits = []; this.pools = [['ball', 90], ['hat', 14], ['carrot', 14]].map(([n, c]) => { const g = this.k[n].clone(), m = inst(g, this.k.mBall, c); this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null) }; });
+    this.gp = this.k.falda.clone(); this.p = inst(this.gp, this.k.mMonton, list.length, false); this.group.add(this.p); // montón del pie, tumbado como la ladera; al reventar crece y se queda
+    const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.n = new THREE.Vector3(); world.hf.normal(o.x, o.z, 1.2, o.n); o.on = true; o.i = i; o.f = -1; o.s ||= 1; o.col = cols[i % cols.length]; this.m.tint.setXYZ(i, ...o.col); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
+    this.bits = []; this.pools = [['ball', 90], ['hat', 14], ['carrot', 14]].map(([n, c]) => { const g = this.k[n].clone(), m = inst(g, n === 'ball' ? this.k.mTerron : this.k.mBall, c); this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null) }; });
   }
-  _set(o) { const M = o.on ? m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s)) : HIDE; this.m.setMatrixAt(o.i, o.f < 0 ? M : HIDE); if (o.f >= 0) { this.f.setMatrixAt(o.f, M); this.f.instanceMatrix.needsUpdate = true; } }
+  _set(o) { const M = o.on ? m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s)) : HIDE; this.m.setMatrixAt(o.i, o.f < 0 ? M : HIDE); if (o.f >= 0) { this.f.setMatrixAt(o.f, M); this.f.instanceMatrix.needsUpdate = true; }
+    const k = o.on ? 1 : 1.12; this.p.setMatrixAt(o.i, m4.compose(v3.set(o.x, o.y - 0.03, o.z), q5.setFromUnitVectors(Y, o.n).multiply(q4.setFromAxisAngle(Y, (o.yaw || 0) + o.i * 1.7)), s3.set(o.s * k, o.s * (o.on ? 1 : 1.4), o.s * k))); this.p.instanceMatrix.needsUpdate = true; }
   /** Cambia por el modelo fino a los que están a menos de 24 m de la cámara. */
   _cerca() {
     const c = U.uCam.value, S = this.sitio; let ch = false;
@@ -239,5 +242,5 @@ export class Snowmen {
       if (ch) P.m.instanceMatrix.needsUpdate = true;
     }
   }
-  dispose() { this.group.removeFromParent(); this.g.dispose(); this.gf.dispose(); this.pools.forEach((P) => P.g.dispose()); }
+  dispose() { this.group.removeFromParent(); this.g.dispose(); this.gf.dispose(); this.gp.dispose(); this.pools.forEach((P) => P.g.dispose()); }
 }
