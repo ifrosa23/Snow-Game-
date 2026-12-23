@@ -32,6 +32,34 @@ class Ring {
 const QUAD = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
 const MAX = { depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 } };
 
+/** Perfil de una marca: fondo, paredes, cordón y migas según lo que la dejó. */
+const MARCA = /* glsl */ `
+  in vec2 vP; flat in vec4 vS, vK, vC; uniform vec4 uRect; uniform vec2 uK;
+  float taco(float x, float a, float b){ return smoothstep(a, b, abs(fract(x) - 0.5) * 2.0); }
+  void main(){
+    vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float L2 = max(dot(b, b), 1e-8), L = sqrt(L2), h = clamp(dot(a, b) / L2, 0.0, 1.0), tx = uRect.w;
+    vec2 t = L > 1e-4 ? b / L : vec2(0.0, 1.0); float lat = a.y * t.x - a.x * t.y, d = length(a - b * h), hw = mix(vK.x, vK.w, h), s = vC.z + h * L, D = vK.y, B = vK.z, li = vC.y, sg = lat < 0.0 ? -1.0 : 1.0;
+    int k = int(vC.x); float ras = fract(vC.x) / 0.99, n0 = texture(uNoiseT, vP * 0.47).b - 0.5, n1 = texture(uNoiseT, vP * 1.35 + 0.3).b - 0.5; // mordiscos de un palmo y grumos de pocos centímetros
+    float gol = k == 5 ? 1.0 : 0.0, wob = n0 * (0.004 + 0.17 * D + 0.35 * gol * hw) + n1 * (0.003 + 0.11 * D + 0.10 * gol * hw), ww = max(tx * 1.5, 0.007 + D * 0.42), fondo = 1.0, x = d - hw;
+    // Fondo: el canto clavado deja la zanja más honda por dentro del giro y tendida hacia fuera; rascando, estrías a lo largo de la marcha.
+    fondo = mix(1.0, 0.5 - 0.5 * clamp(lat / hw, -1.0, 1.0) * sign(li), min(abs(li), 1.0) * 0.65 * (1.0 - ras));
+    float es = texture(uNoiseT, vec2(lat * 2.1 + 0.13 * float(k), s * 0.085)).b - 0.5; fondo *= 1.0 + es * (0.35 + 1.5 * ras) + n1 * (0.25 + 1.6 * gol) + n0 * gol * 1.2;
+    if (k == 1) { // tacos en espiga
+      float f = 1.0 - smoothstep(0.013, 0.024, tx), q = lat / 0.034, r = mod(floor(q + 0.5), 2.0); fondo *= mix(0.85, 0.62 + 0.50 * (1.0 - taco(q + 0.5, 0.45, 0.80)) * (1.0 - taco(s / 0.043 + 0.5 * r + abs(lat) * 5.0, 0.35, 0.75)), f);
+    } else if (k == 2) { // paletas de la oruga, a tres bandas y al tresbolillo
+      float f = 1.0 - smoothstep(0.022, 0.045, tx), q = clamp(lat / hw * 0.5 + 0.5, 0.0, 0.999) * 3.0, r = mod(floor(q), 2.0); fondo *= mix(0.80, 0.50 + 0.62 * (1.0 - taco(s / 0.078 + 0.5 * r, 0.30, 0.72)) * (1.0 - 0.6 * taco(q, 0.80, 0.98)), f);
+    } else if (k == 3) { // bota: talón, puente y puntera, con su dibujo
+      float v = dot(a, t) / L, p = lat * sign(li), e = min(v, 1.0 - v) * L, r = v < 0.5 ? 0.040 : 0.058, w = hw * mix(0.80, 1.0, smoothstep(0.32, 0.62, v)) * (1.0 - 0.18 * exp(-pow((v - 0.40) / 0.10, 2.0)));
+      w *= sqrt(max(0.0, 1.0 - pow(max(0.0, 1.0 - e / r), 2.0))); x = e < 0.0 ? max(-e, abs(p) - w) : abs(p + hw * 0.10 * smoothstep(0.35, 1.0, v)) - w;
+      float f = 1.0 - smoothstep(0.010, 0.018, tx); fondo = (0.88 + 0.12 * smoothstep(0.6, 0.95, v) - 0.30 * exp(-pow((v - 0.40) / 0.09, 2.0))) * mix(1.0, 0.78 + 0.34 * (1.0 - taco(v * L / 0.023, 0.35, 0.75)), f) * (1.0 + n1 * 0.4); ww = max(tx * 1.4, 0.005 + D * 0.30);
+    } else if (k == 4) { fondo = (1.0 - smoothstep(0.009, 0.009 + max(tx, 0.007), d)) + 0.16 * (1.0 - smoothstep(0.040, 0.040 + max(tx, 0.008), d + n1 * 0.01)); x = -1.0; } // agujero de la punta y plato de la roseta
+    float T = 1.0 - smoothstep(-ww, 0.25 * ww, x + wob);
+    // Cordón: nieve echada a los lados, en grumos, y migas sueltas algo más allá.
+    float bw = max(0.022 + B * 2.0, tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, n1);
+    float ber = B * lado * C * (0.55 + 0.60 * gr) + min(B * 0.7, 0.012) * lado * smoothstep(0.17, 0.32, n1) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
+    outColor = vec4(max(D * T * fondo, 0.0) * uK.x, (k == 4 ? 0.0 : ber) * uK.y, 0.0, 1.0);
+  }`;
+
 export class Trails {
   constructor(size = 1024, n = 20000) {
     this.t = 0; this.hold = false; this.frame = 0; this.cx = this.cz = this.fx = this.fz = 1e9; this.dirty = 0; this.cc = new THREE.Color();
@@ -39,10 +67,11 @@ export class Trails {
     this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.scene = new THREE.Scene();
     this.uRect = { value: new THREE.Vector4() }; this.uNow = { value: 0 }; this.uK = { value: new THREE.Vector2(1, 1) }; // uRect: centro, 1/lado y texel (m)
     this.old = new Ring(26000, 1e9); this.old.cells = new Map(); this.oc = ''; // huellas de otros días, por celdas
-    this.meshes = [...this.rings, this.old].map((r) => {
+    this.nuevo = new Ring(384, 1e9); this.sn = new THREE.Scene(); // lo pintado desde el último fotograma: se añade encima sin rehacer el mapa
+    this.meshes = [...this.rings, this.old, this.nuevo].map((r) => {
       const g = QUAD(); [0, 4, 8].forEach((o, i) => g.setAttribute('a' + 'ABC'[i], new THREE.InterleavedBufferAttribute(r.buf, 4, o))); g.instanceCount = r.n;
       const m = new THREE.Mesh(g, mat({
-        uniforms: { uRect: this.uRect, uNow: this.uNow, uK: this.uK, uLife: { value: r.life }, uOld: { value: r === this.old ? 1 : 0 } }, ...MAX,
+        uniforms: { uRect: this.uRect, uNow: this.uNow, uK: this.uK, uLife: { value: r.life }, uOld: { value: r === this.old || r === this.nuevo ? 1 : 0 } }, ...MAX,
         vs: /* glsl */ `
         in vec4 aA, aB, aC; uniform vec4 uRect; uniform float uNow, uLife, uOld;
         out vec2 vP; flat out vec4 vS, vK, vC;
@@ -56,35 +85,11 @@ export class Trails {
           vS = aA; vK = vec4(h0, aB.y * f * min(1.0, aB.x * 0.5 / h0 + 0.12), aB.z * f * min(1.0, (0.03 + aB.z * 2.2) / uRect.w), h1); vC = aC;
           gl_Position = vec4((vP - uRect.xy) * uRect.z * 2.0, 0.0, 1.0);
         }`,
-        fs: /* glsl */ `
-        in vec2 vP; flat in vec4 vS, vK, vC; uniform vec4 uRect; uniform vec2 uK;
-        float taco(float x, float a, float b){ return smoothstep(a, b, abs(fract(x) - 0.5) * 2.0); }
-        void main(){
-          vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float L2 = max(dot(b, b), 1e-8), L = sqrt(L2), h = clamp(dot(a, b) / L2, 0.0, 1.0), tx = uRect.w;
-          vec2 t = L > 1e-4 ? b / L : vec2(0.0, 1.0); float lat = a.y * t.x - a.x * t.y, d = length(a - b * h), hw = mix(vK.x, vK.w, h), s = vC.z + h * L, D = vK.y, B = vK.z, li = vC.y, sg = lat < 0.0 ? -1.0 : 1.0;
-          int k = int(vC.x); float ras = fract(vC.x) / 0.99, n0 = texture(uNoiseT, vP * 0.47).b - 0.5, n1 = texture(uNoiseT, vP * 1.35 + 0.3).b - 0.5; // mordiscos de un palmo y grumos de pocos centímetros
-          float gol = k == 5 ? 1.0 : 0.0, wob = n0 * (0.004 + 0.17 * D + 0.35 * gol * hw) + n1 * (0.003 + 0.11 * D + 0.10 * gol * hw), ww = max(tx * 1.5, 0.007 + D * 0.42), fondo = 1.0, x = d - hw;
-          // Fondo: el canto clavado deja la zanja más honda por dentro del giro y tendida hacia fuera; rascando, estrías a lo largo de la marcha.
-          fondo = mix(1.0, 0.5 - 0.5 * clamp(lat / hw, -1.0, 1.0) * sign(li), min(abs(li), 1.0) * 0.65 * (1.0 - ras));
-          float es = texture(uNoiseT, vec2(lat * 2.1 + 0.13 * float(k), s * 0.085)).b - 0.5; fondo *= 1.0 + es * (0.35 + 1.5 * ras) + n1 * (0.25 + 1.6 * gol) + n0 * gol * 1.2;
-          if (k == 1) { // tacos en espiga
-            float f = 1.0 - smoothstep(0.013, 0.024, tx), q = lat / 0.034, r = mod(floor(q + 0.5), 2.0); fondo *= mix(0.85, 0.62 + 0.50 * (1.0 - taco(q + 0.5, 0.45, 0.80)) * (1.0 - taco(s / 0.043 + 0.5 * r + abs(lat) * 5.0, 0.35, 0.75)), f);
-          } else if (k == 2) { // paletas de la oruga, a tres bandas y al tresbolillo
-            float f = 1.0 - smoothstep(0.022, 0.045, tx), q = clamp(lat / hw * 0.5 + 0.5, 0.0, 0.999) * 3.0, r = mod(floor(q), 2.0); fondo *= mix(0.80, 0.50 + 0.62 * (1.0 - taco(s / 0.078 + 0.5 * r, 0.30, 0.72)) * (1.0 - 0.6 * taco(q, 0.80, 0.98)), f);
-          } else if (k == 3) { // bota: talón, puente y puntera, con su dibujo
-            float v = dot(a, t) / L, p = lat * sign(li), e = min(v, 1.0 - v) * L, r = v < 0.5 ? 0.040 : 0.058, w = hw * mix(0.80, 1.0, smoothstep(0.32, 0.62, v)) * (1.0 - 0.18 * exp(-pow((v - 0.40) / 0.10, 2.0)));
-            w *= sqrt(max(0.0, 1.0 - pow(max(0.0, 1.0 - e / r), 2.0))); x = e < 0.0 ? max(-e, abs(p) - w) : abs(p + hw * 0.10 * smoothstep(0.35, 1.0, v)) - w;
-            float f = 1.0 - smoothstep(0.010, 0.018, tx); fondo = (0.88 + 0.12 * smoothstep(0.6, 0.95, v) - 0.30 * exp(-pow((v - 0.40) / 0.09, 2.0))) * mix(1.0, 0.78 + 0.34 * (1.0 - taco(v * L / 0.023, 0.35, 0.75)), f) * (1.0 + n1 * 0.4); ww = max(tx * 1.4, 0.005 + D * 0.30);
-          } else if (k == 4) { fondo = (1.0 - smoothstep(0.009, 0.009 + max(tx, 0.007), d)) + 0.16 * (1.0 - smoothstep(0.040, 0.040 + max(tx, 0.008), d + n1 * 0.01)); x = -1.0; } // agujero de la punta y plato de la roseta
-          float T = 1.0 - smoothstep(-ww, 0.25 * ww, x + wob);
-          // Cordón: nieve echada a los lados, en grumos, y migas sueltas algo más allá.
-          float bw = max(0.022 + B * 2.0, tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, n1);
-          float ber = B * lado * C * (0.55 + 0.60 * gr) + min(B * 0.7, 0.012) * lado * smoothstep(0.17, 0.32, n1) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
-          outColor = vec4(max(D * T * fondo, 0.0) * uK.x, (k == 4 ? 0.0 : ber) * uK.y, 0.0, 1.0);
-        }`,
+        fs: MARCA,
       }));
-      m.frustumCulled = false; this.scene.add(m); return m;
+      m.frustumCulled = false; (r === this.nuevo ? this.sn : this.scene).add(m); return m;
     });
+    this._pisoteo();
     // Hoyo, cordón y hueco sin cielo alrededor de troncos y piedras.
     this.occ = null; this.on = 6000; this.oa = new Float32Array(this.on * 4); this.ob = new THREE.InstancedBufferAttribute(this.oa, 4); this.ob.setUsage(THREE.DynamicDrawUsage);
     const g = QUAD(); g.setAttribute('aO', this.ob); g.instanceCount = 0;
@@ -95,6 +100,27 @@ export class Trails {
     }));
     this.om.frustumCulled = false; this.scene.add(this.om);
     this.setSize(size);
+  }
+  /** Botas en todas direcciones donde anda la gente. Salen de una cuadrícula fija del terreno: cada pisada está siempre en el mismo sitio y no ocupa memoria. */
+  _pisoteo() {
+    this.gente = null; this.uMalla = { value: new THREE.Vector3() }; const g = QUAD(); g.instanceCount = 0;
+    this.pm = new THREE.Mesh(g, mat({
+      uniforms: { uRect: this.uRect, uK: this.uK, uMalla: this.uMalla, uPisteT: U.uPisteT }, ...MAX,
+      vs: /* glsl */ `
+      uniform highp sampler2D uPisteT; uniform vec4 uRect; uniform vec3 uMalla; out vec2 vP; flat out vec4 vS, vK, vC;
+      float pisa(ivec2 i){ return mod(texelFetch(uPisteT, i, 0).g, 2.0); }
+      void main(){
+        int n = int(uMalla.y); vec2 c = (floor(uRect.xy / (uMalla.x * uMalla.z)) + vec2(gl_InstanceID % n, gl_InstanceID / n) - floor(uMalla.y * 0.5)) * uMalla.z; vec3 h = hash32(c), k = hash32(c + 71.3);
+        vec2 p = (c + h.xy) * uMalla.x, f = (p + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
+        float ge = mix(mix(pisa(i), pisa(i + ivec2(1, 0)), u.x), mix(pisa(i + ivec2(0, 1)), pisa(i + ivec2(1, 1)), u.x), u.y);
+        if (k.x > ge * 1.15 - 0.12) { gl_Position = vec4(3.0); return; }
+        float a = h.z * 6.2832, L = mix(0.25, 0.31, k.z), w = L * 0.185; vec2 t = vec2(sin(a), cos(a)), n2 = vec2(-t.y, t.x); float mi = uRect.w * 1.35, e = 0.025 + uRect.w * 1.5, hw = max(w, mi), D = mix(0.004, 0.030, k.y * k.y * k.y);
+        vS = vec4(p - t * L * 0.5, p + t * L * 0.5); vK = vec4(hw, D * (w / hw), 0.004, hw); vC = vec4(3.0, k.z < 0.5 ? -1.0 : 1.0, 0.0, w * 2.0);
+        vP = p + t * position.y * (L * 0.5 + e) + n2 * position.x * (hw + e); gl_Position = vec4((vP - uRect.xy) * uRect.z * 2.0, 0.0, 1.0);
+      }`,
+      fs: MARCA,
+    }));
+    this.pm.frustumCulled = false; this.scene.add(this.pm);
   }
   /** list(x, z, R, put) debe llamar put(x, z, radio, tipo) por cada obstáculo cercano (0 = árbol, 1 = piedra). */
   _occ(cx, cz) {
@@ -111,6 +137,8 @@ export class Trails {
     U.uTrail0.value = this.rt[0].texture; U.uTrail1.value = this.rt[1].texture; this.cx = this.fx = 1e9;
   }
   clear() { this.rings.forEach((r) => r.reset()); this.dirty = 2; }
+  /** Pinta un tramo: en su anillo y en la tanda que se añade este fotograma. */
+  _pon(ring, ...a) { this.rings[ring].push(...a); if (this.nuevo.count < this.nuevo.n) this.nuevo.push(...a); else this.dirty = 2; }
   undo(t) { this.rings[0].undo(t); this.dirty = 2; }
 
   /** Guarda una marca de otro día en su celda. */
@@ -149,30 +177,34 @@ export class Trails {
     const L = Math.hypot(x - rb.x, z - rb.z);
     if (L < step) return;
     const k = Math.min(1, L * 1.6), w0 = rb.w; rb.w += (w - w0) * k; rb.d += (d - rb.d) * k; rb.b += (b - rb.b) * k; rb.l += (lado - rb.l) * k; rb.r += (ras - rb.r) * k;
-    if (L < 14) this.rings[ring].push(rb.x, rb.z, x, z, w0, rb.d, rb.b, this.t, tipo, rb.l, rb.s, rb.w, rb.r);
+    if (L < 14) this._pon(ring, rb.x, rb.z, x, z, w0, rb.d, rb.b, this.t, tipo, rb.l, rb.s, rb.w, rb.r);
     rb.s = (rb.s + L) % 400; rb.x = x; rb.z = z;
   }
   lift(rb) { rb.on = false; }
   /** Marca suelta: centro, rumbo, largo, ancho, hondura y cordón (m). */
-  stamp(x, z, dx, dz, len, w, d, b, ring = 0, tipo = 0, lado = 0, ras = 0) { if (this.hold) return; const h = len / 2; this.rings[ring].push(x - dx * h, z - dz * h, x + dx * h, z + dz * h, w, d, b, this.t, tipo, lado, 0, w, ras); }
+  stamp(x, z, dx, dz, len, w, d, b, ring = 0, tipo = 0, lado = 0, ras = 0) { if (this.hold) return; const h = len / 2; this._pon(ring, x - dx * h, z - dz * h, x + dx * h, z + dz * h, w, d, b, this.t, tipo, lado, 0, w, ras); }
 
-  /** (x, z) = centro de los mapas amplios; (fx, fz) = lo que hay delante mismo de la cámara. */
+  /** (x, z) = centro de los mapas amplios; (fx, fz) = lo que hay delante mismo de la cámara. Los mapas solo se rehacen al moverse su ventana o de cuando en cuando, para que lo viejo se borre; entre medias se les añade lo nuevo. */
   update(renderer, dt, x, z, fx = x, fz = z) {
     this.t += dt; this.frame++; this.uNow.value = this.t;
-    const R = (v) => Math.round(v / SNAP) * SNAP, cx = R(x), cz = R(z), px = R(fx), pz = R(fz), m1 = cx !== this.cx || cz !== this.cz, m0 = px !== this.fx || pz !== this.fz;
-    let fresh = this.hold; this.rings.forEach((r, i) => { fresh = r.flush() || fresh; const m = this.meshes[i]; m.geometry.instanceCount = Math.min(r.n, r.count); m.visible = r.count > 0; }); // solo lo ya pintado
-    if (!m0 && !m1 && !fresh && !this.dirty && this.frame % 30) return;
-    this.cx = cx; this.cz = cz; this.fx = px; this.fz = pz; this._old(cx, cz); this._occ(cx, cz);
-    const old = renderer.getRenderTarget(), cc = renderer.getClearColor(this.cc), ca = renderer.getClearAlpha(), todo = this.dirty || this.frame % 30 === 0, N = this.size;
-    renderer.setClearColor(0x000000, 1);
+    const R = (v, s) => Math.round(v / s) * s, cx = R(x, SNAP * 2), cz = R(z, SNAP * 2), px = R(fx, SNAP), pz = R(fz, SNAP), m1 = cx !== this.cx || cz !== this.cz, m0 = px !== this.fx || pz !== this.fz, O = this.nuevo, hay = O.count > 0, F = this.frame;
+    const toca = (i) => this.dirty || (i ? m1 : m0) || (this.hold ? F % [1, 2, 3, 8][i] === 0 : (F + i * 25) % 100 === 0), L = [0, 1, 2, 3].map(toca), todo = L.some((v) => v);
+    if (todo) { this.rings.forEach((r, i) => { r.flush(); const m = this.meshes[i]; m.geometry.instanceCount = Math.min(r.n, r.count); m.visible = r.count > 0; }); if (m1) { this._old(cx, cz); this._occ(cx, cz); } }
+    if (hay) { this.meshes[3].geometry.instanceCount = O.count; O.flush(); O.i = O.count = 0; }
+    if (!todo && !hay) return;
+    this.cx = cx; this.cz = cz; this.fx = px; this.fz = pz; this.dirty = 0;
+    const old = renderer.getRenderTarget(), cc = renderer.getClearColor(this.cc), ca = renderer.getClearAlpha(), au = renderer.autoClear, N = this.size, P = this.pm;
+    renderer.setClearColor(0x000000, 1); renderer.autoClear = false;
     for (let i = 0; i < 4; i++) {
-      if (!todo && !(i ? m1 : m0) && this.frame % [1, 2, 3, 8][i]) continue; // sin moverse, los mapas amplios se refrescan menos
-      const rt = this.rt[i >> 1], w = i < 2 ? N : 1024; rt.viewport.set((i & 1) * w, 0, w, w); rt.scissor.copy(rt.viewport);
-      this.uRect.value.set(i ? cx : px, i ? cz : pz, 1 / LADO[i], LADO[i] / w); if (i < 2) this.uK.value.set(1, 1); else this.uK.value.set(1 / HONDO, 1 / CORDON);
-      renderer.setRenderTarget(rt); renderer.clear(true, false, false); renderer.render(this.scene, this.cam);
+      if (!L[i] && !hay) continue; const rt = this.rt[i >> 1], w = i < 2 ? N : 1024, a = i ? cx : px, b = i ? cz : pz; rt.viewport.set((i & 1) * w, 0, w, w); rt.scissor.copy(rt.viewport);
+      this.uRect.value.set(a, b, 1 / LADO[i], LADO[i] / w); if (i < 2) this.uK.value.set(1, 1); else this.uK.value.set(1 / HONDO, 1 / CORDON);
+      renderer.setRenderTarget(rt);
+      if (L[i]) { // pisoteo: entero de cerca y una de cada cuatro en el mapa de 80 m
+        if ((P.visible = i < 2 && !!this.gente?.(a, b, LADO[i] * 0.72))) { const c = 0.23, k = i ? 2 : 1, n = Math.ceil(LADO[i] / (c * k)) + 2; this.uMalla.value.set(c, n, k); P.geometry.instanceCount = n * n; }
+        renderer.clear(true, false, false); renderer.render(this.scene, this.cam);
+      } else renderer.render(this.sn, this.cam);
     }
-    renderer.setRenderTarget(old); renderer.setClearColor(cc, ca);
+    renderer.setRenderTarget(old); renderer.setClearColor(cc, ca); renderer.autoClear = au;
     U.uTrailR.value.set(cx, cz, 1 / LADO[1], 1 / LADO[3]); U.uTrailC.value.set(px, pz, 1 / LADO[0], 0);
-    this.dirty = 0;
   }
 }

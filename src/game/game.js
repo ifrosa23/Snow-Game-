@@ -2,6 +2,7 @@
 import { THREE, U } from '../gfx/shared.js';
 import { clamp, lerp, smooth, damp, wrapPi, Track, rng } from '../core/util.js';
 import { HeightField } from '../world/height.js';
+import { pasos } from '../world/pasos.js';
 import { makeTextures } from '../gfx/textures.js';
 import { Terrain } from '../world/terrain.js';
 import { Sky } from '../world/sky.js';
@@ -69,7 +70,8 @@ export class Game {
     await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh);
     await step(0.6, 'Plantando 340.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props);
-    await step(0.84, 'Encerando las tablas'); await gente; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.viento = new Viento(); this.sac = new Sacudidas(this); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
+    await step(0.84, 'Encerando las tablas'); await gente; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh);
+    this.viento = new Viento(); this.sac = new Sacudidas(this);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true; this.persona();
@@ -84,7 +86,7 @@ export class Game {
   _oldTracks() {
     const w = this.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.021 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 0.085 });
     const P = w.park; for (const o of [30, -36, 0]) { const l = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / l, dz = (P.to[1] - P.from[1]) / l; L.push({ track: new Track([[P.from[0] - dz * o, P.from[1] + dx * o], [P.to[0] - dz * o, P.to[1] + dx * o]]), w: 14, n: 12, deep: 0.02 }); }
-    this.trails.seed(L, rng(7));
+    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19));
   }
   applyCfg() { const c = this.save.d.cfg; this.cam.shakeK = c.shake; this.input.vib = c.vib; this.player.r.assist = c.assist; this.audio.volume(c.music, c.sfx); }
   setCfg(k, val) { this.save.d.cfg[k] = val; this.save.soon(); if (k === 'q') this.quality.set(val, true); this.applyCfg(); }
