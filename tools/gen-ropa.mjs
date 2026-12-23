@@ -1,5 +1,5 @@
 // Ropa de esquí: corta chaqueta y pantalón sobre el cuerpo en reposo, los deja caer con dinámica de tela en dos posturas (suelta y flexionada) y hornea lo que carga el juego.
-// uso: node tools/gen-ropa.mjs [carpeta de caché] [sim|horno]  → assets/gente/ropa.bin y ropa.jpg
+// uso: node tools/gen-ropa.mjs [carpeta de caché] [sim|horno]  → assets/gente/ropa.png y ropa.jpg
 // La tela de cada postura se devuelve al reposo invirtiendo la piel: la diferencia entre las dos es el corrector que el juego mezcla según cuánto se dobla cada articulación.
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { Vector3, Quaternion } from '../vendor/three/three.module.min.js';

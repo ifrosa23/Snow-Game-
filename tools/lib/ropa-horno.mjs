@@ -1,8 +1,8 @@
 // Horno de la ropa: oclusión, normales en postura de reposo y mallas de cuatro niveles a partir de la tela simulada.
 import fs from 'node:fs'; import path from 'node:path';
-import { execFileSync } from 'node:child_process'; import { mezcla, inversa } from './tela.mjs'; import { Noise, clamp, lerp, smooth, rng } from './noise.mjs'; import { J } from '../../src/rider/body.js';
+import { execFileSync } from 'node:child_process'; import { mezcla, inversa } from './tela.mjs'; import { encodePNG } from './png.mjs'; import { Noise, clamp, lerp, smooth, rng } from './noise.mjs'; import { J } from '../../src/rider/body.js';
 
-const LADO = 1024, CALIDAD = +process.env.CALIDAD || 90;
+const LADO = 1024, CALIDAD = +process.env.CALIDAD || 90, ANCHO = 768; // ANCHO: del PNG gris que lleva los bytes de las mallas; múltiplo de 12 para que cada fila se parezca a la de arriba
 /** Sitio de cada pieza en el atlas: x, y, ancho y alto de su dibujo, sin contar el margen. */
 const CARTAS = [[8, 8, 752, 470], [776, 8, 240, 494], [776, 522, 240, 494], [8, 494, 368, 522], [392, 494, 368, 522]], MARGEN = 7;
 /** Anillos y columnas de cada nivel: cuerpo, manga y pernera. */
@@ -24,8 +24,8 @@ export function hornea(G, cache, salida) {
   const niv = NIVELES.map((L, l) => malla(P, M, L, l)), cab = { posiciones: 1 / 16000, delta: 1 / 40000, flex: G.flexiones(), niveles: [] }, partes = []; let o = 0;
   const mete = (a) => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), r = o; partes.push(b); o += b.length; while (o & 3) { partes.push(Buffer.alloc(1)); o++; } return r; }, i16 = (v) => { const a = Int16Array.from(v, (x) => clamp(Math.round(x), -32767, 32767)); return a; };
   for (const m of niv) cab.niveles.push({ n: m.P.length / 3, i: m.I.length, pos: mete(i16(m.P.map((v) => v * 16000))), del: mete(i16(m.D.map((v) => v * 40000))), tela: mete(i16(m.R.map((v) => v * 16000))), nor: mete(Int8Array.from(m.N, (v) => Math.round(v * 127))), uv: mete(i16(m.U.map((v) => v * 32767))), hue: mete(Uint8Array.from(m.K)), pes: mete(Uint8Array.from(m.W)), fle: mete(Uint8Array.from(m.F, (v) => Math.round(v * 255))), zon: mete(Uint8Array.from(m.Z)), ind: mete(Uint16Array.from(m.I)) });
-  const h = Buffer.from(JSON.stringify(cab)), hl = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length & 3)) & 3, 32); hl.writeUInt32LE(h.length + pad.length); const f = path.join(salida, 'ropa.bin'), todo = Buffer.concat([hl, h, pad, ...partes]); fs.writeFileSync(f, todo);
-  log(f, (todo.length / 1024) | 0, 'KB', niv.map((m, i) => `nivel ${i}: ${m.P.length / 3} vértices, ${m.I.length / 3} triángulos, delta máx ${m.D.reduce((a, v) => Math.max(a, Math.abs(v)), 0).toFixed(3)}`).join(' · '));
+  const h = Buffer.from(JSON.stringify(cab)), hl = Buffer.alloc(4), pad = Buffer.alloc((4 - (h.length & 3)) & 3, 32); hl.writeUInt32LE(h.length + pad.length); const f = path.join(salida, 'ropa.png'), todo = Buffer.concat([hl, h, pad, ...partes]), al = Math.ceil(todo.length / ANCHO), px = new Uint8Array(ANCHO * al); px.set(todo); fs.writeFileSync(f, encodePNG(ANCHO, al, 1, px));
+  log(f, (fs.statSync(f).size / 1024) | 0, 'KB', niv.map((m, i) => `nivel ${i}: ${m.P.length / 3} vértices, ${m.I.length / 3} triángulos, delta máx ${m.D.reduce((a, v) => Math.max(a, Math.abs(v)), 0).toFixed(3)}`).join(' · '));
 }
 
 /** Quita el temblor de una celda que deja la simulación; los pliegues, de tres centímetros para arriba, no se enteran. */
