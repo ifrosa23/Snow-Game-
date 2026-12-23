@@ -36,7 +36,7 @@ export class Ragdoll {
       this.x.push(p); this.o.push(p.clone().addScaledVector(v, -dt));
     });
     this.roce = { ...(rider.roce || { o: null, s: 1 }), nx: 0, nz: 0, d: 0 }; // la valla o el arco en que ya venía apoyado
-    this.dt = dt; this.t = 0; this.hitV = 0; this.nt = 0.35 + Math.random() * 0.3; this.golpe = 0; this.sf = { groom: 1, pow: 0, ice: 0, rock: 0, ...rider.sf }; this.nc = 3; this.paso = 0;
+    this.dt = dt; this.t = 0; this.hitV = 0; this.nt = 0.35 + Math.random() * 0.3; this.golpe = 0; this.sf = { groom: 1, pow: 0, ice: 0, rock: 0, ...rider.sf }; this.nc = 3; this.paso = 0; this.tabla = rider.sport === 'board'; // atada a los dos pies: siempre a la misma distancia
     this._center();
   }
   _center() { this.center.set(0, 0, 0); for (const i of [0, 1, 9, 12]) this.center.addScaledVector(this.x[i], 0.25); }
@@ -72,6 +72,7 @@ export class Ragdoll {
         const L = LINKS[j], A = x[L[0]], B = x[L[1]], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6, e = ((d - LEN[j]) / d) * 0.5 * (L[2] || 1);
         A.x += dx * e; A.y += dy * e; A.z += dz * e; B.x -= dx * e; B.y -= dy * e; B.z -= dz * e;
       }
+      if (this.tabla) { const A = x[11], B = x[14], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6, e = ((d - 0.51) / d) * 0.5; A.x += dx * e; A.y += dy * e; A.z += dz * e; B.x -= dx * e; B.y -= dy * e; B.z -= dz * e; }
       for (const [i, j, m] of MIN) {
         const A = x[i], B = x[j], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6;
         if (d < m) { const e = ((d - m) / d) * 0.4; A.x += dx * e; A.y += dy * e; A.z += dz * e; B.x -= dx * e; B.y -= dy * e; B.z -= dz * e; }
@@ -98,6 +99,7 @@ export class Ragdoll {
         if (vn < 0) { const b = vn * (1.26 - 0.26 * pow + 0.08 * ice); q2.x += nx * l * b; q2.y += l * b; q2.z += nz * l * b; } // rebote pequeño; en polvo, ninguno
       }
     }
+    if (this.tabla) for (const [i, j] of [[11, 14], [14, 11]]) { const A = x[i], B = x[j], X = A.x * 2 - B.x, Y = A.y * 2 - B.y, Z = A.z * 2 - B.z, pen = Math.min(0.4, h0 - nx * (X - c.x) - nz * (Z - c.z) - Y); if (pen > 0) { A.y += pen * 0.6; o[i].y += pen * 0.6; B.y -= pen * 0.2; o[j].y -= pen * 0.2; } } // la punta se apoya y levanta el pie
     this.nc += (toca - this.nc) * 0.25;
     this._center();
     const t = W.hit(c.x, c.y, c.z, 0.25, hit);

@@ -168,8 +168,8 @@ export class Riders {
       if (sp === 'ski' && s.lo < 3) { this._baston(s, 6, av.P.L, MANO.L, crash); this._baston(s, 9, av.P.R, MANO.R, crash); }
     } else if (sp === 'board') {
       foot(12, a); foot(15, b); p.copy(a).add(b).multiplyScalar(0.5);
-      if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
-        a.sub(b).normalize(); c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
+      {
+        a.sub(b).normalize(); if (crash) c.copy(av.p[11]).sub(av.p[12]).add(av.p[14]).sub(av.p[15]); else c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
       }
       s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s); this._asienta(s, 1, dt, 0.045, 0.128, 1);
     } else if (sp === 'sled' || sp === 'bike' || sp === 'moto') {

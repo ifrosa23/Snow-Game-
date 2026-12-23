@@ -8,7 +8,7 @@ export class Varas {
   constructor(hf, P) {
     this.g = new Map(); this.act = []; const at = [...new Set(P.cortos.map(([m]) => m.geometry.attributes.position))]; // jalones y discos: lo único que se deja de dibujar de lejos
     for (const p of hf.world.pistes) { const t = new Track(p.pts); for (let s = 40; s < t.length - 30; s += 58) { const q = t.at(s), w = p.w / 2 + 1.5; for (const e of [-w, w]) { const x = q.x + q.dz * e, z = q.z - q.dx * e; this._pon({ x, y: hf.at(x, z), z, ra: 0.7, fal: 0, at }); } } } // los mismos sitios que Props._markers
-    if (P.varas) for (const v of P.varas.L) this._pon({ ...v, at: P.varas.at });
+    this.P = P;
   }
   _pon(v) { const k = Math.floor(v.x / CASILLA) * 65536 + Math.floor(v.z / CASILLA); let c = this.g.get(k); if (!c) this.g.set(k, (c = [])); c.push(Object.assign(v, { fx: 0, fz: 0, wx: 0, wz: 0, rx: 0, rz: 0, s: null, dx: 0, dz: 0, on: false, V: null })); }
   /** Vértices de un palo, con su sitio de siempre. fal: metros a los que deja de arrastrar la cuerda que lleva atada. */
@@ -28,6 +28,7 @@ export class Varas {
   }
   /** slots: quien se mueve; toca(slot, velocidad, palo): alguien se acaba de llevar uno por delante. */
   update(dt, slots, toca) {
+    if (this.P) { const V = this.P.varas; this.P = null; if (V) for (const v of V.L) this._pon({ ...v, at: V.at }); } // portillos y banderolas: carteles.js los pone más tarde
     if (dt < 1e-4) return; const u = Math.min(dt, 0.04), { act } = this;
     for (const s of slots) {
       const { p, v, static: fijo } = s.r, sp = Math.hypot(v.x, v.z); if (s.hide || fijo || sp < 0.8 || s.dist > 120 || s.ghost !== undefined) continue;

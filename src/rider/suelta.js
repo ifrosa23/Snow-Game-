@@ -5,7 +5,7 @@ import { roza } from '../game/ragdoll.js';
 import { smooth } from '../core/util.js';
 import { BIKE } from './gear.js';
 
-const R = Math.random, S = () => R() - 0.5, v = new Vector3(), w = new Vector3(), dq = new Quaternion(), dos = (x, y, z) => [[x, y, z], [-x, y, z]];
+const R = Math.random, S = () => R() - 0.5, v = new Vector3(), w = new Vector3(), dv = new Vector3(), dq = new Quaternion(), dos = (x, y, z) => [[x, y, z], [-x, y, z]];
 const F = { // c: centro de gravedad, desde el origen con el que se dibuja cada pieza
   ski: { c: [0, 0.01, 0.02], f: (k) => forma([...dos(0.045, -0.062, 0.86).map(k), ...dos(0.045, -0.062, -0.74).map(k), [0, 0.10, 0.14], [0, 0.10, -0.18]], 0.08, 0.06, 0.8, { roza: 2.1, bota: 0.2 }) },
   pole: { c: [0, -0.52, 0], f: (k) => forma([[0, -1.13, 0], [0, 0.07, 0], ...dos(0.045, -1.04, 0), [0, -1.04, 0.045]].map(k), 0.09, 0.6, 0.09, { roza: 2 }) },
@@ -27,7 +27,9 @@ export function suelta(s, i, k, P, Q, dt, crash) {
     const W = r.W, py = W.py; W.py = e.S.p.y; e.S.step(dt, (x, z) => W.h(x, z), roza(r.sf), 0.06 * r.sf.pow); W.py = py; Q.copy(e.S.q); P.copy(c).applyQuaternion(Q).negate().add(e.S.p); return;
   }
   if (!e) return; if (!e.S) { delete E[i]; return; }
-  if (e.vu === undefined) { e.vu = 1; e.q = e.S.q.clone(); e.d = v.copy(c).applyQuaternion(e.q).negate().add(e.S.p).sub(P).clone(); const l = Math.hypot(e.d.x, e.d.z), m = k === 'ski' || k === 'pole' ? 1.5 : 2.4; if (l > m) { e.d.x *= m / l; e.d.z *= m / l; } } // la que quedó lejos llega desde cerca
-  if ((e.vu -= dt / 0.55) <= 0) { delete E[i]; return; } const x = 1 - smooth(0, 1, 1 - e.vu); P.addScaledVector(e.d, x); if (l0(r, P) < 0.03) P.y += 0.03 - l0(r, P); Q.slerp(dq.copy(e.q), x);
+  if (e.vu === undefined) { e.vu = 1; e.q = e.S.q.clone(); e.d = v.copy(c).applyQuaternion(e.q).negate().add(e.S.p).sub(P).clone(); const l = Math.hypot(e.d.x, e.d.z), m = k === 'ski' || k === 'pole' ? 1.5 : 2.4; if (l > m) { e.d.x *= m / l; e.d.z *= m / l; }
+    v.set(0, 0, 1).applyQuaternion(r.q); w.set(0, 0, 1).applyQuaternion(e.q); const n = r.n; w.addScaledVector(n, -w.dot(n)); v.addScaledVector(n, -v.dot(n)); e.g = k === 'pole' || w.lengthSq() < 0.04 ? 0 : Math.atan2(dv.crossVectors(v, w).dot(n), v.dot(w)); } // la que quedó lejos llega desde cerca
+  if ((e.vu -= dt / 0.55) <= 0) { delete E[i]; return; } const x = 1 - smooth(0, 1, 1 - e.vu), al = l0(r, P); P.x += e.d.x * x; P.z += e.d.z * x; P.y = r.W.h(P.x, P.z) + al + (0.06 - al) * x; if (k === 'pole') { Q.slerp(e.q, x); return; }
+  Q.copy(dq.copy(r.q).slerp(Q, smooth(0.5, 1, 1 - x))).premultiply(dq.setFromAxisAngle(r.n, e.g * x)).slerp(e.q, smooth(0.7, 1, e.vu)); // gira sobre la nieve, sin clavarse en ella
 }
 const l0 = (r, P) => P.y - r.W.h(P.x, P.z);

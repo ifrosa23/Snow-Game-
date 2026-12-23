@@ -11,7 +11,7 @@ const OFF = { sp: D(0, 1), ch: D(1, 2), he: D(2, 3), shL: D(2, 4), shR: D(2, 7),
 const L = { ua: D(4, 5).length(), fa: D(5, 6).length(), th: D(10, 11).length(), sh: D(11, 12).length() };
 const _m = new Matrix4(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _q = Q(), _q2 = Q(), _q3 = Q(), V0 = V(), V1 = V(), V2 = V(), V3 = V(), V4 = V(), V5 = V();
 
-const HIJOS = [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [5, 6], [2, 7], [7, 8], [8, 9], [0, 10], [10, 11], [11, 12], [0, 13], [13, 14], [14, 15]], BAJOS = [[0, 0.14], [2, 0.14], [3, 0.10], [6, 0.05], [9, 0.05], [11, 0.07], [14, 0.07], [12, 0.09], [15, 0.09]]; // de qué hueso cuelga cada uno, y lo que abulta cada parte que puede tocar el suelo
+const HIJOS = [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [5, 6], [2, 7], [7, 8], [8, 9], [0, 10], [10, 11], [11, 12], [0, 13], [13, 14], [14, 15]], BAJOS = [[0, 0.14], [2, 0.12], [3, 0.08], [6, -0.10], [9, -0.10], [11, 0.05], [14, 0.05], [12, 0.07], [15, 0.07]]; // de qué hueso cuelga cada uno, y lo que abulta cada parte que puede tocar el suelo
 function basis(d, n, out) { _c.crossVectors(d, n); return out.setFromRotationMatrix(_m.makeBasis(d, n, _c)); }
 /** Marco de reposo (inverso) de cada segmento de brazo y pierna. */
 function rest(a, b, c, pole) {
