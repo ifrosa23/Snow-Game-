@@ -20,19 +20,19 @@ export class Shadows {
     this.bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
     this.t = new THREE.Vector3(); this.x = new THREE.Vector3(); this.y = new THREE.Vector3();
     this.frame = 0; this.toca1 = false;
-    this.enabled = 2;
+    this.enabled = 2; this.focos = null; // focos.js: lámparas cercanas que también dan sombra
   }
   setSize(size) {
     if (this.rt) this.rt.forEach((r) => { r.depthTexture.dispose(); r.dispose(); });
     this.size = size; this.nueva = true; // recién creadas hay que pintar las dos antes de que nadie las lea
-    this.rt = [0, 1].map(() => {
-      const d = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
+    this.rt = [0, 1].map((i) => {
+      const alto = i ? size : size * 1.5, d = new THREE.DepthTexture(size, alto, THREE.UnsignedIntType); // sobre la nítida del sol van, a media escala, las de dos focos
       d.compareFunction = THREE.LessEqualCompare;
       d.minFilter = d.magFilter = THREE.LinearFilter;
-      return new THREE.WebGLRenderTarget(size, size, { depthTexture: d, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); // el color no se usa: un canal basta
+      return new THREE.WebGLRenderTarget(size, alto, { depthTexture: d, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); // el color no se usa: un canal basta
     });
     U.uSM0.value = this.rt[0].depthTexture; U.uSM1.value = this.rt[1].depthTexture;
-    U.uSMp.value.x = 1 / size;
+    U.uSMp.value.x = 1 / size; U.uSMp.value.z = 2 / 3;
   }
   /** Encara las dos cascadas a lo que se mira; `cerca` es el medio lado de la nítida. Va antes de decidir qué se dibuja. */
   apunta(focus, sun, cerca) {
@@ -51,12 +51,14 @@ export class Shadows {
       c.position.copy(this.t).addScaledVector(sun, D); c.lookAt(this.t); c.updateMatrixWorld(true);
     }
   }
+  _recuadro(x, y, l) { const r = this.rt[0]; r.scissorTest = true; r.viewport.set(x, y, l, l); r.scissor.set(x, y, l, l); return r; }
   render(renderer, scene) {
     for (let i = 0; i < this.enabled; i++) {
       if (i) { if (!this.toca1) continue; this.nueva = false; }
-      const c = this.cam[i]; renderer.setRenderTarget(this.rt[i]); renderer.render(scene, c);
+      const c = this.cam[i]; renderer.setRenderTarget(i ? this.rt[1] : this._recuadro(0, 0, this.size)); renderer.render(scene, c);
       (i ? U.uSV1 : U.uSV0).value.multiplyMatrices(this.bias, PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     }
+    if (this.focos) this.focos.tiras.forEach((t, k) => { if (!t.q) return; const l = this.size / 2; renderer.setRenderTarget(this._recuadro(k * l, this.size, l)); renderer.render(scene, this.focos.cam[k]); });
     renderer.setRenderTarget(null);
   }
 }
@@ -71,7 +73,8 @@ export class Shadows {
 export const SUELO_GLSL = CONTACTO_GLSL + /* glsl */ `
 #if SHADOWS > 0
 #define METRO (1.0 / 1599.0)
-#define TOMA(x, y) texture(uSM0, vec3(a.xy + vec2(x, y) * p, z + dot(g, vec2(x, y))))
+#define SOL(v) texture(uSM0, (v) * vec3(1.0, uSMp.z, 1.0))
+#define TOMA(x, y) SOL(vec3(a.xy + vec2(x, y) * p, z + dot(g, vec2(x, y))))
 #if SHADOWS > 1
 float sombraAmplia(vec3 wp, vec3 n){
   vec3 a = (uSV1 * vec4(wp + n * 0.2, 1.0)).xyz, f = abs(a - 0.5); float q = max(f.x, f.y), p = uSMp.x * 1.25; if (q > 0.499 || a.z > 1.0) return 1.0;
@@ -93,12 +96,12 @@ float sombraSuelo(vec3 wp, vec3 n){
     a.z += min(1.4 * uSMp.x * max(abs(g.x), abs(g.y)), 0.16 * METRO - 0.11 * u); // las piezas se pintan algo hondas para no mancharse a sí mismas: sin devolverlo, una tabla a ras de nieve perdería el arranque de su sombra
     float p = r * uSMp.x, z = a.z; g *= p; // cada toma compara con la altura del suelo en su sitio
 #if HQ > 1
-    vec3 b = vec3(0.25, 0.42, 0.0) * uSMp.x; float c = texture(uSM0, a + b), d = texture(uSM0, a - b), f = c, j = d; // c, d = luz en su sitio; f, j = luz más arriba
-    if (c + d < 1.999) { f = texture(uSM0, a + b - vec3(0.0, 0.0, 1.1 * u)); j = texture(uSM0, a - b - vec3(0.0, 0.0, 1.9 * u)); }
+    vec3 b = vec3(0.25, 0.42, 0.0) * uSMp.x; float c = SOL(a + b), d = SOL(a - b), f = c, j = d; // c, d = luz en su sitio; f, j = luz más arriba
+    if (c + d < 1.999) { f = SOL(a + b - vec3(0.0, 0.0, 1.1 * u)); j = SOL(a - b - vec3(0.0, 0.0, 1.9 * u)); }
     z -= 0.7 * u;
     s = (1.0 - 0.5 * (f - c + j - d)) * (0.063 * (f + j) + 0.112 * (TOMA(-0.029, -0.484) + TOMA(0.314, 0.403) + TOMA(-0.418, -0.033) + TOMA(0.409, -0.124) + TOMA(-0.147, 0.484)) + 0.0785 * (TOMA(-0.507, -0.497) + TOMA(0.776, 0.219) + TOMA(-0.661, 0.401) + TOMA(0.484, -0.586)));
 #elif HQ > 0
-    float c = texture(uSM0, a), f = c; if (c < 0.999) f = texture(uSM0, vec3(a.xy, a.z - 1.3 * u));
+    float c = SOL(a), f = c; if (c < 0.999) f = SOL(vec3(a.xy, a.z - 1.3 * u));
     z -= 0.6 * u;
     s = (1.0 - f + c) * (f + TOMA(-0.504, -0.513) + TOMA(0.331, -0.635) + TOMA(0.708, 0.116) + TOMA(0.107, 0.712) + TOMA(-0.642, 0.321)) / 6.0;
 #else

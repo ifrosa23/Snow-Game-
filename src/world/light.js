@@ -5,7 +5,7 @@ import { N, HALF, SIZE } from './height.js';
 
 // Paleta por elevación solar (grados): sol, cénit, horizonte, resplandor, rebote de la nieve, exposición.
 const KEYS = [
-  { e: -14, sun: [0.088, 0.114, 0.162], zen: [0.0016, 0.0032, 0.0088], hor: [0.0058, 0.0100, 0.0205], glow: [0.004, 0.006, 0.011], bnc: [0.0040, 0.0060, 0.0105], ex: 2.1 },
+  { e: -14, sun: [0.100, 0.118, 0.138], zen: [0.0036, 0.0076, 0.0222], hor: [0.0110, 0.0205, 0.0445], glow: [0.004, 0.006, 0.011], bnc: [0.0055, 0.0084, 0.0150], ex: 2.1 },
   { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.018, 0.046, 0.135], hor: [0.128, 0.165, 0.285], glow: [0.42, 0.17, 0.09], bnc: [0.036, 0.050, 0.090], ex: 1.6 },
   { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.050, 0.125, 0.33], hor: [0.60, 0.43, 0.47], glow: [1.45, 0.50, 0.20], bnc: [0.13, 0.15, 0.21], ex: 1.0 },
   { e: 2.5, sun: [2.3, 0.90, 0.34], zen: [0.078, 0.20, 0.48], hor: [0.85, 0.68, 0.62], glow: [2.1, 0.88, 0.34], bnc: [0.27, 0.27, 0.33], ex: 0.60 },
@@ -140,6 +140,8 @@ export class Light {
     // Nieve de cara al sol: se cierra el diafragma para que conserve el relieve.
     const lit = smooth(0.02, 0.6, s / n) * clamp(this.w.sun), front = s > 0.01 ? q / s : 0;
     this.eyeT = this.elev > -3 ? lerp(1.78, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit) : 1;
+    if (this.night > 0) { let b = 0; for (const d of [4, 9, 17, 34]) for (const o of [-0.4, 0, 0.4]) b += Math.min(0.8, this.focos?.en(p.x + (X - Z * o) * d, p.z + (Z + X * o) * d) || 0) * (d < 15 ? 0.122 : d < 20 ? 0.056 : 0.033); this.eyeT = lerp(this.eyeT, lerp(1.12, 0.56, smooth(0.02, 0.36, b)), smooth(0.35, 1, this.night)); // el ojo se abre a la luz de la luna y se cierra bajo los focos
+      const v = (1 - smooth(360, 640, Math.hypot(p.x + 150, p.z - 2120))) * this.night; if (v > 0) { for (const k of ['uZen', 'uHor', 'uBounce']) U[k].value.multiplyScalar(1 + 1.1 * v); U.uSunCol.value.multiplyScalar(1 - 0.42 * v); } } // en el fondo del valle, entre casas encendidas, la luna cuenta menos y el azul del cielo más
     this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
     U.uExposure.value = this.ex * this.eye;
     const b = smooth(1.12, 1.6, this.eye) * clamp(this.w.sun) * (1 - this.night); U.uBal.value.set(1 + 0.12 * b, 1 + 0.015 * b, 1 - 0.08 * b);
@@ -187,7 +189,7 @@ export class Light {
     const az = smooth(4, 18, el) * (1 - g); U.uSkyK.value.set(lerp(1.2, 1.12, az), lerp(1.2, 1.46, az), lerp(1.2, 1.74, az)); // azul limpio de alta montaña, sin teñir más las sombras
     this.ex = lerp(a.ex, b.ex, t); U.uExposure.value = this.ex * this.eye;
     U.uFog.value.set(w.fog, w.fogK, w.fogY, w.haze);
-    U.uWhite.value = w.white;
+    U.uWhite.value = w.white; U.uBruma.value = 0.030 + 0.030 * Math.min(1, w.snow) + 0.030 * w.white;
     U.uNight.value = 1 - smooth(-6.5, 2.5, el);
     this.night = U.uNight.value;
     U.uLuces.value = Math.max(1 - smooth(-3, 11, el), g * 0.75 * (1 - smooth(6, 20, el)));

@@ -1,5 +1,6 @@
 // Uniformes globales y trozos de GLSL que comparten todos los materiales del juego.
 import * as THREE from '../../vendor/three/three.module.min.js';
+import { FOCOS_GLSL, LUZ_MAX } from './focos_glsl.js';
 
 const V3 = (x, y, z) => ({ value: new THREE.Vector3(x, y, z) });
 export const U = {
@@ -30,7 +31,7 @@ export const U = {
   uSM1: { value: null },
   uSV0: { value: new THREE.Matrix4() },
   uSV1: { value: new THREE.Matrix4() },
-  uSMp: { value: new THREE.Vector4(1 / 2048, 1 / 2048, 1, 1) },
+  uSMp: { value: new THREE.Vector4(1 / 2048, 1 / 2048, 2 / 3, 1) }, // téxel, 0.5 / medio lado y parte de la textura que ocupa el mapa del sol: encima van los de dos focos
   uTrail0: { value: null },
   uTrail1: { value: null },
   uTrailR: { value: new THREE.Vector4(0, 0, 1 / 96, 1 / 720) },
@@ -49,6 +50,8 @@ export const U = {
   uLakeY: { value: 1046 },
   uLakeC: { value: new THREE.Vector3(0, 0, 400) },
   uLampT: { value: null }, // luz de farolas horneada sobre el suelo
+  uLzN: { value: 0 }, uBruma: { value: 0.012 }, // focos cercanos que se calculan uno a uno (véase focos.js) y cuánto se ve su haz en el aire
+  uLzP: { value: Array.from({ length: LUZ_MAX }, () => new THREE.Vector4()) }, uLzQ: { value: Array.from({ length: LUZ_MAX }, () => new THREE.Vector4(0, 0, 1, 0)) }, uLzC: { value: Array.from({ length: LUZ_MAX }, () => new THREE.Vector4()) }, uLzV: { value: [new THREE.Matrix4(), new THREE.Matrix4()] },
   uHead: { value: new THREE.Vector4(0, 0, 0, 0) }, // frontal del jugador: posición + intensidad
   uAludT: { value: null }, // mapa del alud: suelo, distancia al frente, altura de la nube y altura de su sombra
   uAludC: { value: new THREE.Vector4(0, 0, 1, 0) }, // centro y eje del mapa
@@ -84,6 +87,7 @@ float sat(float x){ return clamp(x, 0.0, 1.0); }
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 vec3 hash32(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
 
+${FOCOS_GLSL}
 // Color del cielo sin disco solar ni nubes; también tiñe la niebla y la luz ambiente.
 vec3 skyBase(vec3 d){
   float y = max(d.y, 0.0);
@@ -107,7 +111,7 @@ vec3 applyFog(vec3 c, vec3 wp){
   float h = v.y * k;
   float od = a * d * (abs(h) > 1e-3 ? (1.0 - exp(-h)) / h : 1.0) + uFog.w * d;
   vec3 ext = exp(-od * mix(vec3(0.72, 0.92, 1.28), vec3(1.0), uWhite));
-  return c * ext + fogColor(dir) * (1.0 - ext);
+  c = c * ext + fogColor(dir) * (1.0 - ext); if (uLzN > 0.5 && uLuces > 0.01) c += haces(dir, d); return c;
 }
 
 // Con el cielo cerrado la luz llega de todas partes y las sombras se deshacen.
@@ -140,7 +144,7 @@ float sombraDura(vec3 wp, vec3 n){
   vec3 e = abs(a - 0.5);
   float m = max(e.x, e.y);
   if (m < 0.49 && a.z < 1.0) {
-    float s = pcf(uSM0, a, 1.1);
+    a.y *= uSMp.z; float s = pcf(uSM0, a, 1.1);
   #if SHADOWS > 1
     if (m > 0.42) { vec3 b = (uSV1 * vec4(wp + n * 0.35, 1.0)).xyz; s = mix(s, pcf(uSM1, b, 1.0), (m - 0.42) / 0.07); }
   #else
@@ -166,21 +170,6 @@ vec3 ambient(vec3 n, float ao){
   // El cielo brilla más del lado del sol: da volumen dentro de las sombras.
   float side = dot(n, normalize(vec3(uSunDir.x, 0.12, uSunDir.z)));
   return mix(uBounce * 1.2, sky, n.y * 0.5 + 0.5) * ao * (1.0 + 0.45 * side) + uGlow * max(side, 0.0) * (0.035 + 0.055 * warm) * ao;
-}
-// Luz artificial nocturna: farolas (horneadas) + linterna frontal del jugador.
-vec3 farolas(vec3 wp, vec3 n){
-  vec3 lamp = vec3(0.0);
-  if (uLuces > 0.01) {
-    // La luz viene de donde crece en el mapa: así marca surcos, pliegues y espaldas en vez de aplanarlo todo.
-    vec2 uv = wp.xz / 8192.0 + 0.5; float l = textureLod(uLampT, uv, 0.0).r;
-    if (l > 0.002) {
-      const float e = 5.0 / 8192.0; vec2 g = vec2(textureLod(uLampT, uv + vec2(e, 0.0), 0.0).r - textureLod(uLampT, uv - vec2(e, 0.0), 0.0).r, textureLod(uLampT, uv + vec2(0.0, e), 0.0).r - textureLod(uLampT, uv - vec2(0.0, e), 0.0).r) / (l + 0.06);
-      float gl = length(g); g *= min(1.0, 1.5 / max(gl, 1e-3)) * 2.2; vec3 ld = normalize(vec3(g.x, 1.0, g.y));
-      // Farolas cálidas en el pueblo y focos blancos en las pistas: con luz naranja, la sombra que deja la luna parecería barro.
-      lamp = mix(vec3(1.0, 0.80, 0.58), vec3(0.74, 0.85, 1.00), smoothstep(420.0, 640.0, distance(wp.xz, vec2(-150.0, 2120.0)))) * l * uLuces * 1.5 * (0.16 + 1.02 * sat((dot(n, ld) + 0.08) / 1.08));
-    }
-  }
-  return lamp;
 }
 vec3 frontal(vec3 wp, vec3 n){
   if (uHead.w < 0.01) return vec3(0.0);
@@ -241,7 +230,7 @@ export function mat({ vs, fs, uniforms = {}, defines = {}, ...rest }) {
     glslVersion: THREE.GLSL3,
     uniforms: { ...U, ...uniforms },
     defines: { ...DEF, ...defines },
-    vertexShader: GLSL + vs,
+    vertexShader: '#define VERTICE\n' + GLSL + vs,
     fragmentShader: GLSL + 'layout(location=0) out vec4 outColor;\n' + fs,
     ...rest,
   });
