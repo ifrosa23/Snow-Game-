@@ -3,6 +3,7 @@ import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { GeoB, rgb } from '../gfx/geo.js';
 import { SHADOW_LAYER, SHADOW_FAR } from '../gfx/shadows.js';
 import { P } from '../gfx/particles.js';
+import { luces } from './luces.js';
 import { Track, clamp, lerp, smooth, damp, wrapPi, TAU } from '../core/util.js';
 
 const NAR = rgb(0xf26a0a), NARO = rgb(0xb84a05), GRA = rgb(0x2a2f36), NEG = rgb(0x14161a), GOM = rgb(0x1b1c1f), ACE = rgb(0x9aa4ad), ALU = rgb(0xb9c0c6), BLA = rgb(0xeef1f3), NIE = [0.60, 0.62, 0.66], LUZ = [1, 0.95, 0.86], ROJ = [1, 0.03, 0.02], AMB = [1, 0.36, 0.02];
@@ -150,7 +151,8 @@ const N = 3, LADO = 4.4, DENTRO_M = 4.7; // máquinas; metros del borde a su eje
 
 export class Maquinas {
   constructor(G) {
-    this.G = G; const [hi, vi] = pisanieves(true), [lo] = pisanieves(false), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 512;
+    this.G = G; luces.monta(G.props.group); // ya no queda nada por levantar: las luces del valle, a su sitio
+    const [hi, vi] = pisanieves(true), [lo] = pisanieves(false), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 512;
     const t = new THREE.CanvasTexture(c), pinta = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 512, 512); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'italic 800 92px "Barlow Condensed", sans-serif'; g.fillText('VALDENIEVE', 256, 70); g.font = 'italic 800 112px "Barlow Condensed", sans-serif'; g.fillText('PISTAS', 256, 198); g.fillText('RESCATE', 256, 326); g.fillText('112', 256, 454); t.needsUpdate = true; };
     pinta(); document.fonts?.load('italic 800 40px "Barlow Condensed"').then(pinta, () => {}); t.flipY = false; t.anisotropy = 4; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
     const uniforms = { uOr: { value: CONT.O.map((o) => new THREE.Vector4(...o)) }, uRot: { value: t } }, sale = 'out vec3 vC, vN, vW, vO; out vec2 vU, vM; flat out float vK; flat out vec4 vT; void main(){ vec3 p, n; pieza(p, n); vec4 w = instanceMatrix * vec4(p, 1.0); vW = w.xyz; vO = p; vN = mat3(instanceMatrix) * n; vC = aCol; vU = aUV.xy; vM = aMat; vK = mod(aUV.z + 0.01, 10.0); vT = iT; gl_Position = projectionMatrix * viewMatrix * w; }';
@@ -248,15 +250,15 @@ export class Maquinas {
   }
   /** Dibujo: de cerca la máquina entera, de lejos la sencilla; focos, halos y haces. this.extra(destellos, n) añade los de fuera (el helicóptero). */
   render(cam) {
-    const D = this.des, luces = U.uLuces.value, cp = cam.position, cerca = this.G.quality.q.hq ? 95 : 42; D.begin(); this.hi.n = this.lo.n = 0; let nf = 0; fru.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    luces.update(this.G, cam); const D = this.des, luz = U.uLuces.value, cp = cam.position, cerca = this.G.quality.q.hq ? 95 : 42; D.begin(); this.hi.n = this.lo.n = 0; let nf = 0; fru.setFromProjectionMatrix(m4.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     for (const m of this.list) {
       if (!m.on) continue; const d = Math.hypot(m.x - cp.x, m.y - cp.y, m.z - cp.z); if (d > 5200) continue; esf.center.set(m.x, m.y + 1.4, m.z); esf.radius = 5.6; const ve = fru.intersectsSphere(esf), l = m.luz, e = m.m.elements, at = (x, y, z) => v.set(x, y, z).applyMatrix4(m.m), fx = e[8], fy = e[9], fz = e[10];
       if ((ve || d < 240) && d < 2600) { const B = d < cerca ? this.hi : this.lo, i = B.n++; B.im.array.set(e, i * 16); B.S.array.set([m.il % CONT.L, m.ir % CONT.L, m.pala, m.fresa], i * 4); B.T.array.set([m.gi + m.yaw, l, m.gion, m.tra ? 1 : 0], i * 4); }
-      if (l > 0.02 && nf < 4 && d < 2600 && luces > 0.02) { const F = U.uFocoP.value[nf], K = U.uFocoD.value[nf++]; at(0, 2.9, 2.2); F.set(v.x, v.y, v.z, l * 0.62); K.set(fx, fy, fz, m.gion ? m.gi + m.yaw : -99); }
+      if (l > 0.02 && nf < 4 && d < 2600 && luz > 0.02) { const F = U.uFocoP.value[nf], K = U.uFocoD.value[nf++]; at(0, 2.9, 2.2); F.set(v.x, v.y, v.z, l * 0.62); K.set(fx, fy, fz, m.gion ? m.gi + m.yaw : -99); }
       if (d > 3) { // halos de los focos, haces y girofaro
         const h = l * 5, dy = fy - 0.12; for (const x of [-0.6, 0.6]) { at(x, 2.86, 2.4); D.pon(v.x, v.y, v.z, 0.9, fx, dy, fz, 0, h, h * 0.92, h * 0.78, 3); at(x, 2.86, -0.05); D.pon(v.x, v.y, v.z, 0.6, -fx, -fy - 0.2, -fz, 0, h * 0.5, h * 0.46, h * 0.38, 3); } at(0, 0.84, 2.7); D.pon(v.x, v.y, v.z, 0.7, fx, fy, fz, 0, h * 0.5, h * 0.46, h * 0.4, 3);
         if (l > 0.3 && d < 900) { const k = l * 0.045; at(0, 2.8, 2.3); D.pon(v.x, v.y, v.z, 7.5, fx, dy, fz, 26, k, k * 0.93, k * 0.80); }
-        if (m.gion) { const g = m.gi + m.yaw, sx = Math.sin(g), cz = Math.cos(g), k = 0.35 + luces * 0.9; at(0.68, 3.03, 0.72); D.pon(v.x, v.y, v.z, 0.8, sx, 0, cz, 0, 6 * k, 1.9 * k, 0.1 * k, 4); D.pon(v.x, v.y, v.z, 0.35, 0, 1, 0, 0, 1.2 * k, 0.4 * k, 0.03 * k); }
+        if (m.gion) { const g = m.gi + m.yaw, sx = Math.sin(g), cz = Math.cos(g), k = 0.35 + luz * 0.9; at(0.68, 3.03, 0.72); D.pon(v.x, v.y, v.z, 0.8, sx, 0, cz, 0, 6 * k, 1.9 * k, 0.1 * k, 4); D.pon(v.x, v.y, v.z, 0.35, 0, 1, 0, 0, 1.2 * k, 0.4 * k, 0.03 * k); }
       }
     }
     U.uFocos.value = this.extra ? this.extra(D, nf) : nf; for (const B of [this.hi, this.lo]) { for (const o of B.L) { o.count = B.n; o.visible = B.n > 0; } if (B.n) for (const [a, k] of [[B.im, 16], [B.S, 4], [B.T, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, B.n * k); a.needsUpdate = true; } } D.end();

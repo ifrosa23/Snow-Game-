@@ -238,6 +238,7 @@ export class Avatar {
     desde(A, 1, 1, -0.1 - 0.12 * pu + 0.02 * ta, y + w + 0.05 * ta + 0.08 * pu, 0.27 + E.o + 0.03 * aw, 0.75, -0.55, 0.05); desde(B, -1, 1, -0.12 - 0.05 * pu - 0.12 * ta, y + 0.03 - w + 0.1 * pu + 0.06 * ta, -0.25 - E.o - 0.05 * aw, 0.75, -0.55, -0.1);
     palma(A, 1, 0.75, -0.35, -0.45, 0.82, 0, -1, -0.45); palma(B, -1, 0.75, -0.4, -0.5, -0.76, 0, -1, 0.5);
     if (tk > 0 && !air) { desde(A, 1, tk, -0.12, -0.34, 0.2, 0.8, -0.5, 0.1); desde(B, -1, tk, -0.15, -0.34, -0.05, 0.8, -0.5, -0.5); }
+    if (F && !air && !grind) desde(A, 1, 1 - id, -0.05 - 0.10 * pu + 0.06 * ta, -0.20 + w + 0.05 * ta - 0.10 * pu, 0.42, 0.7, -0.6, 0.1); // con las gafas puestas, la mano de delante señala el camino y se ve
     raiz(); if (!air && aw > 0.7) { const k = smooth(0.74, 0.98, aw); if (ph > 0) pon(B, k, T.pel.x - 0.36, 0.09, T.pel.z - 0.1, 0.4, 0.3, -0.9); else pon(B, k, T.pel.x + 0.22, 0.09, T.pel.z - 0.40, -0.3, 0.5, -0.8); palma(B, -1, k, ph > 0 ? -0.5 : 0.3, -0.6, -0.5, 0, -1, 0); } // la mano roza la nieve
     if (air || grind) {
       const b = Math.sin(t * 5 + this.seed) * (grind ? 0.07 : 0.04) * (1 - fv), v = 1 - fv * 0.6, gi = Math.max(0, sv);
@@ -339,7 +340,7 @@ export class Avatar {
     if (r.S.canopy) for (const [C, s] of T.dos) this._mando(C, s, 0, 0.34, 1.75, 0.02);
   }
   _wing(r, t, rocket) {
-    const T = this.T, st = clamp(r.lean / (r.S.roll || 1), -1, 1), dive = smooth(1, 0.3, r.cl), pull = smooth(1, 1.8, r.cl), fl = Math.sin(t * 23 + this.seed) * 0.006 * smooth(20, 60, r.speed);
+    const T = this.T, st = clamp(r.lean / (r.S.roll || 1), -1, 1), dive = smooth(1, 0.3, r.cl), pull = smooth(1, 1.8, r.cl), fl = Math.sin(t * 23 + this.seed) * 0.006 * smooth(20, 60, r.speed) + Math.sin(t * 47 + this.seed) * 0.03 * (r.perdida || 0); // sin velocidad para sujetarse, tiembla
     T.rp = 1.46 - pull * 0.35 + dive * 0.1;
     // Cuerpo «de pie» girado boca abajo: espalda algo arqueada, brazos en cruz caída y piernas abiertas y tensas
     T.pel.set(0, 0.95, 0.02); rot(T.pq, -0.08, 0, -st * 0.06); rot(T.cq, 0.02 - pull * 0.2, 0, -st * 0.12); rot(T.hq, -0.72 + dive * 0.25, 0, st * 0.25);
@@ -371,7 +372,7 @@ export class Avatar {
     this._base(); this.sty ||= manera(r.ai); this._inercia(r, dt); this._clavada(r, dt); const cambia = this.mode !== r.mode; this.mT = cambia ? 0 : this.mT + dt;
     const sport = r.sport, fly = r.S.kind === 'fly', quieto = (r.mode === 'ground' || r.mode === 'foot') && Math.hypot(r.v.x, r.v.z) < 0.6 && Math.abs(r.in.fwd) < 0.1 && Math.abs(r.in.steer) < 0.1 && !r.in.jump; this.idl = this.first ? +quieto : damp(this.idl, quieto ? 1 : 0, quieto ? 2.8 : 14, dt); if (!quieto && this.idl < 0.02) this.idl = 0; if (this.idl > 0) this._mirada(r, dt, t);
     if (sport === 'bike' || sport === 'moto') {
-      this.steer = damp(this.steer, clamp(r.w * (1 - smooth(6, 30, r.speed) * 0.75) * 0.5, -0.6, 0.6), 9, dt);
+      this.steer = damp(this.steer, clamp(r.w * (1 - smooth(6, 30, r.speed) * 0.75) * 0.5 - (r.mode === 'ground' ? Math.sign(r.w) * Math.max(0, r.beta - 0.06) * 1.3 : 0), -0.6, 0.6), 9, dt); // derrapando, contravolante
       this.wheel += ((r.mode === 'air' ? r.vT || r.speed : r.speed) * dt) / 0.36;
       if (r.in.fwd > 0.1 && r.speed < (r.S.pushV || 9) - 0.5 && r.mode !== 'air') this.crank += dt * (3 + r.speed * 0.55); else this.crank = damp(this.crank, Math.round(this.crank / PI) * PI, 8, dt);
     }

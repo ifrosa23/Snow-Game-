@@ -3,6 +3,7 @@
 import { THREE } from '../gfx/shared.js';
 import { GeoB, propMaterial, ACABADO as K, rgb } from '../gfx/geo.js';
 import { clamp, lerp, rng, TAU } from '../core/util.js';
+import { luces, conLumbre, FAROL } from './luces.js';
 
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const C = {
@@ -10,7 +11,7 @@ export const C = {
   luz: [1.0, 0.58, 0.22], hielo: [0.42, 0.56, 0.68], hierro: rgb(0x1b1d21), acero: rgb(0x9aa4ad), rojo: rgb(0xb3231f), verde: rgb(0x255c40), azul: rgb(0x27508a), mostaza: rgb(0xd99a1c), blanco: rgb(0xe9ebec), abeto: rgb(0x1f4a30), oro: rgb(0xe0a72a), goma: rgb(0x121315), vino: rgb(0x6f1f2b), hormigon: rgb(0x9b9c9a), claro: rgb(0xb98a58),
 };
 const MURO = [[C.piedra, K.PIEDRA, C.pino], [C.cal, K.REVOCO, C.roble], [C.piedra2, K.PIEDRA, C.viejo], [C.viejo, K.TRONCO, C.viejo], [C.ocre, K.REVOCO, C.pino], [C.rosa, K.REVOCO, C.roble]];
-const por = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const por = (c, k) => [c[0] * k, c[1] * k, c[2] * k], CRISTAL = [0.21, 0.115, 0.043]; // vidrio de farol encendido: lo que brilla de verdad es la bombilla de dentro
 
 /** Manto de nieve de un tejado a dos aguas: grueso, desigual, redondo en los bordes y algo descolgado en el alero. */
 export function manto(b, hw, y0, rh, hd, th, seed, nu = 18, nv = 14) {
@@ -37,16 +38,17 @@ function ramas(d, r, w, x, y, z) {
 }
 /** Piezas que se repiten (marcos, contraventanas, nieve de alféizar…): una malla por tipo y solo las copias que hay cerca de la cámara. */
 export class Enjambre {
-  constructor(lejos, baja, dibuja) { this.lejos = lejos; this.baja = baja; this.g = new GeoB(); dibuja(this.g); this.M = []; this.T = []; this.at = null; }
-  add(M, t) { this.M.push(...M.elements); this.T.push(t[0], t[1], t[2]); }
+  constructor(lejos, baja, dibuja) { this.lejos = lejos; this.baja = baja; this.g = new GeoB(); dibuja(this.g); this.M = []; this.T = []; this.L = []; this.at = null; }
+  /** t: color; q: seña de la ventana que la alumbra (casa, ventana y clase). */
+  add(M, t, q = [-1, 0, 0]) { this.M.push(...M.elements); this.T.push(t[0], t[1], t[2]); this.L.push(...q); }
   monta(P) {
-    const g = this.g.build(), n = this.M.length / 16, m = (this.mesh = new THREE.InstancedMesh(g, (P.piezas ||= propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 })), Math.max(1, n))); this.g = null; this.M = new Float32Array(this.M); this.T = new Float32Array(this.T);
-    this.tint = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3); g.setAttribute('aTint', this.tint); m.frustumCulled = false; m.count = 0; m.visible = false; P.group.add(m);
+    const g = this.g.build(), n = this.M.length / 16, m = (this.mesh = new THREE.InstancedMesh(g, (P.piezas ||= conLumbre(propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 }))), Math.max(1, n))); this.g = null; this.M = new Float32Array(this.M); this.T = new Float32Array(this.T); this.L = new Float32Array(this.L);
+    const at = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3); g.setAttribute(k, a); return a; }; this.tint = at('aTint'); this.luz = at('aLuz'); m.frustumCulled = false; m.count = 0; m.visible = false; P.group.add(m);
   }
   update(cam, hq) {
     const R = hq ? this.lejos : this.baja, a = this.at; if (a && a[3] === R && Math.hypot(cam.x - a[0], cam.y - a[1], cam.z - a[2]) < 5) return; this.at = [cam.x, cam.y, cam.z, R];
-    const M = this.M, T = this.T, A = this.mesh.instanceMatrix.array, B = this.tint.array; let k = 0; if (R) for (let i = 0, n = M.length / 16; i < n; i++) { const o = i * 16; if (Math.hypot(M[o + 12] - cam.x, M[o + 13] - cam.y, M[o + 14] - cam.z) > R) continue; for (let j = 0; j < 16; j++) A[k * 16 + j] = M[o + j]; for (let j = 0; j < 3; j++) B[k * 3 + j] = T[i * 3 + j]; k++; }
-    this.mesh.count = k; this.mesh.visible = k > 0; this.mesh.instanceMatrix.needsUpdate = this.tint.needsUpdate = true;
+    const M = this.M, T = this.T, L = this.L, A = this.mesh.instanceMatrix.array, B = this.tint.array, C = this.luz.array; let k = 0; if (R) for (let i = 0, n = M.length / 16; i < n; i++) { const o = i * 16; if (Math.hypot(M[o + 12] - cam.x, M[o + 13] - cam.y, M[o + 14] - cam.z) > R) continue; for (let j = 0; j < 16; j++) A[k * 16 + j] = M[o + j]; for (let j = 0; j < 3; j++) { B[k * 3 + j] = T[i * 3 + j]; C[k * 3 + j] = L[i * 3 + j]; } k++; }
+    this.mesh.count = k; this.mesh.visible = k > 0; this.mesh.instanceMatrix.needsUpdate = this.tint.needsUpdate = this.luz.needsUpdate = true;
   }
 }
 /** Juego de piezas de ventana. TI = color que pone cada copia. */
@@ -59,26 +61,27 @@ export function piezasVentana() {
     herraje: new Enjambre(85, 0, (g) => { for (const s of [-1, 1]) { const X = s * 0.755; for (const e of [-0.36, 0.36]) { g.box(0.40, 0.085, 0.03, X, e, 0.076, TI(0.8)); g.box(0.20, 0.028, 0.012, X - s * 0.13, e, 0.097, C.hierro); } g.box(0.075, 0.70, 0.026, X, 0, 0.074, TI(0.8), { rz: s * 0.44 }); g.quad([X, 0.44, 0.0635], [X + 0.045, 0.495, 0.0635], [X, 0.55, 0.0635], [X - 0.045, 0.495, 0.0635], C.hierro); } }),
     nieve: new Enjambre(165, 110, (g) => { cojin(g, 1.16, 0.13, 0.23, 0, -0.61, 0.115, 0, 4); cojin(g, 1.44, 0.085, 0.22, 0, 0.815, 0.11, 0, 4); }),
     flores: new Enjambre(95, 0, (g) => { g.mat(K.PIE).box(1.0, 0.19, 0.2, 0, -0.60, 0.34, TI(1)).mat(0); for (const s of [-0.36, 0.36]) g.box(0.05, 0.05, 0.3, s, -0.72, 0.20, C.hierro); ramas(g, r, 0.94, 0, -0.52, 0.34); }),
+    vidrios: luces.vidrios,
     jardinera: new Enjambre(110, 0, (g) => { g.mat(K.PIE).box(1.15, 0.20, 0.22, 0, 0, 0, TI(1)).mat(0); g.box(1.05, 0.10, 0.17, 0, 0.12, 0, C.abeto, { sn: 0.6 }); ramas(g, r, 1.1, 0, 0.10, 0); }),
   };
 }
-/** Ventana: el cristal va en b; marco, cerco, contraventanas, herrajes, nieve y jardinera son copias de las piezas V. */
-export function ventana(b, V, x, y, z, ry, { cont = null, marco = C.blanco, on = false, nieve = true, piedra = false, flores = false, mad = C.roble } = {}) {
-  b.push(x, y, z, ry); b.mat(K.VIDRIO).quad([-0.41, -0.52, 0.035], [0.41, -0.52, 0.035], [0.41, 0.52, 0.035], [-0.41, 0.52, 0.035], C.luz, on ? 0.48 : 0).mat(0);
-  V.marco.add(b.M, marco); (piedra ? V.piedra : V.madera).add(b.M, mad); if (nieve) V.nieve.add(b.M, mad); if (cont) { V.hojas.add(b.M, cont); V.herraje.add(b.M, cont); } if (flores) V.flores.add(b.M, mad); b.pop();
+/** Ventana: todo son copias. El cristal, con su cuarto detrás, va con los demás del valle; marco, cerco, contraventanas, herrajes, nieve y jardinera son piezas de V, y saben de qué ventana les llega la luz. az: su azar; clase: 0 vivienda, 1 encendida siempre que haya luces. */
+export function ventana(b, V, x, y, z, ry, { cont = null, marco = C.blanco, az = 0, clase = 0, nieve = true, piedra = false, flores = false, mad = C.roble } = {}) {
+  b.push(x, y, z, ry); const M = b.M, q = V.vidrios.add(M, 0.82, 1.04, az, clase);
+  V.marco.add(M, marco, q); (piedra ? V.piedra : V.madera).add(M, mad, q); if (nieve) V.nieve.add(M, mad, q); if (cont) { V.hojas.add(M, cont, q); V.herraje.add(M, cont, q); } if (flores) V.flores.add(M, mad, q); b.pop();
 }
 /** Corona de abeto con lazo. */
 export function corona(t, x, y, z, R = 0.3) { t.push(x, y, z); t.tube(Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * TAU) * R, Math.sin((i / 12) * TAU) * R, 0]), 0.075, 5, C.abeto, { closed: true, sn: 0.4 }); for (let i = 0; i < 7; i++) t.ball(0.036, Math.cos(i * 0.9 + 0.5) * R, Math.sin(i * 0.9 + 0.5) * R, 0.07, C.rojo, { seg: 5 }); for (const s of [-1, 1]) { t.box(0.15, 0.09, 0.05, s * 0.075, -R + 0.01, 0.09, C.rojo, { rz: s * 0.35 }); t.box(0.05, 0.19, 0.03, s * 0.05, -R - 0.12, 0.09, C.rojo, { rz: s * 0.28 }); } t.pop(); }
 /** Farol de pared: brazo curvo, cristales con armazón, tapa y nieve. */
 export function farol(b, x, y, z) {
   b.bar([x, y + 0.30, z - 0.32], [x, y + 0.36, z - 0.10], 0.018, C.hierro, 5); b.bar([x, y + 0.36, z - 0.10], [x, y + 0.22, z], 0.016, C.hierro, 5); b.box(0.08, 0.22, 0.03, x, y + 0.26, z - 0.32, C.hierro);
-  b.cyl(0.062, 0.092, 0.22, 6, x, y - 0.11, z, C.luz, { em: 2.6 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a), s = Math.sin(a); b.bar([x + c * 0.066, y - 0.12, z + s * 0.066], [x + c * 0.097, y + 0.12, z + s * 0.097], 0.008, C.hierro, 3, { cap: false }); } b.cyl(0.078, 0.07, 0.03, 6, x, y - 0.14, z, C.hierro); b.cyl(0.135, 0.02, 0.11, 6, x, y + 0.11, z, C.hierro); gorro(b, 0.125, 0.10, x, y + 0.155, z, 7);
+  b.cyl(0.062, 0.092, 0.22, 6, x, y - 0.11, z, CRISTAL, { em: 1.21 }); luces.en(b.M, x, y - 0.01, z, 0.030, [1, 0.58, 0.24], { tipo: FAROL, fza: 6, halo: 0.75, px: 1.0 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a), s = Math.sin(a); b.bar([x + c * 0.066, y - 0.12, z + s * 0.066], [x + c * 0.097, y + 0.12, z + s * 0.097], 0.008, C.hierro, 3, { cap: false }); } b.cyl(0.078, 0.07, 0.03, 6, x, y - 0.14, z, C.hierro); b.cyl(0.135, 0.02, 0.11, 6, x, y + 0.11, z, C.hierro); gorro(b, 0.125, 0.10, x, y + 0.155, z, 7);
 }
 /** Farola de calle: poste con basa y escalerilla, linterna acristalada y sombrero de nieve. */
 export function farola(b, t, h) {
   b.push(0, 0, 0); b.lathe([[0.19, -0.3], [0.19, 0.16], [0.13, 0.24], [0.15, 0.32], [0.085, 0.50], [0.066, h * 0.5], [0.056, h - 0.12], [0.11, h - 0.04], [0.05, h]], 8, C.hierro); b.pop();
   t.bar([-0.32, h - 0.42, 0], [0.32, h - 0.42, 0], 0.017, C.hierro, 5); for (const s of [-1, 1]) t.ball(0.030, s * 0.32, h - 0.42, 0, C.hierro, { seg: 5 });
-  b.cyl(0.125, 0.205, 0.44, 6, 0, h + 0.05, 0, [1, 0.62, 0.28], { em: 2.6 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a), s = Math.sin(a); t.bar([c * 0.13, h + 0.03, s * 0.13], [c * 0.213, h + 0.51, s * 0.213], 0.013, C.hierro, 4, { cap: false }); } b.cyl(0.15, 0.14, 0.05, 6, 0, h, 0, C.hierro);
+  b.cyl(0.125, 0.205, 0.44, 6, 0, h + 0.05, 0, CRISTAL, { em: 1.21 }); luces.en(b.M, 0, h + 0.27, 0, 0.055, [1, 0.62, 0.28], { tipo: FAROL, fza: 9, halo: 1.5, px: 1.3 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a), s = Math.sin(a); t.bar([c * 0.13, h + 0.03, s * 0.13], [c * 0.213, h + 0.51, s * 0.213], 0.013, C.hierro, 4, { cap: false }); } b.cyl(0.15, 0.14, 0.05, 6, 0, h, 0, C.hierro);
   b.push(0, h + 0.49, 0); b.lathe([[0.245, 0], [0.25, 0.03], [0.12, 0.15], [0.07, 0.24], [0.055, 0.30]], 6, C.hierro); b.pop(); gorro(b, 0.235, 0.20, 0, h + 0.56, 0, 9);
 }
 
@@ -99,8 +102,19 @@ export function pala(t, x, z, ry) { t.push(x, 0, z, ry, -0.2); t.bar([0, 0.4, 0]
 export function barril(t, x, y, z, k = 1) { t.push(x, y, z, 0, 0, 0, k); t.mat(0).lathe([[0.27, 0], [0.31, 0.22], [0.33, 0.42], [0.31, 0.62], [0.27, 0.84], [0.24, 0.82], [0, 0.81]], 12, (j) => (j & 1 ? C.roble : por(C.roble, 0.75))); for (const [q, R] of [[0.10, 0.297], [0.27, 0.322], [0.57, 0.322], [0.74, 0.297]]) t.cyl(R, R, 0.045, 12, 0, q - 0.02, 0, C.hierro, { cap: false }); t.pop(); gorro(t, 0.27 * k, 0.17 * k, x, y + 0.83 * k, z); }
 export function banco(t, x, y, z, ry, w = 1.6) { t.push(x, y, z, ry); for (let i = 0; i < 3; i++) t.mat(K.TABLA).box(w, 0.045, 0.12, 0, 0.46, -0.13 + i * 0.135, C.claro); for (let i = 0; i < 2; i++) t.box(w, 0.12, 0.035, 0, 0.66 + i * 0.17, -0.235 - i * 0.03, C.claro, { rx: -0.16 }); t.mat(0); for (const s of [-1, 1]) { t.box(0.06, 0.46, 0.40, s * (w / 2 - 0.16), 0.22, 0, C.hierro); t.box(0.06, 0.50, 0.05, s * (w / 2 - 0.16), 0.68, -0.27, C.hierro, { rx: -0.16 }); } cojin(t, w * 0.97, 0.13, 0.42, 0, 0.485, 0.02, 0, 6); cojin(t, w * 0.97, 0.06, 0.07, 0, 0.915, -0.29, 0, 3); t.pop(); }
 
-/** Una casa. Local: fachada en +z, cumbrera a lo largo de z. */
-export function casa(b, t, d, V, r, { w, d: fo, f: fl, c }) {
+/** Escaparate de una tienda: luna grande con su género detrás, zócalo de cuarterones, montantes, repisa y toldo a rayas con nieve. W: ancho; A y B: colores del toldo. */
+function escaparate(b, t, V, x, z, W, az, A, B) {
+  b.push(x, 1.40, z); t.push(x, 1.40, z); V.vidrios.add(b.M, W, 1.46, az, 3, 0.045);
+  b.mat(K.PIE).box(W + 0.24, 0.52, 0.09, 0, -1.09, 0.04, por(A, 0.62)).mat(0); b.box(W + 0.36, 0.09, 0.26, 0, -0.79, 0.10, C.claro); b.box(W + 0.30, 0.16, 0.15, 0, 0.82, 0.07, C.oscura); for (const s of [-1, 1]) b.box(0.14, 1.66, 0.15, s * (W / 2 + 0.07), 0.02, 0.07, C.oscura);
+  for (const k of [-1 / 6, 1 / 6]) t.box(0.05, 1.46, 0.07, k * W, 0, 0.06, C.oscura); t.box(W, 0.045, 0.07, 0, 0.42, 0.06, C.oscura); cojin(t, W * 0.92, 0.07, 0.16, 0, -0.745, 0.16, 0, 5);
+  const n = Math.max(6, Math.round(W / 0.30)), X = W + 0.34, P = (v) => [1.24 - 0.44 * v - 0.04 * Math.sin(Math.PI * v), 0.14 + 0.92 * v];
+  for (let i = 0; i < n; i++) { const x0 = (i / n - 0.5) * X, x1 = ((i + 1) / n - 0.5) * X, q = i & 1 ? A : B, o = por(q, 0.55); for (let j = 0; j < 2; j++) { const [y0, z0] = P(j / 2), [y1, z1] = P((j + 1) / 2); b.quad([x0, y1, z1], [x1, y1, z1], [x1, y0, z0], [x0, y0, z0], q, 0, 0.4).quad([x1, y1 - 0.01, z1], [x0, y1 - 0.01, z1], [x0, y0 - 0.01, z0], [x1, y0 - 0.01, z0], o, 0.05); }
+    const [y, zz] = P(1); b.quad([x0, y - 0.17, zz + 0.005], [x1, y - 0.17, zz + 0.005], [x1, y, zz], [x0, y, zz], q).quad([x1, y - 0.17, zz], [x0, y - 0.17, zz], [x0, y, zz - 0.005], [x1, y, zz - 0.005], o, 0.05); }
+  for (const s of [-1, 1]) t.bar([s * X * 0.48, 0.66, 0.12], [s * X * 0.48, 0.80, 1.02], 0.016, C.hierro, 5); t.push(0, 1.10, 0.52, 0, 0.44); cojin(t, X * 0.98, 0.12, 0.80, 0, 0, 0, 0, 6); t.pop(); b.pop(); t.pop();
+}
+
+/** Una casa. Local: fachada en +z, cumbrera a lo largo de z. tienda: [toldo, toldo] si los bajos son un comercio. */
+export function casa(b, t, d, V, r, { w, d: fo, f: fl, c, tienda = null }) {
   const [col, kind, mad] = MURO[c % MURO.length], log = kind === K.TRONCO, h1 = 2.75, H = fl * 2.7 + 0.75, rh = w * 0.46, o = 0.95, of = 1.05, hw = w / 2 + o, y0 = H - (o * rh) / (w / 2), RH = rh + (o * rh) / (w / 2), seed = r() * 9, D = fo, bal = fl > 1 && r() < 0.85;
   b.mat(K.PIEDRA).box(w + 0.3, 3.0, D + 0.3, 0, -0.95, 0, C.piedra, { sn: 0.3 });
   // Muros con los rincones a oscuras: zócalo húmedo, sombra del alero y del balcón.
@@ -133,17 +147,17 @@ export function casa(b, t, d, V, r, { w, d: fo, f: fl, c }) {
   if (log) { for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (let i = 0; i < Math.floor((H - 0.1) / 0.245); i++) { const y = 0.05 + (i + 0.5) * 0.245, q = por(C.viejo, 0.85 + ((i * 7 + x * 3 + z) % 5) * 0.07); i & 1 ? d.cyl(0.115, 0.115, 0.34, 7, x * (w / 2) - (x > 0 ? 0.02 : 0.32), y, z * (D / 2 - 0.10), q, { rz: -Math.PI / 2 }) : d.cyl(0.115, 0.115, 0.34, 7, x * (w / 2 - 0.10), y, z * (D / 2) - (z > 0 ? 0.02 : 0.32), q, { rx: Math.PI / 2 }); } }
   else for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) for (let i = 0; i < 6; i++) { const y = 0.30 + i * 0.44, g = i & 1; d.mat(kind === K.PIEDRA ? K.PIEDRA : K.HORMIGON).box(g ? 0.62 : 0.38, 0.40, g ? 0.38 : 0.62, x * (w / 2 - (g ? 0.27 : 0.15)), y, z * (D / 2 - (g ? 0.15 : 0.27)), por(kind === K.PIEDRA ? C.piedra2 : C.piedra2, 0.9 + ((i * 3 + x + z) % 3) * 0.08)); } d.mat(0);
   // Huecos
-  const cont = [C.vino, C.verde, C.azul, C.roble, null][(r() * 5) | 0], marco = r() < 0.6 ? C.blanco : C.oscura, lit = () => r() < 0.7, n = Math.max(1, Math.floor(w / 3.1)), m = Math.max(1, Math.floor(D / 3.4));
+  const cont = [C.vino, C.verde, C.azul, C.roble, null][(r() * 5) | 0], marco = r() < 0.6 ? C.blanco : C.oscura, az = () => r(), n = Math.max(1, Math.floor(w / 3.1)), m = Math.max(1, Math.floor(D / 3.4));
   for (let f = 0; f < fl; f++) {
-    const y = 1.65 + f * 2.7, W2 = (f ? ww : w) / 2, D2 = (f ? dd : D) / 2, pi = !f && !log, op = (nieve, flores = false) => ({ cont, marco, on: lit(), nieve, piedra: pi, flores, mad: f || log ? C.oscura : C.roble });
-    for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * w; if (!(f === 0 && i === n >> 1)) ventana(b, V, x, y, D2, 0, op(true, !f && r() < 0.6)); if (i & 1 || n < 3) ventana(b, V, x, y, -D2, Math.PI, op(false)); }
+    const y = 1.65 + f * 2.7, W2 = (f ? ww : w) / 2, D2 = (f ? dd : D) / 2, pi = !f && !log, op = (nieve, flores = false) => ({ cont, marco, az: az(), nieve, piedra: pi, flores, mad: f || log ? C.oscura : C.roble });
+    for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * w; if (!(f === 0 && i === n >> 1)) { const o = op(true, !f && r() < 0.6); if (tienda && !f) escaparate(b, t, V, x, D2, Math.min(2.5, w / n - 0.62), o.az, ...tienda); else ventana(b, V, x, y, D2, 0, o); } if (i & 1 || n < 3) ventana(b, V, x, y, -D2, Math.PI, op(false)); }
     for (let i = 0; i < m; i++) { const z = ((i + 0.5) / m - 0.5) * D; ventana(b, V, W2, y, z, Math.PI / 2, op(r() < 0.6)); ventana(b, V, -W2, y, z, -Math.PI / 2, op(r() < 0.6)); }
   }
-  if (rh > 2.6) ventana(b, V, 0, H + rh * 0.34, dd / 2, 0, { marco, on: lit(), mad: C.oscura });
+  if (rh > 2.6) ventana(b, V, 0, H + rh * 0.34, dd / 2, 0, { marco, az: az(), mad: C.oscura });
   // Puerta de cuarterones con cristal, umbral, farol y lo que se deja en la entrada.
   const px = (((n >> 1) + 0.5) / n - 0.5) * w, fz = D / 2, pc = [C.vino, C.verde, C.roble, C.azul][(r() * 4) | 0];
   b.mat(K.PIE).box(1.05, 2.1, 0.1, px, 1.12, fz + 0.03, pc).mat(0); t.box(1.42, 0.18, 0.26, px, 2.27, fz + 0.09, C.oscura); for (const s of [-1, 1]) t.box(0.16, 2.2, 0.24, px + s * 0.61, 1.1, fz + 0.08, C.oscura); t.ball(0.035, px + 0.40, 1.08, fz + 0.12, C.oro, { seg: 6 }); t.box(0.05, 0.17, 0.02, px + 0.40, 1.08, fz + 0.085, C.oro);
-  b.push(px, 1.72, fz + 0.09); b.mat(K.VIDRIO).quad([-0.3, -0.25, 0], [0.3, -0.25, 0], [0.3, 0.25, 0], [-0.3, 0.25, 0], C.luz, 0.5).mat(0); b.pop();
+  b.push(px, 1.72, fz + 0.09); V.vidrios.add(b.M, 0.6, 0.5, px * 0.37, 2, -0.034); b.pop();
   { const q = por(pc, 0.72), z = fz + 0.095; for (const s of [-1, 1]) { d.box(0.055, 0.62, 0.05, px + s * 0.325, 1.72, z, q); d.box(0.70, 0.055, 0.05, px, 1.72 + s * 0.275, z, q); d.box(0.36, 0.62, 0.035, px + s * 0.235, 0.98, z - 0.005, por(pc, 1.18)); d.box(0.26, 0.50, 0.03, px + s * 0.235, 0.98, z + 0.012, pc); d.box(0.30, 0.04, 0.012, px - 0.36, 1.12 + s * 0.78, z + 0.02, C.hierro); } d.box(0.022, 0.5, 0.03, px, 1.72, z, q); d.box(0.6, 0.022, 0.03, px, 1.72, z, q); d.box(1.0, 0.20, 0.04, px, 0.20, z, q); }
   t.mat(K.PIEDRA).box(2.1, 0.30, 1.25, px, 0.0, fz + 0.62, C.piedra).box(2.5, 0.22, 0.5, px, -0.11, fz + 1.42, C.piedra2).mat(0); for (const s of [-1, 1]) cojin(t, 0.62, 0.20, 1.1, px + s * 0.78, 0.13, fz + 0.66, 0, 5); if (r() < 0.65) corona(t, px, 1.60, fz + 0.16, 0.27); farol(t, px + 0.98, 1.95, fz + 0.32);
   if (bal) { // balcón corrido de tablas caladas

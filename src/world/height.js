@@ -50,7 +50,7 @@ export class HeightField {
     }
     this._claros(); this._detail();
     this.roca = null; // altura de la textura de roca (512²), la misma que dobla la malla en las paredes; sin ella las paredes son lisas
-    this.features = [];
+    this.features = []; this.fijo = -1;
     this.grid = new Map();
     this.decks = PASARELAS.map((d) => ({ ...d, sa: Math.sin(d.a), ca: Math.cos(d.a), y: this.base(d.x, d.z) + 0.5 }));
     (world.features || []).forEach((f) => this.addFeature(f));
@@ -177,10 +177,13 @@ export class HeightField {
     if (this.features.length) y += this.sculpt(x, z);
     return y;
   }
-  /** Superficie que siente el cuerpo: igual que `at` pero con el microrrelieve absorbido por las piernas. */
+  /** Cuánto microrrelieve notan las piernas en un sitio (sobre el hielo del lago, nada). */
+  relieve(x, y, z) { return Math.abs(y - this.world.lake.y) > 0.6 || !this.onLake(x, z) ? 0.28 * this.amp(x, z) : 0; }
+  /** Superficie que siente el cuerpo: igual que `at` pero con el microrrelieve absorbido por las piernas. Con `fijo` ≥ 0 ese microrrelieve ya se sabe: quien desliza pregunta varias veces seguidas por el mismo metro. */
   ride(x, z) {
     let y = this.base(x, z);
-    if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) y += 0.28 * this.amp(x, z) * this.det(x, z);
+    if (this.fijo >= 0) y += this.fijo * this.det(x, z);
+    else if (Math.abs(y - this.world.lake.y) > 0.35 || !this.onLake(x, z)) y += 0.28 * this.amp(x, z) * this.det(x, z);
     if (this.features.length) y += this.sculpt(x, z);
     return y;
   }
