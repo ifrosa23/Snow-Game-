@@ -83,7 +83,7 @@ export class Avatar {
     this.P = blank(); this.T = blank(); this.first = true;
     this.q = Array.from({ length: BONES }, Q); this.p = Array.from({ length: BONES }, () => V());
     this.O = V(); this.R = Q(); this.RU = Q(); this.OU = V(); this.vq = Q(); this.vk = 0; this.N = V(0, 1, 0); this.off = V(); this.mode = ''; this.mT = 9; this.joints = Array.from({ length: 15 }, () => V());
-    this.alz = 0; this.yq = Array.from({ length: BONES }, Q); this.yp = V(); // cuánto le falta para estar de pie, y cómo estaba tumbado
+    this.alz = 0; this.yq = Array.from({ length: BONES }, Q); this.yp = V(); this.ej = [V(), V(), V(), V(), V()]; // cuánto le falta para estar de pie, y cómo estaba tumbado
     this.h = 0; this.wheel = 0; this.crank = 0; this.steer = 0; this.snow = 0; this.fase = 0;
     this.seed = AZ() * 10; this.wave = 0; this.sk = this.sc = this.alto = 0; this.esc = 1; // esc: talla (la chiquillería va a menos de 1)
     this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false; this.ci = [0.2, 0.2]; // ci: cuánto cierra cada mano
@@ -367,7 +367,7 @@ export class Avatar {
   // ---------- Resolución
   update(r, dt, t) {
     const T = this.T, P = this.P;
-    if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag); this.first = false; this.mode = 'crash'; this.snow = Math.min(1, this.snow + dt * 0.9); return this; }
+    if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag, dt); this.first = false; this.mode = 'crash'; this.snow = Math.min(1, this.snow + dt * 0.9); return this; }
     this._base(); this.sty ||= manera(r.ai); this._inercia(r, dt); this._clavada(r, dt); const cambia = this.mode !== r.mode; this.mT = cambia ? 0 : this.mT + dt;
     const sport = r.sport, fly = r.S.kind === 'fly', quieto = (r.mode === 'ground' || r.mode === 'foot') && Math.hypot(r.v.x, r.v.z) < 0.6 && Math.abs(r.in.fwd) < 0.1 && Math.abs(r.in.steer) < 0.1 && !r.in.jump; this.idl = this.first ? +quieto : damp(this.idl, quieto ? 1 : 0, quieto ? 2.8 : 14, dt); if (!quieto && this.idl < 0.02) this.idl = 0; if (this.idl > 0) this._mirada(r, dt, t);
     if (sport === 'bike' || sport === 'moto') {
@@ -457,11 +457,11 @@ export class Avatar {
   }
   /** De tumbado a de pie: recoge las piernas, planta los pies, endereza el tronco y al final suelta las manos. Los huesos se encadenan de nuevo, así nada se estira, y nada queda bajo la nieve. */
   _levanta(r, dt) {
-    const { q, p, yq: y, yp } = this; this.alz = Math.max(0, this.alz - dt / 0.95); const e = 1 - this.alz, w = (a, b) => smooth(a, b, e), t = w(0.04, 0.6), g = w(0, 0.46), m = w(0.12, 0.72); yp.addScaledVector(r.v, dt); p[0].lerpVectors(yp, p[0], w(0, 0.56));
-    for (let i = 0; i < BONES; i++) q[i].copy(_q.copy(y[i]).slerp(q[i], i < 3 ? t : i === 3 ? g : i < 10 ? m : g));
+    const { q, p, yq: y, yp } = this; this.alz = Math.max(0, this.alz - dt / 0.95); const e = 1 - this.alz, w = (a, b) => smooth(a, b, e), a0 = Math.max(0, e - dt / 0.95), k = (a, b) => { const g0 = smooth(a, b, a0); return g0 > 0.999 ? 1 : (w(a, b) - g0) / (1 - g0); }, t = k(0.04, 0.6), g = k(0, 0.46), m = k(0.12, 0.72); p[0].copy(yp.addScaledVector(r.v, dt).lerp(p[0], k(0, 0.56)));
+    for (let i = 0; i < BONES; i++) q[i].copy(y[i].slerp(q[i], i < 3 ? t : i === 3 ? g : i < 10 ? m : g)); // siempre desde donde está: así no cambia de lado a medio camino
     const cose = () => { for (const [a, b] of HIJOS) p[b].copy(JV[b]).sub(JV[a]).applyQuaternion(q[a]).add(p[a]); }; cose(); let s = 0; for (const [i, o] of BAJOS) s = Math.max(s, r.W.h(p[i].x, p[i].z) + o - p[i].y); if (s > 0) { p[0].y += Math.min(s, 0.8) * (1 - w(0.7, 1)); cose(); } this._juntas();
   }
-  _ragdoll(rag) {
+  _ragdoll(rag, dt = 0) {
     const x = rag.x, { q, p } = this, fr = (l, r, up, out) => { _d.copy(up).normalize(); _a.copy(l).sub(r); _a.addScaledVector(_d, -_a.dot(_d)).normalize(); _b.crossVectors(_a, _d); return out.setFromRotationMatrix(_m.makeBasis(_a, _d, _b)); };
     fr(x[9], x[12], _e.copy(x[1]).sub(x[0]), q[0]); p[0].copy(x[9]).add(x[12]).multiplyScalar(0.5).addScaledVector(_e.set(0, 0.05, 0).applyQuaternion(q[0]), 1);
     fr(x[3], x[6], _e.copy(x[3]).add(x[6]).multiplyScalar(0.5).sub(p[0]), q[2]); q[1].copy(q[0]).slerp(q[2], 0.5);
@@ -469,14 +469,16 @@ export class Avatar {
     fr(x[3], x[6], _e.copy(x[2]).sub(x[1]), q[3]);
     const seg = (a, b, c, R, i, hinge) => {
       _e.copy(x[b]).sub(x[a]).normalize(); _f.copy(x[c]).sub(x[b]).normalize(); V0.crossVectors(_e, _f);
-      if (V0.lengthSq() < 0.01) V0.copy(hinge); V0.normalize();
+      V0.addScaledVector(hinge, 0.22); const ej = this.ej[i / 3 | 0]; if (this.mode === 'crash') V0.addScaledVector(ej, 0.35); if (V0.lengthSq() < 1e-4) V0.copy(hinge); ej.copy(V0.normalize()); // casi estirado manda la bisagra natural, y nunca se da la vuelta de golpe
       V1.copy(V0).addScaledVector(_e, -V0.dot(_e)).normalize(); q[i].copy(basis(_e, V1, _q)).multiply(R.u);
       V1.copy(V0).addScaledVector(_f, -V0.dot(_f)).normalize(); q[i + 1].copy(basis(_f, V1, _q)).multiply(R.l);
-      p[i + 1].copy(p[i]).addScaledVector(_e, i < 10 ? L.ua : L.th); p[i + 2].copy(p[i + 1]).addScaledVector(_f, i < 10 ? L.fa : L.sh); q[i + 2].copy(q[i + 1]); // los huesos miden siempre lo mismo, por mucho que tire el golpe
+      q[i + 2].copy(q[i + 1]);
     };
-    p[4].copy(OFF.shL).applyQuaternion(q[2]).add(p[2]); p[7].copy(OFF.shR).applyQuaternion(q[2]).add(p[2]); p[10].copy(OFF.hiL).applyQuaternion(q[0]).add(p[0]); p[13].copy(OFF.hiR).applyQuaternion(q[0]).add(p[0]);
     seg(3, 4, 5, RE.aL, 4, V2.set(-0.62, -0.79, 0).applyQuaternion(q[2])); seg(6, 7, 8, RE.aR, 7, V2.set(-0.62, 0.79, 0).applyQuaternion(q[2]));
     seg(9, 10, 11, RE.lL, 10, V2.set(1, 0, 0).applyQuaternion(q[0])); seg(12, 13, 14, RE.lR, 13, V2.set(1, 0, 0).applyQuaternion(q[0]));
+    if (this.mode === 'crash' && dt > 1e-4) for (let i = 4, m = dt * 38; i < BONES; i++) { const g = 2 * Math.acos(Math.min(1, Math.abs(q[i].dot(this.yq[i])))); if (g > m) q[i].copy(_q.copy(this.yq[i]).slerp(q[i], m / g)); } // ningún hueso gira más deprisa de lo que puede
+    // Del trapo solo salen los giros: los huesos se encadenan con su medida, por mucho que tire el golpe.
+    for (const [g, h] of HIJOS) if (h > 3) p[h].copy(JV[h]).sub(JV[g]).applyQuaternion(q[g]).add(p[g]);
     this.O.copy(x[0]); this.R.copy(q[0]); this.ci[0] = this.ci[1] = 0.25;
     // La postura de pie arranca de cero al levantarse, y desde cómo quedó tumbado.
     this.first = true; this.alz = 1; this.yp.copy(p[0]); for (let i = 0; i < BONES; i++) this.yq[i].copy(q[i]);

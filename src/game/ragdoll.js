@@ -16,7 +16,7 @@ const LINKS = [
 const LEN = LINKS.map(([a, b]) => Math.hypot(...REST[a].map((v, i) => v - REST[b][i])));
 // Topes blandos: que rodillas y codos no se plieguen del todo.
 const MIN = [[3, 5, 0.2], [6, 8, 0.2], [9, 11, 0.32], [12, 14, 0.32], [5, 8, 0.12], [11, 14, 0.14], [2, 0, 0.5], [1, 10, 0.34], [1, 13, 0.34]];
-const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, bajo = { x: 0, y: 0, z: 0 }, UP = new Vector3(0, 1, 0), PUNTAS = [2, 5, 11, 8, 14];
+const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, bajo = { x: 0, y: 0, z: 0 }, UP = new Vector3(0, 1, 0), PUNTAS = [2, 5, 11, 8, 14], DOBLA = [[9, 10, 11, 1], [12, 13, 14, 1], [3, 4, 5, -1], [6, 7, 8, -1]];
 /** Lo que agarra la nieve a un cuerpo tumbado: el hielo apenas, la pista algo, y el polvo lo frena y lo hunde. */
 export const roza = (sf) => 0.32 * sf.groom + 0.60 * sf.pow + 0.09 * sf.ice + 0.72 * sf.rock * (1 - sf.groom);
 
@@ -76,6 +76,9 @@ export class Ragdoll {
         const A = x[i], B = x[j], dx = B.x - A.x, dy = B.y - A.y, dz = B.z - A.z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) + 1e-6;
         if (d < m) { const e = ((d - m) / d) * 0.4; A.x += dx * e; A.y += dy * e; A.z += dz * e; B.x -= dx * e; B.y -= dy * e; B.z -= dz * e; }
       }
+    }
+    { // rodillas hacia delante y codos hacia atrás, que no doblen al revés
+      a.copy(x[9]).sub(x[12]); b.copy(x[1]).sub(x[0]); a.cross(b).normalize(); for (const [i, j, m, s] of DOBLA) { const A = x[i], B = x[j], C = x[m], d = (((A.x + C.x) * 0.5 - B.x) * a.x + ((A.y + C.y) * 0.5 - B.y) * a.y + ((A.z + C.z) * 0.5 - B.z) * a.z) * s + 0.015; if (d <= 0) continue; const k = d * 0.3 * s; B.addScaledVector(a, k); A.addScaledVector(a, -k * 0.5); C.addScaledVector(a, -k * 0.5); }
     }
     // Suelo y troncos
     const c = this.center, e = 0.7, h0 = W.h(c.x, c.z), nx = -(W.h(c.x + e, c.z) - W.h(c.x - e, c.z)) / (2 * e), nz = -(W.h(c.x, c.z + e) - W.h(c.x, c.z - e)) / (2 * e), l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
