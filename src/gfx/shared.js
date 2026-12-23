@@ -246,6 +246,11 @@ export function mat({ vs, fs, uniforms = {}, defines = {}, ...rest }) {
   materials.add(m); m.addEventListener('dispose', () => materials.delete(m));
   return m;
 }
+/** El mismo material con otras definiciones y otro estado de dibujo. Comparte los uniformes con el original. */
+export function gemelo(m, defines, estado) {
+  const c = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: m.uniforms, defines: { ...m.defines, ...defines }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, ...estado });
+  c.userData.own = { ...m.userData.own, ...defines }; materials.add(c); c.addEventListener('dispose', () => materials.delete(c)); return c;
+}
 export function setDefines(d) {
   Object.assign(DEF, d);
   for (const m of materials) {

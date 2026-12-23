@@ -100,7 +100,7 @@ export class Riders {
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy + (s.hy || 0) + (gr && TABLA[r.sport] ? TABLA[r.sport] * Math.abs(Math.sin(r.lean * 0.98)) : 0); } // de canto, la tabla sube lo que le sobresale el canto de abajo
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
-      s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
+      s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; s.mez = s.fade > 1.5 || (s.fade === 1 && d < 5 && Math.hypot(r.p.x - cam.position.x, r.p.y + 0.9 - cam.position.y, r.p.z - cam.position.z) < 3.7); // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
       s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2; // parado, las gafas van arriba
       if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 16, (s.gorro ? 2 : s.o.helmet === false ? 0 : 1) + (Math.round(clamp(av.ci[0]) * 63) << 2) + (Math.round(clamp(av.ci[1]) * 63) << 8));
@@ -110,10 +110,10 @@ export class Riders {
       if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
       const ala = (r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash';
       for (let q = 0; q < 3; q++) {
-        if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3; // a las sombras les basta con menos detalle
-        S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, q); S.push('mano' + n, s.id, q); if (hard) S.push('botas' + n, s.id, q); if (ala) S.push('w', s.id, q);
-        if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, q); if (s.o.helmet === false) { S.push('sien' + n, s.id, q); if (!s.gorro) S.push('craneo' + n, s.id, q); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, q); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, q); }
-        if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
+        if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3, w = q || (s.mez ? 3 : 0); // a las sombras les basta con menos detalle
+        S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, w); S.push('mano' + n, s.id, w); if (hard) S.push('botas' + n, s.id, w); if (ala) S.push('w', s.id, w);
+        if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, w); if (s.o.helmet === false) { S.push('sien' + n, s.id, w); if (!s.gorro) S.push('craneo' + n, s.id, w); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, w); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, w); }
+        if (s.o.costume) S.push(s.o.costume + n, s.id, w); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, w);
       }
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; // esc: talla infantil
       if (so && d < 80 && s.ghost === undefined) cuerpo(d, r.p.x, r.p.y, r.p.z, pisa, s);
@@ -135,7 +135,7 @@ export class Riders {
   }
   _put(key, pos, rot, s, scale = one) {
     if (!s.ve && !s.s1 && !s.s2) return; const e = s.av.esc; if (e !== 1) { pos = P1.copy(pos).sub(s.av.O).multiplyScalar(e).add(s.av.O); scale = S1.copy(scale).multiplyScalar(e); } const R = this.rig, n = R.niv.get(key); M.compose(pos, rot, scale);
-    if (s.ve) R.push(n ? n[Math.min(2, s.lo)] : key, M, s.o.g1, s.o.g2, s.agl, s.fade); if (s.s1) R.sombra(n ? n[s.lo ? 2 : 1] : key, M, 1); if (s.s2 && key !== 'pole') R.sombra(n ? n[2] : key, M, 2); // en la sombra amplia un bastón no llega a un texel
+    if (s.ve) R.push(n ? n[Math.min(2, s.lo)] : key, M, s.o.g1, s.o.g2, s.agl, s.fade, s.mez); if (s.s1) R.sombra(n ? n[s.lo ? 2 : 1] : key, M, 1); if (s.s2 && key !== 'pole') R.sombra(n ? n[2] : key, M, 2); // en la sombra amplia un bastón no llega a un texel
   }
 
   /** Un bastón: pasa por dentro del puño con la holgura que da la muñeca. Clavado (cl) la punta descansa en la nieve, con la palma en el pomo (pm) cuelga de ella y suelto (dr) pende de la dragonera. */

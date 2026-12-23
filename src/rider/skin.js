@@ -1,5 +1,5 @@
 // Dibujo de personajes por lotes: huesos y paletas en texturas, una llamada por prenda y nivel de detalle.
-import { THREE, mat, LIT } from '../gfx/shared.js';
+import { THREE, mat, gemelo, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { tex } from '../gfx/textures.js';
 import { mengua } from '../gfx/geo.js';
@@ -178,9 +178,11 @@ const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.9
 /** Trama de puntos para transparentar sin ordenar, y la silueta de luz del fantasma: azul por dentro, para que se vea sobre la nieve, y encendida en el contorno. */
 const SILUETA = /* glsl */ `
 float trama(){ return fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); }
-/** Opacidad que se escribe: con varias muestras por píxel la reparte la gráfica entre ellas y la trama solo suaviza los escalones; sin ellas, el punto se pinta o no. */
+/** Opacidad que se escribe: a los que están pegados a la cámara y al fantasma se los mezcla de verdad con lo de detrás (MEZCLA). A lo demás, con varias muestras por píxel la reparte la gráfica entre ellas y la trama solo suaviza los escalones; sin ellas, el punto se pinta o no. */
 float opaco(float a){
-#if HQ
+#ifdef MEZCLA
+  if (a < 0.02) discard; return a;
+#elif HQ
   a = clamp(a + (trama() - 0.5) * (HQ > 1 ? 0.25 : 0.5), 0.0, 1.0); if (a < 0.02) discard; return a;
 #else
   if (trama() > a) discard; return 1.0;
@@ -190,6 +192,9 @@ void luz(float w){
   float d = distance(vW, uCam), f = pow(1.0 - abs(dot(normalize(vN), normalize(uCam - vW))), 1.5), a = opaco((w - 2.0) * smoothstep(1.0, 4.0, d) * (0.52 + 0.48 * f));
   outColor = finish(applyFog(mix(vec3(0.015, 0.15, 0.80), vec3(0.25, 0.85, 1.40), f) * 1.15 / uExposure, vW), a);
 }`;
+
+/** Estado con que se dibuja lo que se transparenta: después del cielo y de los cables, antes que el polvo; escribe profundidad para no enseñar sus propias capas de detrás. */
+const TRASLUZ = { transparent: true, depthWrite: true }, ORDEN = 915;
 
 export class Skins {
   constructor(max = 56) {
@@ -409,6 +414,7 @@ export class Skins {
       }`,
     });
     this.mat = make(false); this.matW = make(true); this.matC = CARAS.ok ? materialCara(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null; this.matP = PELO.ok ? materialPelo(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null;
+    this.mz = new Map([this.mat, this.matC, this.matP].filter(Boolean).map((m) => [m, gemelo(m, { MEZCLA: 1 }, TRASLUZ)]));
     const sombra = (extra, pos) => mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
       vs: SKIN_VS + extra + 'void main(){ int id = int(aId + 0.5), z = int(aZ.x + 0.5); if (off(z, id) || tapada(z, aT.z + aT.w, id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(' + pos + ', 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
     this.depth = sombra('', 'put(z == 5 || z == 6 ? gafas(position, id) : forma(id))'); this.depthP = PELO.ok ? sombra(PELO_VS(DAT), 'vaiven(put(pelo(position, id)), position)') : null;
@@ -423,8 +429,13 @@ export class Skins {
   }
   has(key) { return this.parts.has(key); }
   begin() { for (let i = 0; i < this.todas.length; i++) this.todas[i].n = 0; }
-  /** pasada: 0 cuadro, 1 sombra nítida, 2 sombra amplia. */
-  push(key, id, pasada = 0) { const p = this.parts.get(key)[pasada]; p.ids.array[p.n++] = id; }
+  /** pasada: 0 cuadro, 1 sombra nítida, 2 sombra amplia, 3 cuadro transparentado (para muy pocos a la vez). */
+  push(key, id, pasada = 0) { const L = this.parts.get(key); let p = L[pasada]; if (pasada === 3) { p ||= L[3] = this._gemela(L[0]); if (p.n >= p.ids.count) p = L[0]; } p.ids.array[p.n++] = id; }
+  /** La misma prenda para dibujarla mezclada con el fondo. */
+  _gemela(o) {
+    const mt = this.mz.get(o.m.material); if (!mt) return o; const g = new THREE.InstancedBufferGeometry(), ids = new THREE.InstancedBufferAttribute(new Float32Array(8), 1).setUsage(THREE.DynamicDrawUsage); for (const k in o.g.attributes) if (k !== 'aId') g.setAttribute(k, o.g.attributes[k]); g.setIndex(o.g.index); g.setAttribute('aId', ids); g.instanceCount = 0;
+    const m = new THREE.Mesh(g, mt), p = { m, ids, n: 0, g }; m.frustumCulled = m.visible = false; m.renderOrder = ORDEN; this.group.add(m); this.todas.push(p); return p;
+  }
   end() {
     for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i]; p.g.instanceCount = p.n; p.m.visible = p.n > 0; if (p.n) { p.ids.clearUpdateRanges(); p.ids.addUpdateRange(0, p.n); p.ids.needsUpdate = true; } }
     this.tB.needsUpdate = true;
@@ -512,7 +523,7 @@ export class Rigids {
   }
   /** Igual que las prendas: una lista por pasada. */
   add(key, geo, { kind = 'solid', max = this.max } = {}) {
-    this.dm ||= mat({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+    this.mz ||= gemelo(this._mat('solid'), { MEZCLA: 1 }, TRASLUZ); this.dm ||= mat({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 }, vs: 'void main(){ gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
     const t1 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage), t2 = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aT1', t1); geo.setAttribute('aT2', t2);
     this.parts.set(key, [this._mat(kind), ...(kind === 'glow' ? [] : [this.dm, this.dm])].map((mt, i) => {
       const m = new THREE.InstancedMesh(geo, mt, max); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = m.visible = false; if (i) m.layers.set(i === 1 ? SHADOW_NEAR : SHADOW_FAR); else m.renderOrder = kind === 'glow' ? 950 : 1; this.group.add(m); return { m, t1, t2, n: 0, max, i };
@@ -525,9 +536,14 @@ export class Rigids {
     this.add(key + '2', mengua(this.parts.get(media)[0].m.geometry, lejos), { max }); this.niv.set(key, [key, media, key + '2']);
   }
   begin() { for (let i = 0; i < this.todas.length; i++) this.todas[i].n = 0; }
+  /** La misma pieza para dibujarla mezclada con el fondo. */
+  _gemela(o) {
+    if (o.m.material !== this.mats.solid) return o; const g = new THREE.BufferGeometry(), b = o.m.geometry, max = 16, [t1, t2] = [0, 1].map(() => new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage)); for (const k in b.attributes) g.setAttribute(k, b.attributes[k]); g.setIndex(b.index); g.setAttribute('aT1', t1); g.setAttribute('aT2', t2);
+    const m = new THREE.InstancedMesh(g, this.mz, max), p = { m, t1, t2, n: 0, max, i: 0 }; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = m.visible = false; m.renderOrder = ORDEN; this.group.add(m); this.todas.push(p); return p;
+  }
   sombra(key, M, pasada) { const p = this.parts.get(key)[pasada]; if (p && p.n < p.max) M.toArray(p.m.instanceMatrix.array, p.n++ * 16); }
-  push(key, M, c1, c2, agl = 0, fade = 0) {
-    const p = this.parts.get(key)[0]; if (p.n >= p.max) return;
+  push(key, M, c1, c2, agl = 0, fade = 0, mez = false) {
+    const L = this.parts.get(key); let p = L[0]; if (mez) { const q = (L[3] ||= this._gemela(p)); if (q.n < q.max) p = q; } if (p.n >= p.max) return;
     const i = p.n++, a = p.t1.array, b = p.t2.array, o = i * 4; M.toArray(p.m.instanceMatrix.array, i * 16);
     a[o] = c1[0]; a[o + 1] = c1[1]; a[o + 2] = c1[2]; a[o + 3] = agl; b[o] = c2[0]; b[o + 1] = c2[1]; b[o + 2] = c2[2]; b[o + 3] = fade;
   }
