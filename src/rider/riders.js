@@ -163,7 +163,7 @@ export class Riders {
       for (const [k, i] of [[0, 12], [1, 15]]) {
         q.copy(av.q[i]);
         if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
-        foot(i, p); s.trail[k].copy(p); if (s.sue || crash) suelta(s, k, 'ski', p, q, dt, crash); this._put('ski', p, q, s); this._asienta(s, k, dt, 0.055, 0.045);
+        foot(i, p); s.trail[k].copy(p); if (s.sue || crash) suelta(s, k, 'ski', p, q, dt, crash); this._put('ski', p, q, s); if (!s.sue) this._asienta(s, k, dt, 0.055, 0.045);
       }
       if (sp === 'ski' && s.lo < 3) { this._baston(s, 6, av.P.L, MANO.L, crash); this._baston(s, 9, av.P.R, MANO.R, crash); }
     } else if (sp === 'board') {
