@@ -81,7 +81,7 @@ export function farol(b, x, y, z) {
 export function farola(b, t, h) {
   b.push(0, 0, 0); b.lathe([[0.19, -0.3], [0.19, 0.16], [0.13, 0.24], [0.15, 0.32], [0.085, 0.50], [0.066, h * 0.5], [0.056, h - 0.12], [0.11, h - 0.04], [0.05, h]], 8, C.hierro); b.pop();
   t.bar([-0.32, h - 0.42, 0], [0.32, h - 0.42, 0], 0.017, C.hierro, 5); for (const s of [-1, 1]) t.ball(0.030, s * 0.32, h - 0.42, 0, C.hierro, { seg: 5 });
-  b.cyl(0.125, 0.205, 0.44, 6, 0, h + 0.05, 0, CRISTAL, { em: 1.21 }); luces.en(b.M, 0, h + 0.27, 0, 0.055, [1, 0.62, 0.28], { tipo: FAROL, fza: 9, halo: 1.7, px: 1.3 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a), s = Math.sin(a); t.bar([c * 0.13, h + 0.03, s * 0.13], [c * 0.213, h + 0.51, s * 0.213], 0.013, C.hierro, 4, { cap: false }); } b.cyl(0.15, 0.14, 0.05, 6, 0, h, 0, C.hierro);
+  b.cyl(0.125, 0.205, 0.44, 6, 0, h + 0.05, 0, CRISTAL, { em: 1.21 }); luces.en(b.M, 0, h + 0.27, 0, 0.055, [1, 0.62, 0.28], { tipo: FAROL, fza: 9, halo: 1.5, px: 1.3 }); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU, c = Math.cos(a), s = Math.sin(a); t.bar([c * 0.13, h + 0.03, s * 0.13], [c * 0.213, h + 0.51, s * 0.213], 0.013, C.hierro, 4, { cap: false }); } b.cyl(0.15, 0.14, 0.05, 6, 0, h, 0, C.hierro);
   b.push(0, h + 0.49, 0); b.lathe([[0.245, 0], [0.25, 0.03], [0.12, 0.15], [0.07, 0.24], [0.055, 0.30]], 6, C.hierro); b.pop(); gorro(b, 0.235, 0.20, 0, h + 0.56, 0, 9);
 }
 
@@ -102,8 +102,19 @@ export function pala(t, x, z, ry) { t.push(x, 0, z, ry, -0.2); t.bar([0, 0.4, 0]
 export function barril(t, x, y, z, k = 1) { t.push(x, y, z, 0, 0, 0, k); t.mat(0).lathe([[0.27, 0], [0.31, 0.22], [0.33, 0.42], [0.31, 0.62], [0.27, 0.84], [0.24, 0.82], [0, 0.81]], 12, (j) => (j & 1 ? C.roble : por(C.roble, 0.75))); for (const [q, R] of [[0.10, 0.297], [0.27, 0.322], [0.57, 0.322], [0.74, 0.297]]) t.cyl(R, R, 0.045, 12, 0, q - 0.02, 0, C.hierro, { cap: false }); t.pop(); gorro(t, 0.27 * k, 0.17 * k, x, y + 0.83 * k, z); }
 export function banco(t, x, y, z, ry, w = 1.6) { t.push(x, y, z, ry); for (let i = 0; i < 3; i++) t.mat(K.TABLA).box(w, 0.045, 0.12, 0, 0.46, -0.13 + i * 0.135, C.claro); for (let i = 0; i < 2; i++) t.box(w, 0.12, 0.035, 0, 0.66 + i * 0.17, -0.235 - i * 0.03, C.claro, { rx: -0.16 }); t.mat(0); for (const s of [-1, 1]) { t.box(0.06, 0.46, 0.40, s * (w / 2 - 0.16), 0.22, 0, C.hierro); t.box(0.06, 0.50, 0.05, s * (w / 2 - 0.16), 0.68, -0.27, C.hierro, { rx: -0.16 }); } cojin(t, w * 0.97, 0.13, 0.42, 0, 0.485, 0.02, 0, 6); cojin(t, w * 0.97, 0.06, 0.07, 0, 0.915, -0.29, 0, 3); t.pop(); }
 
-/** Una casa. Local: fachada en +z, cumbrera a lo largo de z. */
-export function casa(b, t, d, V, r, { w, d: fo, f: fl, c }) {
+/** Escaparate de una tienda: luna grande con su género detrás, zócalo de cuarterones, montantes, repisa y toldo a rayas con nieve. W: ancho; A y B: colores del toldo. */
+function escaparate(b, t, V, x, z, W, az, A, B) {
+  b.push(x, 1.40, z); t.push(x, 1.40, z); V.vidrios.add(b.M, W, 1.46, az, 3, 0.045);
+  b.mat(K.PIE).box(W + 0.24, 0.52, 0.09, 0, -1.09, 0.04, por(A, 0.62)).mat(0); b.box(W + 0.36, 0.09, 0.26, 0, -0.79, 0.10, C.claro); b.box(W + 0.30, 0.16, 0.15, 0, 0.82, 0.07, C.oscura); for (const s of [-1, 1]) b.box(0.14, 1.66, 0.15, s * (W / 2 + 0.07), 0.02, 0.07, C.oscura);
+  for (const k of [-1 / 6, 1 / 6]) t.box(0.05, 1.46, 0.07, k * W, 0, 0.06, C.oscura); t.box(W, 0.045, 0.07, 0, 0.42, 0.06, C.oscura); cojin(t, W * 0.92, 0.07, 0.16, 0, -0.745, 0.16, 0, 5);
+  const n = Math.max(6, Math.round(W / 0.30)), X = W + 0.34, P = (v) => [1.24 - 0.44 * v - 0.04 * Math.sin(Math.PI * v), 0.14 + 0.92 * v];
+  for (let i = 0; i < n; i++) { const x0 = (i / n - 0.5) * X, x1 = ((i + 1) / n - 0.5) * X, q = i & 1 ? A : B, o = por(q, 0.55); for (let j = 0; j < 2; j++) { const [y0, z0] = P(j / 2), [y1, z1] = P((j + 1) / 2); b.quad([x0, y1, z1], [x1, y1, z1], [x1, y0, z0], [x0, y0, z0], q, 0, 0.4).quad([x1, y1 - 0.01, z1], [x0, y1 - 0.01, z1], [x0, y0 - 0.01, z0], [x1, y0 - 0.01, z0], o, 0.05); }
+    const [y, zz] = P(1); b.quad([x0, y - 0.17, zz + 0.005], [x1, y - 0.17, zz + 0.005], [x1, y, zz], [x0, y, zz], q).quad([x1, y - 0.17, zz], [x0, y - 0.17, zz], [x0, y, zz - 0.005], [x1, y, zz - 0.005], o, 0.05); }
+  for (const s of [-1, 1]) t.bar([s * X * 0.48, 0.66, 0.12], [s * X * 0.48, 0.80, 1.02], 0.016, C.hierro, 5); t.push(0, 1.10, 0.52, 0, 0.44); cojin(t, X * 0.98, 0.12, 0.80, 0, 0, 0, 0, 6); t.pop(); b.pop(); t.pop();
+}
+
+/** Una casa. Local: fachada en +z, cumbrera a lo largo de z. tienda: [toldo, toldo] si los bajos son un comercio. */
+export function casa(b, t, d, V, r, { w, d: fo, f: fl, c, tienda = null }) {
   const [col, kind, mad] = MURO[c % MURO.length], log = kind === K.TRONCO, h1 = 2.75, H = fl * 2.7 + 0.75, rh = w * 0.46, o = 0.95, of = 1.05, hw = w / 2 + o, y0 = H - (o * rh) / (w / 2), RH = rh + (o * rh) / (w / 2), seed = r() * 9, D = fo, bal = fl > 1 && r() < 0.85;
   b.mat(K.PIEDRA).box(w + 0.3, 3.0, D + 0.3, 0, -0.95, 0, C.piedra, { sn: 0.3 });
   // Muros con los rincones a oscuras: zócalo húmedo, sombra del alero y del balcón.
@@ -139,7 +150,7 @@ export function casa(b, t, d, V, r, { w, d: fo, f: fl, c }) {
   const cont = [C.vino, C.verde, C.azul, C.roble, null][(r() * 5) | 0], marco = r() < 0.6 ? C.blanco : C.oscura, az = () => r(), n = Math.max(1, Math.floor(w / 3.1)), m = Math.max(1, Math.floor(D / 3.4));
   for (let f = 0; f < fl; f++) {
     const y = 1.65 + f * 2.7, W2 = (f ? ww : w) / 2, D2 = (f ? dd : D) / 2, pi = !f && !log, op = (nieve, flores = false) => ({ cont, marco, az: az(), nieve, piedra: pi, flores, mad: f || log ? C.oscura : C.roble });
-    for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * w; if (!(f === 0 && i === n >> 1)) ventana(b, V, x, y, D2, 0, op(true, !f && r() < 0.6)); if (i & 1 || n < 3) ventana(b, V, x, y, -D2, Math.PI, op(false)); }
+    for (let i = 0; i < n; i++) { const x = ((i + 0.5) / n - 0.5) * w; if (!(f === 0 && i === n >> 1)) { const o = op(true, !f && r() < 0.6); if (tienda && !f) escaparate(b, t, V, x, D2, Math.min(2.5, w / n - 0.62), o.az, ...tienda); else ventana(b, V, x, y, D2, 0, o); } if (i & 1 || n < 3) ventana(b, V, x, y, -D2, Math.PI, op(false)); }
     for (let i = 0; i < m; i++) { const z = ((i + 0.5) / m - 0.5) * D; ventana(b, V, W2, y, z, Math.PI / 2, op(r() < 0.6)); ventana(b, V, -W2, y, z, -Math.PI / 2, op(r() < 0.6)); }
   }
   if (rh > 2.6) ventana(b, V, 0, H + rh * 0.34, dd / 2, 0, { marco, az: az(), mad: C.oscura });
