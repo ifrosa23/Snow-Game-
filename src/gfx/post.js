@@ -11,6 +11,28 @@ const CUBRE = LEE_AO + /* glsl */ `
   }
 `;
 
+// Revelado: de la luz de la escena (HDR) al color de pantalla, todavía sin pasar a sRGB. Aparte del pase final para que lo que se pinte encima (la lente) salga con el mismo tono: revela(luz, sitio en pantalla).
+export const REVELA = /* glsl */ `
+  uniform sampler2D uZona; uniform vec4 uLoc, uP, uTint; uniform vec3 uBal;
+  // Revelado por zonas, como hace el ojo: lo que está mucho más claro que la escena se baja y lo muy oscuro se abre un poco, zona a zona, para que el relieve de cada una se siga viendo. Lo propio de cada píxel pone el límite y así no salen halos.
+  vec3 zonas(vec3 s, vec2 uv){
+    vec4 Z = 0.25 * (texture(uZona, uv + uLoc.zw) + texture(uZona, uv - uLoc.zw) + texture(uZona, uv + uLoc.zw * vec2(1.0, -1.0)) + texture(uZona, uv + uLoc.zw * vec2(-1.0, 1.0)));
+    float m = log2(max(max(s.r, max(s.g, s.b)) * uExposure, 0.01)); vec3 q = clamp((m + vec3(2.8, 0.4, -0.5)) / vec3(2.4, 0.9, 0.9), 0.0, 1.0);
+    float z = mix(mix(mix(Z.x, Z.y, q.x), Z.z, q.y), Z.w, q.z), b = m + clamp(z - m, -0.35, 0.9), a = max(b + mix(0.42, 0.95, uNight), 0.0), o = max(-2.1 - b, 0.0); // de noche lo alumbrado se queda a media altura: lo más claro son las lámparas
+    return s * exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
+  }
+  vec3 revela(vec3 s, vec2 uv){
+    vec2 c = uv - 0.5; s = tonemap(zonas(s, uv) * uBal * (1.0 - dot(c, c) * (uP.z - 0.2)));
+    // Contraste: el eje está en la nieve a la sombra. Lo que toca el sol se aclara sin llegar al blanco liso y lo hondo se hunde; más por luz que por color, para que la ropa no cambie de tono.
+    const vec3 LU = vec3(0.25, 0.62, 0.13); vec2 K = mix(vec2(2.6, 0.22), vec2(1.7, 0.12), uNight); float l = dot(s, LU), g = l * (1.0 + K.x * (1.0 - l) * (1.0 - l) * max(l - K.y, -0.09));
+    s = mix(s * (1.0 + K.x * (1.0 - s) * (1.0 - s) * max(s - K.y, -0.09)), s * (g / max(l, 1e-4)), 0.6);
+    s = mix(vec3(g), s, uTint.w * mix(1.12 - 0.08 * smoothstep(0.08, 0.40, g), 0.92, uNight)) * uTint.rgb; // color en las sombras; con poca luz el ojo ve menos color
+    s *= 1.0 + smoothstep(0.35, 0.85, g) * vec3(0.014, 0.0, -0.035) * (1.0 - uNight);
+    s += (1.0 - smoothstep(0.0, 0.5, g)) * vec3(-0.004, 0.0, 0.010) * (1.0 - 0.75 * uNight); // de noche los negros son negros
+    return s;
+  }
+`;
+
 const VS = 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 
 // Pase final: mide una sola vez (por vértice) cuánto sol asoma, para el destello de la lente.
@@ -35,7 +57,7 @@ export class Post {
     this.quad.frustumCulled = false;
     this.scene = new THREE.Scene();
     this.scene.add(this.quad);
-    const M = (fs, uniforms, extra = {}) => mat({ vs: VS, fs: 'in vec2 vUv;\n' + fs, uniforms, depthTest: false, depthWrite: false, defines: { TONEMAP_INLINE: 0 }, ...extra });
+    const M = this.M = (fs, uniforms, extra = {}) => mat({ vs: VS, fs: 'in vec2 vUv;\n' + fs, uniforms, depthTest: false, depthWrite: false, defines: { TONEMAP_INLINE: 0 }, ...extra });
     this.uSrc = { value: null }; this.uPx = { value: new THREE.Vector2() };
     this.uP = { value: new THREE.Vector4(0, 0, 0, 0) }; // desenfoque radial, aberración, viñeta, destello blanco
     this.uSun = { value: new THREE.Vector3(0.5, 0.5, 0) };
@@ -53,10 +75,12 @@ export class Post {
       #if HQ
       ` + CUBRE + `
         float zv(vec2 uv){ return uLen.x * uLen.y / (uLen.y - textureLod(uDepth, uv, 0.0).r * (uLen.y - uLen.x)); }
-        #define TOMA(q) min(cubre(textureLod(uSrc, q, 0.0).rgb, texelFetch(uOcl, ivec2(q * vec2(textureSize(uOcl, 0))), 0).r), vec3(24.0))
+        #define TOMA(q) min(cubre(textureLod(uSrc, q, 0.0).rgb, textureLod(uOcl, q, 0.0).r), vec3(24.0))
+        #define CENTRO min(cubre(textureLod(uSrc, vUv, 0.0).rgb, oclusion(vUv)), vec3(24.0))
       #else
       ` + ZV + `
         #define TOMA(q) min(textureLod(uSrc, q, 0.0).rgb, vec3(24.0))
+        #define CENTRO TOMA(vUv)
       #endif
       #if HQ
         #define TOMAS 90
@@ -66,7 +90,7 @@ export class Post {
       uniform sampler2D uSrc; uniform vec2 uPx; uniform vec3 uDof; // distancia de enfoque, fuerza y radio máximo en píxeles
       float coc(float z){ return min(abs(1.0 / uDof.x - 1.0 / z) * uDof.x * uDof.y, uDof.z); }
       void main(){
-        float z = zv(vUv), c = coc(z), tot = 1.0, r = 1.0, an = hash12(gl_FragCoord.xy) * 0.8; vec3 s = TOMA(vUv);
+        float z = zv(vUv), c = coc(z), tot = 1.0, r = 1.0, an = hash12(gl_FragCoord.xy) * 0.8; vec3 s = CENTRO;
         for (int i = 0; i < TOMAS; i++) {
           if (r > uDof.z) break; an += 2.3999632; vec2 q = vUv + vec2(cos(an), sin(an)) * uPx * r; float zq = zv(q), cq = coc(zq); if (zq > z) cq = min(cq, c * 2.0);
           float m = smoothstep(r - 0.75, r + 0.75, cq); s += mix(s / tot, TOMA(q), m); tot += 1.0; r += uDof.z / float(TOMAS) * uDof.z / r * 0.56;
@@ -79,10 +103,10 @@ export class Post {
         vec3 c = texture(uSrc, vUv + uPx * vec2(-1., 1.)).rgb, d = texture(uSrc, vUv + uPx * vec2(1., 1.)).rgb, e = texture(uSrc, vUv).rgb;
         if (uFirst > 0.5) {
           a = min(a, vec3(30.)); b = min(b, vec3(30.)); c = min(c, vec3(30.)); d = min(d, vec3(30.)); e = min(e, vec3(30.));
-          float wa = 1. / (1. + max(a.r, max(a.g, a.b))), wb = 1. / (1. + max(b.r, max(b.g, b.b))), wc = 1. / (1. + max(c.r, max(c.g, c.b))), wd = 1. / (1. + max(d.r, max(d.g, d.b))), we = 1. / (1. + max(e.r, max(e.g, e.b)));
+          float pe = mix(1.0, 0.25, uNight), wa = 1. / (1. + pe * max(a.r, max(a.g, a.b))), wb = 1. / (1. + pe * max(b.r, max(b.g, b.b))), wc = 1. / (1. + pe * max(c.r, max(c.g, c.b))), wd = 1. / (1. + pe * max(d.r, max(d.g, d.b))), we = 1. / (1. + pe * max(e.r, max(e.g, e.b))); // un farol lejano ocupa un punto: de noche no se le quita peso
           vec3 s = (a * wa + b * wb + c * wc + d * wd + e * we) / (wa + wb + wc + wd + we);
           float l = max(s.r, max(s.g, s.b)) * uExposure;
-          s *= smoothstep(1.3, 4.0, l);
+          s *= smoothstep(mix(1.3, 0.9, uNight), mix(4.0, 3.2, uNight), l);
           outColor = vec4(s, log2(max(l, 0.01))); // en el alfa viaja cuánta luz hay en cada zona, en pasos de diafragma
         } else outColor = (texture(uSrc, vUv + uPx * vec2(-1., -1.)) + texture(uSrc, vUv + uPx * vec2(1., -1.)) + texture(uSrc, vUv + uPx * vec2(-1., 1.)) + texture(uSrc, vUv + uPx) + texture(uSrc, vUv)) * 0.2;
       }`, { uSrc: this.uSrc, uPx: this.uPx, uFirst: { value: 0 } });
@@ -107,17 +131,11 @@ export class Post {
         for (int j = -2; j < 3; j++) for (int i = -2; i < 3; i++) { vec2 p = vec2(i, j); float v = textureLod(uSrc, vUv + p * uPx * 2.0, 0.0).a; vec4 d = v - L, w = exp(-d * d * K - dot(p, p) * 0.2); S += w * v; W += w; }
         outColor = S / W;
       }`, { uSrc: this.uSrc, uPx: this.uPx });
-    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost; uniform sampler2D uZona; uniform vec4 uLoc; uniform vec3 uBal; uniform float uOclK;
+    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost, uOclK;
       #if HQ
       ` + CUBRE + `
       #endif
-      // Revelado por zonas, como hace el ojo: lo que está mucho más claro que la escena se baja y lo muy oscuro se abre un poco, zona a zona, para que el relieve de cada una se siga viendo. Lo propio de cada píxel pone el límite y así no salen halos.
-      vec3 zonas(vec3 s){
-        vec4 Z = 0.25 * (texture(uZona, vUv + uLoc.zw) + texture(uZona, vUv - uLoc.zw) + texture(uZona, vUv + uLoc.zw * vec2(1.0, -1.0)) + texture(uZona, vUv + uLoc.zw * vec2(-1.0, 1.0)));
-        float m = log2(max(max(s.r, max(s.g, s.b)) * uExposure, 0.01)); vec3 q = clamp((m + vec3(2.8, 0.4, -0.5)) / vec3(2.4, 0.9, 0.9), 0.0, 1.0);
-        float z = mix(mix(mix(Z.x, Z.y, q.x), Z.z, q.y), Z.w, q.z), b = m + clamp(z - m, -0.35, 0.9), a = max(b + 0.42, 0.0), o = max(-2.1 - b, 0.0);
-        return s * exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
-      }
+      ` + REVELA + `
       vec3 ghost(vec2 p, float r, vec3 c){ float e = length(p); return c * smoothstep(r, r * 0.88, e) * (0.35 + 0.65 * smoothstep(r * 0.45, r, e)); }
       // Lo que se ve en un punto: nitidez adaptada al contraste (no crea halos en bordes fuertes) y, si el nivel no lleva muestras de sobra, los bordes en escalera alisados.
       #if HQ < 2
@@ -140,7 +158,7 @@ export class Post {
         }
       #endif
         vec3 mn = min(s, min(min(n1, n2), min(n3, n4))), mx = max(s, max(max(n1, n2), max(n3, n4)));
-        vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * -0.095;
+        vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * mix(-0.10, -0.035, smoothstep(0.004, 0.030, uP.x)); // corriendo, menos: el ojo ya no lee el detalle y lo fino chispearía
         return max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
       }
       void main(){
@@ -155,7 +173,7 @@ export class Post {
       #if HQ
         if (uOclK > 0.0) s = cubre(s, oclusion(vUv));
       #endif
-        s += texture(uBloom, vUv).rgb * 0.17;
+        s += texture(uBloom, vUv).rgb * mix(0.17, 0.27, uNight);
         s += texture(uRays, vUv).rgb * uSun.z;
         if (vFl > 0.01) { // estrella del diafragma y reflejos entre lentes
           vec2 as = vec2(uPx.y / uPx.x, 1.0), q = (vUv - uSun.xy) * as, ax = (0.5 - uSun.xy) * as, p = c * as; float d = length(q), an = atan(q.y, q.x);
@@ -164,12 +182,7 @@ export class Post {
           f += ghost(p + ax * 0.42, 0.020, vec3(0.050, 0.030, 0.012)) + ghost(p - ax * 0.22, 0.034, vec3(0.030, 0.026, 0.012)) + ghost(p - ax * 0.62, 0.075, vec3(0.008, 0.022, 0.018)) + ghost(p - ax * 1.18, 0.150, vec3(0.008, 0.014, 0.026));
           s += f * vFl / uExposure;
         }
-        s = tonemap(zonas(s) * uBal * (1.0 - r * uP.z));
-        float l = dot(s, vec3(0.25, 0.62, 0.13));
-        s = mix(vec3(l), s, uTint.w) * uTint.rgb;
-        // Contraste suave con sombras frías y luces cálidas.
-        s = mix(s, s * s * (3.0 - 2.0 * s), 0.14);
-        s += (1.0 - smoothstep(0.0, 0.5, l)) * vec3(-0.004, 0.0, 0.010) * (1.0 - 0.75 * uNight); // de noche los negros son negros
+        s = revela(s, vUv);
         if (uFrost > 0.0) {
           float n = texture(uNoiseT, vUv * vec2(1.7, 1.0)).g * 0.6 + texture(uRockT, vUv * vec2(1.4, 0.8)).a * 0.5;
           float f = smoothstep(0.62, 1.0, r * 2.6 * uFrost + n * 0.42) * uFrost;
@@ -180,6 +193,7 @@ export class Post {
         s += (hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5) / 140.0;
         outColor = vec4(s, 1.0);
       }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost, uZona: this.uZona, uLoc: this.uLoc, uDepth: this.uDepth, uLen: this.uLen, uOcl: this.uOcl, uOclK: this.uOclK }, { vs: VSF });
+    this.encima = null; // pase propio sobre la imagen ya revelada (gotas o copos en la lente): un material hecho con this.M, transparente. Ver el final de render().
     this.w = this.h = 0;
   }
   resize(w, h) {
@@ -236,6 +250,9 @@ export class Post {
     this.uPx.value.set(1 / this.w, 1 / this.h);
     this.final.uniformsNeedUpdate = true;
     this._draw(this.final, null);
+    // Lo que se pega a la lente va aquí, en la pantalla y encima de todo. Uniformes ya puestos para él: uSrc (la escena en HDR, a tamaño entero), uBloom (la misma, desenfocada, a la mitad), uPx (1/tamaño),
+    // uP (x: arrastre por velocidad), y los del revelado (uZona, uLoc, uTint), para que con REVELA lo que se vea a través de una gota tenga el tono del resto.
+    if (this.encima?.visible) { this.renderer.autoClear = false; this.encima.uniformsNeedUpdate = true; this._draw(this.encima, null); this.renderer.autoClear = auto; }
   }
 }
 void U;
