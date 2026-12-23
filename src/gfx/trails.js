@@ -37,13 +37,13 @@ const MARCA = /* glsl */ `
   in vec2 vP; flat in vec4 vS, vK, vC; uniform vec4 uRect; uniform vec2 uK;
   float taco(float x, float a, float b){ return smoothstep(a, b, abs(fract(x) - 0.5) * 2.0); }
   void main(){
-    vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float L2 = max(dot(b, b), 1e-8), L = sqrt(L2), h = clamp(dot(a, b) / L2, 0.0, 1.0), tx = uRect.w;
+    vec2 a = vP - vS.xy, b = vS.zw - vS.xy; float L2 = max(dot(b, b), 1e-8), L = sqrt(L2), hr = dot(a, b) / L2, h = clamp(hr, 0.0, 1.0), tx = uRect.w;
     vec2 t = L > 1e-4 ? b / L : vec2(0.0, 1.0); float lat = a.y * t.x - a.x * t.y, d = length(a - b * h), hw = mix(vK.x, vK.w, h), s = vC.z + h * L, D = vK.y, B = vK.z, li = vC.y, sg = lat < 0.0 ? -1.0 : 1.0;
     int k = int(vC.x); float ras = fract(vC.x) / 0.99, n0 = texture(uNoiseT, vP * 0.47).b - 0.5, n1 = texture(uNoiseT, vP * 1.35 + 0.3).b - 0.5; // mordiscos de un palmo y grumos de pocos centímetros
     float gol = k == 5 ? 1.0 : 0.0, wob = n0 * (0.004 + 0.17 * D + 0.35 * gol * hw) + n1 * (0.003 + 0.11 * D + 0.10 * gol * hw), ww = max(tx * 1.5, 0.007 + D * 0.42), fondo = 1.0, x = d - hw;
     // Fondo: el canto clavado deja la zanja más honda por dentro del giro y tendida hacia fuera; rascando, estrías a lo largo de la marcha.
     fondo = mix(1.0, 0.5 - 0.5 * clamp(lat / hw, -1.0, 1.0) * sign(li), min(abs(li), 1.0) * 0.65 * (1.0 - ras));
-    float es = texture(uNoiseT, vec2(lat * 2.1 + 0.13 * float(k), s * 0.085)).b - 0.5; fondo *= 1.0 + es * (0.35 + 1.5 * ras) + n1 * (0.25 + 1.6 * gol) + n0 * gol * 1.2;
+    float es = texture(uNoiseT, vec2(lat * 2.1 + 0.13 * float(k), s * 0.085)).b - 0.5; fondo *= 1.0 + (es * (0.35 + 1.5 * ras) + n1 * (0.25 + 1.6 * gol)) * (1.0 - smoothstep(0.014, 0.045, tx)) + n0 * gol * 1.2; fondo += (texture(uNoiseT, vec2(lat * 0.33 + 0.4, s * 0.021), 1.5).b - 0.5) * ras * 1.1; // las rayas y los grumos finos, solo en el mapa que puede con ellos: en los otros saldría un punteado
     if (k == 1) { // tacos en espiga
       float f = 1.0 - smoothstep(0.013, 0.024, tx), q = lat / 0.034, r = mod(floor(q + 0.5), 2.0); fondo *= mix(0.85, 0.62 + 0.50 * (1.0 - taco(q + 0.5, 0.45, 0.80)) * (1.0 - taco(s / 0.043 + 0.5 * r + abs(lat) * 5.0, 0.35, 0.75)), f);
     } else if (k == 2) { // paletas de la oruga, a tres bandas y al tresbolillo
@@ -57,6 +57,7 @@ const MARCA = /* glsl */ `
     // Cordón: nieve echada a los lados, en grumos, y migas sueltas algo más allá.
     float bw = max(0.022 + B * 2.0, tx * 1.5), q = (x + wob) / bw, C = smoothstep(-0.30, 0.25, q) * (1.0 - smoothstep(0.35, 1.25, q)), lado = max(0.0, 1.0 + li * sg * 1.1 * (k == 3 ? 0.0 : 1.0)), gr = smoothstep(-0.14, 0.24, n1);
     float ber = B * lado * C * (0.55 + 0.60 * gr) + min(B * 0.7, 0.012) * lado * smoothstep(0.17, 0.32, n1) * smoothstep(0.0, 0.5, q) * exp(-max(q, 0.0) * 0.8);
+    if (k < 3) ber *= 1.0 - smoothstep(0.0, tx + 0.3 * hw, max(-hr, hr - 1.0) * L); // una cinta no levanta cordón en el corte entre un tramo y el siguiente: sin esto, las anchas salían como una cremallera
     outColor = vec4(max(D * T * fondo, 0.0) * uK.x, (k == 4 ? 0.0 : ber) * uK.y, 0.0, 1.0);
   }`;
 

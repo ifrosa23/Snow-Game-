@@ -54,12 +54,12 @@ export class Matas {
         outColor = finish(applyFog(c, vW), 1.0);
       }`,
     });
-    const [nearMat, sombra] = forest.nearMaterials(this.uLod = { value: new THREE.Vector4(46, 14, 1, 1) });
-    this.S = { hierba: inst(mataDeHierba(5, 17), hierba, MAX.hierba), arbusto: inst(forest.bush, nearMat, MAX.arbusto, sombra), joven: inst(forest.kinds[0].geo, nearMat, MAX.joven, sombra) };
+    const [nearMat, sombra] = forest.nearMaterials(this.uLod = { value: new THREE.Vector4(46, 14, 1, 1) }), [bajaMat, bajaS] = forest.nearMaterials(this.uBaja = { value: new THREE.Vector4(46, 14, 1, 2) }); // las bajas siguen la ladera; los abetos jóvenes crecen derechos
+    this.S = { hierba: inst(mataDeHierba(5, 17), hierba, MAX.hierba), arbusto: inst(forest.bush, bajaMat, MAX.arbusto, bajaS), joven: inst(forest.kinds[0].geo, nearMat, MAX.joven, sombra) };
     this.piedra = props.pebbles(MAX.piedra); this.group.add(...this.piedra.meshes);
   }
 
-  setRange(R, k) { this.R = R; this.k = k; this.uR.value = R; this.uLod.value.set(R, 14, 1, 1); this.at.set(1e9, 0, 0); }
+  setRange(R, k) { this.R = R; this.k = k; this.uR.value = R; this.uLod.value.set(R, 14, 1, 1); this.uBaja.value.set(R, 14, 1, 2); this.at.set(1e9, 0, 0); }
 
   /** Lo que crece en una celda: nada o [tipo, x, y, z, tamaño, azar, tono]. */
   _celda(i, j) {

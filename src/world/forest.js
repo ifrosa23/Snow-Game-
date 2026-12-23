@@ -15,6 +15,13 @@ const SUELTO = `step(4.0, distance(aP.xz, vec2(${ABETO_PLAZA[0]}.0, ${ABETO_PLAZ
 // Relevo entre árbol detallado y lejano: cada uno cambia a su propia distancia y en pocos metros, para que casi nunca se vea la trama.
 const RELEVO = 'float relevo(float d, float r, vec4 l){ float w = l.y * 0.28; return clamp((d - l.x + l.y - fract(r * 53.1) * (l.y - w)) / w, 0.0, 1.0); }';
 
+// Porte: ninguna mata sale igual que otra. Las celdas de matas llevan uLod.z = 1; los árboles del bosque, no.
+const PORTE = 'vec3 porte(float r, vec4 l){ return l.z > 1.5 ? vec3(1.0) : vec3(0.84 + 0.42 * fract(r * 13.7), 0.80 + 0.42 * fract(r * 29.3), 1.0); }';
+
+// Las matas bajas (uLod.w = 2) siguen la ladera: cada punto sube o baja lo que el suelo de debajo.
+const LADERA = `uniform highp sampler2D uHeightT; float altB(vec2 xz){ vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(f)); f -= vec2(i); return mix(mix(texelFetch(uHeightT, i, 0).r, texelFetch(uHeightT, i + ivec2(1, 0), 0).r, f.x), mix(texelFetch(uHeightT, i + ivec2(0, 1), 0).r, texelFetch(uHeightT, i + ivec2(1, 1), 0).r, f.x), f.y); }
+float ladera(vec2 c, vec2 o, vec4 l){ return l.z > 1.5 || l.w < 1.5 ? 0.0 : altB(c + o) - altB(c); }`;
+
 /** Movimiento de un árbol de cerca; lo comparten el dibujo y su sombra. aB = de qué rama es cada vértice: hacia dónde sale (x, z), a qué altura y un azar.
  *  Un árbol tocado lleva en la parte entera de aR.y el hueco donde está su sacudida: uSA = vaivén de la punta (m), fuerza y segundos desde el golpe; uSB = lado y altura del golpe y hasta dónde ha descargado. */
 const MECE = /* glsl */ `
@@ -73,16 +80,17 @@ function malla() {
   return { P, Nn, Uv, C, I, B, rama, quad, branch, geo };
 }
 
-/** Enebro rastrero: cúpula de ramas que suben del pie, se arquean y se vencen bajo la nieve. */
+/** Pino negro achaparrado: un montículo irregular de tres copas bajas, de ramas que se arquean y se vencen bajo la nieve y vuelven a levantar la punta. */
 function bushGeometry(seed) {
   const r = rng(seed), { quad, branch, geo, rama } = malla();
-  for (let j = 0; j < 34; j++) {
-    const f = (j + 0.5) / 34, a = j * 2.399 + r() * 0.4, R = 0.22 + 0.78 * Math.sqrt(f) * (0.85 + 0.3 * r()), h = (0.80 - 0.52 * f) * (0.85 + 0.3 * r()), dx = Math.cos(a), dz = Math.sin(a), roll = (r() - 0.5) * 0.7, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)], w = 0.17 + 0.09 * r(), sl = h * 0.9; rama(dx, dz, h * 0.6, j * 0.618);
-    branch([[[dx * R * 0.12, h * 0.45, dz * R * 0.12], w * 0.55, 0.06, 0.4], [[dx * R * 0.52, h, dz * R * 0.52], w, 0.5, 0.75], [[dx * R, h * 0.42 - 0.05, dz * R], w * 0.8, 1, 1]], side, [dx * sl, 1, dz * sl], r() < 0.85 ? 0 : 0.5, 0.35);
+  for (const [cx, cz, R, H, n] of [[0, 0, 0.86, 0.74, 24], [0.56, 0.24, 0.62, 0.50, 15], [-0.40, 0.50, 0.58, 0.42, 13]]) {
+    for (let j = 0; j < n; j++) {
+      const f = (j + 0.5) / n, a = j * 2.399 + r() * 0.5, L = R * (0.50 + 0.55 * Math.sqrt(f)) * (0.82 + 0.36 * r()), h = H * (1 - 0.38 * f) * (0.86 + 0.28 * r()), dx = Math.cos(a), dz = Math.sin(a), roll = (r() - 0.5) * 0.8, w = R * (0.20 + 0.09 * r()), tu = (r() - 0.5) * 0.3, bx = -dz * tu * L, bz = dx * tu * L, q = (t, y) => [cx + dx * L * t + bx * t * t, y, cz + dz * L * t + bz * t * t], sl = 0.35 + 0.5 * f;
+      rama(dx, dz, h, j * 0.618 + cx);
+      branch([[q(0.05, h * 0.74), w * 0.55, 0.04, 0.45], [q(0.36, h), w * 0.95, 0.36, 0.72], [q(0.72, h * 0.74), w, 0.70, 0.92], [q(1.0, h * 0.34 + 0.09 * r() - 0.02), w * 0.62, 1, 1]], [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)], [dx * sl, 1, dz * sl], f < 0.45 || r() < 0.72 ? 0 : 0.5, 0.30);
+    }
+    for (let j = 0; j < 7; j++) { const a = j * 0.9 + 0.4, dx = Math.cos(a), dz = Math.sin(a), l = R * 0.74; rama(dx, dz, 0.2, j * 0.618); quad([cx + dx * 0.04, H * 0.60, cz + dz * 0.04], [cx + dx * l, -0.05, cz + dz * l], R * 0.30, R * 0.46, [-dz, 0, dx], [dx, 0.4, dz], 0.5, 0.22, [0.14, 0.86]); } // forro oscuro por dentro: entre las ramas no se ve la nieve de detrás
   }
-  // Coronilla: ramitas cruzadas que cierran la cúpula por arriba.
-  for (let j = 0; j < 7; j++) { const a = j * 0.897 + r() * 0.3, dx = Math.cos(a), dz = Math.sin(a), h = 0.74 + 0.10 * r(), o = 0.10 * (r() - 0.5); rama(dx, dz, h, j * 0.377); branch([[[-dx * 0.34, h - 0.16, -dz * 0.34 + o], 0.10, 0.15, 0.8], [[o, h + 0.05, 0], 0.17, 0.55, 0.95], [[dx * 0.36, h - 0.14, dz * 0.36], 0.13, 1, 1]], [-dz, 0, dx], [0, 1, 0], 0, 0.3); }
-  for (let j = 0; j < 7; j++) { const a = j * 0.9, dx = Math.cos(a), dz = Math.sin(a); rama(dx, dz, 0.2, j * 0.618); quad([0, 0.02, 0], [dx * 0.5, 0.34, dz * 0.5], 0.10, 0.24, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.35, [0.12, 0.9]); }
   return geo();
 }
 
@@ -197,15 +205,15 @@ export class Forest {
   nearMaterials(uLod) {
     const S = { uSA: this.uSA, uSB: this.uSB }, m = mat({
       uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod, ...S }, side: THREE.DoubleSide, alphaToCoverage: true,
-      vs: VIENTO_GLSL + MECE + /* glsl */ `
+      vs: VIENTO_GLSL + MECE + LADERA + /* glsl */ `
       in float aAo;
       uniform vec4 uLod;
-      out vec2 vUv; out float vA, vD, vH, vT, vK; out vec3 vN, vW; flat out float vC;${RELEVO}
+      out vec2 vUv; out float vA, vD, vH, vT, vK; out vec3 vN, vW; flat out float vC, vG;${RELEVO}${PORTE}
       void main(){
         float a = aR.x * 6.283, c = cos(a), s = sin(a); mat2 G = mat2(c, -s, s, c);
-        vec3 p = position * vec3(aP.w);
+        vec3 p = position * aP.w * porte(aR.x, uLod); vG = aP.w;
         p.xz = G * p.xz; p += mece(p, position.y, G * aB.xy, vC);
-        vW = p + aP.xyz;
+        vW = p + aP.xyz; vW.y += ladera(aP.xz, p.xz, uLod);
         vN = normal; vN.xz = G * vN.xz;
         vUv = uv; vA = aAo; vH = p.y; vT = fract(aR.y);
         vD = distance(aP.xyz, uCam); vK = relevo(vD, aR.x, uLod);
@@ -213,12 +221,12 @@ export class Forest {
       }`,
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uBr, uBn; uniform vec4 uLod;
-      in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW; flat in float vC;
+      in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW; flat in float vC, vG;
       void main(){
         float g = ign(gl_FragCoord.xy), dc = distance(vW, uCam);
         if (g < vK) discard;
         // Se deshace en una trama lo que roza la cámara y lo que se cruza entre ella y el deportista.
-        float fd = smoothstep(0.7, 1.6, dc) * smoothstep(4.0, 4.35, vD);
+        float lim = min(4.0, 0.9 + vG), fd = smoothstep(0.7, 1.6, dc) * smoothstep(lim, lim + 0.35, vD);
         if (vD < 24.0) { vec3 h = uHero - uCam; float hl = length(h), k = dot(vW - uCam, h) / hl; if (hl < 16.0 && k > 0.0) fd *= max(smoothstep(0.7, 1.25, length(vW - uCam - h * k / hl) / (0.5 + 1.1 * k / hl)), smoothstep(-0.2, 0.5, k - hl)); }
         if (fd < 0.03) discard;
 #if !HQ
@@ -268,8 +276,8 @@ export class Forest {
       }`,
     });
     const sh = mat({
-      uniforms: { uBr: { value: this.tex }, ...S }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
-      vs: VIENTO_GLSL + MECE + 'out vec2 vUv; void main(){ float a = aR.x * 6.283, c = cos(a), s = sin(a), q; mat2 G = mat2(c, -s, s, c); vec3 p = position * aP.w; p.xz = G * p.xz; p += mece(p, position.y, G * aB.xy, q); vUv = uv; if (q < 0.5 && uv.x > -0.5 && uv.y < 0.5) vUv.y += 0.5; gl_Position = projectionMatrix * viewMatrix * vec4(p + aP.xyz, 1.0); }',
+      uniforms: { uBr: { value: this.tex }, uLod, ...S }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
+      vs: VIENTO_GLSL + MECE + PORTE + LADERA + 'uniform vec4 uLod; out vec2 vUv; void main(){ float a = aR.x * 6.283, c = cos(a), s = sin(a), q; mat2 G = mat2(c, -s, s, c); vec3 p = position * aP.w * porte(aR.x, uLod); p.xz = G * p.xz; p += mece(p, position.y, G * aB.xy, q); p.y += ladera(aP.xz, p.xz, uLod); vUv = uv; if (q < 0.5 && uv.x > -0.5 && uv.y < 0.5) vUv.y += 0.5; gl_Position = projectionMatrix * viewMatrix * vec4(p + aP.xyz, 1.0); }',
       fs: 'uniform sampler2D uBr; in vec2 vUv; void main(){ if (vUv.x > -0.5 && texture(uBr, vUv).a < 0.4) discard; outColor = vec4(1.0); }',
     });
     return [m, sh];

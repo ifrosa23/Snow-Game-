@@ -7,12 +7,13 @@ export const VOCES = {
   /** Capas continuas; se crean con las demás al arrancar el audio. */
   _vida(layer) {
     const c = this.c, os = (type, f, a, dst) => { const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; g.gain.value = a; o.connect(g).connect(dst); o.start(); return [o, g]; };
-    layer('diesel', this.brown, 'lowpass', 240, 0.8); layer('palas', this.brown, 'lowpass', 260, 0.9); layer('turbina', this.white, 'bandpass', 2300, 9); layer('racha', this.pink, 'bandpass', 380, 0.6); layer('copas', this.pink, 'bandpass', 1700, 0.35);
+    layer('diesel', this.brown, 'lowpass', 240, 0.8); layer('palas', this.brown, 'lowpass', 260, 0.9); layer('turbina', this.white, 'bandpass', 2300, 9); layer('racha', this.pink, 'bandpass', 380, 0.6); layer('copas', this.pink, 'bandpass', 1700, 0.35); layer('colada', this.pink, 'bandpass', 1500, 0.4);
     this.vi = { die: [os('sawtooth', 41, 0, this.L.diesel.f), os('square', 20.5, 0, this.L.diesel.f)], pal: os('sawtooth', 19.6, 0, this.L.palas.g.gain) };
   },
   /** Volumen y lado de cada máquina según dónde está, y la racha que pasa por donde se escucha. */
   _vidaMezcla(G, live) {
     { const V = G.viento, c = G.camera.position, w = V.v * V.aqui, q = live || G.state === 'title' ? 1 : 0.3, b = (this.copa = lerp(this.copa || 0, smooth(0.04, 0.5, G.hf.mask(c.x, c.z, 2)) * (1 - smooth(20, 90, c.y - G.hf.base(c.x, c.z))), 0.05)), g = smooth(2.5, 19, w); this._set('racha', q * 0.34 * g, 250 + 26 * w, null, 0.12); this._set('copas', q * 0.42 * b * g * (0.6 + 0.4 * V.g), 1100 + 75 * w, null, 0.12); }
+    { const K = G.coladas; this._set('colada', live && K ? 0.42 * Math.min(1, K.voz) : 0, 1000 + 90 * (K?.vel || 0), K?.pan || 0, 0.10); } // nieve que corre ladera abajo: un siseo grave que crece con lo que lleva
     const m = live ? G.maq?.cerca() : null, h = live && G.heli?.est ? G.heli : null, C = G.camera, t = this.c.currentTime, e = C.matrixWorld.elements, lado = (p) => { const x = p.x - C.position.x, z = p.z - C.position.z; return ((x * e[0] + z * e[2]) / (Math.hypot(x, z) || 1)) * 0.7; };
     const a = m ? (0.45 / (1 + Math.pow(m.d / 28, 1.5))) * (1 - smooth(150, 230, m.d)) : 0, g = m ? clamp(m.v / 5) : 0; this._set('diesel', a, 150 + 240 * a + g * 90, m ? lado(m) : null, 0.12); for (const [i, [o, k]] of this.vi.die.entries()) { o.frequency.setTargetAtTime((33 + g * 14) / (i + 1), t, 0.25); k.gain.setTargetAtTime(a > 0.002 ? 0.20 - i * 0.07 : 0, t, 0.1); }
     const b = h ? (0.7 / (1 + Math.pow(h.d / 75, 1.35))) * (1 - smooth(1100, 1700, h.d)) : 0; this._set('palas', b, 120 + 900 / (1 + h?.d / 60 || 1), h ? lado(h.p) : null, 0.12); this.vi.pal[1].gain.setTargetAtTime(b * 0.8, t, 0.1); this._set('turbina', h ? 0.10 * (1 - smooth(20, 260, h.d)) : 0, 2300, h ? lado(h.p) : null, 0.12);
