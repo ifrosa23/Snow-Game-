@@ -21,9 +21,10 @@ const SOLE = V(0, -0.085, 0.02);
 const EMPTY = [];
 /** Ropa, guantes y botas sin cabeza ni mochila, para la cámara en primera persona. */
 function headless(g) {
-  const z = g.attributes.aZ, out = [], ok = (i) => { const n = Math.round(z.getX(i)); return n < 4 || n === 14; }, I = g.index.array;
+  const z = g.attributes.aZ, T = g.attributes.aT, P = g.attributes.position, forro = (i) => T && T.getW(i) < 0.5 && T.getX(i) < -0.5 && P.getY(i) > 1.3; // el forro del cuello, visto desde los ojos, taparía media pantalla
+  const out = [], ok = (i) => { const n = Math.round(z.getX(i)); return (n < 4 || n === 14) && !forro(i); }, I = g.index.array;
   for (let i = 0; i < I.length; i += 3) if (ok(I[i]) && ok(I[i + 1]) && ok(I[i + 2])) out.push(I[i], I[i + 1], I[i + 2]);
-  const o = new THREE.BufferGeometry(), c = z.clone(), P = g.attributes.position; for (let i = 0; i < c.count; i++) if (Math.round(c.getX(i)) === 0) { const k = 0.9 * smooth(1.16, 1.32, P.getY(i)); c.setY(i, lerp(c.getY(i), 1, k)); c.setZ(i, lerp(c.getZ(i), 1, k)); } // sin capucha ni mochila ya no hay nada que haga sombra en los hombros
+  const o = new THREE.BufferGeometry(), c = z.clone(); for (let i = 0; i < c.count; i++) if (Math.round(c.getX(i)) === 0) { const k = 0.9 * smooth(1.16, 1.32, P.getY(i)); c.setY(i, lerp(c.getY(i), 1, k)); c.setZ(i, lerp(c.getZ(i), 1, k)); } // sin capucha ni mochila ya no hay nada que haga sombra en los hombros
   for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setAttribute('aZ', c); o.setIndex(out);
   return o;
 }
