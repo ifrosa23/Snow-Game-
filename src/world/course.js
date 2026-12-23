@@ -4,8 +4,10 @@ import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
 import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
 import { rng, clamp, smooth, TAU } from '../core/util.js';
 import { VIENTO_GLSL } from './viento.js';
-import { muneco, falda, chistera, zanahoria } from './muneco.js';
+import { muneco, falda, chistera, zanahoria, TROZOS } from './muneco.js';
+import { Suelto, forma } from '../game/suelto.js';
 import { clod, clodMat } from '../gfx/terron.js';
+import { M as HUELLA } from '../gfx/trails.js';
 
 const C = { red: rgb(0xd8232a), blue: rgb(0x1f6fd6), white: rgb(0xf2f4f5), black: rgb(0x17191c), yellow: rgb(0xffc21a), orange: rgb(0xff6a13), green: rgb(0x2fa84f), steel: rgb(0x9aa4ad), snow: [0.74, 0.76, 0.80], navy: rgb(0x14233c), pink: rgb(0xe64a9b) };
 export const TINT = { rojo: C.red, azul: C.blue, amarillo: C.yellow, verde: C.green, naranja: C.orange, gris: rgb(0x8b95a0) };
@@ -181,7 +183,7 @@ function kit() {
     K.monton = new GeoB().lathe([[0.8, -0.035], [0.56, 0], [0.4, 0.028], [0.27, 0.068], [0.16, 0.118], [0.08, 0.15], [0.03, 0.157]], 18, C.snow).build(); K.mMonton = montonMat(); K.falda = new GeoB().grid(26, 8, (u, v) => falda(u, v), C.snow, { flat: (u, v) => smooth(0.45, 1, v) }).build();
     K.gate = b.build(); K.pano = new THREE.PlaneGeometry(1.24, 0.98, 12, 6).translate(0, 1.29, 0); }
   K.ring = aro();
-  for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria]]) { const b = new GeoB(); f(b); K[k] = b.build(); }
+  for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria], ...TROZOS.filter((q) => q[1]).map(([k, f]) => [k, (b) => f(b, T_)])]) { const b = new GeoB(); f(b); K[k] = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
   K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = paloMat(); K.mPaloS = sombraPalo(); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mPoste = posteMat(); K.mTubo = posteMat(false); K.mLonaS = sombraLona(); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
@@ -330,7 +332,8 @@ export class Course {
   dispose() { this.group.removeFromParent(); if (this.W) this.W.vallas = this.W.vallas.filter((g) => g.c !== this); this.texs.forEach((t) => t.dispose()); this.own.forEach((o) => o.dispose()); }
 }
 
-/** Muñecos de nieve que revientan, y los trozos que saltan. */
+const TOPE = { cabeza: 9, pecho: 16, base: 24, brazo: 14, bufanda: 8, hat: 10, carrot: 10 }, m4v = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0); // trozos de cada clase a la vez: los más viejos dejan su sitio
+/** Muñecos de nieve que se rompen, y los trozos que saltan. */
 export class Snowmen {
   constructor(world, list, fx) {
     this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.fell = []; this.group = new THREE.Group(); this.left = list.length;
@@ -338,7 +341,7 @@ export class Snowmen {
     this.gf = this.k.manF.clone(); this.f = inst(this.gf, this.k.mBall, CERCA); this.sitio = Array(CERCA).fill(null); this.group.add(this.f); // los que se ven de cerca, con todo el detalle
     this.gp = this.k.falda.clone(); this.p = inst(this.gp, this.k.mMonton, list.length, false); this.group.add(this.p); // montón del pie, tumbado como la ladera; al reventar crece y se queda
     const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.n = new THREE.Vector3(); world.hf.normal(o.x, o.z, 1.2, o.n); o.on = true; o.i = i; o.f = -1; o.s ||= 1; o.col = cols[i % cols.length]; this.m.tint.setXYZ(i, ...o.col); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
-    this.bits = []; this.pools = [['ball', 90], ['hat', 14], ['carrot', 14]].map(([n, c]) => { const g = this.k[n].clone(), m = inst(g, n === 'ball' ? this.k.mTerron : this.k.mBall, c); this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null) }; });
+    this.pools = [['ball', 90, null], ...TROZOS.map((q) => [q[0], TOPE[q[0]], q])].map(([n, c, q]) => { const g = this.k[n].clone(), m = inst(g, q ? this.k.mBall : this.k.mTerron, c); m.visible = false; this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null), q, F: new Map() }; });
   }
   _set(o) { const M = o.on ? m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s)) : HIDE; this.m.setMatrixAt(o.i, o.f < 0 ? M : HIDE); if (o.f >= 0) { this.f.setMatrixAt(o.f, M); this.f.instanceMatrix.needsUpdate = true; }
     const k = o.on ? 1 : 1.12; this.p.setMatrixAt(o.i, m4.compose(v3.set(o.x, o.y - 0.03, o.z), q5.setFromUnitVectors(Y, o.n).multiply(q4.setFromAxisAngle(Y, (o.yaw || 0) + o.i * 1.7)), s3.set(o.s * k, o.s * (o.on ? 1 : 1.4), o.s * k))); this.p.instanceMatrix.needsUpdate = true; }
@@ -348,11 +351,16 @@ export class Snowmen {
     for (const o of this.list) { const d = (o.x - c.x) ** 2 + (o.z - c.z) ** 2; if (o.f >= 0 && d > 28 * 28) { const k = o.f; o.f = -1; S[k] = null; this.f.setMatrixAt(k, HIDE); this._set(o); this.f.instanceMatrix.needsUpdate = ch = true; } else if (o.f < 0 && d < 24 * 24) { const k = S.indexOf(null); if (k < 0) continue; S[k] = o; o.f = k; this.f.tint.setXYZ(k, ...o.col); this.f.tint.needsUpdate = true; this._set(o); ch = true; } }
     if (ch) this.m.instanceMatrix.needsUpdate = true;
   }
-  _bit(k, x, y, z, vx, vy, vz, s) { const P = this.pools[k], i = P.i; P.i = (i + 1) % P.n; P.it[i] = { x, y, z, vx, vy, vz, s, t: 0, a: Math.random() * 6, w: (Math.random() - 0.5) * 14, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize() }; }
+  _bit(x, y, z, vx, vy, vz, s) { const P = this.pools[0], i = P.i; P.i = (i + 1) % P.n; P.it[i] = { x, y, z, vx, vy, vz, s, t: 0, a: Math.random() * 6, w: (Math.random() - 0.5) * 14, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize() }; }
+  /** Se parte por donde se hizo: la cabeza rueda entera, el pecho se abre en dos y la bola de abajo en tres; ramas, bufanda, chistera y zanahoria salen cada una por su lado. Lo de abajo se lleva el golpe y lo de arriba cae detrás. */
   smash(o, v) {
-    o.on = false; this.left--; this._set(o); this.m.instanceMatrix.needsUpdate = true; const R = () => Math.random() - 0.5, s = o.s;
-    for (let i = 0; i < 9; i++) this._bit(0, o.x + R() * 0.5, o.y + (0.4 + Math.random() * 1.6) * s, o.z + R() * 0.5, v.x * (0.5 + Math.random() * 0.5) + R() * 6, 2.5 + Math.random() * 5, v.z * (0.5 + Math.random() * 0.5) + R() * 6, (0.1 + Math.random() * 0.22) * s);
-    this._bit(1, o.x, o.y + 2.2 * s, o.z, v.x * 0.35 + R() * 3, 6 + Math.random() * 4, v.z * 0.35 + R() * 3, s); this._bit(2, o.x, o.y + 1.8 * s, o.z, v.x * 0.8 + R() * 4, 4 + Math.random() * 3, v.z * 0.8 + R() * 4, s);
+    o.on = false; this.left--; this._set(o); this.m.instanceMatrix.needsUpdate = true; const R = () => Math.random() - 0.5, s = o.s, sp = Math.hypot(v.x, v.z), ux = sp > 0.1 ? v.x / sp : 0, uz = sp > 0.1 ? v.z / sp : 1, a = o.yaw || 0, S = Math.sin(a), C = Math.cos(a), f = Math.min(1, sp / 16);
+    for (const P of this.pools) if (P.q) for (const [x0, y0, z0, g] of P.q[2]) {
+      const x = (x0 * C + z0 * S) * s, z = (z0 * C - x0 * S) * s, h = y0 / 2, d = P.q[0], leve = d === 'hat' || d === 'carrot' || d === 'brazo' || d === 'bufanda', k = (leve ? 0.5 : 0.86 - 0.34 * h) * (0.8 + 0.4 * Math.random()), l = Math.hypot(x, z) || 1, r = (1 + 2.2 * f) * (0.5 + Math.random()), sig = P.i; P.i = (sig + 1) % P.n; let F = P.F.get(s); if (!F) P.F.set(s, (F = forma(P.q[3].map((c) => c.map((e) => e * s)), ...P.q[4].map((e) => e * s), { roza: leve ? 1.7 : 1.25, bota: leve ? 0.25 : 0.05 })));
+      v3.set(v.x * k + (x / l) * r + R() * 1.6, (0.6 + 1.3 * h) * (1 + 2.4 * f) * (0.7 + 0.6 * Math.random()) + (leve ? 1.4 : 0), v.z * k + (z / l) * r + R() * 1.6); s3.set(uz, 0, -ux).multiplyScalar((leve ? 3 : 1.5 + 3 * h) * f * (0.4 + Math.random())); s3.x += R() * 4; s3.y += R() * 5; s3.z += R() * 4;
+      q4.setFromAxisAngle(Y, a + g); if (d === 'carrot') q4.multiply(q5.setFromAxisAngle(X, 1.57)); P.it[sig] = { S: new Suelto(F, m4v.set(o.x + x, o.y - 0.08 + y0 * s, o.z + z), q4, v3, s3), s, leve, t: 0 }; P.m.tint.setXYZ(sig, ...o.col); P.m.tint.needsUpdate = true;
+    }
+    for (let i = 0; i < 9; i++) this._bit(o.x + R() * 0.6, o.y + (0.3 + Math.random() * 1.6) * s, o.z + R() * 0.6, v.x * (0.5 + Math.random() * 0.6) + R() * 6, 1.5 + Math.random() * 4.5, v.z * (0.5 + Math.random() * 0.6) + R() * 6, (0.05 + 0.15 * Math.random() ** 2) * s);
     this.fx.burst(o.x, o.y + 0.7, o.z, v.x, v.z, 1.1, 1, 0.8);
   }
   /** Devuelve los que toca el deportista en este paso. */
@@ -366,15 +374,21 @@ export class Snowmen {
   reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; for (const P of this.pools) { P.it.forEach((b, i) => b && P.m.setMatrixAt(i, HIDE)); P.it.fill(null); P.m.instanceMatrix.needsUpdate = true; } }
   update(dt) {
     this._cerca(); for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
+    const hf = this.W.hf, h = (x, z) => hf.at(x, z);
     for (const P of this.pools) {
-      let ch = false;
+      let ch = false, hay = false;
       for (let i = 0; i < P.n; i++) {
-        const b = P.it[i]; if (!b) continue; ch = true; b.t += dt; if (b.t > 7) { P.it[i] = null; P.m.setMatrixAt(i, HIDE); continue; }
-        b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.w * dt; const h = this.W.hf.at(b.x, b.z) + b.s * 0.5;
-        if (b.y < h) { b.y = h; if (b.vy < 0) b.vy *= -0.32; const k = Math.exp(-2.4 * dt); b.vx *= k; b.vz *= k; b.w *= k; }
-        P.m.setMatrixAt(i, m4.compose(v3.set(b.x, b.y - Math.max(0, b.t - 5.5) * 0.3, b.z), q4.setFromAxisAngle(b.ax, b.a), s3.setScalar(b.s)));
+        const b = P.it[i]; if (!b) continue; hay = true; b.t += dt; const fin = b.S ? 16 : 7; if (b.t > fin) { P.it[i] = null; P.m.setMatrixAt(i, HIDE); ch = true; continue; } const baja = Math.max(0, b.t - fin + 1.5) * 0.4;
+        if (b.S) {
+          const S = b.S, p = S.p, quieto = S.quieto > 0.5; if (quieto && !baja) continue; const pol = 1 - hf.mask(p.x, p.z, 1); S.step(dt, h, (0.34 + 0.34 * pol), 0.05 * pol); ch = true;
+          if (S.golpe > 1.6 && dt > 1e-4) { const w = 0.34 * b.s, vh = Math.hypot(S.v.x, S.v.z) || 1; this.fx.tr.stamp(p.x, p.z, S.v.x / vh, S.v.z / vh, w * 1.5, w, (b.leve ? 0.015 : 0.05) * (0.5 + pol), 0.02 * (0.3 + pol), 1, HUELLA.GOLPE); if (!b.leve && S.golpe > 4.6 && P.q[0] !== 'cabeza' && Math.random() < 0.5) { P.it[i] = null; P.m.setMatrixAt(i, HIDE); for (let j = 0; j < 4; j++) this._bit(p.x, p.y, p.z, S.v.x * 0.7 + (Math.random() - 0.5) * 4, 1 + Math.random() * 2.4, S.v.z * 0.7 + (Math.random() - 0.5) * 4, (0.09 + 0.12 * Math.random()) * b.s); this.fx.burst(p.x, p.y, p.z, S.v.x * 0.5, S.v.z * 0.5, 0.22, 1, 0.4); continue; } } // el gajo que cae fuerte se deshace en terrones
+          P.m.setMatrixAt(i, m4.compose(v3.set(p.x, p.y - baja, p.z), S.q, s3.setScalar(b.s))); continue;
+        }
+        b.vy -= 9.8 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.a += b.w * dt; const y = hf.at(b.x, b.z) + b.s * 0.5; ch = true;
+        if (b.y < y) { b.y = y; if (b.vy < 0) b.vy *= -0.32; const k = Math.exp(-2.4 * dt); b.vx *= k; b.vz *= k; b.w *= k; }
+        P.m.setMatrixAt(i, m4.compose(v3.set(b.x, b.y - baja, b.z), q4.setFromAxisAngle(b.ax, b.a), s3.setScalar(b.s)));
       }
-      if (ch) P.m.instanceMatrix.needsUpdate = true;
+      P.m.visible = hay; if (ch) P.m.instanceMatrix.needsUpdate = true;
     }
   }
   dispose() { this.group.removeFromParent(); this.g.dispose(); this.gf.dispose(); this.gp.dispose(); this.pools.forEach((P) => P.g.dispose()); }

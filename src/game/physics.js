@@ -586,16 +586,16 @@ export class Rider {
     this.rag.step(dt);
     this.p.copy(this.rag.center); this.p.y = Math.max(this.W.h(this.p.x, this.p.z), this.p.y - 0.25);
     this.v.copy(this.rag.vel);
-    const still = this.v.length() < 3;
-    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.3) || this.crashT > 3.6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
+    const still = this.v.length() < 1.8; // ya no resbala
+    if ((this.ai && this.crashT > 2.4) || (still && this.crashT > 1.15) || this.crashT > 3.6 || (this.in.jump && this.crashT > 0.55 && !this.jumpHeld)) this.recover();
     if (!this.in.jump) this.jumpHeld = false;
   }
   recover() {
-    const y = Math.atan2(this.v.x, this.v.z), a = this.v.length() > 1 ? y : this.yaw;
+    const y = Math.atan2(this.v.x, this.v.z), vs = this.v.length(), a = vs > 1 ? y : this.yaw;
     if (this.S.kind === 'fly' && !this.S.ski) { this.sport = SPORTS[this.last].kind === 'snow' ? this.last : 'foot'; this.S = SPORTS[this.sport]; }
     // Mira cuesta abajo para arrancar.
     const { p, W } = this, e = 3, gx = W.h(p.x + e, p.z) - W.h(p.x - e, p.z), gz = W.h(p.x, p.z + e) - W.h(p.x, p.z - e);
-    this.place(p.x, p.z, Math.hypot(gx, gz) > 0.4 ? Math.atan2(-gx, -gz) : a, this.S.kind === 'snow' ? 3 : 0);
+    this.place(p.x, p.z, Math.hypot(gx, gz) > 0.4 ? Math.atan2(-gx, -gz) : a, this.S.kind === 'snow' ? Math.min(9, Math.max(2, vs * 0.75)) : 0); // quien aún resbala se levanta en marcha
     this.stab = 60;
     this.emit('recover');
   }

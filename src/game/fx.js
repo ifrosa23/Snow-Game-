@@ -7,6 +7,7 @@ import { JETS } from '../rider/gear.js';
 import { THREE } from '../gfx/shared.js';
 
 const R = Math.random, S = () => R() - 0.5, q3 = new THREE.Vector3(), BLANCO = humo([1, 1, 1], 0.4);
+const CABOS = [2, 5, 8, 11, 14]; // cabeza, manos y pies del muñeco de trapo
 const REST = { ski: [1.6, 0.098, 0.08], speed: [1.6, 0.098, 0.08], board: [1.25, 0.265, 0], sled: [1.0, 0.045, 0] }; // largo, ancho y adelanto de la marca en reposo
 
 export class Fx {
@@ -45,18 +46,22 @@ export class Fx {
     } else {
       T.lift(o.a); T.lift(o.b); T.lift(o.c);
       if (m === 'crash' && r.rag) {
-        const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
-        { const a = Math.abs(Math.sin(g.t * 6.1)), b = Math.abs(Math.sin(g.t * 9.7 + 1)); T.line(o.d, p.x, p.z, 0.40 + 0.42 * a, snow * lerp(0.035, 0.12, sf.pow) * (0.65 + 0.6 * b), snow * (0.03 + 0.03 * b), 0.3, ring, M.GOLPE, 0, 0.8); } // atravesado abre surco ancho; de punta, estrecho y más hondo
+        const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); if (g.golpe > 4 && snow > 0.4) for (let i = 0; i < 3 + g.golpe * 0.6 * d; i++) pt.emit(P.TERRON, p.x + S() * 0.8, p.y + 0.15, p.z + S() * 0.8, r.v.x * (0.3 + 0.5 * R()) + S() * 4, 1.4 + R() * g.golpe * 0.35, r.v.z * (0.3 + 0.5 * R()) + S() * 4, 0.015 + 0.055 * R() * R(), 0.6 + R() * 0.5); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
+        { let a = 0.28; const nx = -r.v.z / (sp + 0.01), nz = r.v.x / (sp + 0.01), b = Math.abs(Math.sin(g.t * 9.7 + 1)); for (const i of CABOS) { const q = g.x[i]; a = Math.max(a, Math.abs((q.x - p.x) * nx + (q.z - p.z) * nz)); } T.line(o.d, p.x, p.z, Math.min(0.9, a + 0.08), snow * lerp(0.035, 0.12, sf.pow) * (0.65 + 0.6 * b), snow * (0.03 + 0.03 * b), 0.3, ring, M.GOLPE, 0, 0.8); } // atravesado abre surco ancho; de punta, estrecho y más hondo
         if (r.p.y - r.W.h(p.x, p.z) > 0.7) T.lift(o.d);
         else if (sp > 2) { o.acc += dt * (14 + sp * 3) * d * pt.k; while (o.acc > 1) { o.acc--; const k = sp * 0.35; pt.emit(P.POLVO, p.x + S() * 0.9, p.y + 0.15 + R() * 0.3, p.z + S() * 0.9, r.v.x * 0.35 + S() * k, 1 + R() * 0.22 * sp, r.v.z * 0.35 + S() * k, 0.24 + R() * 0.25, 0.8 + R() * 0.9, 0.9); if (R() < 0.7) pt.emit(P.GRANO, p.x + S() * 0.6, p.y + 0.2, p.z + S() * 0.6, r.v.x * 0.5 + S() * sp * 0.6, 1.5 + R() * 0.3 * sp, r.v.z * 0.5 + S() * sp * 0.6, 0.016 + R() * 0.024, 0.8); } }
+        this._sueltos(s, o, snow, sf.pow, ring);
       } else T.lift(o.d);
       if (m === 'grind') this._sparks(s, o, dt, d);
       if (m === 'fly') this._fly(s, o, dt, d, me);
     }
+    if (s.av.alz > 0.25 && near && snow > 0.1 && dt > 1e-4) for (o.ac2 += dt * 34 * pt.k; o.ac2 > 1; o.ac2--) { const q = s.av.p[(R() * 10) | 0]; pt.emit(R() < 0.3 ? P.POLVO : P.GRANO, q.x + S() * 0.2, q.y, q.z + S() * 0.2, r.v.x * 0.7 + S(), 0.2, r.v.z * 0.7 + S(), R() < 0.3 ? 0.06 : 0.008 + R() * 0.012, 0.5 + R() * 0.4, 0.6); } // al levantarse se le cae la nieve de encima
     // Vaho
     if (me && ground && sp < 5 && !this.sinVaho) { o.bre -= dt; if (o.bre < 0) { o.bre = 2.6 + R(); const h = s.av.p[3], f = [Math.sin(r.yaw), Math.cos(r.yaw)]; for (let i = 0; i < 4; i++) pt.emit(P.VAHO, h.x + f[0] * 0.16, h.y + 0.1, h.z + f[1] * 0.16, f[0] * (0.5 + R() * 0.4) + r.v.x, 0.05 + R() * 0.1, f[1] * (0.5 + R() * 0.4) + r.v.z, 0.05, 1.3 + R() * 0.5); } }
   }
 
+  /** Lo que salió despedido también raya la nieve. */
+  _sueltos(s, o, snow, pow, ring) { if (s.sue) for (const k in s.sue) { const e = s.sue[k], q = e.S; if (!q) continue; const h = (e.hu ||= {}); if (q.toca && q.v.lengthSq() > 1.5) this.tr.line(h, q.p.x, q.p.z, k === 'v' ? 0.3 : 0.09, snow * lerp(0.02, 0.07, pow), snow * 0.02, 0.25, ring, M.SURCO); else this.tr.lift(h); } }
   /** Agujero y plato de la roseta donde pica cada bastón. */
   _picos(s, o, snow, pw, ring) { const c = s.pica; if (!c) return; for (let i = 0; i < 2; i++) { const p = c[i], y = p.w, a = o['p' + i]; if (y < 0.02 && a > 0.05) { this.tr.stamp(p.x, p.z, 0, 1, 0, 0.09, snow * lerp(0.035, 0.11, pw), 0, ring, M.BASTON); o['p' + i] = 0; } else if (y > 0.05) o['p' + i] = y; } }
   /** Parado: el equipo asienta la nieve que tiene debajo. */

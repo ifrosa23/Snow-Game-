@@ -25,6 +25,37 @@ export function falda(u, v, hondo = 0.05) {
   const a = u * TAU - PI / 2, w = 1 + 0.12 * Math.sin(2 * a + 0.6) + 0.10 * Math.sin(3 * a + 1) + 0.05 * Math.sin(7 * a + 2), r = 1.52 * w * v, q = v * v, l = 1 + v * (0.30 * Math.sin(3 * a + 2.2) + 0.14 * Math.sin(5 * a) + 0.10 * Math.sin(9 * a + v * 8));
   return [Math.cos(a) * r, 0.40 * l * Math.pow(1 - q, 2.4) - hondo * q * q, Math.sin(a) * r];
 }
+/** Ojos y boca de carbón, en el sitio de la cabeza del muñeco entero. */
+function cara(b, fino) {
+  const cab = (x, y, h) => Math.sqrt(Math.max(0, 0.311 * 0.311 - x * x - (y - 1.86) ** 2)) + 0.01 + h; for (const x of [-0.105, 0.105]) b.ball(0.040, x, 1.945, cab(x, 1.945, -0.004), CARBON, { seg: fino ? 7 : 5, sy: 0.86 });
+  if (fino) for (let i = 0; i < 6; i++) { const t = i / 2.5 - 1, x = 0.125 * t, y = 1.742 + 0.050 * t * t; b.ball(0.021 + 0.004 * Math.sin(i * 5), x, y, cab(x, y, -0.004), CARBON, { seg: 5, sy: 0.85 }); }
+}
+function rama(b, s, fino) {
+  const P = [[s * 0.34, 1.36, 0.02], [s * 0.58, 1.47, 0.06], [s * 0.78, 1.63, 0.08], [s * 0.96, 1.74 + s * 0.05, 0.13]]; b.tube(P, (t) => 0.028 * (1 - 0.55 * t), fino ? 6 : 4, RAMA);
+  const q = P[3], m = P[2]; if (fino) for (const [o, x, y, z] of [[q, 0.13, 0.09, 0.05], [q, 0.17, 0.0, -0.02], [q, 0.08, 0.15, -0.05], [m, 0.06, 0.15, 0.04]]) b.bar(o, [o[0] + s * x, o[1] + y, o[2] + z], 0.010, RAMA, 4);
+}
+/** Dónde cae el centro de un gajo de bola de radio R y ángulo a, medido desde el eje. */
+const centro = (R, a) => (0.589 * R * Math.sin(a / 2)) / (a / 2);
+/** Gajo de bola de nieve: la piel de fuera, alisada a mano, y dos caras rotas e irregulares por dentro. El origen es su centro; la piel mira a +z. */
+function gajo(b, R, a, s, sy) {
+  const q = (g, e) => 1 + (0.045 * Math.sin(3 * g + s) * Math.cos(2.6 * e + s * 1.7) + 0.030 * Math.sin(5 * g - 3.1 * e + s * 2.3) * Math.cos(e)), z0 = centro(R, a), P = (g, e, k) => { const r = R * q(g, e) * k, c = Math.cos(e); return [Math.sin(g) * c * r, Math.sin(e) * r * sy, Math.cos(g) * c * r - z0]; };
+  b.mat(K.NIEVE).grid(9, 8, (u, v) => P(a / 2 - u * a, (v - 0.5) * PI, 1), NIEVE);
+  for (const l of [1, -1]) b.grid(7, 8, (u, v) => { const k = l > 0 ? u : 1 - u, e = (v - 0.5) * PI, y = Math.sin(e) * R * sy * q(0, e), g = (l * a) / 2, x = Math.cos(e) * R * q(g, e) * k, h = l * R * 0.34 * k * (1 - k) * Math.cos(e) * (0.5 + Math.sin(7 * k + 5 * v + s) + 0.6 * Math.sin(17 * k * v + s * 3)); return [Math.sin(g) * x + Math.cos(g) * h, y, Math.cos(g) * x - Math.sin(g) * h - z0]; }, (u, v) => { const k = 0.93 + 0.10 * Math.sin(23 * u + 19 * v + s); return [NIEVE[0] * k, NIEVE[1] * k, NIEVE[2] * k * 1.02]; });
+  b.mat(0);
+}
+/** En qué se rompe: [clave, malla, centro en el muñeco entero (x, y, z), giro, puntos con los que toca el suelo, medio tamaño]. T(k) = color de la bufanda. */
+export const TROZOS = (() => {
+  const L = [], cascara = (R, a, sy) => { const z0 = centro(R, a), P = [[0, R * sy, -z0], [0, -R * sy, -z0]]; for (const g of [-0.5, 0, 0.5]) for (const e of [-0.95, 0, 0.95]) P.push([Math.sin(g * a) * Math.cos(e) * R, Math.sin(e) * R * sy, Math.cos(g * a) * Math.cos(e) * R - z0]); return P; };
+  const bolo = [], aro = Array.from({ length: 6 }, (_, i) => [Math.cos(i * 1.047) * 0.34, i & 1 ? 0.1 : -0.1, Math.sin(i * 1.047) * 0.34]); for (let i = 0; i < 14; i++) { const y = 1 - (2 * i + 1) / 14, a = i * 2.4, c = Math.sqrt(1 - y * y); bolo.push([Math.cos(a) * c * 0.31, y * 0.305, Math.sin(a) * c * 0.31]); }
+  L.push(['cabeza', (b) => { bola(b, 0.315, 0, 0, 0, 4.4, 18, 10, { sy: 0.97 }); b.push(0, -1.86, -0.01); cara(b, true); b.pop(); }, [[-0.01, 1.86, 0.01, 0]], bolo, [0.24, 0.24, 0.24]]);
+  L.push(['pecho', (b) => gajo(b, 0.445, PI, 2.1, 0.97), [0.5, 0.5 + PI].map((g) => [Math.sin(g) * centro(0.445, PI), 1.28, Math.cos(g) * centro(0.445, PI), g]), cascara(0.445, PI, 0.97), [0.33, 0.33, 0.2]]);
+  L.push(['base', (b) => gajo(b, 0.62, TAU / 3, 0.4, 0.92), [0.2, 0.2 + TAU / 3, 0.2 - TAU / 3].map((g) => [Math.sin(g) * centro(0.62, TAU / 3), 0.53, Math.cos(g) * centro(0.62, TAU / 3), g]), cascara(0.62, TAU / 3, 0.92), [0.4, 0.42, 0.25]]);
+  L.push(['brazo', (b) => { b.push(-0.66, -1.55, -0.07); rama(b, 1, true); b.pop(); }, [[0.66, 1.55, 0.07, 0], [-0.66, 1.55, -0.07, PI]], [[-0.32, -0.19, -0.05], [0, 0, 0.03], [0.30, 0.24, 0.06], [0.43, 0.33, 0.1], [0.46, 0.25, 0.04], [0.38, 0.39, 0]], [0.12, 0.3, 0.3]]);
+  L.push(['bufanda', (b, T) => { const raya = (i, n) => (i % n < n / 2 ? T(1) : LANA); for (const [R, y, r, w] of [[0.300, 0.035, 0.078, 0.5], [0.345, -0.035, 0.062, -0.8]]) b.tube(Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * TAU; return [Math.cos(a) * R, y + 0.03 * Math.sin(a * 2 + w), Math.sin(a) * R * 0.86]; }), r, 7, (t, i) => raya(i, 4), { closed: true }); for (const [x, l] of [[0.16, 0.55], [0.02, 0.36]]) b.tube(Array.from({ length: 9 }, (_, i) => { const u = i / 8; return [x + 0.09 * Math.sin(u * 4), 0.03 * Math.sin(u * 7), 0.27 + u * l]; }), (t) => 0.05, 6, (t, i) => raya(i, 2)); }, [[0, 1.58, 0, 0]], [...aro, [0.18, 0, 0.8]], [0.3, 0.1, 0.4]]);
+  L.push(['hat', null, [[0.02, 2.2, -0.02, 0.4]], [[0.37, -0.09, 0], [-0.37, -0.09, 0], [0, -0.09, 0.37], [0, -0.09, -0.37], [0.2, 0.28, 0], [-0.2, 0.28, 0], [0, 0.28, 0.2], [0, 0.28, -0.2]], [0.25, 0.16, 0.25]]);
+  L.push(['carrot', null, [[0, 1.86, 0.44, 0]], [[0, 0.20, 0.014], [0.05, -0.15, 0], [-0.05, -0.15, 0], [0, -0.15, 0.05], [0, -0.15, -0.05]], [0.05, 0.16, 0.05]]);
+  return L;
+})();
 /** El muñeco entero, sin el montón del pie: 2,3 m, mira a +z, la base en el origen. T(k) = color de la bufanda, más o menos claro. fino = de cerca. */
 export function muneco(b, T, fino = true) {
   const f = (a, c) => (fino ? a : c);
@@ -32,15 +63,10 @@ export function muneco(b, T, fino = true) {
   const aro = (R, y, r, n, seg, col, w = 0) => b.tube(Array.from({ length: n }, (_, i) => { const a = (i / n) * TAU; return [Math.cos(a) * R, y + 0.014 * Math.sin(a * 2 + w) + w * 0.02 * Math.cos(a), Math.sin(a) * R]; }), r, seg, col, { closed: true });
   if (fino) b.mat(K.NIEVE), aro(0.335, 1.00, (t) => 0.058 + 0.016 * Math.sin(t * 31), 18, 7, NIEVE), b.mat(0); // nieve apretada en la junta
   // Cara y botones.
-  const cab = (x, y, h) => Math.sqrt(Math.max(0, 0.311 * 0.311 - x * x - (y - 1.86) ** 2)) + 0.01 + h, tri = (x, y) => Math.sqrt(Math.max(0, 0.44 * 0.44 - x * x - (y - 1.28) ** 2)) + 0.004;
-  for (const x of [-0.105, 0.105]) b.ball(0.040, x, 1.945, cab(x, 1.945, -0.004), CARBON, { seg: f(7, 5), sy: 0.86 }); for (const y of [1.13, 1.30, 1.46]) b.ball(0.036, 0.01 * Math.sin(y * 9), y, tri(0, y), CARBON, { seg: f(7, 5), sx: 1.1, sy: 0.9 });
-  if (fino) for (let i = 0; i < 6; i++) { const t = i / 2.5 - 1, x = 0.125 * t, y = 1.742 + 0.050 * t * t; b.ball(0.021 + 0.004 * Math.sin(i * 5), x, y, cab(x, y, -0.004), CARBON, { seg: 5, sy: 0.85 }); }
+  const tri = (x, y) => Math.sqrt(Math.max(0, 0.44 * 0.44 - x * x - (y - 1.28) ** 2)) + 0.004; cara(b, fino); for (const y of [1.13, 1.30, 1.46]) b.ball(0.036, 0.01 * Math.sin(y * 9), y, tri(0, y), CARBON, { seg: f(7, 5), sx: 1.1, sy: 0.9 });
   b.push(0, 1.855, 0.44, 0.05, PI / 2 + 0.10, 0); zanahoria(b, f(8, 5)); b.pop();
   // Brazos de rama con sus ramillas.
-  for (const s of [1, -1]) {
-    const P = [[s * 0.34, 1.36, 0.02], [s * 0.58, 1.47, 0.06], [s * 0.78, 1.63, 0.08], [s * 0.96, 1.74 + s * 0.05, 0.13]]; b.tube(P, (t) => 0.028 * (1 - 0.55 * t), f(6, 4), RAMA);
-    const q = P[3], m = P[2]; if (fino) for (const [o, x, y, z] of [[q, 0.13, 0.09, 0.05], [q, 0.17, 0.0, -0.02], [q, 0.08, 0.15, -0.05], [m, 0.06, 0.15, 0.04]]) b.bar(o, [o[0] + s * x, o[1] + y, o[2] + z], 0.010, RAMA, 4);
-  }
+  for (const s of [1, -1]) rama(b, s, fino);
   // Bufanda de rayas: dos vueltas y dos cabos que caen por delante, con flecos.
   const raya = (i, n) => (i % n < n / 2 ? T(1) : LANA); aro(0.300, 1.615, 0.078, f(28, 10), f(8, 5), (t, i) => raya(i, 4), 0.5); aro(0.345, 1.545, 0.062, f(28, 10), f(7, 4), (t, i) => raya(i + 2, 4), -0.8);
   const cabo = (x0, x1, y1, n) => {

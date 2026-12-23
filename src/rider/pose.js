@@ -11,6 +11,7 @@ const OFF = { sp: D(0, 1), ch: D(1, 2), he: D(2, 3), shL: D(2, 4), shR: D(2, 7),
 const L = { ua: D(4, 5).length(), fa: D(5, 6).length(), th: D(10, 11).length(), sh: D(11, 12).length() };
 const _m = new Matrix4(), _a = V(), _b = V(), _c = V(), _d = V(), _e = V(), _f = V(), _q = Q(), _q2 = Q(), _q3 = Q(), V0 = V(), V1 = V(), V2 = V(), V3 = V(), V4 = V(), V5 = V();
 
+const HIJOS = [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5], [5, 6], [2, 7], [7, 8], [8, 9], [0, 10], [10, 11], [11, 12], [0, 13], [13, 14], [14, 15]], BAJOS = [[0, 0.14], [2, 0.14], [3, 0.10], [6, 0.05], [9, 0.05], [11, 0.07], [14, 0.07], [12, 0.09], [15, 0.09]]; // de qué hueso cuelga cada uno, y lo que abulta cada parte que puede tocar el suelo
 function basis(d, n, out) { _c.crossVectors(d, n); return out.setFromRotationMatrix(_m.makeBasis(d, n, _c)); }
 /** Marco de reposo (inverso) de cada segmento de brazo y pierna. */
 function rest(a, b, c, pole) {
@@ -82,6 +83,7 @@ export class Avatar {
     this.P = blank(); this.T = blank(); this.first = true;
     this.q = Array.from({ length: BONES }, Q); this.p = Array.from({ length: BONES }, () => V());
     this.O = V(); this.R = Q(); this.RU = Q(); this.OU = V(); this.vq = Q(); this.vk = 0; this.N = V(0, 1, 0); this.off = V(); this.mode = ''; this.mT = 9; this.joints = Array.from({ length: 15 }, () => V());
+    this.alz = 0; this.yq = Array.from({ length: BONES }, Q); this.yp = V(); // cuánto le falta para estar de pie, y cómo estaba tumbado
     this.h = 0; this.wheel = 0; this.crank = 0; this.steer = 0; this.snow = 0; this.fase = 0;
     this.seed = AZ() * 10; this.wave = 0; this.sk = this.sc = this.alto = 0; this.esc = 1; // esc: talla (la chiquillería va a menos de 1)
     this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false; this.ci = [0.2, 0.2]; // ci: cuánto cierra cada mano
@@ -385,6 +387,7 @@ export class Avatar {
     if (sport === 'sled') this.rie = damp(this.rie, this.wave > 0 ? 0 : this.rT, 11, dt);
     if (this.wave > 0) { if (this.sk < 0.02) this.alto = +(this.wave > 1.2); this.wave -= dt; if (r.ai) this.sc = Math.min(6, this.sc + dt); } else this.sc = Math.max(0, this.sc - dt * 0.5); this.sk = damp(this.sk, this.wave > 0 && this.sc < 2.8 ? 1 : 0, 8, dt); if (this.sk > 0.01) this._saluda(T, t, this.sk); // quien saluda se cansa y baja el brazo
 
+    if (this.alz > 0) { if (this.first && (this.yp.distanceToSquared(r.p) > 9 || r.mode === 'air' || r.mode === 'fly')) this.alz = 0; else if (r.S.kind === 'snow' && sport !== 'sled') { const s = this.alz * 0.36 * smooth(0, 0.45, this.alz) + 0.64 * smooth(0, 0.6, this.alz); T.pel.y -= 0.37 * s; T.pel.z -= 0.07 * s; T.cq.multiply(_q.setFromAxisAngle(X, 0.42 * s)); for (const [B, l] of T.dos) pon(B, s, l * 0.36, 0.34, 0.34, l, 0.3, -0.5); } } // se levanta: primero recoge las piernas y se apoya en las manos
     // Amortiguación hacia el objetivo. Andando, pies y caderas van clavados al paso en cuanto acaba la transición.
     const k = this.first ? 1 : 1 - Math.exp(-(pie ? 20 : r.grab ? 9 : 13) * dt), kr = this.first ? 1 : 1 - Math.exp(-6 * dt), kf = this.first ? 1 : pie && !r.gesto ? 1 - Math.exp(-lerp(13, 260, smooth(0.05, 0.45, this.mT)) * dt) : k;
     for (const n of VK) P[n].lerp(T[n], kf); for (const n of QK) P[n].slerp(T[n], kf); P.hq.slerp(T.hq, k);
@@ -406,7 +409,7 @@ export class Avatar {
     // Lo que cuelga del muelle, en el marco del cuerpo.
     this.sl.copy(this.s).applyQuaternion(_q2.copy(R).invert()); const agarra = sport === 'bike' || sport === 'moto' || sport === 'sled' || r.S.canopy, suelta = r.mode === 'fly' ? 0 : 1;
     this.kh = (agarra ? 0 : r.grab ? 0.3 : 1 - 0.65 * r.tuck) * suelta * (1 - 0.8 * this.idl); this.kb = suelta * (sport === 'sled' ? 0.25 : agarra ? 0.6 : 0.45); this.kc = suelta;
-    this._solve(P, R, O); this._cierra(r, dt);
+    this._solve(P, R, O); if (this.alz > 0) this._levanta(r, dt); this._cierra(r, dt);
     return this;
   }
   /** Dedos: puño sobre lo que se agarra, media mano sobre el pomo y sueltos lo demás. */
@@ -416,7 +419,7 @@ export class Avatar {
   }
   /** Del pecho a los pies: los pies van en el marco de la ladera y el cuerpo en el suyo, que parado busca la vertical. */
   _solve(P, R, O) {
-    const { q, p, joints: j, s, sl } = this, U = this.RU.copy(R).multiply(this.vq), C = this.OU.copy(O).add(_a.set(0, 0.1, 0).applyQuaternion(R)).sub(_b.set(0, 0.1, 0).applyQuaternion(U));
+    const { q, p, s, sl } = this, U = this.RU.copy(R).multiply(this.vq), C = this.OU.copy(O).add(_a.set(0, 0.1, 0).applyQuaternion(R)).sub(_b.set(0, 0.1, 0).applyQuaternion(U));
     q[0].copy(U).multiply(P.pq); p[0].copy(P.pel).applyQuaternion(U).add(C).addScaledVector(s, this.kb);
     q[1].copy(P.pq).slerp(P.cq, 0.5).premultiply(U); p[1].copy(OFF.sp).applyQuaternion(q[0]).add(p[0]);
     _q3.set(clamp(-sl.y * 0.55 + sl.z * 0.7, -0.16, 0.16) * this.kc, 0, clamp(-sl.x * 0.6, -0.12, 0.12) * this.kc, 1).normalize(); q[2].copy(U).multiply(_q3).multiply(P.cq); p[2].copy(OFF.ch).applyQuaternion(q[1]).add(p[1]);
@@ -425,7 +428,10 @@ export class Avatar {
     p[10].copy(OFF.hiL).applyQuaternion(q[0]).add(p[0]); p[13].copy(OFF.hiR).applyQuaternion(q[0]).add(p[0]);
     limb(p[10], V0.copy(P.fL).applyQuaternion(R).add(O), L.th, L.sh, 0.24, V1.copy(P.kL).applyQuaternion(R), RE.lL, q[10], q[11], p[11], p[12]); q[12].copy(R).multiply(P.fqL);
     limb(p[13], V0.copy(P.fR).applyQuaternion(R).add(O), L.th, L.sh, 0.24, V1.copy(P.kR).applyQuaternion(R), RE.lR, q[13], q[14], p[14], p[15]); q[15].copy(R).multiply(P.fqR);
-    j[0].copy(p[0]); j[1].copy(p[2]); j[2].copy(p[3]).addScaledVector(_a.set(0, 1, 0).applyQuaternion(q[3]), 0.12);
+    this._juntas();
+  }
+  _juntas() {
+    const { q, p, joints: j } = this; j[0].copy(p[0]); j[1].copy(p[2]); j[2].copy(p[3]).addScaledVector(_a.set(0, 1, 0).applyQuaternion(q[3]), 0.12);
     j[3].copy(p[4]); j[4].copy(p[5]); j[5].copy(p[6]); j[6].copy(p[7]); j[7].copy(p[8]); j[8].copy(p[9]); j[9].copy(p[10]); j[10].copy(p[11]); j[11].copy(p[12]); j[12].copy(p[13]); j[13].copy(p[14]); j[14].copy(p[15]);
   }
   /** Un brazo entero: el hombro acompaña al húmero, el codo cae hacia donde toca y la mano se orienta sola. Si agarra algo, el objetivo es lo agarrado y se descuenta la mano. */
@@ -449,6 +455,12 @@ export class Avatar {
     }
     _q3.setFromAxisAngle(M.u, gi * 0.5); F.multiply(_q3); H.copy(F).multiply(_q3); _a.copy(M.e).multiplyScalar(-s * fl).addScaledVector(M.n, de); const m = _a.length(); if (m > 1e-5) H.multiply(_q3.setFromAxisAngle(_a.multiplyScalar(1 / m), m));
   }
+  /** De tumbado a de pie: recoge las piernas, planta los pies, endereza el tronco y al final suelta las manos. Los huesos se encadenan de nuevo, así nada se estira, y nada queda bajo la nieve. */
+  _levanta(r, dt) {
+    const { q, p, yq: y, yp } = this; this.alz = Math.max(0, this.alz - dt / 0.95); const e = 1 - this.alz, w = (a, b) => smooth(a, b, e), t = w(0.04, 0.6), g = w(0, 0.46), m = w(0.12, 0.72); yp.addScaledVector(r.v, dt); p[0].lerpVectors(yp, p[0], w(0, 0.56));
+    for (let i = 0; i < BONES; i++) q[i].copy(_q.copy(y[i]).slerp(q[i], i < 3 ? t : i === 3 ? g : i < 10 ? m : g));
+    const cose = () => { for (const [a, b] of HIJOS) p[b].copy(JV[b]).sub(JV[a]).applyQuaternion(q[a]).add(p[a]); }; cose(); let s = 0; for (const [i, o] of BAJOS) s = Math.max(s, r.W.h(p[i].x, p[i].z) + o - p[i].y); if (s > 0) { p[0].y += Math.min(s, 0.8) * (1 - w(0.7, 1)); cose(); } this._juntas();
+  }
   _ragdoll(rag) {
     const x = rag.x, { q, p } = this, fr = (l, r, up, out) => { _d.copy(up).normalize(); _a.copy(l).sub(r); _a.addScaledVector(_d, -_a.dot(_d)).normalize(); _b.crossVectors(_a, _d); return out.setFromRotationMatrix(_m.makeBasis(_a, _d, _b)); };
     fr(x[9], x[12], _e.copy(x[1]).sub(x[0]), q[0]); p[0].copy(x[9]).add(x[12]).multiplyScalar(0.5).addScaledVector(_e.set(0, 0.05, 0).applyQuaternion(q[0]), 1);
@@ -460,13 +472,14 @@ export class Avatar {
       if (V0.lengthSq() < 0.01) V0.copy(hinge); V0.normalize();
       V1.copy(V0).addScaledVector(_e, -V0.dot(_e)).normalize(); q[i].copy(basis(_e, V1, _q)).multiply(R.u);
       V1.copy(V0).addScaledVector(_f, -V0.dot(_f)).normalize(); q[i + 1].copy(basis(_f, V1, _q)).multiply(R.l);
-      p[i].copy(x[a]); p[i + 1].copy(x[b]); p[i + 2].copy(x[c]); q[i + 2].copy(q[i + 1]);
+      p[i + 1].copy(p[i]).addScaledVector(_e, i < 10 ? L.ua : L.th); p[i + 2].copy(p[i + 1]).addScaledVector(_f, i < 10 ? L.fa : L.sh); q[i + 2].copy(q[i + 1]); // los huesos miden siempre lo mismo, por mucho que tire el golpe
     };
+    p[4].copy(OFF.shL).applyQuaternion(q[2]).add(p[2]); p[7].copy(OFF.shR).applyQuaternion(q[2]).add(p[2]); p[10].copy(OFF.hiL).applyQuaternion(q[0]).add(p[0]); p[13].copy(OFF.hiR).applyQuaternion(q[0]).add(p[0]);
     seg(3, 4, 5, RE.aL, 4, V2.set(-0.62, -0.79, 0).applyQuaternion(q[2])); seg(6, 7, 8, RE.aR, 7, V2.set(-0.62, 0.79, 0).applyQuaternion(q[2]));
     seg(9, 10, 11, RE.lL, 10, V2.set(1, 0, 0).applyQuaternion(q[0])); seg(12, 13, 14, RE.lR, 13, V2.set(1, 0, 0).applyQuaternion(q[0]));
     this.O.copy(x[0]); this.R.copy(q[0]); this.ci[0] = this.ci[1] = 0.25;
-    // La postura de pie arranca de cero al levantarse.
-    this.first = true;
+    // La postura de pie arranca de cero al levantarse, y desde cómo quedó tumbado.
+    this.first = true; this.alz = 1; this.yp.copy(p[0]); for (let i = 0; i < BONES; i++) this.yq[i].copy(q[i]);
   }
   /** Escribe las matrices de piel (3 filas por hueso) en la textura compartida. */
   write(out, o) {
