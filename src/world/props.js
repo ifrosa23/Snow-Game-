@@ -6,6 +6,7 @@ import { vista, Cercanas, enSombra, quieto } from '../gfx/vista.js';
 import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
 import { label, signMat } from './course.js';
+import { Focos } from '../gfx/focos.js';
 import { HeightField, HALF, SIZE, CALLES, curva } from './height.js';
 import { pueblo } from './pueblo.js';
 import { sopla } from './viento.js';
@@ -57,7 +58,7 @@ export class Props {
     this.solid = propMaterial({ rough: 0.8, spec: 0.12, surf: true });
     this.shiny = propMaterial({ rough: 0.35, spec: 0.5 });
     this.boxes = []; // colisiones orientadas {x,z,a,w,d,y0,y1}
-    this.lamps = [];
+    this.lamps = []; this.focos = new Focos(hf); // [x, z, fuerza, radio, { h, hx, hz, col, foco }]: las sencillas se apuntan aquí y los focos con poste, en `_foco`
     this.smoke = []; this.puertas = []; this.terrones = [];
     this.rails = []; this.cables = new Cables();
     pueblo(this); this._lifts(); this._features(); this._rails(); this._rocks(); this._balloons(); this._markers();
@@ -102,7 +103,7 @@ export class Props {
       if (name && DOM) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
       // Plano de pistas
       const bx = w * 0.5 + 4.4, bz = d * 0.36; if (DOM) { this.planoMat ||= signMat(this._plano()); put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); } const fr = new GeoB(); fr.mat(K.TABLA).box(4.9, 3.3, 0.10, 0, 0, -0.1, COL.wood).mat(0); for (const s of [-1, 1]) { fr.box(5.0, 0.13, 0.17, 0, s * 1.58, -0.06, COL.dark); fr.box(0.13, 3.2, 0.17, s * 2.38, 0, -0.06, COL.dark); fr.box(0.22, 4.4, 0.22, s * 2.12, -0.9, -0.24, COL.dark); fr.bar([s * 2.56, 0.95, -0.2], [s * 2.56, 1.70, 0.44], 0.05, COL.dark, 5); fr.box(0.62, 0.12, 0.12, s * 2.38, 1.0, -0.22, COL.dark); fr.push(0, 1.93, s * 0.24 + 0.02, 0, s * 0.42).mat(K.LAJA).box(5.5, 0.07, 0.86, 0, 0, 0, COL.slate).mat(0).pop(); gorro(fr, 0.5, 0.32, s * 2.12, -2.38, -0.2, 9); } fr.push(0, 1.98, 0.02); cojin(fr, 5.5, 0.34, 1.5, 0, -0.10, 0, 0, 9); fr.pop(); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
-      this.lamps.push([x, z, 0.9, 22]);
+      this.lamps.push([x, z, 0.75, 15, { h: 3.4 }]); for (const s of [-1, 1]) this.lamps.push([x + S * s * (d * 0.5 + 5), z + C * s * (d * 0.5 + 5), 0.5, 15, { h: yc + h * 0.30, hx: x + S * s * d * 0.52, hz: z + C * s * d * 0.52, foco: true }]);
       this._block(x, z, a, w * 0.72, d * 0.86, y - 2, y + yc - h * 0.4); this._block(x + cx * C + cz * S, z - cx * S + cz * C, a, 3.2, 3.8, y - 2, y + 3.2); this._block(x + bx * C + bz * S, z - bx * S + bz * C, a + 0.5, 5, 0.5, y - 2, y + 4);
       return y;
     };
@@ -310,8 +311,7 @@ export class Props {
         }
         if ((p.id === 'directa' || p.id === 'tobogan') && i % 1 === 0) {
           const sd = i & 1 ? 1 : -1, x = q.x + q.dz * sd * (p.w / 2 + 4), z = q.z - q.dx * sd * (p.w / 2 + 4), y = hf.at(x, z);
-          lb.push(x, y, z, a); lb.cyl(0.16, 0.09, 11, 7, 0, -1, 0, COL.steel); lb.box(1.5, 0.3, 0.5, -sd * 0.6, 10, 0, [1, 0.86, 0.62], { em: 3 }); lb.pop();
-          this.lamps.push([q.x + q.dz * sd * p.w * 0.12, q.z - q.dx * sd * p.w * 0.12, 0.62, 25]); this.trees.add(x, y, z, 0.16, 10);
+          this._foco(lb, x, z, q.x + q.dz * sd * p.w * 0.10, q.z - q.dx * sd * p.w * 0.10, 12.5, 3, 0.62, 20); this.trees.add(x, y, z, 0.18, 10);
         }
       }
     }
@@ -319,8 +319,7 @@ export class Props {
     const P = hf.world.park, L = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / L, dz = (P.to[1] - P.from[1]) / L;
     for (let s = 20, i = 0; s < L; s += 62, i++) for (const sd of [-1, 1]) {
       const x = P.from[0] + dx * s + dz * sd * 62, z = P.from[1] + dz * s - dx * sd * 62, y = hf.at(x, z);
-      lb.push(x, y, z, Math.atan2(dx, dz)); lb.cyl(0.18, 0.1, 13, 7, 0, -1, 0, COL.steel); lb.box(2, 0.4, 0.6, -sd * 0.8, 12, 0, [0.8, 0.9, 1], { em: 3.4 }); lb.pop();
-      this.lamps.push([x - dz * sd * 26, z + dx * sd * 26, 0.7, 34]); this.trees.add(x, y, z, 0.18, 12);
+      this._foco(lb, x, z, x - dz * sd * 27, z + dx * sd * 27, 15, 4, 0.70, 27); this.trees.add(x, y, z, 0.2, 12);
     }
     this._fija(b.build(), this.solid, { lado: 480, lejos: 1400, sombra: false }); this._fija(lb.build(), this.shiny, { lado: 480 });
     if (DOM) D.mesh(this);
@@ -329,19 +328,21 @@ export class Props {
   /** Ya no se añade nada más: se congela lo que no se mueve. */
   cierra() { quieto(this.group); }
 
-  _bakeLamps() {
-    const n = 2048, d = new Uint8Array(n * n), c = SIZE / n;
-    for (const [x, z, I, R] of this.lamps) {
-      const r = R * 2.1, i0 = Math.floor((x - r + HALF) / c), i1 = Math.ceil((x + r + HALF) / c), j0 = Math.floor((z - r + HALF) / c), j1 = Math.ceil((z + r + HALF) / c);
-      for (let j = Math.max(0, j0); j <= Math.min(n - 1, j1); j++) for (let i = Math.max(0, i0); i <= Math.min(n - 1, i1); i++) {
-        const q = Math.hypot((i + 0.5) * c - HALF - x, (j + 0.5) * c - HALF - z) / R, k = j * n + i;
-        d[k] = 255 - (255 - d[k]) * (1 - Math.min(1, I) * Math.exp(-q * q * 1.7)); // se suman sin quemarse
-      }
+  /** Poste de iluminación: fuste cónico atornillado a su zapata, cruceta y `n` proyectores con visera que miran a (tx, tz), el centro del charco de luz que dejan en la nieve. */
+  _foco(b, x, z, tx, tz, h, n, I, R) {
+    const y = this.hf.at(x, z), ca = Math.min(1.05, Math.atan2(h + y - this.hf.at(tx, tz), Math.hypot(tx - x, tz - z))); b.push(x, y, z, Math.atan2(tx - x, tz - z));
+    b.cyl(0.34, 0.34, 1.05, 10, 0, -0.8, 0, COL.concrete); b.cyl(0.30, 0.30, 0.05, 10, 0, 0.25, 0, COL.steelD); b.cyl(0.17, 0.085, h + 0.1, 10, 0, 0.28, 0, COL.steel); b.box(0.26, 0.44, 0.12, 0, 1.5, 0.17, COL.steelD); // caja de conexiones
+    b.box(n * 0.78 + 0.1, 0.10, 0.10, 0, h, 0.12, COL.steelD); for (const s of [-1, 1]) b.bar([0, h - 0.9, 0.06], [s * n * 0.30, h, 0.12], 0.022, COL.steelD, 5);
+    for (let i = 0; i < n; i++) {
+      const q = (i - (n - 1) / 2) * 0.78; b.bar([q, h, 0.12], [q, h + 0.06, 0.30], 0.03, COL.steelD, 5); b.push(q, h + 0.04, 0.36, -q * 0.10, ca); // cabeza inclinada hacia la nieve
+      b.box(0.60, 0.46, 0.20, 0, 0, 0, COL.black, { taper: 1 }); for (let k = 0; k < 5; k++) b.box(0.52, 0.035, 0.10, 0, -0.18 + k * 0.09, -0.14, COL.steelD); b.box(0.54, 0.40, 0.02, 0, 0, 0.105, [0.90, 0.96, 1], { em: 7 }); b.box(0.64, 0.02, 0.26, 0, 0.24, 0.20, COL.black); b.pop();
     }
-    const t = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.UnsignedByteType);
-    t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
-    U.uLampT.value = t;
+    b.pop(); this.focos.pon(tx, tz, I, R, { h: h + 0.05, hx: x, hz: z, foco: true });
   }
+  /** Con todo ya puesto se hornea la luz de la noche y se cuelgan los destellos. */
+  _bakeLamps() {
+    for (const [x, z, I, R, o] of this.lamps) { const v = Math.hypot(x + 150, z - 2120) < 520; this.focos.pon(x, z, I * (v ? 0.95 : 1), R * (v ? 0.66 : 0.85), { h: R > 7 ? 4.1 : 2.7, ...o }); } // en el pueblo, charcos pequeños que dejan rincones azules entre farola y farola
+    this.focos.hornea(); this.group.add(this.focos.destellos()); }
 
   update(time, cam) {
     for (const s of this.sillas) s[0].count = s[1].count = 0;
