@@ -38,14 +38,14 @@ export class Focos {
   elige(f, dx, dz, p, dt, corte) {
     const N = DEF.HQ > 1 ? 5 : DEF.HQ ? 4 : 3, on = U.uLuces.value > 0.01, S = this.sitios, fx = f.x + dx * 14, fz = f.z + dz * 14, top = (this.top ||= []); top.length = 0;
     if (on) for (const l of this.l) {
-      const d2 = (l.x - fx) ** 2 + (l.z - fz) ** 2; if (d2 > 14400) continue; l.s = (l.I * l.R * l.R) / (l.R * l.R + d2) * (l.en ? 1.18 : 1);
+      const d2 = (l.x - fx) ** 2 + (l.z - fz) ** 2; if (d2 > 14400) continue; const r2 = l.R * l.R; l.s = l.I * r2 * (1 / (r2 + d2) + (p ? 1.5 / (r2 + (l.x - p.x) ** 2 + (l.z - p.z) ** 2) : 0)) * (l.en ? 1.18 : 1); // la que le da de lleno a quien juega, antes que las de lejos
       let i = top.length; while (i > 0 && top[i - 1].s < l.s) i--; if (i < N) { top.splice(i, 0, l); if (top.length > N) top.pop(); }
     }
     for (const q of S) { const va = q.l && top.includes(q.l); q.w = corte ? (va ? 1 : 0) : approach(q.w, va ? 1 : 0, dt * 2.2); if (q.l && !va && q.w <= 0) { q.l.en = false; q.l = null; q.s = 0; } }
     for (const l of top) if (!l.en) { const q = S.find((o, i) => i < N && !o.l); if (!q) break; q.l = l; l.en = true; q.w = corte ? 1 : 0.001; q.s = 0; }
     // Las dos que más luz le dan a quien juega le ponen sombra.
     const T = this.tiras; let a = null, b = null, ea = 0.02, eb = 0.02;
-    if (p) for (const q of S) { if (!q.l || q.w < 0.4 || q.l.R < 6) continue; let e = q.l.I * charco(((q.l.x - p.x) ** 2 + (q.l.z - p.z) ** 2) * q.l.iR) * (T.some((t) => t.q === q) ? 1.2 : 1); if (q.l.y < p.y + 1.5) e = 0; if (e > ea) { b = a; eb = ea; a = q; ea = e; } else if (e > eb) { b = q; eb = e; } }
+    if (p) for (const q of S) { if (!q.l || q.w < 0.4 || q.l.R < 4.5) continue; let e = q.l.I * charco(((q.l.x - p.x) ** 2 + (q.l.z - p.z) ** 2) * q.l.iR) * (T.some((t) => t.q === q) ? 1.2 : 1); if (q.l.y < p.y + 1.5) e = 0; if (e > ea) { b = a; eb = ea; a = q; ea = e; } else if (e > eb) { b = q; eb = e; } }
     if (!DEF.HQ) b = null; if (!DEF.SHADOWS) a = null; // en baja, una sola sombra
     for (const t of T) { const va = t.q && (t.q === a || t.q === b) && t.q.l; t.k = corte ? (va ? 1 : 0) : approach(t.k, va ? 1 : 0, dt * 3.5); if (t.q && !va && t.k <= 0) { t.q.s = 0; t.q = null; } }
     for (const q of [a, b]) if (q && !T.some((t) => t.q === q)) { const t = T.find((o) => !o.q); if (t) { t.q = q; t.k = corte ? 1 : 0.001; } }

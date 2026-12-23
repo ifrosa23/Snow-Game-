@@ -1,6 +1,6 @@
 // Luz de farolas y focos en el sombreador. Va aparte, sin dependencias, porque forma parte del GLSL común a todos los materiales.
 export const LUZ_TOPE = 2.4, LUZ_MAX = 5; // luz que cabe en el mapa del suelo y focos que caben en el sombreador
-export const PUEBLO = [-150, 2120], CALIDA = [1.0, 0.68, 0.36], BLANCA = [0.79, 0.91, 1.03]; // las del pueblo tiran a ámbar; las de las pistas, a blanco frío: así lo que queda en sombra de la luna no parece barro
+export const PUEBLO = [-150, 2120], CALIDA = [1.0, 0.64, 0.31], BLANCA = [0.79, 0.91, 1.03]; // las del pueblo tiran a ámbar; las de las pistas, a blanco frío: así lo que queda en sombra de la luna no parece barro
 const v3 = (c) => `vec3(${c.map((x) => x.toFixed(2)).join(', ')})`;
 
 /** Luz que deja una lámpara en suelo llano según el cuadrado de la distancia al centro de su charco, medida en radios. Es la misma cuenta que `charco` en el sombreador. */

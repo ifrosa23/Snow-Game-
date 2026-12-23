@@ -141,7 +141,7 @@ export class Light {
     const lit = smooth(0.02, 0.6, s / n) * clamp(this.w.sun), front = s > 0.01 ? q / s : 0;
     this.eyeT = lerp(1, lerp(1.78, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit), smooth(-7, -0.5, this.elev));
     if (this.night > 0) { let b = 0; for (const d of [4, 9, 17, 34]) for (const o of [-0.4, 0, 0.4]) b += Math.min(0.8, this.focos?.en(p.x + (X - Z * o) * d, p.z + (Z + X * o) * d) || 0) * (d < 15 ? 0.122 : d < 20 ? 0.056 : 0.033); this.eyeT = lerp(this.eyeT, lerp(1.12, 0.56, smooth(0.02, 0.36, b)), smooth(0.35, 1, this.night)); // el ojo se abre a la luz de la luna y se cierra bajo los focos
-      const v = (1 - smooth(360, 640, Math.hypot(p.x + 150, p.z - 2120))) * this.night; if (v > 0) { for (const k of ['uZen', 'uHor', 'uBounce']) U[k].value.multiplyScalar(1 + 1.1 * v); U.uSunCol.value.multiplyScalar(1 - 0.42 * v); } } // en el fondo del valle, entre casas encendidas, la luna cuenta menos y el azul del cielo más
+      const v = (1 - smooth(360, 640, Math.hypot(p.x + 150, p.z - 2120))) * this.night; if (v > 0) { for (const k of ['uZen', 'uHor', 'uBounce']) U[k].value.multiplyScalar(1 + 1.4 * v); U.uSunCol.value.multiplyScalar(1 - 0.42 * v); } } // en el fondo del valle, entre casas encendidas, la luna cuenta menos y el azul del cielo más
     this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
     U.uExposure.value = this.ex * this.eye;
     const b = smooth(1.12, 1.6, this.eye) * clamp(this.w.sun) * (1 - this.night); U.uBal.value.set(1 + 0.12 * b, 1 + 0.015 * b, 1 - 0.08 * b);
