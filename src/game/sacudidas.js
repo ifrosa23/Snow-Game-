@@ -32,8 +32,8 @@ export class Sacudidas {
   _munecos(dt, c) {
     const { G, men: M } = this; M.group.visible = Math.hypot(c.x + 130, c.z - 2115) < 420; if (!M.group.visible && !M.left0) return; if (dt) for (const s of G.riders.slots) {
       const r = s.r; if (s.hide || r.static || s.dist > 90 || s.ghost !== undefined) continue; const v = Math.hypot(r.v.x, r.v.z);
-      if (v > 4) { for (const o of M.touch(r, 0.42)) { M.left0 = true; void o; if (s === G.player.slot) { r.v.multiplyScalar(0.94); G.audio.pop(1); G.cam.bump(0.35); G.input.buzz(0.5, 80); } else if (s.dist < 60) G.audio.pop(1); } }
-      else for (const o of M.list) if (o.on) { const dx = r.p.x - o.x, dz = r.p.z - o.z, d = Math.hypot(dx, dz) || 1, m = 0.82 * o.s + 0.02 - d; if (m > -0.0 && m < 0.8) { r.p.x += (dx / d) * m; r.p.z += (dz / d) * m; } }
+      if (v > 4) { if (M.touch(r, 0.42).length) { M.left0 = true; if (s.dist < 60) G.audio.pop(1); if (s === G.player.slot && !G.rep.on) { r.v.multiplyScalar(0.94); G.cam.bump(0.35); G.input.buzz(0.5, 80); } } }
+      else if (!G.rep.on) for (const o of M.list) if (o.on) { const dx = r.p.x - o.x, dz = r.p.z - o.z, d = Math.hypot(dx, dz) || 1, m = 0.82 * o.s + 0.02 - d; if (m > 0 && m < 0.8) { r.p.x += (dx / d) * m; r.p.z += (dz / d) * m; } }
     }
     M.update(dt); if (M.left0) { let q = false; for (const o of M.list) if (!o.on) { if ((o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 32400) { o.on = true; M._set(o); M.m.instanceMatrix.needsUpdate = true; } else q = true; } M.left0 = q; }
   }
