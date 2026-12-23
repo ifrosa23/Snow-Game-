@@ -17,15 +17,16 @@ const copa = (tipo, h) => ANCHO[tipo] * Math.pow(1 - 0.93 * Math.pow(clamp((h - 
 const baja = (v0, T) => { const e = (1 - Math.exp(-1.3 * T)) / 1.3; return v0 * e + 6.15 * (T - e); };
 
 export class Sacudidas {
-  constructor(G) { this.G = G; this.S = Array.from({ length: HUECOS }, (_, i) => ({ i, on: false })); this.de = new Map(); this.sola = 4; this.rac = 0; this.rep = false; this.lejos = 90; }
+  constructor(G) { this.G = G; this.S = Array.from({ length: HUECOS }, (_, i) => ({ i, on: false })); this.de = new Map(); this.sola = 4; this.rac = 0; this.rep = false; this.lejos = 90; this.hoyos = []; }
 
   /** dt: segundos de juego que pasan; en pausa, cero. Va antes de repartir los árboles del fotograma. */
   update(dt) {
     const { G } = this, c = G.camera.position; if (G.rep.on !== this.rep) { this.rep = G.rep.on; this.limpia(); } // la repetición empieza con los árboles cargados, para verlos descargar otra vez
     if (dt > 1e-4 && G.state !== 'map') { this.lejos = G.forest.near + 25; if (!G.rewOn) this._roces(dt); this._solas(dt, c); }
     for (const s of this.S) if (s.on) this._mueve(s, dt, c);
+    for (let i = this.hoyos.length - 1; i >= 0; i--) { const q = this.hoyos[i]; if ((q[0] -= dt) < 0) { const a = R() * TAU; G.trails.stamp(q[1], q[2], Math.cos(a), Math.sin(a), q[3] * 0.6, q[3], q[3] * 0.32, q[3] * 0.13, 0, M.GOLPE); this.hoyos.splice(i, 1); } } // el terrón ha llegado al suelo
   }
-  limpia() { for (const s of this.S) if (s.on) this._suelta(s); }
+  limpia() { for (const s of this.S) if (s.on) this._suelta(s); this.hoyos.length = 0; }
 
   // ---------------------------------------------------------------- Quién toca qué
   _roces(dt) {
@@ -109,7 +110,7 @@ export class Sacudidas {
     for (let i = 0; i < 3; i++) pt.emit(P.CORTINA, x + S() * 0.35 * k * i, y, z + S() * 0.35 * k * i, ox + S() * 0.5 * i, -v0 + i * 0.2, oz + S() * 0.5 * i, (0.055 + 0.115 * k) * (1 - 0.16 * i), T + 0.05 + R() * 0.15, 0.95 - 0.12 * i, e + i * 0.055); // el bloque y la cola que deja
     for (let i = R() < 0.5 ? 2 : 1; i > 0; i--) pt.emit(P.TERRON, x + S() * 0.6 * k, y, z + S() * 0.6 * k, ox * 1.4 + S(), -R() * 0.8, oz * 1.4 + S(), (0.018 + 0.07 * R() * R()) * (0.7 + 0.6 * k), Math.min(ts, 0.7 + R() * 0.8), 1, e);
     if (R() < 0.42) pt.emit(P.VELO, x, y - 0.2, z, ox * 0.6, -0.9 - R() * 0.9, oz * 0.6, (0.32 + 0.30 * R()) * (0.7 + 0.6 * k), 2.4 + R() * 2.8, 0.85, e + 0.06 + R() * 0.2);
-    if (R() < (bush ? 0.3 : 0.45) && !this.G.trails.hold) { const w = 0.05 + 0.10 * R() * (0.6 + k), a = R() * TAU; this.G.trails.rings[0].push(x + ox * ts, z + oz * ts, x + ox * ts + Math.cos(a) * w * 0.6, z + oz * ts + Math.sin(a) * w * 0.6, w, w * 0.32, w * 0.13, this.G.trails.t + ts + 0.1, M.GOLPE, 0, 0, w * 0.8, 0); } // el hoyo que abre al caer
+    if (R() < (bush ? 0.3 : 0.45) && this.hoyos.length < 60) this.hoyos.push([ts + 0.1, x + ox * ts, z + oz * ts, 0.05 + 0.10 * R() * (0.6 + k)]); // el hoyo que abre al caer
     if (al > 1.5) { const y2 = y - baja(v0, T), T2 = Math.min(Math.sqrt(Math.max(0.1, y2 - g) * 0.24) + 0.05, 0.4 + R() * 0.35), x2 = x + ox * T * 0.8, z2 = z + oz * T * 0.8; pt.emit(P.CORTINA, x2, y2, z2, ox * 1.5 + S() * 1.6, -0.2, oz * 1.5 + S() * 1.6, 0.06 + 0.10 * k, T2, 0.8, e + T); pt.emit(P.TERRON, x2, y2, z2, S() * 2.2, 0.3 + R() * 0.5, S() * 2.2, (0.014 + 0.04 * R()) * (0.7 + 0.5 * k), T2 + 0.15, 1, e + T); if (R() < 0.16) pt.emit(P.VELO, x2, y2, z2, S() * 0.8, -0.6, S() * 0.8, 0.30 + 0.25 * k, 2 + R() * 2.4, 0.7, e + T); }
     else if (R() < 0.5) pt.emit(P.POLVO, x, g + 0.06, z, S() * 1.2, 0.35, S() * 1.2, 0.09 + 0.06 * k, 0.6 + R() * 0.5, 0.5, e + ts);
   }
