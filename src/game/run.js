@@ -78,7 +78,7 @@ class Run {
   post() {}
   event(type) { if (type === 'crash' && this.state === 'go') this.falls++; }
   finish(res = {}) {
-    if (this.state !== 'go') return; const { G, ev } = this; this.state = 'end'; this.endT = 0; this.shown = false; G.tricks.bank();
+    if (this.state !== 'go') return; const { G, ev } = this; this.state = 'end'; this.endT = 0; this.shown = false; G.tricks.bank(); if (this.r.mode !== 'crash') this.r.invul = 7; // ya ha llegado: nada lo tira antes de ver el resultado
     this.res = { ended: true, time: this.time + this.pen, pos: 1, score: Math.round(this.score || G.tricks.total), falls: this.falls, missed: this.missed, hits: 0, kmh: 0, dist: 999, run: 0, alt: 0, best: G.tricks.best, bestName: G.tricks.bestName, ...res };
     this.res.stars = ev.goals.map((g) => goalMet(g, this.res)); G.onRunEnd(this);
   }
