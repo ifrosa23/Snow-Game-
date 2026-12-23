@@ -146,6 +146,22 @@ export class RaceRun extends Run {
     }
     return false;
   }
+  /** Sitio alrededor de cada corredor: nadie atraviesa a otro, y quien viene por detrás del jugador se abre para adelantarlo en vez de meterse en la cámara. */
+  _sitio(dt) {
+    const { bots, P, G } = this, n = bots.length, cam = G.cam, ojo = cam.mode !== 2 && !cam.orbit;
+    for (let i = 0; i < n; i++) {
+      const b = bots[i], D = b.drv, r = b.r, p = r.p; if (b.done || r.mode === 'crash' || r.mode === 'foot') continue;
+      const vuela = r.mode === 'fly', ancho = vuela ? 2.6 : r.S.engine || r.S.wheels ? 1.7 : 1.4, sp = Math.hypot(r.v.x, r.v.z), fx = sp > 2 ? r.v.x / sp : Math.sin(r.yaw), fz = sp > 2 ? r.v.z / sp : Math.cos(r.yaw); let k = 0;
+      for (let j = 0; j < n + (ojo ? 2 : 1); j++) { // los demás, el jugador y, detrás de él, la cámara
+        if (j === i) continue; const c = j > n, o = j < n ? bots[j].r : P.r, q = c ? cam.pos : o.p, dx = q.x - p.x, dz = q.z - p.z, d2 = dx * dx + dz * dz; if (d2 > 900 || Math.abs(q.y - p.y) > (c ? 3.4 : 2.4)) continue;
+        if (j > i && j < n) { const R = vuela ? 1.5 : ancho * 0.56; if (d2 < R * R && d2 > 1e-6) { const d = Math.sqrt(d2), e = ((R - d) / d) * 0.5 * Math.min(1, dt * 12); p.x -= dx * e; p.z -= dz * e; o.p.x += dx * e; o.p.z += dz * e; } }
+        const al = dx * fx + dz * fz, L = 2.6 + Math.max(0, sp - Math.sqrt(o.v.x * o.v.x + o.v.z * o.v.z)) * 1.6, w = c ? ancho + 0.8 : ancho, la = dz * fx - dx * fz, m = Math.abs(la); if (al < -1.7 || al > L || m >= w) continue;
+        const e = (la > 0 || (la === 0 && i & 1) ? 1 : -1) * (1 - m / w); k -= e * (al > 0 ? 1 - (0.6 * al) / L : 1);
+        if (c && r.mode === 'ground') { p.x += fz * e * 3.2 * dt; p.z -= fx * e * 3.2 * dt; } // con el esquí no llega a tiempo: se echa a un lado
+      }
+      D.hueco = clamp(D.hueco * Math.exp(-0.7 * dt) + k * 14 * dt, -7, 7);
+    }
+  }
   botInput(b, dt) {
     const I = b.r.in;
     if (this.state !== 'go' && this.state !== 'end') return;
@@ -155,8 +171,9 @@ export class RaceRun extends Run {
     // Goma elástica suave: nadie se escapa del todo ni se queda descolgado.
     const gap = b.prog - this.P.prog, k = clamp(gap / 130, -1, 1), e = b.boss ? 0.45 : 1; b.r.dragK = (1 + 0.6 * Math.max(0, k) * e - 0.4 * Math.max(0, -k)) / b.pace; b.r.pushK = (1 + 0.6 * Math.max(0, -k) - 0.25 * Math.max(0, k) * e) * b.pace;
   }
+  post(dt) { this._sitio(dt); }
   tick(dt) {
-    const { P, G } = this;
+    const { P, G } = this; this._sitio(dt);
     for (const b of this.bots) if (!b.done) { if (this._adv(b) && b.r.S.kind === 'fly') b.r.setSport('ski'); }
     this._gates(); if (this._adv(P)) { this._rank(); this.finish({ time: P.done, pos: P.rank, of: this.all.length }); G.fx.confetti(P.r.p.x, P.r.p.y + 1, P.r.p.z); G.rep.note('meta'); return; }
     this._rank();

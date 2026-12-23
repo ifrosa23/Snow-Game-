@@ -6,9 +6,9 @@ export class Driver {
   /** track: Track 2D. skill 0..1 ajusta riesgo y limpieza. */
   constructor(track, { lane = 0, skill = 0.7, seed = 1, tricks = 0.4 } = {}) {
     this.track = track; this.lane = lane; this.baseLane = lane; this.skill = skill; this.r = rng(seed * 7919 + 13); this.tricks = tricks;
-    this.s = 0; this.hint = -1; this.stuck = 0; this.q = {}; this.a = {}; this.b = {}; this.t = 0; this.dodge = 0; this.wob = this.r() * 6; this.plan = null; this.look = 0;
+    this.s = 0; this.hint = -1; this.stuck = 0; this.q = {}; this.a = {}; this.b = {}; this.t = 0; this.dodge = this.hueco = 0; this.wob = this.r() * 6; this.plan = null; this.look = 0;
   }
-  reset(s = 0) { this.s = s; this.hint = s || -1; this.stuck = 0; this.dodge = 0; this.lane = this.baseLane; }
+  reset(s = 0) { this.s = s; this.hint = s || -1; this.stuck = 0; this.dodge = this.hueco = 0; this.lane = this.baseLane; }
 
   drive(rider, dt) {
     const { track, a, b } = this, I = rider.in, p = rider.p, sp = rider.speed;
@@ -21,7 +21,7 @@ export class Driver {
     if (rider.mode === 'grind') { I.steer = 0; I.fwd = 0; return; }
     const look = clamp(6 + sp * 0.62, 7, 34);
     track.at(Math.min(track.length, this.s + look), a);
-    const off = clamp(this.lane + (this.line ? this.line(this.s + look) : 0) + this.dodge + Math.sin(this.t * 0.5 + this.wob) * 1.2, -13, 13);
+    const off = clamp(this.lane + (this.line ? this.line(this.s + look) : 0) + this.dodge + this.hueco + Math.sin(this.t * 0.5 + this.wob) * 1.2, -13, 13); // hueco: lo que se abre para no echarse encima de otro
     // Derecha de la marcha = (−dz, dx)
     const tx = a.x - a.dz * off, tz = a.z + a.dx * off, want = Math.atan2(tx - p.x, tz - p.z);
     let err = wrapPi(want - rider.yaw);
@@ -80,7 +80,7 @@ export class Driver {
 
 /** Piloto de vuelo: enlaza puntos 3D (aros). */
 export class FlyDriver {
-  constructor(pts, { skill = 0.7, seed = 1, boost = true } = {}) { this.pts = pts; this.i = 0; this.skill = skill; this.r = rng(seed * 31 + 5); this.boost = boost; this.off = [(this.r() - 0.5) * 7, (this.r() - 0.5) * 5]; this.s = 0; }
+  constructor(pts, { skill = 0.7, seed = 1, boost = true } = {}) { this.pts = pts; this.i = 0; this.skill = skill; this.r = rng(seed * 31 + 5); this.boost = boost; this.off = [(this.r() - 0.5) * 7, (this.r() - 0.5) * 5]; this.s = 0; this.hueco = 0; }
   reset() { this.i = 0; }
   drive(rider) {
     const I = rider.in, { p, v } = rider;
@@ -88,7 +88,7 @@ export class FlyDriver {
     if (rider.mode === 'crash') return;
     let g = this.pts[this.i];
     if (!g) { I.steer = 0; I.fwd = 0; return; }
-    const dx = g[0] - p.x, dy = g[1] - p.y, dz = g[2] - p.z, hd = Math.hypot(dx, dz), hs = Math.hypot(v.x, v.z) || 1;
+    const hs = Math.hypot(v.x, v.z) || 1, l = (this.off[0] + this.hueco) / hs, dx = g[0] - v.z * l - p.x, dy = g[1] - p.y, dz = g[2] + v.x * l - p.z, hd = Math.hypot(dx, dz); // cada uno cruza el aro por su lado
     if (hd < Math.max(14, rider.speed * 0.4) || (dx * v.x + dz * v.z < 0 && hd < 90)) { this.i++; this.off = [(this.r() - 0.5) * 7, (this.r() - 0.5) * 5]; }
     const err = wrapPi(Math.atan2(dx, dz) - rider.yaw);
     I.steer = clamp(-err * 2.4, -1, 1);
