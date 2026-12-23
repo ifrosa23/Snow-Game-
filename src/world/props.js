@@ -6,8 +6,8 @@ import { vista, Cercanas, enSombra, quieto } from '../gfx/vista.js';
 import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
 import { label, signMat } from './course.js';
-import { HeightField, HALF, SIZE } from './height.js';
-import { pueblo, CALLES, curva } from './pueblo.js';
+import { HeightField, HALF, SIZE, CALLES, curva } from './height.js';
+import { pueblo } from './pueblo.js';
 import { cojin, gorro, ventana, farol, esquis, banco, carambanos } from './casas.js';
 
 const COL = {
@@ -55,7 +55,7 @@ export class Props {
     this.shiny = propMaterial({ rough: 0.35, spec: 0.5 });
     this.boxes = []; // colisiones orientadas {x,z,a,w,d,y0,y1}
     this.lamps = [];
-    this.smoke = [];
+    this.smoke = []; this.puertas = [];
     this.rails = [];
     pueblo(this); this._lifts(); this._features(); this._rails(); this._rocks(); this._balloons(); this._markers();
     for (const k in this.piezasV) this.piezasV[k].monta(this);

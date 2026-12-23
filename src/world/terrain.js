@@ -125,11 +125,12 @@ vec3 sparkle(vec3 wp, vec3 n, vec3 V, float d){
   return mix(vec3(1.0), 0.6 + 0.8 * hash32(c + 7.7), 0.35) * g * smoothstep(0.34, 0.05, length(f));
 }
 uniform highp sampler2D uPisteT;
-/** Coordenadas de pista: distancia lateral con signo; g = su gradiente; ok = fiable. */
-float piste(vec2 xz, out vec2 g, out float ok){
+/** Coordenadas de pista o de calle: distancia lateral con signo; g = su gradiente; ok = fiable; pie = si es calle y cuánto la pisa la gente. */
+float piste(vec2 xz, out vec2 g, out float ok, out vec2 pie){
   vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(floor(f)); vec2 u = f - floor(f);
-  if (min(i.x, i.y) < 0 || max(i.x, i.y) > 2046) { g = vec2(1.0, 0.0); ok = 0.0; return 0.0; }
-  float a = texelFetch(uPisteT, i, 0).r, b = texelFetch(uPisteT, i + ivec2(1, 0), 0).r, c = texelFetch(uPisteT, i + ivec2(0, 1), 0).r, e = texelFetch(uPisteT, i + ivec2(1, 1), 0).r;
+  if (min(i.x, i.y) < 0 || max(i.x, i.y) > 2046) { g = vec2(1.0, 0.0); pie = vec2(0.0); ok = 0.0; return 0.0; }
+  vec2 A = texelFetch(uPisteT, i, 0).rg, B = texelFetch(uPisteT, i + ivec2(1, 0), 0).rg, C = texelFetch(uPisteT, i + ivec2(0, 1), 0).rg, E = texelFetch(uPisteT, i + ivec2(1, 1), 0).rg; float a = A.x, b = B.x, c = C.x, e = E.x;
+  vec4 q = vec4(A.y, B.y, C.y, E.y), k = step(1.5, q), w = vec4((1.0 - u.x) * (1.0 - u.y), u.x * (1.0 - u.y), (1.0 - u.x) * u.y, u.x * u.y); pie = vec2(dot(w, k), dot(w, q - 2.0 * k));
   g = vec2(mix(b - a, e - c, u.y), mix(c - a, e - b, u.x)) / 4.0;
   float l = length(g); ok = 1.0 - smoothstep(0.10, 0.30, abs(l - 1.0)); g /= max(l, 0.3);
   return mix(mix(a, b, u.x), mix(c, e, u.x), u.y);
@@ -211,11 +212,11 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
 #endif
   gEje = dot(dx.xz, dx.xz) > dot(dy.xz, dy.xz) ? dx.xz : dy.xz; gFino = abs(dx.x * dy.z - dx.z * dy.x) / max(length(gEje), 1e-5);
   float occ; vec4 tr = trail(wp.xz, S, occ);
-  float band = 0.0;
+  float band = 0.0, sucio = 0.0; // sucio: nieve de calle, con barro y sal
   // Pisada de la máquina: pana de cinco centímetros con el lomo redondo y el valle en uve, cada cordón un poco distinto, cordón de nieve entre pasadas y zonas ya machacadas.
   if (groom > 0.25 && groomExtra < 0.99 && d < 420.0) {
-    vec2 g; float ok, pd = piste(wp.xz, g, ok), fw = length(vec2(dot(dx.xz, g), dot(dy.xz, g)));
-    ok *= smoothstep(0.35, 0.8, groom) * (1.0 - groomExtra);
+    vec2 g, pie; float ok, pd = piste(wp.xz, g, ok, pie), cal = ok * pie.x, fw = length(vec2(dot(dx.xz, g), dot(dy.xz, g)));
+    ok *= smoothstep(0.35, 0.8, groom) * (1.0 - groomExtra) * (1.0 - pie.x) * (1.0 - pie.y);
     float worn = smoothstep(0.40, 0.62, nzB.g * 0.45 + nzA.r * 0.55 + 0.10 * exp(-pd * pd / 70.0)), pis = 1.0 - sat(tr.x * 5.0 + tr.w * 1.6), keep = ok * (1.0 - 0.88 * worn) * pis;
     float q = pd / 5.4, ca = floor(q + 0.5), sd = (q - ca) * 5.4; // calle de la máquina y metros hasta su borde
     float u = pd / 0.052 + (nzB.b - 0.5) * 0.9, f = fract(u), w = max(0.10, fw / 0.052 * 1.2), c1 = 1.0 - smoothstep(0.24, 0.62, fw / 0.052);
@@ -226,6 +227,14 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
     band = (hash12(vec2(ca, 3.0)) - 0.5) * 0.085 * ok * (1.0 - smoothstep(1.2, 3.0, fw)) - 0.05 * exp(-sd * sd / 0.05) * ok * (1.0 - smoothstep(0.3, 0.9, fw)) - 0.055 * keep * (1.0 - c1) * (1.0 - smoothstep(0.4, 1.6, fw)) - 0.10 * keep * c1 * (1.0 - smoothstep(0.05, 0.30, min(f, 1.0 - f)));
     // Bañerilla y terrones donde pasa todo el mundo.
     sl += ((texture(uSnowT, wp.xz * 0.31, 3.6).rg * 2.0 - 1.0) * 0.60 + (texture(uRockT, wp.zx * 0.44, 1.0).gr * 2.0 - 1.0) * 0.12 * f3) * worn * ok * f2;
+    if (pie.y > 0.01) { // donde anda la gente: nieve apelmazada, a bultos, y en las calles roderas brillantes con el barro que traen los coches
+      float pk = pie.y * pis; sl += ((texture(uSnowT, wp.zx * 0.47, 2.4).rg * 2.0 - 1.0) * 0.42 + (texture(uSnowT, wp.xz * 1.27 + 0.3, 2.0).rg * 2.0 - 1.0) * 0.36 * f3) * pk * f2; band -= 0.035 * pk;
+      if (cal > 0.01) {
+        float l = pd + (texture(uNoiseT, wp.xz * 0.019).r - 0.5) * 1.7, G = 0.0, H = 0.0; for (int i = 0; i < 4; i++) { float x = (l - (i < 2 ? -2.75 : 0.95) - float(i & 1) * 1.62) / 0.155, y = exp(-x * x * x * x * 0.6); H += y; G += x * x * x * y; }
+        float bo = smoothstep(4.9, 3.6, abs(pd) + (nzB.g - 0.5) * 1.6), lu = cal * bo * smoothstep(0.30, 0.52, nzB.r * 0.6 + nzA.b * 0.5) * pis, es = texture(uNoiseT, vec2(pd * 0.62, dot(wp.xz, vec2(-g.y, g.x)) * 0.021)).b - 0.5; // es: rastro alargado que dejan las ruedas
+        sl += g * lu * (G * 0.36 * (1.0 - smoothstep(0.06, 0.22, fw)) + es * 0.55 * (1.0 - smoothstep(0.05, 0.25, fw))); sucio = cal * bo * sat(0.20 + 0.75 * H * lu + es * 0.9 + (nzB.b - 0.5) * 0.8);
+      }
+    }
   }
   sl += tr.yz;
   // Macrorrelieve lejano: canales, espolones y placas que el modelo de 4 m no distingue a kilómetros.
@@ -235,10 +244,11 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   vec3 alb = mix(vec3(0.85, 0.885, 0.94), vec3(0.935, 0.945, 0.96), nzB.r * 0.6 + 0.2);
   alb = mix(alb, vec3(0.90, 0.92, 0.955), groom * 0.6);
   alb *= 0.68 * (1.0 - tr.x * 0.12) * (1.0 + 0.05 * tr.w) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
+  alb *= mix(vec3(1.0), vec3(0.70, 0.665, 0.62), sucio);
   alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.2)); // la luz que entra en los huecos sale azul
   float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.42) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
   if (d < 90.0) { float bl = 1.0; for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; bl *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); } ao *= mix(1.0, bl, 0.5); alb *= mix(vec3(0.80, 0.86, 0.96), vec3(1.0), bl); } // al tapar el cielo el sol solo dejaría un cerco pardo: se compensa el tono
-  float glit = 1.0 - groom * 0.35, spec = 0.05, tapa = 1.0; // tapa: sol que deja pasar el canto de la nieve
+  float glit = (1.0 - groom * 0.35) * (1.0 - 0.8 * sucio), spec = 0.05, tapa = 1.0; // tapa: sol que deja pasar el canto de la nieve
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve
   // A kilómetros la decisión roca o nieve se toma a escala de pared, no de repisa: caras enteras y corredores en vez de motas.

@@ -2,7 +2,7 @@
 
 Juego 3D de deportes de nieve en mundo abierto, para jugar en el navegador. Una montaña entera de 8 × 8 km, nueve deportes que se cambian al vuelo, carreras masivas, trucos, saltos BASE y un alud detrás de ti.
 
-Todo está hecho con código: la montaña, los personajes, la ropa, las nubes, la nieve, los sonidos y la música. No usa imágenes, modelos ni grabaciones de nadie. Solo incluye la librería [three.js](https://threejs.org) y la tipografía Barlow, ambas de licencia libre.
+La montaña, el bosque, las casas, la ropa, el equipo, las nubes, la nieve, los sonidos y la música se generan con código propio. Las cabezas, la piel y el pelo de las personas parten de los moldes de [MakeHuman](http://www.makehumancommunity.org), que son de dominio público (CC0); las diez personas que salen de ahí son inventadas. Incluye además la librería [three.js](https://threejs.org) y la tipografía Barlow, ambas de licencia libre.
 
 ## Jugar
 
@@ -12,16 +12,17 @@ python3 -m http.server 8000
 
 Abre `http://localhost:8000`. No hay que instalar ni compilar nada, pero sí servirlo por HTTP (abrir `index.html` con doble clic no funciona). Hace falta un navegador con WebGL 2.
 
-La calidad se ajusta sola a tu equipo. Se puede fijar a mano en **Ajustes**.
+La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería mover y sube o baja según los fotogramas que salgan. Se puede fijar a mano en **Ajustes**.
 
 ## Qué hay
 
 - **Deportes:** esquí, snowboard, trineo, bici, moto de nieve, traje aéreo, traje cohete, parapente y speed riding. También puedes ir a pie.
 - **29 pruebas** con tres estrellas cada una: carreras contra rivales, estampidas de 32 corredores, carreras que mezclan deportes, snowpark, half-pipe, Gran Salto, vuelo rasante, diana, térmicas, guerra de muñecos, kilómetro lanzado y escapadas del alud.
 - **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche (al anochecer se encienden ventanas, farolas y guirnaldas) y cinco tipos de tiempo, de la ventisca que no deja ver al mar de nubes que deja solo las cumbres fuera.
-- **Nieve viva:** surcos que se quedan marcados, polvo que salta de los cantos, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con una nube de polvo con volumen de verdad, que hierve, avanza y te deja a la sombra.
+- **Huellas de verdad:** cada canto, rueda, oruga, bota y bastón deja su marca, con su ancho y su hondura en metros, el cordón de nieve a los lados y sombra dentro del surco. Las pistas amanecen con la pana de la máquina, el pueblo está pisoteado y con roderas, y siempre hay eses de quien pasó antes.
+- **Nieve viva:** polvo que salta de los cantos, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con una nube de polvo con volumen de verdad, que hierve, avanza y te deja a la sombra.
 - **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio.
-- **Ropa:** 16 conjuntos, de la equipación de la escuela al traje de yeti.
+- **Personas:** ocho para elegir, con mirada, parpadeo y gestos; 16 conjuntos, de la equipación de la escuela al traje de yeti, con pliegues sacados de una simulación de tela que cambian al doblar brazos y piernas; y posturas propias para cada deporte y para cuando se espera de pie.
 - **Tres cámaras:** cercana, lejana y en primera persona, con tus brazos, tus tablas o el manillar delante.
 - **Modo foto:** gira alrededor de tu deportista, cambia la hora y el tiempo y desenfoca el fondo como con una cámara de verdad.
 - **Repetición:** al acabar (o desde la pausa) ves tu bajada como en la tele, con cámara fija, dron, casco, lado y órbita, y a cámara lenta en los saltos.
@@ -46,19 +47,20 @@ La calidad se ajusta sola a tu equipo. Se puede fijar a mano en **Ajustes**.
 
 En el aire, `A` `D` giran y `W` `S` voltean. Suelta antes de caer y aterriza con las tablas en el sentido de la marcha.
 
-En el móvil o la tableta aparecen una palanca a la izquierda y los botones de salto e impulso a la derecha; al despegar salen los de agarre. Arrastrando el dedo por la imagen se gira la cámara. Funciona en vertical y en horizontal.
+En el móvil o la tableta aparecen una palanca a la izquierda y los botones de salto e impulso a la derecha; al despegar salen los de agarre. Arrastrando el dedo por la imagen se gira la cámara. Está pensado para jugar en horizontal: si el teléfono está en vertical, la imagen se tumba sola, y al empezar se pone a pantalla completa.
 
 ## Cómo está hecho
 
 | Carpeta | Contenido |
 | --- | --- |
-| `src/world` | Terreno con detalle continuo, bosque de más de 400.000 árboles, nubes y mar de nubes con volumen, cielo, luz, pueblo, remontes, pasarela, señales y aves |
-| `src/rider` | Personajes esculpidos con funciones de distancia, ropa, equipo y animación procedural |
+| `src/world` | Terreno con detalle continuo y paredes de roca con volumen, bosque de más de 400.000 árboles, nubes y mar de nubes con volumen, cielo, luz, pueblo, remontes, pasarela, señales y aves |
+| `src/rider` | Personajes, ropa, manos, botas, equipo y animación procedural |
 | `src/game` | Físicas a 120 Hz, trucos, eventos, rivales, alud, cámara y partida guardada |
-| `src/gfx` | Texturas generadas, huellas en la nieve, partículas, sombras y postproceso |
+| `src/gfx` | Texturas generadas, huellas en la nieve (cuatro mapas, de 20 a 720 metros), partículas, sombras y postproceso |
 | `src/audio` | Viento, cantos, golpes y música, sintetizados en directo |
 | `src/ui` | Portada, marcador, mapa, menús y controles táctiles |
-| `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node) |
+| `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node); horno de la ropa con simulación de tela (`tools/gen-ropa.mjs`) y preparación de cabezas, piel y pelo (`tools/gente`) |
+| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña, caras, pelo y ropa |
 | `dev` | Páginas de prueba para mirar el paisaje y los personajes por separado |
 
 La partida se guarda en el propio navegador.
