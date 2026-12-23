@@ -140,6 +140,7 @@ export function prenda(id) {
     ev: (i, j, p) => lerp(1.075, 1.02, smooth(40, 120, j)) * (cre(p) ? 0.965 : 1), sosten: (i, j) => lerp(0.003, 0.012, smooth(30, 75, j)), aire: (i, j) => smooth(25, 80, j), eu: (i, j) => lerp(1.11, 1.02, smooth(5, 105, j)), B: (i, j, p) => (j > cu ? 4e-3 : j < 6 ? 2e-3 : 5e-4) * (cre(p) && j <= cu ? 4 : 1), rho: (i, j) => (j < 6 ? 0.6 : 0.34), suave: (i, j) => (tapa[j * nt + i] < 0.86 ? 1 : 0), pin: (i, j) => (j >= cu - 2 ? 4 : j < 5 ? 0.03 : 0),
     margen: () => 0.007, choca: () => bits(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, brazo, brazo + 1), pres: 0.5,
   });
+  cuerpo.boca = tapa; // la malla recorta la sisa justo por la costura
   const mg = (sd) => pieza(nm, vm, sd > 0 ? M : espejo(M), pesosChaqueta, {
     lado: sd > 0 ? 1 : -1, ev: (i, j) => (j > vm - 9 ? 1 : lerp(1.02, 1.11, smooth(4, 34, j))), eu: (i, j) => 1 + 0.03 * smooth(20, 50, j) * smooth(118, 90, j), sosten: () => 0.007, B: (i, j) => (j > vm - 9 ? 2.5e-3 : 4.5e-4), rho: (i, j) => (j > vm - 9 ? 0.5 : 0.32), pin: (i, j) => (j > vm - 5 ? 3 : 0.8 * smooth(vm * 0.86, vm * 0.93, j)), margen: () => 0.006,
     choca: (i, j) => bits(brazo + (sd > 0 ? 0 : 1), ante + (sd > 0 ? 0 : 1)) | (j > 34 ? bits(tm, tm + 1, tm + 2) : 0), pres: 1,
@@ -181,11 +182,11 @@ const rota = (M, b, v) => [0, 1, 2].map((i) => M[b * 12 + i * 4] * v[0] + M[b * 
 function flexiones() {
   const Ms = POSTURAS.map((p) => matrices(locales(p), 1)), dir = (a, b) => uni(sub(J[b], J[a])); return [0, 1].map((d) => { const s = d ? 7 : 4, h = d ? 13 : 10, bis = (a) => Ms.map((M) => dot(rota(M, a, dir(a, a + 1)), rota(M, a + 1, dir(a + 1, a + 2)))), ve = (t, a) => Ms.map((M) => desrota(M, t, rota(M, a, dir(a, a + 1)))); return { codo: bis(s), hombro: ve(2, s), rodilla: bis(h), cadera: ve(0, h) }; });
 }
-/** Reparto por punto. Cuerpo: hombro izq., hombro der., cadera izq., cadera der. Manga: codo, hombro. Pernera: rodilla, cadera. */
+/** Reparto por punto. Cuerpo: hombro izq., hombro der., cadera izq., cadera der. Manga: codo, hombro. Pernera: rodilla, cadera y, hacia la entrepierna, la cadera de la otra pierna. */
 function repartoFlex(q, p) {
   if (q === 0) { const a = smooth(1.14, 1.36, p[1]), l = smooth(-0.13, 0.13, p[0]); return [a * l, a * (1 - l), (1 - a) * l, (1 - a) * (1 - l)]; }
   if (q < 3) { const t = dot(sub([Math.abs(p[0]), p[1], p[2]], J[4]), DU), c = smooth(0.05, 0.21, t); return [c, 1 - c, 0, 0]; }
-  const c = smooth(0.79, 0.63, p[1]); return [c, 1 - c, 0, 0];
+  const c = smooth(0.79, 0.63, p[1]), o = (1 - c) * (1 - smooth(-0.05, 0.05, p[0] * (q === 3 ? 1 : -1))) * smooth(0.71, 0.80, p[1]); return [c, 1 - c - o, o, 0];
 }
 
 // ---------- Reparto del trabajo

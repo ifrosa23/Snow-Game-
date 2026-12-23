@@ -27,9 +27,9 @@ float dob; // cuánto se ha ido la tela hacia la postura flexionada en este punt
 /** Posición de reposo con los pliegues que tocan según lo dobladas que estén sus articulaciones. */
 vec3 forma(int id){
   dob = 0.0; if (aT.w > 1.5) { int m = int(texelFetch(uBones, ivec2(DAT_ + 5, id), 0).w + 0.5); dob = 1.0 - float((aT.z > 0.5 ? m >> 8 : m >> 2) & 63) / 63.0; return position + aD * dob; } // guante: del puño cerrado a la mano suelta
-  if (aT.w > 0.5) return position;
-  vec4 a = texelFetch(uBones, ivec2(DAT_ + 3, id), 0), b = texelFetch(uBones, ivec2(DAT_ + 4, id), 0); int p = int(aT.z + 0.5);
-  dob = p == 0 ? dot(aF, vec4(a.y, b.y, a.w, b.w)) : dot(aF.xy, p == 1 ? a.xy : p == 2 ? b.xy : p == 3 ? a.zw : b.zw); return position + aD * dob;
+  int z = int(aZ.x + 0.5), p = int(aT.z + 0.5); if (aT.w > 0.5 && z != 8) return position;
+  vec4 a = texelFetch(uBones, ivec2(DAT_ + 3, id), 0), b = texelFetch(uBones, ivec2(DAT_ + 4, id), 0); if (z == 8) return position + vec3(0.0, 0.0, 0.010 * (a.y + b.y + a.w + b.w) * smoothstep(1.42, 1.15, position.y)); // la mochila se arrima a la espalda, que al agacharse queda tirante
+  dob = p == 0 ? dot(aF, vec4(a.y, b.y, a.w, b.w)) : dot(aF.xyz, p == 1 ? vec3(a.xy, 0.0) : p == 2 ? vec3(b.xy, 0.0) : p == 3 ? vec3(a.zw, b.w) : vec3(b.zw, a.w)); return position + aD * dob;
 }
 vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(R2, vec4(q, 1.0))); }
 /** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas, 16 con la braga subida, 32 con un disfraz que tapa el cuerpo de la chaqueta, 64 con uno que lo tapa todo. */
@@ -118,11 +118,11 @@ void parche(vec2 p, vec2 h, float r, vec3 ex, vec3 ey, vec3 col, float k){
   float den = 1.0 - edge(0.0, d), w = max(0.0022, px), e = exp(-d * d / (w * w)) * 0.0022 / w; A = mix(A, col, den); AO *= 1.0 - k * 0.42 * exp(-max(d, 0.0) / 0.006) * (1.0 - den) * smoothstep(0.5, -1.0, p.y / h.y); G += gd * e * 0.55 * k - ey * den * 0.10 * k * smoothstep(0.2, -1.0, p.y / h.y); A *= 1.0 - 0.12 * e; cost(d + 0.005, gd, abs(g.x) > 0.5 ? p.y : p.x, 0.5);
 }
 /** Tirante izquierdo de la mochila sobre la chaqueta en reposo: punto y medio ancho. Hombrera acolchada hasta el pecho y, desde la hebilla, cincha que vuelve por debajo de la axila. */
-const vec4 TIR[15] = vec4[](vec4(0.082, 1.395, -0.123, 0.026), vec4(0.098, 1.442, -0.103, 0.026), vec4(0.109, 1.464, -0.085, 0.026), vec4(0.114, 1.470, 0.000, 0.026), vec4(0.113, 1.452, 0.039, 0.026), vec4(0.113, 1.407, 0.085, 0.026), vec4(0.113, 1.346, 0.119, 0.026), vec4(0.115, 1.279, 0.131, 0.025), vec4(0.126, 1.216, 0.132, 0.017), vec4(0.149, 1.153, 0.121, 0.0085), vec4(0.184, 1.089, 0.084, 0.0085), vec4(0.205, 1.055, 0.000, 0.0085), vec4(0.197, 1.041, -0.051, 0.0085), vec4(0.165, 1.043, -0.105, 0.0085), vec4(0.085, 1.056, -0.150, 0.0085));
+const vec4 TIR[16] = vec4[](vec4(0.082, 1.395, -0.123, 0.026), vec4(0.098, 1.442, -0.103, 0.026), vec4(0.109, 1.464, -0.085, 0.026), vec4(0.114, 1.470, 0.000, 0.026), vec4(0.113, 1.452, 0.039, 0.026), vec4(0.113, 1.407, 0.085, 0.026), vec4(0.113, 1.346, 0.119, 0.026), vec4(0.115, 1.279, 0.131, 0.025), vec4(0.126, 1.216, 0.132, 0.017), vec4(0.149, 1.153, 0.121, 0.0085), vec4(0.184, 1.089, 0.084, 0.0085), vec4(0.205, 1.055, 0.000, 0.0085), vec4(0.197, 1.041, -0.051, 0.0085), vec4(0.165, 1.043, -0.101, 0.0085), vec4(0.110, 1.050, -0.134, 0.0085), vec4(0.035, 1.058, -0.150, 0.0085));
 /** Tirantes y cinta del pecho. Aplastan la tela que pisan; devuelve cuánto es plástico (hebillas). */
 float correajes(vec3 b, vec3 col){
   float sd = b.x < 0.0 ? -1.0 : 1.0, d = 9.0, w = 1.0, s = 0.0; vec3 p = vec3(abs(b.x), b.yz), v = vec3(0.0);
-  for (int i = 0; i < 14; i++) { vec3 a = TIR[i].xyz, e = TIR[i + 1].xyz - a, q = p - a; float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0), h = mix(TIR[i].w, TIR[i + 1].w, t); q -= e * t; float l = length(q) - h; if (l < d) { d = l; w = h; s = float(i) + t; v = q; } }
+  for (int i = 0; i < 15; i++) { vec3 a = TIR[i].xyz, e = TIR[i + 1].xyz - a, q = p - a; float t = clamp(dot(q, e) / dot(e, e), 0.0, 1.0), h = mix(TIR[i].w, TIR[i + 1].w, t); q -= e * t; float l = length(q) - h; if (l < d) { d = l; w = h; s = float(i) + t; v = q; } }
   float pla = 0.0; vec3 g = normalize(v * vec3(sd, 1, 1) + 1e-6);
   if (d < 0.03) {
     float u = 1.0 + d / w, den = 1.0 - edge(0.0, d), al = s < 8.5 ? 1.0 : 0.0, c = length(v); AO *= 1.0 - 0.5 * exp(-max(d, 0.0) / 0.007) * (1.0 - den); A = mix(A, col, den); G = normalize(mix(G, N0, 0.75 * den)) + g * den * mix(0.25 * u, 0.95 * smoothstep(0.55, 1.0, u), al); AO *= 1.0 - 0.25 * den * smoothstep(0.7, 1.0, u);
@@ -294,7 +294,10 @@ export class Skins {
               A = mix(A, bib, w); spec *= 1.0 - 0.5 * w; cost(ax - 0.128, vec3(sd, 0, 0), b.y, step(1.095, b.y) * step(b.y, 1.345));
             }
           }
-          if ((fl & 1) == 0 && !mga && b.y > 0.98) { float p = correajes(b, lin(pal(8).rgb) * 0.8 + 0.003); rough = mix(rough, 0.4, p); spec = mix(spec, 0.25, p); } // tirantes de la mochila
+          if ((fl & 1) == 0 && !mga) { // mochila: sombra de contacto alrededor de su silueta, y tirantes
+            if (N0.z < 0.0) { vec2 q = abs(b.xy - vec2(0.0, 1.204)) - vec2(0.060, 0.158); float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 0.068; AO *= 1.0 - 0.55 * exp(-max(d, 0.0) / 0.026) * smoothstep(0.0, -0.5, N0.z); }
+            if (b.y > 0.98) { float p = correajes(b, lin(pal(8).rgb) * 0.8 + 0.003); rough = mix(rough, 0.4, p); spec = mix(spec, 0.25, p); }
+          }
         } else if (z == 1) {
           rough = 0.88; spec = 0.014; sheen = 0.7; float lat = ropa ? abs(cu.x - 0.5) * 0.62 : (1.0 - smoothstep(0.72, 0.8, g0.x * sd)) * 0.1; vec3 ey = vec3(0, 1, 0), tela = A;
           if (pt == 1) A = mix(A, ac, (1.0 - edge(0.030, lat)) * bar(0.10, 0.92, b.y));

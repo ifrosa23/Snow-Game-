@@ -94,7 +94,7 @@ const GROUPS = () => [
   { zone: 5, bones: [3], s: shape([band([0, 1.693, 0.003], [0.107, 0.114, 0.13], 1.674, 0.018)], 0.012), mesh: banda },
   { zone: 5, bones: [3], s: shape([ell([0, 1.668, 0.075], [0.084, 0.046, 0.056])], 0.01), mesh: marco },
   { zone: 6, bones: [3], s: shape([ell([0, 1.668, 0.08], [0.079, 0.042, 0.054])], 0.01), mesh: lente }, // gafas: el sombreador separa lente y marco
-  { zone: 8, bones: [1, 2], s: shape([box([0, 1.205, -0.212], [0.120, 0.215, 0.062], 0.05)], 0.012), mesh: mochila, sin: [0, 8], pesos: (p) => { const k = 0.55 * st(1.24, 0.98, p[1]); return [[2, 1 - k], [1, k]]; } },
+  { zone: 8, bones: [0, 1, 2], s: shape([box([0, 1.205, -0.212], [0.120, 0.215, 0.062], 0.05)], 0.012), mesh: mochila, sin: [0, 8], pesos: (p) => { const t = clamp((1.40 - p[1]) / 0.42, 0, 1), a = 0.45 * t, c = 0.42 * t * t; return [[2, 1 - a - c], [1, a], [0, c]]; } }, // se dobla con la espalda en vez de quedarse tiesa detrás del pecho
   { zone: 10, bones: [2], s: shape([ell([0, 1.44, -0.115], [0.118, 0.080, 0.062]), ell([0.105, 1.475, -0.02], [0.034, 0.030, 0.075]), ell([-0.105, 1.475, -0.02], [0.034, 0.030, 0.075])], 0.02, { cut: [ell([0, 1.53, -0.05], [0.108, 0.055, 0.080])], cutK: 0.02 }), mesh: capucha, sin: [0, 9, 10] },
 ];
 
@@ -186,10 +186,10 @@ function build(groups, h, around = []) {
 }
 /** Cuerpo entero o, con `tela`, sin chaqueta ni pantalón (llegan aparte, ya simulados), que aun así dan sombra a lo demás. */
 export const bodyGeometry = (h, tela = false) => { const G = GROUPS(); return tela ? build(G.filter((g) => g.zone > 1), h, G.filter((g) => g.zone <= 1)) : build(G, h); };
-/** Oclusión que mochila, capucha, guantes y botas echan sobre la ropa simulada; escribe en Z, desde el vértice `i0`, el valor con mochila y sin ella. */
+/** Oclusión que capucha, guantes y botas echan sobre la ropa simulada; escribe en Z desde el vértice `i0`. La de la mochila, que toca la espalda, va por píxel en skin.js: por vértice salía a manchas. */
 export function oclusionAjena(P, N, i0, Z) {
-  const G = GROUPS().filter((g) => g.zone > 1 && g.s), F = G.map((g) => g.s), pk = G.find((g) => g.zone === 8).s;
-  for (let i = i0; i < P.length / 3; i++) { const a = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]]; Z[i * 3 + 1] = occlusion(F, ...a); Z[i * 3 + 2] = occlusion(F, ...a, pk); }
+  const F = GROUPS().filter((g) => g.zone > 1 && g.zone !== 8 && g.s).map((g) => g.s);
+  for (let i = i0; i < P.length / 3; i++) Z[i * 3 + 1] = Z[i * 3 + 2] = occlusion(F, P[i * 3], P[i * 3 + 1], P[i * 3 + 2], N[i * 3], N[i * 3 + 1], N[i * 3 + 2]);
 }
 export const costumeGeometry = (id, h) => build(COSTUMES[id](), h, id === 'botas' ? GROUPS().filter((g) => g.zone === 1) : []);
 export const COSTUME_IDS = Object.keys(COSTUMES);
