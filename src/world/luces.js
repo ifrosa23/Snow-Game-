@@ -174,10 +174,10 @@ const TALLER = {
       in vec4 iA, iB; out vec2 vP; out vec3 vW; flat out vec3 vN, vT; flat out vec4 vS, vH;
       void main(){
         float s = sin(iA.w), c = cos(iA.w), k = floor(iB.z * 0.5); vec3 X = vec3(c, 0.0, -s), V = uCam - iA.xyz, q = vec3(iB.z - k * 2.0, iB.w, k); float d = length(V); V /= d; vN = vec3(s, 0.0, c);
-        // De lejos no baja de un píxel y pico: lo que gana de ancho lo pierde, en parte, de brillo.
+        // De lejos no baja de un píxel y pico: lo que gana de ancho lo pierde, en parte, de brillo. Las tiendas dejan algo de luz también de día: se ve el género.
         vec2 m = max(vec2(1.0), 0.62 * d * uPix / (iB.xy * vec2(max(abs(dot(V, vN)), 0.25), 1.0)));
         vP = position.xy * iB.xy; vS = vec4(iB.xy, d, cortina(q)); vH = vec4(azl(q.y, 1.7), azl(q.y, 2.9), azl(q.y, 5.3), azl(q.x, 7.1));
-        vT = lumbre(q) * encendida(q) * (k > 2.5 ? 0.92 : k > 1.5 ? 0.50 : 0.74) * (0.75 + 0.5 * vH.w) / pow(m.x * m.y, 0.56);
+        vT = lumbre(q) * (k > 2.5 ? max(encendida(q), 0.14) : encendida(q)) * (k > 2.5 ? 0.92 : k > 1.5 ? 0.50 : 0.74) * (0.75 + 0.5 * vH.w) / pow(m.x * m.y, 0.56);
         vW = iA.xyz + X * vP.x * m.x + vec3(0.0, vP.y * m.y, 0.0) + V * (0.004 + max(0.0, d - 120.0) * 0.0025); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + AZL_GLSL + /* glsl */ `
