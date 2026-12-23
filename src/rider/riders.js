@@ -156,7 +156,7 @@ export class Riders {
     q.setFromUnitVectors(DN, a); if (s.sue || crash) suelta(s, 'b' + i, 'pole', p, q, this.dt, crash); this._put('pole', p, q, s);
   }
   _gear(s, t, dt) {
-    this.dt = dt;
+    this.dt = dt; if (s.sueDe !== s.r.sport) { s.sueDe = s.r.sport; s.sue = null; } // con otro equipo, lo que quedó tirado del anterior ya no cuenta
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
     const foot = (i, out) => out.copy(SOLE).applyQuaternion(av.q[i]).add(av.p[i]);
     if (sp === 'ski' || sp === 'speed') {
