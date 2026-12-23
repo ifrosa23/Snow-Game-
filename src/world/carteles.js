@@ -5,6 +5,7 @@ import { castShadow } from '../gfx/shadows.js';
 import { label, signMat } from './course.js';
 import { pisapistas } from './pueblo.js';
 import { lerp, clamp } from '../core/util.js';
+import { VIENTO_GLSL } from './viento.js';
 
 const YEL = rgb(0xffcc00), WOOD = rgb(0x6d4527), STEEL = rgb(0xa7b0b8), DARK = rgb(0x17191d), SNOW = [0.60, 0.62, 0.66], BLUE = rgb(0x1f6fd6);
 const DIF = { verde: '#1f9d4d', azul: '#1c6fd0', roja: '#d8232a', negra: '#0b0d11' };
@@ -32,10 +33,10 @@ function atlas(list) {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 
-/** Tela de banderola que ondea con el viento; el dibujo se lee por las dos caras y el sol la atraviesa un poco. */
+/** Tela de banderola que ondea con el viento; el dibujo se lee por las dos caras y el sol la atraviesa un poco. aF = lejos del mástil (0..1) y compás; con el compás negativo es un gallardete colgado, que la racha levanta. */
 const flagMat = (tex) => mat({
   side: THREE.DoubleSide, uniforms: { uTex: { value: tex } },
-  vs: 'in vec2 aF; out vec2 vUv; out vec3 vW, vN; void main(){ vec3 p = position; float w = 0.35 + length(uWind) * 0.09, q = uTime * (4.0 + w * 2.0) + aF.y * 6.0 - aF.x * 7.0; p += normal * sin(q) * 0.12 * aF.x * w; vUv = uv; vW = p; vN = normalize(normal + cross(normal, vec3(0.0, 1.0, 0.0)) * cos(q) * 0.5 * aF.x * w); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
+  vs: VIENTO_GLSL + 'in vec2 aF; out vec2 vUv; out vec3 vW, vN; void main(){ vec3 p = position; float so = min(18.0, soplo(p.xz) * length(uWind)), w = 0.35 + so * 0.09, q = uTime * 5.2 + aF.y * 6.0 - aF.x * 7.0; p += normal * (sin(q) * 0.12 * w + sin(uTime * 12.7 + aF.y * 9.0 - aF.x * 12.0) * 0.05 * smoothstep(4.0, 13.0, so)) * aF.x; if (aF.y < 0.0) { p.xz += uWind / max(length(uWind), 0.01) * so * 0.015 * aF.x; p.y += so * so * 0.0008 * aF.x; } vUv = uv; vW = p; vN = normalize(normal + cross(normal, vec3(0.0, 1.0, 0.0)) * cos(q) * 0.5 * aF.x * w); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }',
   fs: LIT + 'uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN; void main(){ vec3 n = normalize(vN); vec2 u = vUv; if (!gl_FrontFacing) { n = -n; float k = floor(u.x * 5.0); u.x = (2.0 * k + 1.0) / 5.0 - u.x; } vec3 a = pow(texture(uTex, u).rgb, vec3(2.2)) * 0.92; vec3 c = lit(a, n, vW, 3.0, 1.0, 0.85, 0.04, 0.35) + a * uSunCol * 0.22 * max(0.0, -dot(n, uSunDir)) * mountainSun(vW.xz, 3.0) + a * uNight * 0.12; outColor = finish(applyFog(c, vW), 1.0); }',
 });
 const TELAS = [['VALDENIEVE', '#ffcc00', '#0d1420'], ['QUESOS ROYA', '#d8232a', '#ffffff'], ['SNOWPARK', '#0d1420', '#ffcc00'], ['ESQUÍS LOBATO', '#f2f4f5', '#c3162b'], ['RADIO 97.3', '#1c6fd0', '#ffffff']];
@@ -71,7 +72,7 @@ export function carteles(P, spots) {
     for (const sd of [1, -1]) {
       let prev = null; for (const l of [6.6, 10.4, 14.2]) {
         const [px, pz] = put(9.5 + (l - 6.6) * 0.12, l * sd), py = at(px, pz); if (hf.mask(px, pz, 0) > 0.8) { prev = null; continue; } b.cyl(0.04, 0.032, 1.75, 6, px, py - 0.35, pz, YEL); b.cyl(0.042, 0.04, 0.22, 6, px, py + 0.95, pz, DARK);
-        const top = [px, py + 1.28, pz]; if (prev) { let o = prev; const N = 9; for (let k = 1; k <= N; k++) { const t = k / N, p = [lerp(prev[0], top[0], t), lerp(prev[1], top[1], t) - Math.sin(t * Math.PI) * 0.16, lerp(prev[2], top[2], t)]; b.bar(o, p, 0.011, DARK, 4, { cap: false }); if (k < N) { const e = 0.13, dx = r[0], dz = r[1], col = k & 1 ? YEL : DARK, A = [p[0] - dx * e, p[1], p[2] - dz * e], B = [p[0] + dx * e, p[1], p[2] + dz * e], G = [p[0], p[1] - 0.32, p[2]]; b.tri(A, G, B, col, 0, 0); b.tri(B, G, A, col, 0, 0); } o = p; } } prev = top;
+        const top = [px, py + 1.28, pz]; if (prev) { let o = prev; const N = 9; for (let k = 1; k <= N; k++) { const t = k / N, p = [lerp(prev[0], top[0], t), lerp(prev[1], top[1], t) - Math.sin(t * Math.PI) * 0.16, lerp(prev[2], top[2], t)]; b.bar(o, p, 0.011, DARK, 4, { cap: false }); if (k < N) { const e = 0.13, dx = r[0], dz = r[1], col = k & 1 ? YEL : DARK, A = [p[0] - dx * e, p[1], p[2] - dz * e], B = [p[0] + dx * e, p[1], p[2] + dz * e], G = [p[0], p[1] - 0.32, p[2]], n0 = F.p.length / 3; for (const [q, u] of [[A, 0], [G, 1], [B, 0]]) { F.p.push(...q); F.n.push(f[0], 0, f[1]); F.u.push(col === YEL ? 0.1 : 0.5, 0.95); F.f.push(u, -0.1 - (i * 1.7 + k * 0.37) % 6); } F.i.push(n0, n0 + 1, n0 + 2); } o = p; } } prev = top;
       }
     }
   });

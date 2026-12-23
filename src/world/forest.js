@@ -5,15 +5,39 @@ import { Copias } from '../gfx/vista.js';
 import { rng, hash2, clamp, lerp } from '../core/util.js';
 import { HALF, SIZE } from './height.js';
 import { branchTextures } from './ramas.js';
+import { VIENTO_GLSL } from './viento.js';
 
 const CH = 256, NC = SIZE / CH, STEP = 7.6;
+export const HUECOS = 32; // árboles que pueden estar sacudidos o descargados a la vez (sacudidas.js)
+export const ABETO_PLAZA = [-112, 2104, 13.4]; // el de las luces, en Valdenieve
+const SUELTO = `step(4.0, distance(aP.xz, vec2(${ABETO_PLAZA[0]}.0, ${ABETO_PLAZA[1]}.0)))`; // ese no se cimbrea: sus bolas están fijas
 
 // Relevo entre árbol detallado y lejano: cada uno cambia a su propia distancia y en pocos metros, para que casi nunca se vea la trama.
 const RELEVO = 'float relevo(float d, float r, vec4 l){ float w = l.y * 0.28; return clamp((d - l.x + l.y - fract(r * 53.1) * (l.y - w)) / w, 0.0, 1.0); }';
 
+/** Movimiento de un árbol de cerca; lo comparten el dibujo y su sombra. aB = de qué rama es cada vértice: hacia dónde sale (x, z), a qué altura y un azar.
+ *  Un árbol tocado lleva en la parte entera de aR.y el hueco donde está su sacudida: uSA = vaivén de la punta (m), fuerza y segundos desde el golpe; uSB = lado y altura del golpe y hasta dónde ha descargado. */
+const MECE = /* glsl */ `
+in vec4 aP, aB; in vec2 aR; uniform vec4 uSA[${HUECOS}], uSB[${HUECOS}];
+// Lo que se desplaza un vértice (m). p: posición ya girada y a escala; h: altura (0..1); rb: rumbo de su rama; carga: nieve que le queda (0..1).
+vec3 mece(vec3 p, float h, vec2 rb, out float carga){
+  float v = length(uWind), s = v * soplo(aP.xz), r = length(p.xz), f = uTime * (4.1 + 2.7 * aB.w) + aB.w * 37.0 + aB.z * 5.0 + aR.x * 40.0; vec2 T = cimbreo(aP.xz, aP.w, aR.x, s) * ${SUELTO};
+  carga = 1.0; if (aR.y >= 1.0) T += uSA[int(aR.y) - 1].xy;
+  vec3 o = vec3(T.x, 0.0, T.y) * h * h;
+  o.y += r * s * 0.0034 * sin(f) * (0.7 + 0.3 * sin(uTime * 1.3 + aB.w * 20.0)); o.xz += uWind / max(v, 0.01) * r * s * 0.0032 * (1.0 + 0.6 * sin(f * 0.7 + 1.0)); // las puntas aletean y se van con el aire
+  if (aR.y >= 1.0) {
+    vec4 A = uSA[int(aR.y) - 1], B = uSB[int(aR.y) - 1]; float dy = aB.z - B.z, q = (dy > 0.0 ? dy * 1.5 : -dy * 0.7) + (0.5 - 0.5 * dot(rb, B.xy)) * 0.5 * (1.0 - 0.6 * aB.z), t = A.w - q * 0.32; // la sacudida llega antes a lo de al lado
+    if (t > 0.0) { float e = r * A.z * exp(-2.1 * t) / (1.0 + 1.6 * q); o.y -= e * 0.34 * sin(t * (12.0 + 5.0 * aB.w)); o.xz -= rb * e * 0.10 * sin(t * (9.0 + 4.0 * aB.w)); }
+    carga = smoothstep(B.w - 0.10, B.w + 0.10, q + aB.w * 0.30); o.y += r * 0.17 * (1.0 - carga); // sin el peso la rama sube
+  }
+  vec3 k = aP.xyz + p + o - uHero; float e = smoothstep(1.25, 0.2, length(k * vec3(1.0, 0.62, 1.0))) * min(1.0, r * 1.5); o += normalize(k - vec3(0.0, 0.35, 0.0)) * e * 0.62; // las ramas se abren al paso del deportista
+  return o;
+}`;
+
 /** Constructor de láminas de rama. */
 function malla() {
-  const P = [], Nn = [], Uv = [], C = [], I = [];
+  const P = [], Nn = [], Uv = [], C = [], I = [], B = []; let rb = [1, 0, 0, 0];
+  const rama = (dx, dz, y, z) => { rb = [dx, dz, y, z % 1]; }; // la que se está poniendo
   const quad = (a, b, w0, w1, side, up, v0, ao, tip) => {
     const k = P.length / 3;
     for (const [p, w, u] of [[a, w0, 0.0], [b, w1, 1]]) for (const s of [-1, 1]) {
@@ -23,7 +47,7 @@ function malla() {
       const n = [x / l * 0.72 + up[0] * 0.35, 0.42 + up[1] * 0.35, z / l * 0.72 + up[2] * 0.35], q = Math.hypot(...n);
       Nn.push(n[0] / q, n[1] / q, n[2] / q);
       Uv.push(lerp(tip[0], tip[1], u), v0 + (s * 0.5 + 0.5) * 0.496 + 0.002);
-      C.push(ao * (0.45 + 0.55 * u));
+      C.push(ao * (0.45 + 0.55 * u)); B.push(...rb);
     }
     I.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
   };
@@ -33,7 +57,7 @@ function malla() {
     for (const [p, w, u, ao] of pts) for (const s of [-1, 0, 1]) {
       const x = p[0] + side[0] * w * s, y = p[1] + side[1] * w * s - Math.abs(s) * w * fold, z = p[2] + side[2] * w * s, l = Math.hypot(x, z) + 1e-4;
       P.push(x, y, z); const n = [x / l * 0.62 + up[0] * 0.35 + side[0] * s * 0.34, 0.50 + up[1] * 0.35, z / l * 0.62 + up[2] * 0.35 + side[2] * s * 0.34], q = Math.hypot(...n); Nn.push(n[0] / q, n[1] / q, n[2] / q);
-      Uv.push(u, v0 + (s * 0.5 + 0.5) * 0.496 + 0.002); C.push(ao);
+      Uv.push(u, v0 + (s * 0.5 + 0.5) * 0.496 + 0.002); C.push(ao); B.push(...rb);
     }
     for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { const o = k + a * 3 + b; I.push(o, o + 3, o + 1, o + 1, o + 3, o + 4); }
   };
@@ -42,29 +66,29 @@ function malla() {
     g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(Uv, 2));
-    g.setAttribute('aAo', new THREE.Float32BufferAttribute(C, 1));
+    g.setAttribute('aAo', new THREE.Float32BufferAttribute(C, 1)); g.setAttribute('aB', new THREE.BufferAttribute(Int8Array.from(B, (v) => Math.round(v * 127)), 4, true));
     g.setIndex(I);
     return g;
   };
-  return { P, Nn, Uv, C, I, quad, branch, geo };
+  return { P, Nn, Uv, C, I, B, rama, quad, branch, geo };
 }
 
 /** Enebro rastrero: cúpula de ramas que suben del pie, se arquean y se vencen bajo la nieve. */
 function bushGeometry(seed) {
-  const r = rng(seed), { quad, branch, geo } = malla();
+  const r = rng(seed), { quad, branch, geo, rama } = malla();
   for (let j = 0; j < 34; j++) {
-    const f = (j + 0.5) / 34, a = j * 2.399 + r() * 0.4, R = 0.22 + 0.78 * Math.sqrt(f) * (0.85 + 0.3 * r()), h = (0.80 - 0.52 * f) * (0.85 + 0.3 * r()), dx = Math.cos(a), dz = Math.sin(a), roll = (r() - 0.5) * 0.7, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)], w = 0.17 + 0.09 * r(), sl = h * 0.9;
+    const f = (j + 0.5) / 34, a = j * 2.399 + r() * 0.4, R = 0.22 + 0.78 * Math.sqrt(f) * (0.85 + 0.3 * r()), h = (0.80 - 0.52 * f) * (0.85 + 0.3 * r()), dx = Math.cos(a), dz = Math.sin(a), roll = (r() - 0.5) * 0.7, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)], w = 0.17 + 0.09 * r(), sl = h * 0.9; rama(dx, dz, h * 0.6, j * 0.618);
     branch([[[dx * R * 0.12, h * 0.45, dz * R * 0.12], w * 0.55, 0.06, 0.4], [[dx * R * 0.52, h, dz * R * 0.52], w, 0.5, 0.75], [[dx * R, h * 0.42 - 0.05, dz * R], w * 0.8, 1, 1]], side, [dx * sl, 1, dz * sl], r() < 0.85 ? 0 : 0.5, 0.35);
   }
   // Coronilla: ramitas cruzadas que cierran la cúpula por arriba.
-  for (let j = 0; j < 7; j++) { const a = j * 0.897 + r() * 0.3, dx = Math.cos(a), dz = Math.sin(a), h = 0.74 + 0.10 * r(), o = 0.10 * (r() - 0.5); branch([[[-dx * 0.34, h - 0.16, -dz * 0.34 + o], 0.10, 0.15, 0.8], [[o, h + 0.05, 0], 0.17, 0.55, 0.95], [[dx * 0.36, h - 0.14, dz * 0.36], 0.13, 1, 1]], [-dz, 0, dx], [0, 1, 0], 0, 0.3); }
-  for (let j = 0; j < 7; j++) { const a = j * 0.9, dx = Math.cos(a), dz = Math.sin(a); quad([0, 0.02, 0], [dx * 0.5, 0.34, dz * 0.5], 0.10, 0.24, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.35, [0.12, 0.9]); }
+  for (let j = 0; j < 7; j++) { const a = j * 0.897 + r() * 0.3, dx = Math.cos(a), dz = Math.sin(a), h = 0.74 + 0.10 * r(), o = 0.10 * (r() - 0.5); rama(dx, dz, h, j * 0.377); branch([[[-dx * 0.34, h - 0.16, -dz * 0.34 + o], 0.10, 0.15, 0.8], [[o, h + 0.05, 0], 0.17, 0.55, 0.95], [[dx * 0.36, h - 0.14, dz * 0.36], 0.13, 1, 1]], [-dz, 0, dx], [0, 1, 0], 0, 0.3); }
+  for (let j = 0; j < 7; j++) { const a = j * 0.9, dx = Math.cos(a), dz = Math.sin(a); rama(dx, dz, 0.2, j * 0.618); quad([0, 0.02, 0], [dx * 0.5, 0.34, dz * 0.5], 0.10, 0.24, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.35, [0.12, 0.9]); }
   return geo();
 }
 
 /** Abeto por verticilos de ramas caídas. Altura unitaria ~1 (se escala por instancia). */
 function treeGeometry(seed, { whorls, per, radius, droop, top }) {
-  const r = rng(seed), { P, Nn, Uv, C, I, quad, branch, geo } = malla();
+  const r = rng(seed), { P, Nn, Uv, C, I, B, rama, quad, branch, geo } = malla();
   for (let i = 0; i < whorls; i++) {
     const t = i / (whorls - 1), y = 0.09 + 0.86 * Math.pow(t, 0.92), R = radius * Math.pow(1 - t * 0.93, 0.86) * (0.86 + 0.28 * r());
     const n = Math.max(3, Math.round(per * (1 - t * 0.35))), a0 = r() * 6.28;
@@ -73,28 +97,27 @@ function treeGeometry(seed, { whorls, per, radius, droop, top }) {
       const dr = droop * (0.55 + 0.7 * (1 - t)) * (0.8 + r() * 0.4), yy = y + (r() - 0.5) * 0.03;
       const m = [dx * L * 0.52, yy - dr * L * 0.30, dz * L * 0.52], e = [dx * L, yy - dr * L * 0.92, dz * L], s0 = [0, yy, 0];
       const roll = (r() - 0.5) * 0.9, side = [-dz * Math.cos(roll), Math.sin(roll), dx * Math.cos(roll)];
-      const v0 = r() < 0.78 ? 0 : 0.5, w = L * 0.34, up = [dx * dr * 0.6, 1, dz * dr * 0.6], ao = 0.62 + 0.38 * t;
+      const v0 = r() < 0.78 ? 0 : 0.5, w = L * 0.34, up = [dx * dr * 0.6, 1, dz * dr * 0.6], ao = 0.62 + 0.38 * t; rama(dx, dz, yy, i * 0.377 + j * 0.618);
       branch([[s0, w * 0.80, 0.0, ao * 0.50], [m, w * 1.06, 0.5, ao * 0.80], [e, w * 0.86, 1.0, ao]], side, up, v0, 0.30 + 0.30 * r());
     }
     // Ramas interiores, cortas y oscuras: tapan el tronco.
     for (let j = 0; j < 5 && t < 0.95; j++) {
-      const a = a0 + 0.4 + (j / 5) * 6.283 + r() * 0.5, L = R * 0.56, dx = Math.cos(a), dz = Math.sin(a), yy = y + 0.02 + r() * 0.03, dr = droop * 1.15;
+      const a = a0 + 0.4 + (j / 5) * 6.283 + r() * 0.5, L = R * 0.56, dx = Math.cos(a), dz = Math.sin(a), yy = y + 0.02 + r() * 0.03, dr = droop * 1.15; rama(dx, dz, yy, i * 0.531 + j * 0.618);
       quad([0, yy, 0], [dx * L, yy - dr * L, dz * L], L * 0.42, L * 0.5, [-dz, 0, dx], [0, 0.6, 0], 0.5, 0.50 + 0.3 * t, [0.12, 0.9]);
     }
   }
   // Copa: láminas verticales cruzadas.
-  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; quad([0, 0.90 - top, 0], [0, 1.035, 0], 0.024, 0.005, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
+  for (let j = 0; j < 3; j++) { const a = (j / 3) * 3.1416, s = [Math.cos(a), 0, Math.sin(a)]; rama(s[0], s[2], 0.95, j * 0.4); quad([0, 0.90 - top, 0], [0, 1.035, 0], 0.024, 0.005, s, [0, 1, 0], j ? 0.5 : 0, 0.95, [0.62, 1]); }
   // Tronco.
   const k = P.length / 3, S = 6;
   for (const [y, w] of [[-0.06, 0.021], [0.9, 0.005]]) for (let j = 0; j < S; j++) {
-    const a = (j / S) * 6.283; P.push(Math.cos(a) * w, y, Math.sin(a) * w); Nn.push(Math.cos(a), 0, Math.sin(a)); Uv.push(-1, 0); C.push(0.7);
+    const a = (j / S) * 6.283; P.push(Math.cos(a) * w, y, Math.sin(a) * w); Nn.push(Math.cos(a), 0, Math.sin(a)); Uv.push(-1, 0); C.push(0.7); B.push(0, 0, 0, 0);
   }
   for (let j = 0; j < S; j++) { const a = k + j, b = k + ((j + 1) % S); I.push(a, a + S, b, b, a + S, b + S); }
   return geo();
 }
 
 const HEIGHTS = [12.5, 10.5, 14.5];
-export const ABETO_PLAZA = [-112, 2104, 13.4]; // el de las luces, en Valdenieve
 /** Siembra el bosque según la máscara: por celda de 256 m, [x, y, z, altura, tipo, azar]. No necesita GPU. */
 export function sowTrees(hf) {
   const cells = Array.from({ length: NC * NC }, () => []), M = (SIZE / STEP) | 0;
@@ -136,6 +159,7 @@ export class Forest {
     ];
     this.bush = bushGeometry(9);
     [this.tex, this.nor] = branchTextures();
+    const V4 = () => ({ value: Array.from({ length: HUECOS }, () => new THREE.Vector4()) }); this.uSA = V4(); this.uSB = V4(); this.huecos = new Map(); // árbol (por su x en coma flotante corta) → hueco
     const sown = sowTrees(hf);
     this.cells = sown.cells; this.count = sown.count;
     this._impostors(renderer);
@@ -171,28 +195,25 @@ export class Forest {
 
   /** Material de rama y su sombra; uLod decide a qué distancia se retira. */
   nearMaterials(uLod) {
-    const m = mat({
-      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod }, side: THREE.DoubleSide, alphaToCoverage: true,
-      vs: /* glsl */ `
-      in float aAo; in vec4 aP; in vec2 aR;
+    const S = { uSA: this.uSA, uSB: this.uSB }, m = mat({
+      uniforms: { uBr: { value: this.tex }, uBn: { value: this.nor }, uLod, ...S }, side: THREE.DoubleSide, alphaToCoverage: true,
+      vs: VIENTO_GLSL + MECE + /* glsl */ `
+      in float aAo;
       uniform vec4 uLod;
-      out vec2 vUv; out float vA, vD, vH, vT, vK; out vec3 vN, vW;${RELEVO}
+      out vec2 vUv; out float vA, vD, vH, vT, vK; out vec3 vN, vW; flat out float vC;${RELEVO}
       void main(){
-        float a = aR.x * 6.283, c = cos(a), s = sin(a);
+        float a = aR.x * 6.283, c = cos(a), s = sin(a); mat2 G = mat2(c, -s, s, c);
         vec3 p = position * vec3(aP.w);
-        p.xz = mat2(c, -s, s, c) * p.xz;
-        float w = position.y * position.y * aP.w * 0.006;
-        p.xz += uWind * w * (0.35 + 0.35 * sin(uTime * 1.7 + aP.x * 0.31 + aP.z * 0.17 + position.y * 2.0));
-        p.y += length(uWind) * length(position.xz) * aP.w * 0.0016 * sin(uTime * 3.1 + aP.x + position.x * 40.0 + position.y * 23.0); // las puntas cabecean
+        p.xz = G * p.xz; p += mece(p, position.y, G * aB.xy, vC);
         vW = p + aP.xyz;
-        vN = normal; vN.xz = mat2(c, -s, s, c) * vN.xz;
-        vUv = uv; vA = aAo; vH = p.y; vT = aR.y;
+        vN = normal; vN.xz = G * vN.xz;
+        vUv = uv; vA = aAo; vH = p.y; vT = fract(aR.y);
         vD = distance(aP.xyz, uCam); vK = relevo(vD, aR.x, uLod);
         gl_Position = vK >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uBr, uBn; uniform vec4 uLod;
-      in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW;
+      in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW; flat in float vC;
       void main(){
         float g = ign(gl_FragCoord.xy), dc = distance(vW, uCam);
         if (g < vK) discard;
@@ -212,7 +233,8 @@ export class Forest {
 #endif
         }
         else {
-          vec4 t = textureGrad(uBr, vUv, ux, uy);
+          vec2 uv = vUv; if (vC < 0.99 && uv.y < 0.5 && smoothstep(0.28, 0.70, texture(uNoiseT, vUv * vec2(1.7, 3.4) + vT * 3.0).g) * 0.96 + 0.02 > vC) uv.y += 0.5; // la rama que ha soltado la nieve enseña la fila verde del atlas
+          vec4 t = textureGrad(uBr, uv, ux, uy);
           al = alphaFix(uBr, vUv, t.a, 1024.0);
           if (al < 0.25) discard;
           al = clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
@@ -220,13 +242,13 @@ export class Forest {
           // Por debajo no hay nieve: agujas oscuras y sombra.
           float top = smoothstep(-0.16, 0.10, normalize(cross(px, py)).y);
 #if HQ
-          float nf = 1.0 - smoothstep(14.0, 60.0, vD); vec4 b = textureGrad(uBn, vUv, ux, uy);
+          float nf = 1.0 - smoothstep(14.0, 60.0, vD); vec4 b = textureGrad(uBn, uv, ux, uy);
           if (nf > 0.0) {
             vec3 qx = cross(py, n), qy = cross(n, px), T = qx * ux.x + qy * uy.x, B = qx * ux.y + qy * uy.y; float k = inversesqrt(max(max(dot(T, T), dot(B, B)), 1e-12)); vec2 sl = (b.rg * 2.0 - 1.0) * mix(0.9, 1.5, b.b) * nf * top;
             n = normalize(n - (T * sl.x + B * sl.y) * k); ao *= mix(1.0, b.a, nf);
           }
           if (top < 0.99) { // las agujas del envés salen de la fila verde del atlas, donde esta rama enseña nieve
-            vec2 u2 = vec2(vUv.x, fract(vUv.y + 0.5)); vec3 ud = pow(textureGrad(uBr, u2, ux, uy).rgb, vec3(2.2)); ud = mix(ud, vec3(0.012, 0.024, 0.015), max(textureGrad(uBn, u2, ux, uy).b, 0.25));
+            vec2 u2 = vec2(uv.x, fract(uv.y + 0.5)); vec3 ud = pow(textureGrad(uBr, u2, ux, uy).rgb, vec3(2.2)); ud = mix(ud, vec3(0.012, 0.024, 0.015), max(textureGrad(uBn, u2, ux, uy).b, 0.25));
             alb = mix(min(mix(alb, ud, smoothstep(0.0, 0.12, b.b)), vec3(0.062, 0.082, 0.058)) * vec3(0.74, 0.82, 0.74), alb, top);
           }
 #else
@@ -246,8 +268,8 @@ export class Forest {
       }`,
     });
     const sh = mat({
-      uniforms: { uBr: { value: this.tex } }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
-      vs: 'in vec4 aP; in vec2 aR; out vec2 vUv; void main(){ float a = aR.x * 6.283, c = cos(a), s = sin(a); vec3 p = position * aP.w; p.xz = mat2(c, -s, s, c) * p.xz; vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(p + aP.xyz, 1.0); }',
+      uniforms: { uBr: { value: this.tex }, ...S }, side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 },
+      vs: VIENTO_GLSL + MECE + 'out vec2 vUv; void main(){ float a = aR.x * 6.283, c = cos(a), s = sin(a), q; mat2 G = mat2(c, -s, s, c); vec3 p = position * aP.w; p.xz = G * p.xz; p += mece(p, position.y, G * aB.xy, q); vUv = uv; if (q < 0.5 && uv.x > -0.5 && uv.y < 0.5) vUv.y += 0.5; gl_Position = projectionMatrix * viewMatrix * vec4(p + aP.xyz, 1.0); }',
       fs: 'uniform sampler2D uBr; in vec2 vUv; void main(){ if (vUv.x > -0.5 && texture(uBr, vUv).a < 0.4) discard; outColor = vec4(1.0); }',
     });
     return [m, sh];
@@ -262,10 +284,10 @@ export class Forest {
     const base = new THREE.BufferGeometry();
     base.setAttribute('position', new THREE.Float32BufferAttribute([-0.27, -0.04, 0, 0.27, -0.04, 0, -0.27, 1.04, 0, 0.27, 1.04, 0], 3));
     base.setIndex([0, 1, 2, 2, 1, 3]);
-    const vs = (shadow) => /* glsl */ `
+    const vs = (shadow) => (shadow ? '' : VIENTO_GLSL) + /* glsl */ `
       in vec4 aP; in vec2 aR;
       uniform vec4 uLod; uniform float uDen;
-      out vec2 vUv, vB; out float vD, vH, vT, vK, vE; out vec3 vN, vW, vF;${RELEVO}
+      out vec2 vUv, vB; out float vD, vH, vT, vK, vE, vR; out vec3 vN, vW, vF;${RELEVO}
       void main(){
         vec3 b = aP.xyz;
         vD = distance(b, uCam); vK = relevo(vD, aR.x, uLod);
@@ -280,6 +302,7 @@ export class Forest {
         float fl = aR.x > 0.5 ? -1.0 : 1.0; // la mitad en espejo: solo cambia el dibujo, la lámina mira siempre a la cámara
         ${shadow ? 'const float en = 0.0;' : 'float en = smoothstep(260.0, 1300.0, vD);'} // de lejos engordan un poco: la copa pierde ramas finas al encoger
         vec3 p = b + (r * position.x * (1.0 + 0.62 * en) + up * position.y * (1.0 + 0.22 * en)) * (aP.w * gw);
+        ${shadow ? 'vR = 0.0;' : 'vR = racha(b.xz); if (vD < 700.0) p.xz += cimbreo(b.xz, aP.w, aR.x, (1.0 - 0.3 * uRacha.w + uRacha.w * vR) * length(uWind)) * position.y * position.y * ' + SUELTO + ';'}
         vW = p; vF = h; vN = r * (position.x * 3.2); vH = position.y * aP.w; vT = fract(aR.x * 7.31); vB = vec2(position.x / 0.27, position.y); vE = e;
         vUv = vec2((aR.y + position.x * fl / 0.54 + 0.5) / 3.0, (position.y + 0.04) / 1.08);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
@@ -289,7 +312,7 @@ export class Forest {
       vs: vs(false),
       fs: LIT + DITHER + ALPHA + /* glsl */ `
       uniform sampler2D uAt; uniform vec4 uLod;
-      in vec2 vUv, vB; in float vD, vH, vT, vK, vE; in vec3 vN, vW, vF;
+      in vec2 vUv, vB; in float vD, vH, vT, vK, vE, vR; in vec3 vN, vW, vF;
       void main(){
         float q = ign(gl_FragCoord.xy);
         if (q >= vK) discard;
@@ -298,7 +321,7 @@ export class Forest {
         if (al < 0.28) discard;
         vec3 alb = pow(t.rgb / max(t.a, 0.2), vec3(2.2)) * mix(0.82, 1.12, vT);
         // La nieve de las ramas mira al cielo, las agujas al frente; desde arriba se ve más nieve.
-        float sn = smoothstep(0.07, 0.28, alb.g); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)));
+        float sn = smoothstep(0.07, 0.28, alb.g); alb = mix(alb, vec3(0.62, 0.66, 0.71), sn * (0.18 + 0.55 * sat(vE * 1.3)) * (1.0 - 0.6 * vR)); alb *= 1.0 - 0.24 * vR; // la racha vuelve las ramas y el bosque se oscurece a su paso, como un trigal
         vec3 n = normalize(vN * mix(0.9, 0.55, sn) + vF * mix(0.5, 0.25, sn) + vec3(0.0, mix(0.45, 1.05, sn), 0.0));
         float ao = mix(0.55 + 0.45 * smoothstep(0.0, 0.8, vUv.y), 1.0, sn * 0.5);
         vec3 V = normalize(uCam - vW);
@@ -355,8 +378,14 @@ export class Forest {
     });
     V.length = q; V.sort((a, b) => a.d - b.d);
     for (const c of this.cerca) c.vacia();
-    for (const { l, i } of V) this.cerca[l[i + 4]].pon(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 5], l[i + 5]);
+    for (const { l, i } of V) this.cerca[l[i + 4]].pon(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 5], l[i + 5] * 0.999 + (this.huecos.size ? this.huecos.get(Math.fround(l[i])) || 0 : 0));
     for (const c of this.cerca) c.corta();
+  }
+  /** Da o quita (k = 0) hueco de sacudida al árbol plantado en (x, z). Devuelve su tipo, o -1 si no está entre los de cerca. */
+  marca(x, z, k) {
+    const X = Math.fround(x), Z = Math.fround(z), C = this.cerca; if (!k) this.huecos.delete(X);
+    for (let j = 0; j < C.length; j++) { const c = C[j]; for (let i = 0; i < c.n; i++) if (c.p[i * 4] === X && c.p[i * 4 + 2] === Z) { c.r[i * 2 + 1] = (c.r[i * 2 + 1] % 1) + k; c.rev = c.revS = -1; if (k) this.huecos.set(X, k); return j; } }
+    return -1;
   }
   _cells(x, z, R, fn) {
     const i0 = clamp(Math.floor((x - R + HALF) / CH), 0, NC - 1), i1 = clamp(Math.floor((x + R + HALF) / CH), 0, NC - 1);
