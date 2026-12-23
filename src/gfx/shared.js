@@ -34,6 +34,7 @@ export const U = {
   uTrail0: { value: null },
   uTrail1: { value: null },
   uTrailR: { value: new THREE.Vector4(0, 0, 1 / 96, 1 / 720) },
+  uTrailC: { value: new THREE.Vector4(0, 0, 1 / 20, 0) }, // mapa de huellas pegado a la cámara: centro y 1/lado
   uPisteT: { value: null }, // distancia lateral al eje de pista y avance
   uCloudS: { value: new THREE.Vector4(0, 0, 0.3, 0.6) }, // sombras de nubes: desplazamiento, cobertura, fuerza
   uHero: V3(0, -1e5, 0), // pecho del deportista: las ramas que lo tapan se abren

@@ -99,7 +99,7 @@ export class Repeticion {
   /** Muñecos en pie o caídos según el momento. */
   _menea(t) { const M = this.G.run.men; M.reset(); for (const x of this.M) if (x.k === 'muñeco' && x.t <= t) { x.o.on = false; M._set(x.o); } M.m.instanceMatrix.needsUpdate = true; }
   _puertas(t) { const R = this.G.run; if (!R?.gl) return; let n = 0; for (const x of this.M) if (x.k === 'puerta' && x.t <= t) n = x.o.n; R._paint(true, n); }
-  _corta() { const G = this.G; for (const s of G.riders.slots) { s.av.first = true; s.dy = 0; s.loose = null; G.fx.st.delete(s); } if (this.arr && this.shot?.k === 'dron') this.shot.y = undefined; else this.shot = null; this.listo = false; G.trails.dirty = 2; G.eyeCut = true; G.cam.cut(); }
+  _corta() { const G = this.G; for (const s of G.riders.slots) { s.av.first = true; s.dy = s.hy = 0; s.loose = null; G.fx.st.delete(s); } if (this.arr && this.shot?.k === 'dron') this.shot.y = undefined; else this.shot = null; this.listo = false; G.trails.dirty = 2; G.eyeCut = true; G.cam.cut(); }
 
   update(dt) {
     const G = this.G; this.dt = 0; if (this.play && !this.fin) {

@@ -80,8 +80,8 @@ export class Game {
   /** Quién eres y qué llevas en la cabeza. */
   persona(cara = this.save.d.cara, toca = this.save.d.toca) { const d = this.save.d, s = this.player.slot; if (cara !== d.cara || toca !== d.toca) { d.cara = cara; d.toca = toca; this.save.soon(); } s.cara = cara % NOMBRES.length; this.riders.dress(s, this._outfit()); s.ge.risa = 1.6; }
   _oldTracks() {
-    const w = this.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.55 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 1 });
-    const P = w.park; for (const o of [30, -36, 0]) { const l = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / l, dz = (P.to[1] - P.from[1]) / l; L.push({ track: new Track([[P.from[0] - dz * o, P.from[1] + dx * o], [P.to[0] - dz * o, P.to[1] + dx * o]]), w: 14, n: 12, deep: 0.5 }); }
+    const w = this.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.021 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 0.085 });
+    const P = w.park; for (const o of [30, -36, 0]) { const l = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / l, dz = (P.to[1] - P.from[1]) / l; L.push({ track: new Track([[P.from[0] - dz * o, P.from[1] + dx * o], [P.to[0] - dz * o, P.to[1] + dx * o]]), w: 14, n: 12, deep: 0.02 }); }
     this.trails.seed(L, rng(7));
   }
   applyCfg() { const c = this.save.d.cfg; this.cam.shakeK = c.shake; this.input.vib = c.vib; this.player.r.assist = c.assist; this.audio.volume(c.music, c.sfx); }
@@ -112,7 +112,7 @@ export class Game {
     this.still = !s.balloon && r.sport !== 'wing' && !this.run;
     this.at = id; if (!s.balloon) { this.save.d.spot = id; this.save.soon(); } this.cam.setOrbit(null); this.cam.cut(); this.settle(); this.amb?.sweep(s.x, s.z); if (!quiet) this.discover(id);
   }
-  settle() { const s = this.player.slot; s.dy = 0; s.loose = null; this.fx.st.delete(s); for (const b of this.bots) this.fx.st.delete(b.slot); this.trails.dirty = 2; this.eyeCut = true; this.safe = null; this.pushT = 0; }
+  settle() { const s = this.player.slot; s.dy = s.hy = 0; s.loose = null; this.fx.st.delete(s); for (const b of this.bots) this.fx.st.delete(b.slot); this.trails.dirty = 2; this.eyeCut = true; this.safe = null; this.pushT = 0; }
   discover(id) { const s = this.spots[id]; if (!s || this.save.d.places.includes(id)) return; this.save.d.places.push(id); this.save.soon(); if (this.save.d.places.length > 1) { this.ui.discover(s.name, this.save.d.places.length, Object.keys(this.spots).length); this.audio.sting('sitio'); this.xp(150); } }
   xp(n) { const up = this.save.addXp(n); if (up) { this.ui.level(up, this._unlocks(up)); this.audio.sting('nivel'); } return up; }
   _unlocks(l) { return Object.values(OUTFITS).filter((o) => !o.stars && o.need === l).map((o) => o.name); }
@@ -333,7 +333,7 @@ export class Game {
     vista.mira(c); this.shadows.apunta(f, L.sun, this.state === 'title' || (r.mode === 'fly' && r.agl > 30) ? 60 : 27); // lo que no cae en ninguno de los tres encuadres no se manda a la tarjeta
     this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / VP.w); this.forest.update(c.position); this.matas.update(c.position); this.props.update(U.uTime.value, c.position); this.heli.render(); this.maq.render(c); this.fauna.render(c); this.gente.render(); this.velas.update(this.light); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c, this.ph);
     { const h = U.uHero.value, a = this.player.slot?.av.p[0]; if (this.state === 'map' || this.state === 'photo' || !a) h.set(0, -1e5, 0); else h.copy(a.distanceToSquared(r.p) < 9 ? a : r.p).y += 0.35; }
-    if (st > 1e-4 && !this.rewOn) this.fx.air(this.riders.slots, this.state === 'event' || (this.rep.on && !!this.run)); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, this.rep.on ? 0 : st, o.x + v.x * 11, o.z + v.z * 11); } if (this.blind) return;
+    if (st > 1e-4 && !this.rewOn) this.fx.air(this.riders.slots, this.state === 'event' || (this.rep.on && !!this.run)); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, this.rep.on ? 0 : st, o.x + v.x * 11, o.z + v.z * 11, c.position.x + v.x * 7, c.position.z + v.z * 7); } if (this.blind) return;
     scene.updateMatrixWorld(); this.shadows.render(R, scene); post.focus = Math.max(0.6, c.position.distanceTo(this.player.slot.av.p[2])); post.dof = this.rep.on ? (this.quality.q.hq > 1 ? this.rep.dof : 0) : (this.state === 'photo' ? this.fotoK ?? 0.6 : this.state === 'wardrobe' ? 0.45 : this.state === 'results' ? 0.35 : 0) * Math.min(1, 7 / post.focus); // fondo desenfocado en fotos y vestuario
     post.resize(this.pw, this.ph);
     // Sol en pantalla, desenfoque de velocidad y tinte

@@ -16,7 +16,7 @@ import { PELO, Vaiven } from './pelo.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const M = new THREE.Matrix4(), dir = V(), P1 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
-const SOLE = V(0, -0.085, 0.02);
+const SOLE = V(0, -0.085, 0.02), TABLA = { ski: 0.045, speed: 0.045, board: 0.128 };
 
 const EMPTY = [];
 /** Ropa, guantes y botas sin cabeza ni mochila, para la cámara en primera persona. */
@@ -82,7 +82,7 @@ export class Riders {
       const every = d > 260 || !so ? 4 : d > 90 ? 2 : 1; s.acc += dt; const toca = every === 1 || (this.tick + s.id) % every === 0 || !s.drawn; if (!so && !toca) continue;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
-      if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy; }
+      if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy + (s.hy || 0) + (gr && TABLA[r.sport] ? TABLA[r.sport] * Math.abs(Math.sin(r.lean * 0.98)) : 0); } // de canto, la tabla sube lo que le sobresale el canto de abajo
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1; if (s.fade > 1.5) s.s1 = s.s2 = false; // 0 siempre opaco, 1 se deshace al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
@@ -112,6 +112,13 @@ export class Riders {
     const H = r.W.hf, x = r.p.x, z = r.p.z; if (r.sf.deck) return r.p.y; const h = H.at(x, z); if (!fine || r.mode !== 'ground' || r.S.wheels) return h;
     const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), n = r.n, k = -(n.x * fx + n.z * fz) / Math.max(0.3, n.y); let m = h; for (const o of [-0.6, -0.3, 0.3, 0.6]) m = Math.max(m, H.at(x + fx * o, z + fz * o) - k * o); return h + (m - h) * 0.8;
   }
+  /** Mide lo que sobresale la tabla de la nieve que se ve y va corrigiendo hasta que solo se clava el canto. p, q: dónde está; h: de su origen a la base; w: media anchura. */
+  _asienta(s, k, dt, h, w, solo = 0) {
+    const r = s.r; if (r.mode !== 'ground' || r.sf.deck || s.dist > 32) { if (s.hy) s.hy = damp(s.hy, 0, 8, dt); return; }
+    const H = r.W.hf; let m = 1e9, u = 0; for (const z of [-0.45, 0, 0.45]) { a.set(0, 0, z).applyQuaternion(q).add(p); const y = a.y - H.at(a.x, a.z); if (y < m) m = y; u += y / 3; }
+    const y = lerp(m, u, 0.35), f = Math.abs(Math.sin(r.lean * 0.98)), e = h * Math.sqrt(1 - f * f) + w * f - lerp(lerp(0.003, 0.016, f), 0.034 - 0.016 * clamp(r.speed / 14), r.sf.pow) - y; s.he = k && !solo ? (s.he + e) / 2 : e;
+    if (k && dt > 1e-4) s.hy = clamp((s.hy || 0) + s.he * (1 - Math.exp(-9 * dt)), -0.07, 0.09);
+  }
   /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */
   _blob(s, d) {
     if (d > 80 || s.fp || s.ghost !== undefined) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
@@ -130,7 +137,8 @@ export class Riders {
       if (B.pm > 0.01) p.lerp(b.copy(m.p).applyQuaternion(h).add(av.p[i]).addScaledVector(a, 0.085), B.pm); if (B.dr > 0.01) { p.lerp(b.copy(av.p[i]).addScaledVector(DN, 0.13), B.dr); a.lerp(DN, B.dr); }
       a.normalize(); const g = r.W.h(p.x + a.x * 1.1, p.z + a.z * 1.1), y = clamp((g - 0.03 - p.y) / 1.13, -1, 0.4), n = a.y < y - 0.02 ? y - 0.02 : lerp(a.y, y, B.cl), w = Math.hypot(a.x, a.z); if (n !== a.y && w > 1e-4) { a.x *= Math.sqrt(1 - n * n) / w; a.z *= Math.sqrt(1 - n * n) / w; a.y = n; } // la punta ni se entierra ni, clavada, se queda en el aire
     }
-    this._put('pole', p, q.setFromUnitVectors(DN, a.normalize()), s);
+    a.normalize(); { const k = i === 6 ? 0 : 1, t = ((s.pica ||= [new THREE.Vector4(), new THREE.Vector4()])[k]), x = p.x + a.x * 1.12, z = p.z + a.z * 1.12; t.set(x, p.y + a.y * 1.12, z, s.dist < 40 ? p.y + a.y * 1.12 - r.W.h(x, z) : 9); } // dónde está la punta y a qué altura de la nieve
+    this._put('pole', p, q.setFromUnitVectors(DN, a), s);
   }
   _gear(s, t, dt) {
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
@@ -139,7 +147,7 @@ export class Riders {
       for (const [k, i] of [[0, 12], [1, 15]]) {
         q.copy(av.q[i]);
         if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
-        foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s);
+        foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s); this._asienta(s, k, dt, 0.055, 0.045);
       }
       if (sp === 'ski' && s.lo < 3) { this._baston(s, 6, av.P.L, MANO.L, crash); this._baston(s, 9, av.P.R, MANO.R, crash); }
     } else if (sp === 'board') {
@@ -147,7 +155,7 @@ export class Riders {
       if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
         a.sub(b).normalize(); c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
       }
-      s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s);
+      s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s); this._asienta(s, 1, dt, 0.045, 0.128, 1);
     } else if (sp === 'sled' || sp === 'bike' || sp === 'moto') {
       // El vehículo cuelga del marco raíz; tras una caída sigue su propio camino pegado al suelo.
       if (crash) {

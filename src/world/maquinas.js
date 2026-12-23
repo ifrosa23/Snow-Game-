@@ -237,7 +237,7 @@ export class Maquinas {
   /** Nieve que suelta la fresa y cordones a los lados de la pasada. */
   _rastro(m, dt) {
     const { G } = this, s = Math.sin(m.yaw), c = Math.cos(m.yaw), at = (x, z) => [m.x + c * x + s * z, m.z - s * x + c * z]; if (!m.tra) { m.cabo.on = m.cabo2.on = false; return; }
-    for (const [k, cb] of [[2.55, m.cabo], [-2.55, m.cabo2]]) { const [x, z] = at(k, -4.2); G.trails.line(cb, x, z, 0.16, 0.02, 0.5, 0.9, 1); }
+    for (const [k, cb] of [[2.55, m.cabo], [-2.55, m.cabo2]]) { const [x, z] = at(k, -4.2); G.trails.line(cb, x, z, 0.16, 0.004, 0.035, 0.9, 1); }
     m.pol += dt * 60 * G.parts.k * (1 - smooth(110, 190, m.d)); while (m.pol > 1) { m.pol--; const f = Math.random() < 0.72, k = (Math.random() * 2 - 1) * (f ? 2.4 : 2.7), [x, z] = at(k, f ? -4.1 : 3.7), y = G.hf.at(x, z), R = Math.random; if (f) G.parts.emit(P.POLVO, x, y + 0.12, z, -s * (0.4 + R() * 1.2) + (R() - 0.5) * 0.9, 0.5 + R() * 1.3, -c * (0.4 + R() * 1.2) + (R() - 0.5) * 0.9, 0.20 + R() * 0.22, 1.0 + R() * 1.3, 0.8); else G.parts.emit(R() < 0.6 ? P.GRANO : P.POLVO, x, y + 0.3, z, s * (1 + m.v) + (R() - 0.5), 0.6 + R() * 1.2, c * (1 + m.v) + (R() - 0.5), 0.05 + R() * 0.05, 0.6 + R() * 0.5, 0.8); }
     if (m.d < 90 && Math.random() < dt * 7) { const [x, z] = at(-0.66, -1.24); G.parts.emit(P.VAHO, x, m.y + 3.0, z, 0, 0.8, 0, 0.10, 1.6, 0.8); }
   }

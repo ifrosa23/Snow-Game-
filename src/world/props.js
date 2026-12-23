@@ -167,7 +167,7 @@ export class Props {
     // aF = largo y ancho dentro del módulo (m) y pendiente que añade; aG = rampa (o -largo, si es un pipe), medio ancho, vuelo y altura.
     const { hf } = this;
     this.snowMat = mat({
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4, uniforms: { uTrailC: U.uTrailC },
       vs: 'in vec4 aF, aG; out vec3 vW; out vec4 vF, vG; void main(){ vW = position; vF = aF; vG = aG; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
       fs: GROUND_GLSL + `in vec3 vW; in vec4 vF, vG;
       void main(){ vec2 uv = vW.xz / 8192.0 + 0.5; vec4 m = texture(uMaskT, uv); m.r = 0.0; m.b = 0.0;
