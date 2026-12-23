@@ -43,7 +43,7 @@ export class Rider {
 
   place(x, z, yaw, speed = 0, y = null) {
     this.W.py = y ?? 1e9; const h = this.W.h(x, z);
-    this.p.set(x, y ?? h, z); this.yaw = yaw;
+    this.p.set(x, y ?? h, z); this.yaw = yaw; if (this.roce) this.roce.o = null;
     this.v.set(Math.sin(yaw) * speed, 0, Math.cos(yaw) * speed);
     this.w = this.spin = this.flip = this.spinV = this.flipV = this.lean = this.skid = this.comp = this.compV = this.charge = this.yawOff = this.roll = this.pitch = 0;
     this.sw = false; this.grab = 0; this.airT = 0; this.flyT = 0; this.hop = 0; this.stab = 100; this.rag = null; this.cl = 1; this.fuel = 1; this.invul = 1.5; this.accel = 0;
