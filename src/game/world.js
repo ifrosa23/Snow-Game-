@@ -93,7 +93,7 @@ export class World {
     const t = this.trees && this.trees.hit(x, y, z, rad);
     if (t) {
       const dx = x - t.x, dz = z - t.z, l = Math.hypot(dx, dz) || 1e-3;
-      out.nx = dx / l; out.nz = dz / l; out.d = t.r + rad - l; out.kind = t.kind ? 'roca' : 'árbol'; out.o = t;
+      out.nx = dx / l; out.nz = dz / l; out.d = t.r + rad - l; out.kind = t.kind ? 'roca' : Math.abs(t.r - 0.13 - t.h * 0.018) > 1e-9 ? 'poste' : 'árbol'; out.o = t; // los troncos tienen el grueso que les da su altura (TreeIndex)
       return out;
     }
     if (this.props && this.props.hitBox(x, y, z, rad, out)) { out.kind = 'casa'; out.o = null; return out; }
