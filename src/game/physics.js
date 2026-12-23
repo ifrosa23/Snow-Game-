@@ -418,11 +418,11 @@ export class Rider {
       }
     }
   }
-  /** Velocidad de giro que lleva `x` al múltiplo de `m` más natural: el siguiente si hay inercia, el más cercano si no. */
+  /** Velocidad de giro que lleva `x` al múltiplo de `m` más natural: el siguiente si hay inercia y da tiempo antes de caer, el más cercano si no. */
   _settle(x, xv, m, max, dt) {
     const near = Math.round(x / m) * m;
     let o = near;
-    if (Math.abs(xv) > 1.2) { const s = Math.sign(xv), nx = (s > 0 ? Math.ceil((x - 0.12) / m) : Math.floor((x + 0.12) / m)) * m; if (Math.abs(nx - x) < m * 0.8 || Math.abs(xv) > 3.2) o = nx; }
+    if (Math.abs(xv) > 1.2) { const s = Math.sign(xv), nx = (s > 0 ? Math.ceil((x - 0.12) / m) : Math.floor((x + 0.12) / m)) * m; const d = Math.abs(nx - x); if ((d < m * 0.8 || Math.abs(xv) > 3.2) && (d - 0.45) / max + 0.16 * (1 - Math.min(1, Math.abs(xv) / max)) < this.pred.T) o = nx; }
     return damp(xv, clamp((o - x) * 6.5, -max, max), 9, dt);
   }
   _airQ() {

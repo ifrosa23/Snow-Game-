@@ -65,9 +65,9 @@ export class Driver {
       const all = rider.airT + T;
       this.plan = { spin: 0, flip: 0, grab: 0 };
       if (all > 1.1 && this.r() < this.tricks && rider.popped !== null) {
-        const k = this.r();
-        if (k < 0.45) this.plan.spin = this.r() < 0.5 ? -1 : 1; else if (k < 0.75) this.plan.flip = this.r() < 0.6 ? -1 : 1; else this.plan.grab = 1 + ((this.r() * 4) | 0);
-        this.plan.n = Math.max(1, Math.floor((all - (this.plan.flip ? 0.35 : 0.75)) / (this.plan.flip ? 1.25 : 0.52)));
+        // Solo lo que da tiempo a cerrar: una moto gira a la mitad que unos esquís, y lo que no cae ni de frente ni de espaldas tiene que dar la vuelta entera.
+        const k = this.r(), { spin: vs, flip: vf, two } = rider.S, m = two === false ? 2 : 1, ns = Math.floor(((all - 0.75) * vs) / 4.05 / m) * m || (vs && (m * 3.14) / vs + 0.5 < all ? m : 0), nf = Math.floor(((all - 0.35) * vf) / 7) || (vf && 6.28 / vf + 0.3 < all ? 1 : 0);
+        if (k < 0.45 && ns) { this.plan.spin = this.r() < 0.5 ? -1 : 1; this.plan.n = ns; } else if (k >= 0.45 && k < 0.75 && nf) { this.plan.flip = this.r() < 0.6 ? -1 : 1; this.plan.n = nf; } else this.plan.grab = 1 + ((this.r() * 4) | 0);
       }
     }
     const P = this.plan;
