@@ -1,5 +1,6 @@
 // Bóveda celeste: degradado, sol, luna, estrellas, nubes, aurora. Se dibuja al fondo, tras lo opaco.
 import { THREE, mat } from '../gfx/shared.js';
+import { LUNA } from './light.js';
 
 export class Sky {
   constructor(light, clouds) {
@@ -94,7 +95,7 @@ export class Sky {
           c += uGlow * vis * clr * (disc * 26.0 + pow(max(cs, 0.0), 900.0) * 2.2 + pow(max(cs, 0.0), 90.0) * 0.22) * smoothstep(-0.10, 0.02, uSunReal.y);
         }
         if (uNight > 0.2) {
-          vec3 md = normalize(vec3(0.42, 0.62, 0.55));
+          vec3 md = normalize(vec3(${LUNA.map((v) => v.toFixed(3)).join(', ')}));
           float cm = dot(d, md);
           float r = acos(clamp(cm, -1.0, 1.0)) / 0.021;
           if (r < 1.0) {
@@ -113,6 +114,7 @@ export class Sky {
           float z = k.b / max(fade, 1e-3), hz = 1.0 - exp(-z * 1.9 - z * z * 3.0); c = c * (1.0 - k.a) + mix(cc, skyBase(d) * k.a, hz * 0.85);
         }
         c = mix(c, fogColor(d), uWhite * 0.85 * smoothstep(0.9, 0.0, up));
+        if (uLzN > 0.5 && uLuces > 0.01) c += haces(d, 4000.0);
         outColor = finish(c, 1.0);
       }`,
     });
