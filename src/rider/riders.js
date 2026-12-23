@@ -196,8 +196,8 @@ export class Riders {
         p.copy(RA).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2); this._put('wheel', p, q, s); s.trail[1].copy(p); s.trail[1].y -= 0.36;
         p.copy(BB).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Xv, av.crank)); this._put('crank', p, q, s);
       } else {
-        this._put('moto', base, r0, s);
-        for (const k of [1, -1]) { p.set(k * 0.42, 0.3, 0.62).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Yv, av.steer * 0.8)); this._put('motoSki', p, q, s); s.trail[k > 0 ? 0 : 1].copy(p); s.trail[k > 0 ? 0 : 1].y -= 0.3; }
+        this._put('moto', base, r0, s); const cb = r.mode === 'ground' ? (r.cab || 0) * 0.85 : 0; // el morro sube y baja; los esquís se quedan en la nieve
+        for (const k of [1, -1]) { q.copy(r0).multiply(q2.setFromAxisAngle(Xv, cb)); p.set(k * 0.42, 0.3, 0.62).applyQuaternion(q).add(base); q.multiply(q2.setFromAxisAngle(Yv, av.steer * 0.8)); this._put('motoSki', p, q, s); s.trail[k > 0 ? 0 : 1].copy(p); s.trail[k > 0 ? 0 : 1].y -= 0.3; }
         p.set(0, 0.98, 0.26).applyQuaternion(r0).add(base); q.copy(r0).multiply(q2.setFromAxisAngle(Yv, av.steer)); this._put('motoBar', p, q, s);
       }
     } else for (const [k, i] of [[0, 12], [1, 15]]) foot(i, s.trail[k]);
@@ -208,7 +208,7 @@ export class Riders {
     }
     const S = r.S;
     if (S.canopy && !crash) {
-      const k = s.can = lerp(s.can ?? 0, r.canopy, 1 - Math.exp(-9 * dt)), up = smooth(0.15, 0.85, k);
+      const k = s.can = lerp(s.can ?? 0, r.canopy * (1 - (r.perdida || 0) * (0.3 + 0.12 * Math.sin(t * 27))), 1 - Math.exp(-9 * dt)), up = smooth(0.15, 0.85, k);
       p.copy(av.p[0]).addScaledVector(a.set(0, 0.1, 0.08).applyQuaternion(R), 1); q.copy(av.p[0].y > -1e9 ? r.q : r.q);
       if (sp === 'para') this._put('harness', p, av.q[0], s);
       if (k > 0.05) {

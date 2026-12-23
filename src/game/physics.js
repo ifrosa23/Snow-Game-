@@ -142,6 +142,7 @@ export class Rider {
     this.stab = Math.min(100, this.stab + dt * (this.stab < 100 ? 11 : 0));
     // Piernas: un muelle amortiguado con el peso del cuerpo encima. Lo empujan la nieve y las recepciones; es lo que se ve doblar.
     this.compV += (-this.comp * 95 - this.compV * (this.S.amort || 14)) * dt; this.comp += this.compV * dt;
+    if (this.comp > 1.7) { this.comp = 1.7; this.compV = Math.min(0, this.compV); } else if (this.comp < -0.6) { this.comp = -0.6; this.compV = Math.max(0, this.compV); } // hasta donde da el recorrido
     const sp0 = this.v.length();
     switch (this.mode) {
       case 'ground': { const h = this.W.hf; h.fijo = h.relieve(this.p.x, this.p.y, this.p.z); this._ground(dt); h.fijo = -1; break; }
@@ -454,7 +455,7 @@ export class Rider {
       if (ok === 1) v.multiplyScalar(0.78); else if (ok === 2) v.multiplyScalar(0.96); else if (S.kind === 'snow') v.multiplyScalar(1.025);
       if (S.kind === 'snow') v.multiplyScalar(1 - 0.12 * smooth(7, 18, imp)); // cuanto más a plomo contra la nieve, más se pierde; siguiendo la ladera casi nada
     }
-    this.compV += Math.min(13, imp) * 2.3 + 1; this.load = Math.min(3, 1 + imp * 0.16); if (S.kind === 'snow') this.hondo = Math.max(this.hondo, sf.pow * smooth(2.5, 9, imp)); this.abs = false; this.ine = 1;
+    this.compV += Math.min(13, imp) * 2.3 + 1; this.load = Math.min(3, 1 + imp * 0.16); this.bache = this.golpe = Math.min(30, imp * 2); if (S.kind === 'snow') this.hondo = Math.max(this.hondo, sf.pow * smooth(2.5, 9, imp)); this.abs = false; this.ine = 1;
     const nyaw = v.lengthSq() > 1 ? Math.atan2(v.x, v.z) : this.yaw;
     const body = Math.atan2(2 * (this.q.x * this.q.z + this.q.w * this.q.y), 1 - 2 * (this.q.x * this.q.x + this.q.y * this.q.y));
     this.yaw = nyaw; this.sw = S.two ? back : false;

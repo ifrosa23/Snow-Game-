@@ -337,7 +337,7 @@ export class Avatar {
     if (r.S.canopy) for (const [C, s] of T.dos) this._mando(C, s, 0, 0.34, 1.75, 0.02);
   }
   _wing(r, t, rocket) {
-    const T = this.T, st = clamp(r.lean / (r.S.roll || 1), -1, 1), dive = smooth(1, 0.3, r.cl), pull = smooth(1, 1.8, r.cl), fl = Math.sin(t * 23 + this.seed) * 0.006 * smooth(20, 60, r.speed);
+    const T = this.T, st = clamp(r.lean / (r.S.roll || 1), -1, 1), dive = smooth(1, 0.3, r.cl), pull = smooth(1, 1.8, r.cl), fl = Math.sin(t * 23 + this.seed) * 0.006 * smooth(20, 60, r.speed) + Math.sin(t * 47 + this.seed) * 0.03 * (r.perdida || 0); // sin velocidad para sujetarse, tiembla
     T.rp = 1.46 - pull * 0.35 + dive * 0.1;
     // Cuerpo «de pie» girado boca abajo: espalda algo arqueada, brazos en cruz caída y piernas abiertas y tensas
     T.pel.set(0, 0.95, 0.02); rot(T.pq, -0.08, 0, -st * 0.06); rot(T.cq, 0.02 - pull * 0.2, 0, -st * 0.12); rot(T.hq, -0.72 + dive * 0.25, 0, st * 0.25);
