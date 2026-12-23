@@ -60,5 +60,6 @@ export function estaciones(P, W) {
   };
   // Raíles y cajones: quien los cruza de través en vez de subirse tropieza con la barra; las puntas quedan libres para entrar.
   for (const { a, b, len } of P.rails) { const h = Math.hypot(b.x - a.x, b.z - a.z), l = h - 1.6; if (l < 1) continue; const ux = (b.x - a.x) / h, uz = (b.z - a.z) / h, k = (b.y - a.y) / h, x = a.x + ux * 0.8, z = a.z + uz * 0.8; W.vallas.push({ x: x + (ux * l) / 2, z: z + (uz * l) / 2, r: l / 2 + 2, c: null, L: [{ x, z, ux, uz, l, nx: uz, nz: -ux, y: a.y + k * 0.8 - 1.2, k, sd: 1, kind: 'barra', duro: 7.5, hueco: 1.45 }] }); void len; }
+  if (P.cercas) W.vallas.push(...P.cercas);
   for (const l of P.lifts) { una(l.x0, l.z0, l.a + Math.PI, l.cab, l.ya); una(l.x0 + Math.sin(l.a) * l.L, l.z0 + Math.cos(l.a) * l.L, l.a, false, l.yb); }
 }
