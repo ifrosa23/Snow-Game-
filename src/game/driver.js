@@ -24,7 +24,7 @@ export class Driver {
     const off = clamp(this.lane + (this.line ? this.line(this.s + look) : 0) + this.dodge + this.hueco + Math.sin(this.t * 0.5 + this.wob) * 1.2, -13, 13); // hueco: lo que se abre para no echarse encima de otro
     // Derecha de la marcha = (−dz, dx)
     const tx = a.x - a.dz * off, tz = a.z + a.dx * off, want = Math.atan2(tx - p.x, tz - p.z);
-    let err = wrapPi(want - rider.yaw);
+    let err = wrapPi(want - rider.yaw); if (sp > 6 && rider.mode === 'ground') err += wrapPi(rider.yaw - Math.atan2(rider.v.x, rider.v.z)) * 0.5; // derrapando cuenta también hacia dónde se va, no solo hacia dónde se mira
     // Velocidad segura según la curvatura que viene.
     let vmax = 60;
     for (let k = 1; k <= 5; k++) {
