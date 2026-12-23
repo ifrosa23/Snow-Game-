@@ -16,7 +16,9 @@ const LINKS = [
 const LEN = LINKS.map(([a, b]) => Math.hypot(...REST[a].map((v, i) => v - REST[b][i])));
 // Topes blandos: que rodillas y codos no se plieguen del todo.
 const MIN = [[3, 5, 0.2], [6, 8, 0.2], [9, 11, 0.32], [12, 14, 0.32], [5, 8, 0.12], [11, 14, 0.14], [2, 0, 0.5], [1, 10, 0.34], [1, 13, 0.34]];
-const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, bajo = { x: 0, y: 0, z: 0 }, UP = new Vector3(0, 1, 0);
+const v = new Vector3(), a = new Vector3(), b = new Vector3(), q = new Quaternion(), hit = {}, bajo = { x: 0, y: 0, z: 0 }, UP = new Vector3(0, 1, 0), PUNTAS = [2, 5, 11, 8, 14];
+/** Lo que agarra la nieve a un cuerpo tumbado: el hielo apenas, la pista algo, y el polvo lo frena y lo hunde. */
+export const roza = (sf) => 0.32 * sf.groom + 0.60 * sf.pow + 0.09 * sf.ice + 0.72 * sf.rock * (1 - sf.groom);
 
 export class Ragdoll {
   constructor(rider, joints = null) {
@@ -34,14 +36,14 @@ export class Ragdoll {
       this.x.push(p); this.o.push(p.clone().addScaledVector(v, -dt));
     });
     this.roce = { ...(rider.roce || { o: null, s: 1 }), nx: 0, nz: 0, d: 0 }; // la valla o el arco en que ya venía apoyado
-    this.dt = dt; this.t = 0; this.hitV = 0; this.nt = 0.35 + Math.random() * 0.3; this.golpe = 0;
+    this.dt = dt; this.t = 0; this.hitV = 0; this.nt = 0.35 + Math.random() * 0.3; this.golpe = 0; this.sf = { groom: 1, pow: 0, ice: 0, rock: 0, ...rider.sf }; this.nc = 3; this.paso = 0;
     this._center();
   }
   _center() { this.center.set(0, 0, 0); for (const i of [0, 1, 9, 12]) this.center.addScaledVector(this.x[i], 0.25); }
   /** Otra vuelta: empuja el cuerpo a girar hacia delante, algo torcido, a costa de un poco de velocidad. */
   _voltea(k, nx, ny, nz) {
     const { x, o, center: c, vel } = this, sp = vel.length(); v.set(ny * vel.z - nz * vel.y, nz * vel.x - nx * vel.z, nx * vel.y - ny * vel.x).multiplyScalar(k / sp); v.x += (Math.random() - 0.5) * k * 0.9; v.y += (Math.random() - 0.5) * k * 1.1; v.z += (Math.random() - 0.5) * k * 0.9;
-    for (let i = 0; i < x.length; i++) { a.copy(x[i]).sub(c); const ax = v.y * a.z - v.z * a.y - vel.x * 0.16 + nx * k * 0.13, ay = v.z * a.x - v.x * a.z - vel.y * 0.16 + ny * k * 0.13, az = v.x * a.y - v.y * a.x - vel.z * 0.16 + nz * k * 0.13; o[i].x -= ax * this.dt; o[i].y -= ay * this.dt; o[i].z -= az * this.dt; }
+    for (let i = 0; i < x.length; i++) { a.copy(x[i]).sub(c); const ax = v.y * a.z - v.z * a.y - vel.x * 0.09 + nx * k * 0.13, ay = v.z * a.x - v.x * a.z - vel.y * 0.09 + ny * k * 0.13, az = v.x * a.y - v.y * a.x - vel.z * 0.09 + nz * k * 0.13; o[i].x -= ax * this.dt; o[i].y -= ay * this.dt; o[i].z -= az * this.dt; }
   }
   /** Lonas y arcos: el cuerpo entero se queda del lado por el que llegó y cada parte se hunde lo que dan de sí. */
   _valla(dt) {
@@ -59,7 +61,7 @@ export class Ragdoll {
     if (dt < 1e-3) return; // un fotograma casi nulo dispararía las correcciones
     const { x, o, W } = this, k = Math.pow(0.997, dt * 120), s = dt / this.dt;
     this.t += dt;
-    const c0 = v.copy(this.center);
+    const c0 = v.copy(this.center); if (this.paso++ % 8 === 0) W.surf?.(c0.x, c0.z, this.sf);
     for (let i = 0; i < x.length; i++) {
       const p = x[i], q2 = o[i], vx = (p.x - q2.x) * k * s, vy = (p.y - q2.y) * k * s, vz = (p.z - q2.z) * k * s;
       q2.copy(p); p.x += vx; p.y += vy - G * dt * dt; p.z += vz;
@@ -77,22 +79,23 @@ export class Ragdoll {
     }
     // Suelo y troncos
     const c = this.center, e = 0.7, h0 = W.h(c.x, c.z), nx = -(W.h(c.x + e, c.z) - W.h(c.x - e, c.z)) / (2 * e), nz = -(W.h(c.x, c.z + e) - W.h(c.x, c.z - e)) / (2 * e), l = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
-    let toca = 0;
+    // Cada apoyo carga con su parte del peso y roza en proporción: donde se clava, el resto del cuerpo le pasa por encima y rueda; en llano se para y en lo empinado sigue patinando.
+    const { pow, ice } = this.sf, mu = roza(this.sf), cede = 0.075 * pow, peso = mu * G * l * dt * dt * (x.length / Math.max(2, this.nc)), surco = 0.011 * pow * (x.length / Math.max(3, this.nc)); let toca = 0;
     for (let i = 0; i < x.length; i++) {
       const p = x[i], q2 = o[i], h = (i % 3 === 0 || Math.abs(p.y - h0) < 4) ? h0 - nx * (p.x - c.x) - nz * (p.z - c.z) : W.h(p.x, p.z);
       const pen = h + RAD[i] - p.y;
       if (pen > 0) {
         toca++;
         // La corrección mueve también la posición anterior: así sacar a la partícula del suelo no le regala velocidad.
-        const m = Math.min(pen * l, 0.5), vx = p.x - q2.x, vy = p.y - q2.y, vz = p.z - q2.z, vn = (vx * nx + vy + vz * nz) * l;
+        const e = pen * l, m = Math.min(e > cede ? e - cede * 0.7 : e * 0.3, 0.5), vx = p.x - q2.x, vy = p.y - q2.y, vz = p.z - q2.z, vn = (vx * nx + vy + vz * nz) * l;
         p.x += nx * l * m; p.y += l * m; p.z += nz * l * m; q2.x += nx * l * m; q2.y += l * m; q2.z += nz * l * m;
         this.hitV = Math.max(this.hitV, -vn / dt);
-        // Rozamiento sobre el plano de la ladera y un rebote pequeño.
-        const mu = 1 - Math.pow(0.988, dt * 120);
-        q2.x += (vx - nx * l * vn) * mu; q2.y += (vy - l * vn) * mu; q2.z += (vz - nz * l * vn) * mu;
-        if (vn < 0) { const b = vn * 1.3; q2.x += nx * l * b; q2.y += l * b; q2.z += nz * l * b; }
+        const tx = vx - nx * l * vn, ty = vy - l * vn, tz = vz - nz * l * vn, vt = Math.sqrt(tx * tx + ty * ty + tz * tz), f = vt > 1e-7 ? Math.min(1, (peso + mu * 0.7 * Math.max(0, -vn) + surco * vt * vt) / vt) : 0;
+        q2.x += tx * f; q2.y += ty * f; q2.z += tz * f;
+        if (vn < 0) { const b = vn * (1.26 - 0.26 * pow + 0.08 * ice); q2.x += nx * l * b; q2.y += l * b; q2.z += nz * l * b; } // rebote pequeño; en polvo, ninguno
       }
     }
+    this.nc += (toca - this.nc) * 0.25;
     this._center();
     const t = W.hit(c.x, c.y, c.z, 0.25, hit);
     if (t) {
@@ -100,10 +103,11 @@ export class Ragdoll {
       for (let i = 0; i < x.length; i++) { const p = x[i], q2 = o[i], vn = (p.x - q2.x) * t.nx + (p.z - q2.z) * t.nz; p.x += X; p.z += Z; q2.x += X; q2.z += Z; if (vn < 0) { q2.x += t.nx * vn * 1.35; q2.z += t.nz * vn * 1.35; this.hitV = Math.max(this.hitV, -vn / dt); } }
       this._center();
     }
+    { const j = PUNTAS[this.paso % 5], p = x[j], q2 = o[j], g = W.hit(p.x, p.y, p.z, RAD[j], hit); if (g) { const m = Math.min(g.d, 0.3), vn = Math.min(0, (p.x - q2.x) * g.nx + (p.z - q2.z) * g.nz); p.x += g.nx * m; p.z += g.nz * m; q2.x += g.nx * (m + vn * 1.2); q2.z += g.nz * (m + vn * 1.2); } } // cabeza, manos y pies tampoco atraviesan troncos ni paredes
     if (W.vallas.length) this._valla(dt);
     this.vel.copy(this.center).sub(c0).multiplyScalar(1 / dt);
     if (this.vel.length() > 45) this.vel.setLength(45);
     this.golpe = Math.max(this.golpe, this.hitV); // golpe más fuerte desde la última vez que lo miraron los efectos
-    if (toca && this.t > this.nt) { const sp = this.vel.length(); this.nt = this.t + 0.34 + Math.random() * 0.4; if (sp > 4.5) this._voltea(Math.min(7.5, 1.5 + sp * 0.32) * (0.75 + Math.random() * 0.5), nx * l, l, nz * l); } // se engancha un brazo o un esquí
+    if (toca && this.t > this.nt) { const sp = this.vel.length(); this.nt = this.t + 0.34 + Math.random() * 0.4 + this.t * 0.16; if (sp > 5.5 && Math.random() > ice * 0.7) this._voltea(Math.min(7.5, 1.2 + sp * 0.32) * (0.75 + Math.random() * 0.5) * (0.85 + 0.25 * pow), nx * l, l, nz * l); } // se engancha un brazo o un esquí
   }
 }
