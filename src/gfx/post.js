@@ -82,11 +82,19 @@ export class Post {
         for (int i = 0; i < 26; i++) { s += texture(uSrc, p).rgb * w; w *= 0.95; p += d; }
         outColor = vec4(s / 15.0, 1.0);
       }`, { uSrc: this.uSrc, uSun: this.uSun });
+    // Luz de cada zona, medida aparte para cuatro niveles (sombra, medios, claros y muy claros) solo con lo que se parece a cada uno: así algo oscuro no aclara la nieve que tiene al lado.
+    this.zona = M(`uniform sampler2D uSrc; uniform vec2 uPx;
+      void main(){
+        const vec4 L = vec4(-2.8, -0.4, 0.5, 1.4), K = vec4(0.35, 1.0, 1.0, 1.0); vec4 S = L * 0.1, W = vec4(0.1);
+        for (int j = -2; j < 3; j++) for (int i = -2; i < 3; i++) { vec2 p = vec2(i, j); float v = textureLod(uSrc, vUv + p * uPx * 2.0, 0.0).a; vec4 d = v - L, w = exp(-d * d * K - dot(p, p) * 0.2); S += w * v; W += w; }
+        outColor = S / W;
+      }`, { uSrc: this.uSrc, uPx: this.uPx });
     this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost; uniform sampler2D uZona; uniform vec4 uLoc; uniform vec3 uBal;
       // Revelado por zonas, como hace el ojo: lo que está mucho más claro que la escena se baja y lo muy oscuro se abre un poco, zona a zona, para que el relieve de cada una se siga viendo. Lo propio de cada píxel pone el límite y así no salen halos.
       vec3 zonas(vec3 s){
-        float z = 0.25 * (texture(uZona, vUv + uLoc.zw).a + texture(uZona, vUv - uLoc.zw).a + texture(uZona, vUv + uLoc.zw * vec2(1.0, -1.0)).a + texture(uZona, vUv + uLoc.zw * vec2(-1.0, 1.0)).a);
-        float m = log2(max(max(s.r, max(s.g, s.b)) * uExposure, 0.01)), b = m + clamp(z - m, -0.35, 0.9), a = max(b + 0.42, 0.0), o = max(-2.1 - b, 0.0);
+        vec4 Z = 0.25 * (texture(uZona, vUv + uLoc.zw) + texture(uZona, vUv - uLoc.zw) + texture(uZona, vUv + uLoc.zw * vec2(1.0, -1.0)) + texture(uZona, vUv + uLoc.zw * vec2(-1.0, 1.0)));
+        float m = log2(max(max(s.r, max(s.g, s.b)) * uExposure, 0.01)); vec3 q = clamp((m + vec3(2.8, 0.4, -0.5)) / vec3(2.4, 0.9, 0.9), 0.0, 1.0);
+        float z = mix(mix(mix(Z.x, Z.y, q.x), Z.z, q.y), Z.w, q.z), b = m + clamp(z - m, -0.35, 0.9), a = max(b + 0.42, 0.0), o = max(-2.1 - b, 0.0);
         return s * exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
       }
       vec3 ghost(vec2 p, float r, vec3 c){ float e = length(p); return c * smoothstep(r, r * 0.88, e) * (0.35 + 0.65 * smoothstep(r * 0.45, r, e)); }
@@ -162,8 +170,9 @@ export class Post {
     let a = w >> 1, b = h >> 1;
     for (let i = 0; i < 6 && a > 8 && b > 8; i++) { this.chain.push(new THREE.WebGLRenderTarget(a, b, { ...o, depthBuffer: false })); a >>= 1; b >>= 1; }
     this.rayRT = new THREE.WebGLRenderTarget(Math.max(1, w >> 2), Math.max(1, h >> 2), { ...o, depthBuffer: false });
+    const n = this.chain.length, i = this.chain.findIndex((q) => q.height < 48), z = this.chain[i < 0 ? n - 1 : i]; this.fina = this.chain[Math.max((i < 0 ? n - 1 : i) - 2, 0)]; this.zonaRT = new THREE.WebGLRenderTarget(z.width, z.height, { ...o, depthBuffer: false });
   }
-  dispose() { if (this.rt?.depthTexture) this.rt.depthTexture.dispose(); [this.rt, this.rayRT, this.lensRT, ...this.chain].forEach((r) => r && r.dispose()); this.rt = this.lensRT = null; }
+  dispose() { if (this.rt?.depthTexture) this.rt.depthTexture.dispose(); [this.rt, this.rayRT, this.lensRT, this.zonaRT, ...this.chain].forEach((r) => r && r.dispose()); this.rt = this.lensRT = null; }
   _draw(m, target) {
     this.quad.material = m;
     this.renderer.setRenderTarget(target);
@@ -185,6 +194,7 @@ export class Post {
       this._draw(this.down, c[i]);
       src = c[i];
     }
+    this.uSrc.value = this.fina.texture; this.uPx.value.set(1 / this.fina.width, 1 / this.fina.height); this.zona.uniformsNeedUpdate = true; this._draw(this.zona, this.zonaRT);
     const auto = this.renderer.autoClear;
     if (this.uSun.value.z > 0.001) { this.uSrc.value = c[Math.min(1, c.length - 1)].texture; this._draw(this.rays, this.rayRT); }
     this.renderer.autoClear = false;
@@ -196,7 +206,7 @@ export class Post {
     }
     this.renderer.autoClear = auto;
     this.uSrc.value = full.texture;
-    this.uBloom.value = c[0].texture; const z = c.find((q) => q.height < 48) || c[c.length - 1]; this.uZona.value = z.texture; this.uLoc.value.z = 0.75 / z.width; this.uLoc.value.w = 0.75 / z.height;
+    this.uBloom.value = c[0].texture; const z = this.zonaRT; this.uZona.value = z.texture; this.uLoc.value.z = 0.75 / z.width; this.uLoc.value.w = 0.75 / z.height;
     this.uRays.value = this.rayRT.texture;
     this.uPx.value.set(1 / this.w, 1 / this.h);
     this.final.uniformsNeedUpdate = true;

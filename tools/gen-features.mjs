@@ -136,6 +136,8 @@ for (const l of LIFTS) for (const [cx, cz] of [l.from, l.to]) {
 
 // ---------- Taludes: la pista se apoya en la ladera en vez de cortarla
 const alejado = (line, r0, r1, a) => { const { cells, D } = near(line, r1); for (const k of cells) a[k] = Math.min(a[k], smooth(r0, r1, D[k])); };
+// Lo mismo, pero lo que ya queda bastante por encima de la pista no es terreno de juego aunque esté cerca.
+const apartado = (p, r0, r1, a) => { const { cells, D, S } = near(p.pts, r1), Y = p.pts.map((q) => H(q[0], q[1])); for (const k of cells) a[k] = Math.min(a[k], Math.max(smooth(r0, r1, D[k]), smooth(r0 + 1, r0 + 17, D[k]) * smooth(5, 17, h[k] - lerpAt(Y, S[k])))); };
 const alrededor = (cx, cz, r0, r1, a) => { for (let j = Math.max(1, Math.floor(toCell(cz - r1))); j < Math.min(N - 1, toCell(cz + r1)); j++) for (let i = Math.max(1, Math.floor(toCell(cx - r1))); i < Math.min(N - 1, toCell(cx + r1)); i++) { const k = j * N + i; a[k] = Math.min(a[k], smooth(r0, r1, Math.hypot(toWorld(i) - cx, toWorld(j) - cz))); } };
 {
   const libre = new Float32Array(M).fill(1), P = new Float32Array(M);
@@ -190,9 +192,9 @@ const alrededor = (cx, cz, r0, r1, a) => { for (let j = Math.max(1, Math.floor(t
   log('paredes');
   // Y las palas de nieve cogen forma: panzas, vaguadas, canales y lomos.
   const libre = new Float32Array(M).fill(1), amplio = libre.slice(), hecho = new Float32Array(M), calle = (line, r0, r1, r2) => { alejado(line, r0, r1, libre); alejado(line, r0, r2, amplio); }, sitio = (x, z, r0, r1, r2) => { alrededor(x, z, r0, r1, libre); alrededor(x, z, r0, r2, amplio); };
-  for (const p of pistes) calle(p.pts, p.w / 2 + 8, p.w / 2 + 44, p.w / 2 + 100);
+  for (const p of pistes) { apartado(p, p.w / 2 + 8, p.w / 2 + 44, libre); apartado(p, p.w / 2 + 8, p.w / 2 + 100, amplio); }
   for (const q of ROUTES) calle(routes[q.id], (q.w || 26) / 2 + 14, (q.w || 26) / 2 + 54, (q.w || 26) / 2 + 110);
-  for (const l of LIFTS) { calle(resample([l.from, l.to], 10), 4, 60, 110); for (const [x, z] of [l.from, l.to]) sitio(x, z, 34, 70, 120); }
+  for (const l of LIFTS) { calle(resample([l.from, l.to], 10), 4, 36, 80); for (const [x, z] of [l.from, l.to]) sitio(x, z, 34, 70, 120); }
   calle(parkLine, PARK.width / 2 + 20, PARK.width / 2 + 80, PARK.width / 2 + 140);
   for (const p of PLACES) sitio(p.x, p.z, 26, 80, 130);
   for (const q of SITES) sitio(q.x, q.z, q.r * 1.2, q.r * 1.8 + 30, q.r * 1.8 + 90);
@@ -200,6 +202,23 @@ const alrededor = (cx, cz, r0, r1, a) => { for (let j = Math.max(1, Math.floor(t
   for (let k = 0; k < M; k++) hecho[k] = Math.min(1, Math.max(t.act[k] * 3, Math.abs(d[k]) / 5, 1 - smooth(0.3, 1.2, depth[k])));
   const e = modelaLaderas(h, rd('base2048.f32'), libre, amplio, hecho, N); let q = 0, c = 0, m = 0; for (let k = 0; k < M; k++) if (e[k]) { q += e[k] * e[k]; c++; m = Math.max(m, Math.abs(e[k])); }
   log('laderas', c, 'celdas, relieve medio', Math.sqrt(q / c).toFixed(1), 'm, máximo', m.toFixed(1));
+}
+
+// ---------- Peñascos: en los hombros empinados que se asoman a una pista la nieve no aguanta y sale la roca, escalonada, sobre todo arriba y en los lomos
+const penas = new Float32Array(M);
+{
+  const B = blur(h, N, 6), S3 = blur(h, N, 2), e = new Float32Array(M), T = 8.5; let c = 0;
+  for (const p of pistes) {
+    const { cells, D, S } = near(p.pts, p.w / 2 + 150), Y = p.pts.map((q) => H(q[0], q[1]));
+    for (const k of cells) {
+      const d = D[k] - p.w / 2; if (d < 12 || groomed[k] > 0) continue; const sl = Math.hypot(S3[k + 2] - S3[k - 2], S3[k + 2 * N] - S3[k - 2 * N]) / (4 * CELL), v = smooth(12, 26, d) * smooth(9, 24, h[k] - lerpAt(Y, S[k])) * smooth(0.76, 1.02, sl) * (1 - smooth(105, 150, d)) * smooth(1500, 1900, h[k]); if (v <= 0) continue;
+      const x = toWorld(k % N), z = toWorld((k / N) | 0), q = 1.15 * n1.fbm(x / 58 + 17, z / 58, 3) + 0.09 * clamp(h[k] - B[k], -4, 5) + 0.16 * n3.n(x / 14, z / 14); penas[k] = Math.max(penas[k], v * smooth(0.06, 0.24, q));
+    }
+  }
+  for (let k = N; k < M - N; k++) if (penas[k] > 0) { const x = toWorld(k % N), z = toWorld((k / N) | 0), q = (h[k] + 0.22 * x - 0.13 * z + 13 * n2.fbm(x / 80 + 9, z / 80, 3)) / T, f = q - Math.floor(q); e[k] = penas[k] * ((smooth(0.30, 0.72, f) - f) * T * 0.95 + 1.5); c++; }
+  for (let k = N; k < M - N; k++) if (penas[k] > 0) h[k] += e[k];
+  for (let k = N + 1; k < M - N - 1; k++) if (penas[k] > 0) depth[k] = lerp(depth[k], 2.4 * (1 - smooth(0.60, 0.95, slopeAt(k))), penas[k]);
+  log('peñascos,', c, 'celdas');
 }
 
 // ---------- Máscaras
@@ -246,6 +265,7 @@ for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
 {
   const R = blur(rock, N, 8);
   for (let k = 0; k < M; k++) { if (!(R[k] > 0.001)) continue; const x = toWorld(k % N), z = toWorld((k / N) | 0), m = smooth(0.20, 0.46, R[k] + 0.20 * n1.fbm(x / 460 + 5, z / 460, 3)); rock[k] = clamp(rock[k] * lerp(0.10, 1.12, m), 0, 1); }
+  for (let k = N + 1; k < M - N - 1; k++) if (penas[k] > 0) { const x = toWorld(k % N), z = toWorld((k / N) | 0); rock[k] = Math.max(rock[k], penas[k] * smooth(0.60, 0.92, slopeAt(k) + 0.14 * n2.fbm(x / 20, z / 20, 3))); }
 }
 for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
   const k = j * N + i, x = toWorld(i), z = toWorld(j), y = h[k];

@@ -31,10 +31,10 @@ export function tiendeTaludes(h, celdas, D, w, P, fijo, libre, N, s) {
 /** Relieve de las palas: panzas y vaguadas anchas, la erosión de la roca que hay debajo asomando a través de la nieve, y canales y lomos que bajan por la línea de caída.
  *  libre: 0 = terreno de juego, para el relieve fino; amplio: lo mismo para el ancho, que necesita apagarse más despacio; hecho: 0..1 donde ya se han tallado crestas o paredes. Devuelve lo que ha subido o bajado cada punto. */
 export function modelaLaderas(h, base, libre, amplio, hecho, N) {
-  const M = N * N, G = blur(h, N, 5), B1 = blur(base, N, 0.8), B2 = blur(base, N, 9), n1 = new Noise(4177), n2 = new Noise(2909), n3 = new Noise(1553), e = new Float32Array(M), gx = new Float32Array(M), gz = new Float32Array(M), W = new Float32Array(M), V = new Float32Array(M);
+  const M = N * N, G = blur(h, N, 5), B1 = blur(base, N, 0.8), B2 = blur(base, N, 9), n1 = new Noise(4177), n2 = new Noise(2909), n3 = new Noise(1553), e = new Float32Array(M), gx = new Float32Array(M), gz = new Float32Array(M), W = new Float32Array(M), V = new Float32Array(M), E = new Float32Array(M);
   for (let j = 3; j < N - 3; j++) for (let i = 3; i < N - 3; i++) {
     const k = j * N + i, a = (G[k + 1] - G[k - 1]) / (2 * CELL), b = (G[k + N] - G[k - N]) / (2 * CELL), g = Math.hypot(a, b) || 1e-6; gx[k] = -a / g; gz[k] = -b / g;
-    W[k] = (1 - hecho[k]) * smooth(0.26, 0.60, g) * (1 - smooth(1.25, 1.7, g)); V[k] = W[k] * amplio[k]; W[k] *= libre[k];
+    W[k] = (1 - hecho[k]) * smooth(0.26, 0.60, g) * (1 - smooth(1.25, 1.7, g)); V[k] = W[k] * amplio[k]; W[k] *= libre[k]; E[k] = smooth(0.75, 1.15, g);
   }
   // Vetas a lo largo de la línea de caída: se promedia un ruido siguiendo la pendiente cuesta arriba y cuesta abajo.
   const veta = (i, j, L, n, lado) => { let s = 0, c = 0; const q = toWorld(i), r = toWorld(j), ox = 24 * n2.n(q / 62, r / 62) + 4 * n1.n(q / 23, r / 23), oz = 24 * n2.n(q / 62 + 31, r / 62) + 4 * n1.n(q / 23 + 31, r / 23); // torcidas: ni rectas ni a la misma distancia
@@ -43,7 +43,7 @@ export function modelaLaderas(h, base, libre, amplio, hecho, N) {
     const k = j * N + i, w = W[k]; if (w <= 0.004 && V[k] <= 0.004) continue; const x = toWorld(i), z = toWorld(j), alt = smooth(1750, 2150, h[k]);
     const Y = 9.5 * n1.fbm(x / 210, z / 210, 2) + 7 * n2.fbm(x / 88 + 3, z / 88, 2); let y = clamp(B1[k] - B2[k], -9, 9) * 0.7;
     const v = veta(i, j, 8, n3, 34) * 4.6, r = 1 - Math.min(1.6, Math.abs(v)) * 1.25; // aristas finas entre canales redondos
-    y += (r - 0.25) * 3 * (0.35 + 1.1 * smooth(-0.35, 0.35, n1.n(x / 170 + 40, z / 170)));
+    y += (r - 0.25) * lerp(3, 4.6, E[k]) * (lerp(0.35, 0.75, E[k]) + 1.1 * smooth(-0.35, 0.35, n1.n(x / 170 + 40, z / 170))); // más hondos y seguidos cuanto más empinado
     y += veta(i, j, 5, n2, 14) * 1.8;
     e[k] = Y * V[k] * lerp(0.62, 1, alt) + y * w * lerp(0.4, 1, alt); // en el bosque, más suave
   }
