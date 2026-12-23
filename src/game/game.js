@@ -191,6 +191,8 @@ export class Game {
   }
   onLeg(id) { this.clearRewind(); this.flash(); this.ui.sportBig(id); this.audio.whoosh(1); this.flow = Math.min(1, this.flow + 0.35); this.cam.kick = 1; }
   onGate(ok, g, pen) { this.fan.puerta(this.run); if (ok) { this.audio.gate(g.ring); this.flow = Math.min(1, this.flow + 0.045); this.ui.gate(true); } else { this.audio.miss(); this.ui.gate(false, pen); } }
+  /** Alguien se lleva una puerta por delante. */
+  onPalo(s, v, q) { const c = this.camera, e = c.matrixWorld.elements, dx = q.x - c.position.x, dz = q.z - c.position.z, d = Math.hypot(dx, dz), me = s === this.player.slot, k = clamp(0.35 + v / 24); this.audio.palo(me ? k : k / (1 + (d / 11) ** 2), me ? 0 : ((dx * e[0] + dz * e[2]) / (d + 0.5)) * 0.7); if (me) { this.cam.bump(0.1); this.input.buzz(0.3, 40); } if (d < 45) this.fx.burst(q.x, q.y, q.z, s.r.v.x * 0.25, s.r.v.z * 0.25, 0.16, 0.6, 0.5); }
   onSmash(o, n) { this.rep.note('muñeco', o); this.audio.pop(n); this.cam.bump(0.35); this.input.buzz(0.5, 80); this.ui.smash(n); this.flow = Math.min(1, this.flow + 0.05); void o; }
 
   // ---------------------------------------------------------------- Avisos de las físicas

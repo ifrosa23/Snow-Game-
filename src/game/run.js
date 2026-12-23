@@ -48,7 +48,7 @@ class Run {
   }
   get T() { return this.G.tricks; }
   setup() {
-    const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf, G.world); G.scene.add(this.c.group);
+    const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf, G.world); this.c.avisa = (s, v, q) => G.onPalo(s, v, q); G.scene.add(this.c.group);
     this.known = G.save.d.best[ev.id] !== undefined || (G.save.d.stars[ev.id] || []).some(Boolean); // la primera vez hay que dar tiempo a leer los objetivos
     this.build(); this.begin(true);
   }

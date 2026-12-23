@@ -88,14 +88,32 @@ export const SPONSORS = [['QUESOS ROYA', '#f0b429', '#22180a'], ['HOTEL IBÓN HE
 
 const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), q5 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), CERCA = 16;
 
+/** shadow: con sombra; o el material de sombra, si la pieza se deforma. */
 function inst(geo, material, n, shadow = true) {
   const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; const col = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); geo.setAttribute('aTint', col); m.tint = col;
   for (let i = 0; i < n; i++) m.setMatrixAt(i, HIDE);
-  if (shadow) { const d = new THREE.InstancedMesh(geo, depthInst(), n); d.instanceMatrix = m.instanceMatrix; d.frustumCulled = false; d.layers.set(SHADOW_LAYER); m.add(d); }
+  if (shadow) { const d = new THREE.InstancedMesh(geo, shadow === true ? depthInst() : shadow, n); d.instanceMatrix = m.instanceMatrix; d.frustumCulled = false; d.layers.set(SHADOW_LAYER); m.add(d); }
   return m;
 }
 const T_ = (k = 1) => [-k, 0, 0]; // color que se sustituye por el tinte de la instancia
 
+/** Puertas que se doblan: cada palo gira por su bisagra, con algo de látigo, y el paño va de uno a otro. aFlex: hacia dónde y cuántos radianes se vencen el palo izquierdo (xy) y el derecho (zw). */
+const DOBLA = /* glsl */ `
+in vec4 aFlex;
+void dobla(inout vec3 p, inout vec3 n){
+  float x0 = abs(p.x) > 0.56 ? sign(p.x) * 0.62 : p.x, y = p.y - 0.14; vec2 f = mix(aFlex.xy, aFlex.zw, x0 / 1.24 + 0.5); float a = length(f); if (a < 1e-3 || y <= 0.0) return;
+  vec2 d = f / a; a *= 0.80 + 0.11 * y; float c = cos(a), s = sin(a), q = dot(vec2(p.x - x0, p.z), d), m = dot(n.xz, d);
+  p.xz += d * (q * c + y * s - q); p.y = 0.14 + y * c - q * s; n.xz += d * (m * c + n.y * s - m); n.y = n.y * c - m * s;
+}
+`;
+function paloMat() {
+  return mat({
+    side: THREE.DoubleSide, alphaToCoverage: true,
+    vs: DOBLA + 'in vec3 aCol, aTint; out vec3 vC, vN, vW; void main(){ vec3 p = position, n = normal; dobla(p, n); mat4 M = modelMatrix * instanceMatrix; vec4 w = M * vec4(p, 1.0); vW = w.xyz; vN = mat3(M) * n; vC = aCol.r < 0.0 ? aTint * -aCol.r : aCol; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fs: LIT + VELO + 'in vec3 vC, vN, vW; void main(){ float al = trama(velo(vW)); vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n; outColor = finish(applyFog(lit(vC, n, vW, 2.5, 1.0, 0.6, 0.15, 0.0), vW), al); }',
+  });
+}
+const sombraPalo = () => mat({ side: THREE.DoubleSide, colorWrite: false, defines: { SHADOWS: 0 }, vs: DOBLA + 'void main(){ vec3 p = position, n = normal; dobla(p, n); gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(p, 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
 /** Tela de las puertas: color por instancia, franja blanca con el nombre, dobladillos y pespuntes; se hincha y ondea con el viento. */
 function panoMat() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 400; const g = c.getContext('2d'), t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -106,21 +124,22 @@ function panoMat() {
   };
   draw(); document.fonts?.load('italic 800 40px "Barlow Condensed"').then(draw, () => {});
   return mat({
-    side: THREE.DoubleSide, uniforms: { uTex: { value: t } },
-    vs: VIENTO_GLSL + /* glsl */ `in vec3 aTint; out vec2 vUv; out vec3 vW, vN, vC;
+    side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { uTex: { value: t } },
+    vs: VIENTO_GLSL + DOBLA + /* glsl */ `in vec3 aTint; out vec2 vUv; out vec3 vW, vN, vC;
       void main(){
         vec3 p = position; float u = uv.x, v = uv.y, k = instanceMatrix[3].x * 0.7 + instanceMatrix[3].z, so = 0.62 + 0.11 * min(16.0, soplo(instanceMatrix[3].xz) * length(uWind)), e = sin(3.1416 * u) * so, t = uTime * 5.5 + k;
         float z = e * (0.075 + 0.035 * sin(t - u * 5.0) + 0.018 * sin(t * 2.3 + v * 5.0 - u * 9.0)), dz = 3.1416 * cos(3.1416 * u) * 0.075 * so - e * (0.175 * cos(t - u * 5.0) + 0.16 * cos(t * 2.3 + v * 5.0 - u * 9.0));
-        p.z += z; p.y -= 0.02 * e * (1.0 - 2.0 * v) * 0.5; vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = w.xyz; vUv = uv; vC = aTint; vN = mat3(instanceMatrix) * normalize(vec3(-dz / 1.24, 0.09 * e * cos(t * 2.3 + v * 5.0 - u * 9.0), 1.0));
+        p.z += z; p.y -= 0.02 * e * (1.0 - 2.0 * v) * 0.5; vec3 n = normalize(vec3(-dz / 1.24, 0.09 * e * cos(t * 2.3 + v * 5.0 - u * 9.0), 1.0)); dobla(p, n);
+        vec4 w = modelMatrix * instanceMatrix * vec4(p, 1.0); vW = w.xyz; vUv = uv; vC = aTint; vN = mat3(instanceMatrix) * n;
         gl_Position = projectionMatrix * viewMatrix * w;
       }`,
-    fs: LIT + /* glsl */ `uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN, vC;
+    fs: LIT + VELO + /* glsl */ `uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN, vC;
       void main(){
-        vec3 n = normalize(vN); vec2 u = vUv; if (!gl_FrontFacing) { n = -n; u.x = 1.0 - u.x; } vec4 t = texture(uTex, u);
+        float al = trama(velo(vW)); vec3 n = normalize(vN); vec2 u = vUv; if (!gl_FrontFacing) { n = -n; u.x = 1.0 - u.x; } vec4 t = texture(uTex, u);
         vec3 a = mix(vC, vec3(0.84, 0.86, 0.88), t.r); vec2 q = min(u, 1.0 - u) * vec2(1.24, 0.98); float bd = smoothstep(0.045, 0.036, min(q.x, q.y));
         a *= (1.0 - 0.16 * bd) * (1.0 - 0.45 * t.g); float w = texture(uNoiseT, vec2(u.x * 0.55, u.y * 0.16)).g; n = normalize(n + vec3(w - 0.5, 0.0, 0.0) * 0.3);
         vec3 c = lit(a, n, vW, 2.6, 0.86 + 0.14 * w, 0.75, 0.08, 0.25) + a * uSunCol * mountainSun(vW.xz, 2.6) * (0.42 * max(0.0, -dot(n, uSunDir)) * (1.0 - 0.5 * bd) + 0.08) + a * uNight * 0.3;
-        outColor = finish(applyFog(c, vW), 1.0);
+        outColor = finish(applyFog(c, vW), al);
       }`,
   });
 }
@@ -165,7 +184,7 @@ function kit() {
   for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria]]) { const b = new GeoB(); f(b); K[k] = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mPoste = posteMat(); K.mTubo = posteMat(false); K.mLonaS = sombraLona(); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
+  K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = paloMat(); K.mPaloS = sombraPalo(); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mPoste = posteMat(); K.mTubo = posteMat(false); K.mLonaS = sombraLona(); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
   return K;
 }
 /** Pintura sobre la nieve: deja ver algo del suelo. */
@@ -231,9 +250,10 @@ export class Course {
   }
   /** list: [{ x, z, yaw, w }] — dos paños por puerta. */
   setGates(list) {
-    const g = this.k.gate.clone(), h = this.k.pano.clone(); this.own.push(g, h); this.gates = inst(g, this.k.mGate, list.length * 2); this.gl = list; this.group.add(this.gates);
-    const p = inst(h, this.k.mPano, list.length * 2); p.instanceMatrix = p.children[0].instanceMatrix = this.gates.instanceMatrix; h.setAttribute('aTint', this.gates.tint); this.group.add(p);
-    list.forEach((o, i) => { for (const [j, sd] of [[0, -1], [1, 1]]) { const x = o.x - Math.cos(o.yaw) * sd * o.w / 2, z = o.z + Math.sin(o.yaw) * sd * o.w / 2; this.gates.setMatrixAt(i * 2 + j, m4.compose(v3.set(x, this.hf.at(x, z), z), q4.setFromAxisAngle(Y, o.yaw), s3.set(1.15, 1.15, 1.15))); } this.gate(i, i & 1 ? 'azul' : 'rojo'); });
+    const g = this.k.gate.clone(), h = this.k.pano.clone(); this.own.push(g, h); this.gates = inst(g, this.k.mGate, list.length * 2, this.k.mPaloS); this.gl = list; this.group.add(this.gates); this.palos = [];
+    this.flex = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 8), 4); this.flex.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aFlex', this.flex); h.setAttribute('aFlex', this.flex);
+    const p = inst(h, this.k.mPano, list.length * 2, this.k.mPaloS); p.instanceMatrix = p.children[0].instanceMatrix = this.gates.instanceMatrix; h.setAttribute('aTint', this.gates.tint); this.group.add(p);
+    list.forEach((o, i) => { for (const [j, sd] of [[0, -1], [1, 1]]) { const x = o.x - Math.cos(o.yaw) * sd * o.w / 2, z = o.z + Math.sin(o.yaw) * sd * o.w / 2; this.gates.setMatrixAt(i * 2 + j, m4.compose(v3.set(x, this.hf.at(x, z), z), q4.setFromAxisAngle(Y, o.yaw), s3.set(1.15, 1.15, 1.15))); const e = 0.9, H = this.hf; this.palos.push({ x, y: v3.y, z, c: Math.cos(o.yaw), s: Math.sin(o.yaw), gx: ((H.at(x + e, z) - H.at(x - e, z)) * Math.cos(o.yaw) - (H.at(x, z + e) - H.at(x, z - e)) * Math.sin(o.yaw)) / (2 * e), gz: ((H.at(x + e, z) - H.at(x - e, z)) * Math.sin(o.yaw) + (H.at(x, z + e) - H.at(x, z - e)) * Math.cos(o.yaw)) / (2 * e), f: this.flex.array.subarray((i * 2 + j) * 4, (i * 2 + j) * 4 + 4), w: new Float32Array(4), on: false, q: [0, 1, 2].map(() => ({ s: null, x: 0, dx: 0, dz: 0 })) }); } this.gate(i, i & 1 ? 'azul' : 'rojo'); });
     this.gates.instanceMatrix.needsUpdate = true;
     const f = this.k.monton.clone(), mo = inst(f, this.k.mMonton, list.length * 4, false), no = new THREE.Vector3(), r = rng(list.length * 7 + 3); this.own.push(f); this.group.add(mo); let c = 0;
     for (const o of list) for (const sd of [-1, 1]) for (const e of [-0.71, 0.71]) {
@@ -271,6 +291,33 @@ export class Course {
       const e = (r.p.x - t.x) * t.nx + (r.p.z - t.z) * t.nz; this._golpe(r.p.x - t.nx * e, r.p.z - t.nz * e, Math.min(m.d, 0.32) * (m.nx * t.nx + m.nz * t.nz < 0 ? -1 : 1), vn);
     }
   }
+  /** Puertas: quien pasa por encima se lleva palos y paño por delante hasta tumbarlos; al soltarlos vuelven con un par de oscilaciones. No frenan ni tiran a nadie. */
+  _palos(slots, dt) {
+    const { palos: L } = this; if (!L) return; const u = Math.min(dt, 0.04), A = 0.713, C = 0.34, H = 0.95; let ch = false; // A: medio ancho; C: medio cuerpo; H: a qué altura les da, contada desde la bisagra
+    for (const s of slots) {
+      const { p, v, static: fijo } = s.r, sp = Math.hypot(v.x, v.z); if (s.hide || fijo || sp < 0.4 || s.dist > 140 || s.ghost !== undefined) continue; const g = dt + 0.26 / sp, X = p.x + v.x * g, Z = p.z + v.z * g; // manos y pecho van por delante de los pies
+      for (const q of L) {
+        const dx = X - q.x, dz = Z - q.z; if (dx * dx + dz * dz > 9) continue; const al = p.y - q.y; if (al > 2.1 || al < -2) continue;
+        const x = dx * q.c - dz * q.s, z = dx * q.s + dz * q.c, vx = v.x * q.c - v.z * q.s, vz = v.x * q.s + v.z * q.c, x0 = x - vx * dt, z0 = z - vz * dt; let k = null, h = null; for (const e of q.q) if (e.s === s) k = e; else if (!e.s) h = e; if (k || !h) continue;
+        const xm = z * z0 < 0 ? x0 + ((x - x0) * z0) / (z0 - z) : Math.abs(z) < Math.abs(z0) ? x : x0, zm = z * z0 < 0 ? 0 : Math.min(Math.abs(z), Math.abs(z0)); if (Math.hypot(Math.max(0, Math.abs(xm) - A), zm) > C) continue;
+        h.s = s; h.x = xm; h.dx = vx / sp; h.dz = vz / sp; q.on = true; this.avisa?.(s, sp, q);
+      }
+    }
+    for (const q of L) if (q.on) {
+      const { f, w } = q; let vivo = false; ch = true;
+      for (let j = 0; j < 4; j += 2) {
+        const m = Math.hypot(f[j], f[j + 1]); for (const e of [j, j + 1]) { w[e] -= (f[e] * 165 + w[e] * 7.6) * u; f[e] += w[e] * u; } const M = 1.4 - 0.95 * Math.atan((q.gx * f[j] + q.gz * f[j + 1]) / (m || 1)); if (m > M) { const k = M / m; f[j] *= k; f[j + 1] *= k; w[j] *= -0.2; w[j + 1] *= -0.2; } // tumbado del todo: la nieve no deja más, y ladera abajo hay más sitio
+        if (Math.abs(f[j]) + Math.abs(f[j + 1]) + (Math.abs(w[j]) + Math.abs(w[j + 1])) * 0.07 > 0.006) vivo = true;
+      }
+      for (const e of q.q) if (e.s) {
+        const { p, v } = e.s.r, g = dt + 0.26 / Math.max(1, Math.hypot(v.x, v.z)), dx = p.x + v.x * g - q.x, dz = p.z + v.z * g - q.z, x = dx * q.c - dz * q.s - e.x, z = dx * q.s + dz * q.c, l = x * e.dx + z * e.dz + C, h = p.y - q.y + H, a = Math.min(1.4 - 0.95 * Math.atan(q.gx * e.dx + q.gz * e.dz), Math.atan2(Math.max(0, l), h)); vivo = true;
+        for (let j = 0; j < 4; j += 2) { const k = clamp(1.35 - Math.abs(e.x - (j ? A : -A)) * 0.5, 0.5, 1) * a, y = f[j] * e.dx + f[j + 1] * e.dz; if (y < k) { f[j] += e.dx * (k - y); f[j + 1] += e.dz * (k - y); const g = Math.min(9, (k - y) / u); w[j] = e.dx * g; w[j + 1] = e.dz * g; } }
+        if (l * l + h * h > 4.4 || l < -0.15 || Math.abs(x * e.dz - z * e.dx) > 0.9 || e.s.hide) e.s = null; // la punta ya se le escapa por debajo, o se ha apartado
+      }
+      if (!vivo) { q.on = false; f.fill(0); w.fill(0); }
+    }
+    if (ch) this.flex.needsUpdate = true;
+  }
   /** Lonas y arcos vuelven a su sitio con unas cuantas oscilaciones. */
   _muelles(dt) {
     const u = Math.min(dt, 0.04); for (const q of this.golpes) { if (!q.on && (q.a || q.r)) { q.v -= (q.a * 420 + q.v * 5.5) * u; q.a += q.v * u; q.r *= Math.exp(-3.2 * u); if (Math.abs(q.a) + Math.abs(q.v) * 0.05 + q.r < 0.002) q.a = q.v = q.r = 0; } q.on = false; q.g.set(q.x, q.z, q.a, q.r); }
@@ -279,7 +326,7 @@ export class Course {
       o.g.matrix.set(1, x, 0, -x * o.y, 0, 1, 0, 0, 0, z, 1, -z * o.y, 0, 0, 0, 1); o.g.matrixWorldNeedsUpdate = true; // se inclina sin despegar los pies
     }
   }
-  update(dt, next = -1, slots = null) { this.t += dt; if (slots && dt > 1e-4) { this._tocan(slots, dt); this._muelles(dt); } if (this.rings && next >= 0 && next < this.rl.length) { this._ring(next, 1 + 0.05 * Math.sin(this.t * 5)); } }
+  update(dt, next = -1, slots = null) { this.t += dt; if (slots && dt > 1e-4) { this._tocan(slots, dt); this._palos(slots, dt); this._muelles(dt); } if (this.rings && next >= 0 && next < this.rl.length) { this._ring(next, 1 + 0.05 * Math.sin(this.t * 5)); } }
   dispose() { this.group.removeFromParent(); if (this.W) this.W.vallas = this.W.vallas.filter((g) => g.c !== this); this.texs.forEach((t) => t.dispose()); this.own.forEach((o) => o.dispose()); }
 }
 

@@ -53,6 +53,8 @@ export class Sound {
   leave(p) { if (!this._gate('leave', 0.08)) return; this._n(this.t, 0.16, 'highpass', 900, 3800, 0.12 + 0.14 * clamp(p), { a: 0.02 }); }
   grab() { if (!this._gate('grab', 0.1)) return; this._n(this.t, 0.07, 'bandpass', 1300, 700, 0.3, { q: 1.6 }); }
   thud(k) { k = clamp(k); if (k < 0.03 || !this._gate('thud', 0.05)) return; const t = this.t; this._o(t, 0.14, 'sine', 150, 50, 0.7 * k); this._n(t, 0.1, 'lowpass', 1400, 300, 0.5 * k); }
+  /** Palo de puerta que se dobla: chasquido de plástico y el paño que restalla. */
+  palo(k = 1, pan = 0) { if (k < 0.03 || !this._gate('palo', 0.05)) return; const t = this.t; this._n(t, 0.03, 'bandpass', 2900, 1600, 0.6 * k, { q: 1.3, a: 0.001, pan }); this._o(t, 0.06, 'triangle', 460, 250, 0.2 * k, { a: 0.001 }); this._n(t + 0.028, 0.11, 'bandpass', 1300, 520, 0.22 * k, { q: 0.7, pan }); }
   crash(k) { if (!this._gate('crash', 0.2)) return; const t = this.t; this._o(t, 0.3, 'sine', 135, 34, 0.9); this._n(t, 0.55, 'lowpass', 3200, 240, 0.75, { buf: this.pink, rev: 0.2 }); for (let i = 0; i < 4; i++) { const d = 0.09 + i * 0.12 + R() * 0.07; this._n(t + d, 0.13, 'lowpass', 1600, 300, (0.4 - i * 0.07) * (0.5 + k), { buf: this.pink }); this._o(t + d, 0.09, 'triangle', 330 + R() * 240, 130, 0.13); } }
   scrape(k) { if (!this._gate('scrape', 0.07)) return; this._n(this.t, 0.14, 'bandpass', 1500, 700, 0.35 * clamp(k + 0.3), { q: 1.8 }); }
   grind(on, k) { this.gr = on ? k : null; if (on && this._gate('grind', 0.08)) { const t = this.t; if (k === 'tronco') this._o(t, 0.12, 'triangle', 210, 120, 0.4); else for (const f of [1240, 1873, 2790]) this._o(t, 0.28, 'sine', f, f * 0.99, 0.08, { rev: 0.2 }); } }
