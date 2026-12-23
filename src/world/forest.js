@@ -218,7 +218,7 @@ export class Forest {
         float g = ign(gl_FragCoord.xy), dc = distance(vW, uCam);
         if (g < vK) discard;
         // Se deshace en una trama lo que roza la cámara y lo que se cruza entre ella y el deportista.
-        float fd = smoothstep(0.7, 1.6, dc) * (HQ > 0 ? smoothstep(3.7, 4.7, vD) : smoothstep(4.1, 4.4, vD));
+        float fd = smoothstep(0.7, 1.6, dc) * smoothstep(4.0, 4.35, vD);
         if (vD < 24.0) { vec3 h = uHero - uCam; float hl = length(h), k = dot(vW - uCam, h) / hl; if (hl < 16.0 && k > 0.0) fd *= max(smoothstep(0.7, 1.25, length(vW - uCam - h * k / hl) / (0.5 + 1.1 * k / hl)), smoothstep(-0.2, 0.5, k - hl)); }
         if (fd < 0.03) discard;
 #if !HQ
