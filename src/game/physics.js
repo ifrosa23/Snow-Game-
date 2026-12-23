@@ -131,7 +131,7 @@ export class Rider {
 
   // ---------- Bucle
   step(dt) {
-    this.t += dt; this.step3++; this.W.py = this.p.y; if (dt !== KD) tasas(dt);
+    if (!(dt > 0)) return; this.t += dt; this.step3++; this.W.py = this.p.y; if (dt !== KD) tasas(dt);
     if (this.invul > 0) this.invul -= dt;
     this.stab = Math.min(100, this.stab + dt * (this.stab < 100 ? 11 : 0));
     // Piernas: un muelle amortiguado con el peso del cuerpo encima. Lo empujan la nieve y las recepciones; es lo que se ve doblar.
@@ -246,17 +246,17 @@ export class Rider {
     const S = this.S, st = this.in.steer, peso = clamp(0.3 + 0.7 * this.load, 0.35, 1.6), va = sp > 1 ? sp : 1, gR = -G * r.y; // gR: lo que tira la ladera hacia la derecha
     // El cuerpo entra antes que los esquís: pasar de un canto al otro lleva un instante.
     const wc = S.canto * (1 - 0.14 * this.sf.pow); this.cantoV += ((st - this.canto) * wc * wc - this.cantoV * 1.7 * wc) * dt; this.canto += this.cantoV * dt;
-    const c = this.canto * 0.7 + st * 0.3, ac = Math.abs(c);
+    const su = 1 - smooth(0.1, 0.45, Math.abs(st)), c = lerp(this.canto, st, 0.3 + 0.3 * su), ac = Math.abs(c); // su: mando suelto, las tablas se enderezan con la marcha
 
     // Se pide una curva y la nieve da lo que da, más si se va cargado. De ahí para arriba, derrapa.
     const cabe = S.aC * nieve * peso * (0.66 + 0.34 * smooth(5, 14, sp));
     const pide = c * Math.min(S.turn * va * smooth(0, 1.5, sp), S.aC * 1.32) * (1 + 0.5 * brk) * (tk ? 1 - 0.14 * tk * smooth(9, 18, sp) : 1) * (S.engine || S.wheels ? smooth(0, 3.5, sp) : 1);
     const hace = pide - gR, q = Math.abs(hace) / Math.max(cabe, 0.1), sg = hace < 0 ? -1 : 1;
     let d = smooth(1.02, 1.5, q); if (brk) d = Math.max(d, brk * smooth(0.12, 0.6, ac)); if (tk && S.engine) d = Math.max(d, tk * smooth(0.45, 1, ac) * (1 - 0.6 * smooth(12, 24, sp)));
-    d *= smooth(2.5, 7, sp); this.der += (d - this.der) * (d > this.der ? K[7] : K[4]);
+    d *= smooth(2.5, 7, sp); this.der += (d - this.der) * (d > this.der ? K[7] : lerp(K[4], K[14], su));
     const beta = Math.atan2(vr, vf > 0.5 ? vf : 0.5); this.beta = Math.abs(beta); this.apoyo = q > 1 ? sg * cabe : hace;
     let w = -((q > 1 ? sg * cabe * (1 + 0.1 * this.der) : hace) + gR) / va; // lo que gira la trayectoria…
-    const eb = -sg * this.der * (0.28 + 0.17 * brk) * S.deriva - beta, ae = Math.abs(eb) - 0.05; if (ae > 0) w += (eb < 0 ? -6 : 6) * ae * smooth(1, 5, sp); // …y lo que se cruzan los esquís respecto a ella
+    const eb = -sg * this.der * (0.28 + 0.17 * brk) * S.deriva - beta, ae = Math.abs(eb) - 0.05; if (ae > 0) w += (eb < 0 ? -6 : 6) * (1 + 1.7 * su) * ae * smooth(1, 5, sp); // …y lo que se cruzan los esquís respecto a ella
     if (sp < 2.6 && S.sitio) w -= c * S.turn * S.sitio * (1 - smooth(0.3, 2.6, sp));
     this.w += (w - this.w) * K[S.resp];
     let y = this.yaw + this.w * dt; if (y > PI) y -= TAU; else if (y < -PI) y += TAU; this.yaw = y;

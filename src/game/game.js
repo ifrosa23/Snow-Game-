@@ -253,8 +253,8 @@ export class Game {
       const k = clamp(c / 9), x = (r.p.x + o.p.x) / 2, z = (r.p.z + o.p.z) / 2; this.audio.thud(k); this.cam.bump(k * 0.65); this.input.buzz(0.3 + 0.5 * k, 60 + 60 * k); this.fx.burst(x, r.p.y + 0.5, z, r.v.x * 0.6, r.v.z * 0.6, 0.25 + 0.6 * k, r.sf.pow);
       if (c > 5.5 && r.invul <= 0 && Math.random() < smooth(4.5, 9.5, c)) { o.crash('choque'); this.tricks.push('¡Strike!', 180, 'strike'); }
     }
-    // Los rivales tampoco se atraviesan entre ellos.
-    for (let i = 1; i < this.bots.length; i++) { const a = this.bots[i], p = a.r; if (a.static || p.mode !== 'ground') continue; for (let j = 0; j < i; j++) { const q = this.bots[j].r, x = p.p.x - q.p.x, z = p.p.z - q.p.z; if (x * x + z * z < 1.6 && q.mode === 'ground' && !this.bots[j].static) choque(p, q, dt); } }
+    // Cerca de quien juega, los rivales también se empujan entre ellos.
+    for (let i = 1; i < this.bots.length; i++) { const a = this.bots[i], p = a.r; if (a.static || p.mode !== 'ground' || (p.p.x - r.p.x) ** 2 + (p.p.z - r.p.z) ** 2 > 3600) continue; for (let j = 0; j < i; j++) { const e = this.bots[j], q = e.r, x = p.p.x - q.p.x, z = p.p.z - q.p.z; if (x * x + z * z > 1.6 || q.mode !== 'ground' || e.static) continue; const c = choque(p, q, dt); if (c > 2.4) this.fx.burst((p.p.x + q.p.x) / 2, p.p.y + 0.4, (p.p.z + q.p.z) / 2, p.v.x * 0.6, p.v.z * 0.6, clamp(c / 12, 0.2, 0.6), p.sf.pow); } }
     this.draft = draft; if (draft) this.flow = Math.min(1, this.flow + dt * 0.13);
   }
 
