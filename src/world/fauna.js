@@ -1,6 +1,7 @@
 // Animales: manadas de rebecos en las laderas altas, la liebre y el zorro que cruzan, el San Bernardo del pueblo y los pingüinos del ibón (nadie sabe quién los trajo).
 import { THREE, U } from '../gfx/shared.js';
 import { P } from '../gfx/particles.js';
+import { cuerpo, apoyo } from '../gfx/contacto.js';
 import { Bicho } from './bichos.js';
 import { rng, clamp, lerp, smooth, damp, wrapPi, TAU } from '../core/util.js';
 
@@ -11,6 +12,7 @@ const o = {}, m4 = new THREE.Matrix4(), R = Math.random, lejos2 = (a, b) => (a.x
 
 export class Fauna {
   constructor(G) {
+    this.pisa = (i, b) => this._pisa(i, b);
     this.G = G; this.group = new THREE.Group(); this.B = {}; for (const k of ['rebeco', 'zorro', 'liebre', 'perro', 'pinguino']) { this.B[k] = new Bicho(k); this.group.add(this.B[k].group); } G.scene.add(this.group);
     const r = rng(77), hf = G.hf; this.man = MANADAS.map(([x, z]) => ({ x, z, est: 0, t: 0, act: false, L: Array.from({ length: 4 + ((r() * 4) | 0) }, (_, i) => { let a = 0, b = 0, k = 0; do { const g = r() * TAU, d = 1.5 + r() * 9; a = x + Math.cos(g) * d; b = z + Math.sin(g) * d; } while (k++ < 20 && (this._estorba(a, b) || this._cuesta(a, b) > 1)); return { ...this._nuevo('rebeco', a, b, r() * TAU), cx: a, cz: b, k: i && r() < 0.3 ? 0.70 + r() * 0.1 : 0.92 + r() * 0.14, ret: r() * 0.7 }; }) }));
     this.cruza = null; this.tc = 14; this.perro = { ...this._nuevo('perro', PERRO.x, PERRO.z, 1.1), est: 'casa', sit: 1, t: 0, k: 1, ladra: 0, fiel: 0 };
@@ -97,10 +99,16 @@ export class Fauna {
     for (const H of this.man) { const d = lejos2(H.L[0], p), cerca = d < 430 ** 2; if (!cerca) { if (H.act) { H.act = false; H.est = 0; for (const b of H.L) { b.x = b.cx; b.z = b.cz; b.v = b.m = 0; } } continue; } if (!H.act) { H.act = true; for (const b of H.L) { b.d = 300; this._posa(b, 0); } } this._manada(H, dt, p, v); }
     this._cruce(dt, p, v); this._perro(dt, p, v); this._pinguinos(dt, p, v);
   }
+  /** Cómo se apoya un animal en la nieve: manos, patas y la panza por encima. */
+  _pisa(i, b) {
+    const F = this.B[b.e].f, q = b.k, s = Math.sin(b.yaw), c = Math.cos(b.yaw), ma = F.J[3][1] * q, pa = F.K[3][1] * q, me = (F.J[0][1] + F.K[0][1]) * q / 2, la = (F.J[0][1] - F.K[0][1]) * q / 2 + F.x * q, w = F.x * q, h = Math.max(0, b.y - this.G.hf.at(b.x, b.z));
+    for (const [k, z] of [[0, ma], [1, pa]]) apoyo(i, k, b.x + s * z, b.z + c * z, c * w, -s * w, w * 0.35, h + 0.02, 0.6, w * 0.55);
+    apoyo(i, 2, b.x + s * me, b.z + c * me, s * la, c * la, w * 1.3, h + F.J[0][0] * q * lerp(0.72, 0.25, Math.max(b.sit || 0, b.panza || 0)));
+  }
   render(cam) {
     const c = cam.position, hq = this.G.quality.q.hq, pon = (b, max, cerca, pan = 0) => {
       const d = Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z); if (d > max) return; const pi = b.pi - pan * 1.42, s = Math.sin(b.yaw), k = Math.cos(b.yaw), sp = Math.sin(pi), cp = Math.cos(pi), ro = b.e === 'pinguino' ? b.m * 0.15 * Math.sin(b.fase * TAU) : 0, cr = Math.cos(ro), sr = Math.sin(ro), e = m4.elements, q = b.k; // ejes: izquierda, arriba y morro, con el balanceo de quien anda torcido
-      const X = [k, 0, -s], Y = [-s * sp, cp, -k * sp]; for (let i = 0; i < 3; i++) { e[i] = (X[i] * cr + Y[i] * sr) * q; e[4 + i] = (Y[i] * cr - X[i] * sr) * q; } e[8] = s * cp * q; e[9] = sp * q; e[10] = k * cp * q; e[12] = b.x; e[13] = b.y + pan * 0.13; e[14] = b.z; this.B[b.e].pon(m4, d > cerca, b.fase, pan > 0.4 ? 0 : b.m, b.cue + pan * 1.2 + (b.gua > 0 ? 0.25 * Math.sin(b.gua * 21) : 0), b.gir, b.lar, b.anc, b.sit, b.cola);
+      const X = [k, 0, -s], Y = [-s * sp, cp, -k * sp]; for (let i = 0; i < 3; i++) { e[i] = (X[i] * cr + Y[i] * sr) * q; e[4 + i] = (Y[i] * cr - X[i] * sr) * q; } e[8] = s * cp * q; e[9] = sp * q; e[10] = k * cp * q; e[12] = b.x; e[13] = b.y + pan * 0.13; e[14] = b.z; if (d < 40) cuerpo(d, b.x, b.y, b.z, this.pisa, b); this.B[b.e].pon(m4, d > cerca, b.fase, pan > 0.4 ? 0 : b.m, b.cue + pan * 1.2 + (b.gua > 0 ? 0.25 * Math.sin(b.gua * 21) : 0), b.gir, b.lar, b.anc, b.sit, b.cola);
     };
     for (const k in this.B) this.B[k].begin(); for (const H of this.man) if (H.act) for (const b of H.L) pon(b, 420, hq ? 42 : 20); if (this.cruza) pon(this.cruza, 160, hq ? 60 : 25); pon(this.perro, 200, hq ? 45 : 22); if (this.pv) for (const b of this.ping) pon(b, 260, hq ? 30 : 14, b.panza); for (const k in this.B) this.B[k].end();
   }

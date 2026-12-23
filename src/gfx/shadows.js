@@ -1,6 +1,7 @@
 // Sombras en dos cascadas: una nítida alrededor del jugador y otra amplia para el bosque.
 import { THREE, U, mat } from './shared.js';
 import { vista } from './vista.js';
+import { CUERPOS, CONTACTO_GLSL } from './contacto.js';
 
 // Capa 1: en ambas cascadas; 2: solo en la nítida; 3: solo en la amplia.
 export const SHADOW_LAYER = 1, SHADOW_NEAR = 2, SHADOW_FAR = 3;
@@ -67,8 +68,7 @@ export class Shadows {
  * los metros por el rayo del sol hasta su eje se saben, y todas las tomas van con ese radio.
  * El suelo no se pinta en los mapas: basta con levantarlo menos de un téxel, lo justo para que unos esquís tumbados sobre él no lo peinen de rayas.
  */
-export const SUELO_GLSL = /* glsl */ `
-uniform vec4 uBlob[4]; // los deportistas más cercanos: dónde pisan y si lo hay
+export const SUELO_GLSL = CONTACTO_GLSL + /* glsl */ `
 #if SHADOWS > 0
 #define METRO (1.0 / 1599.0)
 #define TOMA(x, y) texture(uSM0, vec3(a.xy + vec2(x, y) * p, z + dot(g, vec2(x, y))))
@@ -81,15 +81,17 @@ float sombraAmplia(vec3 wp, vec3 n){
 #endif
 float sombraSuelo(vec3 wp, vec3 n){
   vec3 a = (uSV0 * vec4(wp + n * (0.75 * uSMp.x / uSMp.y), 1.0)).xyz, e = abs(a - 0.5); float m = max(e.x, e.y), s = 1.0;
+  vec2 g = (mat3(uSV0) * n).xy * METRO / (uSMp.y * uSMp.y * max(dot(n, uSunDir), 0.12)); // lo que sube y baja el suelo de un sitio a otro del mapa
   if (m < 0.49 && a.z < 1.0) {
     float r = HQ > 1 ? 3.0 : HQ > 0 ? 2.2 : 1.8, u = METRO; // r = radio en téxeles de lo que está lejos; u = un metro hacia el sol
     vec2 h = uSunDir.xz; float ih = 1.0 / max(dot(h, h), 0.02), k = 0.03 * uSMp.y / uSMp.x;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < ${CUERPOS}; i++) {
       vec3 q = uBlob[i].xyz - wp; float t = dot(q.xz, h) * ih, y = uSunDir.y * t - q.y; q.xz -= h * t; // t = metros hasta él; y = a qué altura pasa el rayo
       float w = uBlob[i].w * smoothstep(1.9, 1.1, length(q.xz)) * smoothstep(-1.4, -0.7, y) * smoothstep(3.2, 2.2, y);
       r = mix(r, clamp(t * k, 1.0, HQ > 1 ? 6.0 : HQ > 0 ? 4.5 : 3.0), w); u *= 1.0 - w;
     }
-    float p = r * uSMp.x, z = a.z; vec2 g = (mat3(uSV0) * n).xy * (p * METRO / (uSMp.y * uSMp.y * max(dot(n, uSunDir), 0.12))); // el suelo sube y baja de una toma a otra: cada una compara con su altura
+    a.z += min(1.4 * uSMp.x * max(abs(g.x), abs(g.y)), 0.16 * METRO - 0.11 * u); // las piezas se pintan algo hondas para no mancharse a sí mismas: sin devolverlo, una tabla a ras de nieve perdería el arranque de su sombra
+    float p = r * uSMp.x, z = a.z; g *= p; // cada toma compara con la altura del suelo en su sitio
 #if HQ > 1
     vec3 b = vec3(0.25, 0.42, 0.0) * uSMp.x; float c = texture(uSM0, a + b), d = texture(uSM0, a - b), f = c, j = d; // c, d = luz en su sitio; f, j = luz más arriba
     if (c + d < 1.999) { f = texture(uSM0, a + b - vec3(0.0, 0.0, 1.1 * u)); j = texture(uSM0, a - b - vec3(0.0, 0.0, 1.9 * u)); }
