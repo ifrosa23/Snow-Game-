@@ -68,7 +68,7 @@ export class Particles {
         float d = distance(p, uCam);
         float al = K.w * smoothstep(0.0, k == 8 || k == 9 ? 0.015 : k == 0 ? 0.03 : 0.08, u) * (1.0 - smoothstep(k == 1 || k == 4 || k == 9 ? 0.8 : 0.25, 1.0, u)) * smoothstep(k == 1 ? 1.2 : 0.5, k == 1 ? 4.5 : k == 8 ? 9.0 : k == 10 ? 6.0 : 3.2, d - sz * 0.4) * aS.w;
         if (k == 0 || k == 8 || k == 10) { // el polvo que queda entre la cámara y el deportista se aclara para no taparle los colores
-          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) { vec3 lv = rp - hv * (hz / hl); lv.y = max(0.0, abs(lv.y + 0.15) - 0.35); al *= 1.0 - (k == 8 ? 0.75 : 0.9) * smoothstep((k == 8 ? 0.7 : 1.5) + sz, 0.25 + sz * 0.5, length(lv)) * smoothstep(k == 8 ? 0.4 : 1.0, -0.2, hz - hl); } // solo lo que cae justo encima de su cuerpo: el chorro del canto se ve entero
+          vec3 hv = uHero - uCam, rp = p - uCam; float hl = length(hv), hz = dot(rp, hv) / hl; if (hl < 16.0) { vec3 lv = rp - hv * (hz / hl); lv.y = max(0.0, abs(lv.y + 0.15) - 0.35); al *= 1.0 - (k == 8 ? 0.75 : 0.9) * smoothstep(k == 8 ? 0.7 + sz : 0.9 + 0.8 * sz, 0.25 + sz * 0.5, length(lv)) * smoothstep(0.45, -0.45, hz - hl); } // solo lo que cae justo encima de su cuerpo: el chorro del canto se ve entero
         }
         if (al < 0.003) { gl_Position = vec4(3.0); return; }
         float hon = k == 0 || k == 8 || k == 10 ? mix(k == 8 ? 0.62 : 0.50, 1.0, smoothstep(0.0, 0.55 + 0.9 * sz, vG * max(sz, 0.02))) : 1.0; // lo de abajo queda a la sombra de la propia nube

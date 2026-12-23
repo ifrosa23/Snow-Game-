@@ -252,7 +252,7 @@ export class Forest {
 #if !HQ
         if (g > fd) discard;
 #endif
-        vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA;
+        vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA, em = 1.0 + 0.25 * smoothstep(8.0, 30.0, vD); ux *= em; uy *= em; // a partir de unos metros, un pelo más suave: sin grano que chispee
         if (vUv.x < -0.5) { // corteza a tiras, con nieve pegada al pie y por el lado del viento
           alb = vec3(0.105, 0.086, 0.070);
 #if HQ
@@ -352,8 +352,8 @@ export class Forest {
       void main(){
         float q = ign(gl_FragCoord.xy);
         if (q >= vK) discard;
-        vec4 t = texture(uAt, vUv);
-        float al = (vL > 0.5 ? sat(t.a * 1.2) : alphaFix(uAt, vUv, t.a, 700.0)) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
+        float le = 0.7 * smoothstep(120.0, 700.0, vD); vec4 t = texture(uAt, vUv, le); // los del fondo, de pocos píxeles, se leen de una copia más pequeña del retrato: pierden grano, no silueta, y no chispean al moverse
+        float al = (vL > 0.5 ? sat(t.a * 1.2) : alphaFix(uAt, vUv, t.a, 700.0) * (1.0 + 0.28 * le)) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
         if (al < mix(0.28, 0.05, vL)) discard; float tr = vL > 0.5 ? trama(vUv * vec2(textureSize(uAt, 0))) : 0.5;
 #if !HQ
         if (vL > 0.5 && al < 0.08 + 0.84 * tr) discard;

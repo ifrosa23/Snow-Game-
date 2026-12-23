@@ -137,26 +137,19 @@ export class Post {
       #endif
       ` + REVELA + `
       vec3 ghost(vec2 p, float r, vec3 c){ float e = length(p); return c * smoothstep(r, r * 0.88, e) * (0.35 + 0.65 * smoothstep(r * 0.45, r, e)); }
-      // Lo que se ve en un punto: nitidez adaptada al contraste (no crea halos en bordes fuertes) y, si el nivel no lleva muestras de sobra, los bordes en escalera alisados.
-      #if HQ < 2
+      // Lo que se ve en un punto: nitidez adaptada al contraste (no crea halos en bordes fuertes) y los bordes en escalera alisados, también con cuatro muestras: ramas, vallas y bosque lejano dejan de chispear al moverse.
       float lu(vec3 q){ float l = dot(q, vec3(0.30, 0.59, 0.11)) * uExposure; return sqrt(l / (1.0 + l)); }
       vec3 baja(vec3 q){ return q / (1.0 + max(q.r, max(q.g, q.b)) * uExposure); }
       vec3 sube(vec3 q){ return q / max(1.0 - max(q.r, max(q.g, q.b)) * uExposure, 1e-3); }
-      #define ESQ 1.0, 1.0
-      #else
-      #define ESQ 0.0, 1.0
-      #endif
       vec3 mira(vec2 uv){
-        vec2 e = uPx * vec2(ESQ), f = vec2(e.y * uPx.x / uPx.y, -e.x * uPx.y / uPx.x);
+        vec2 e = uPx, f = vec2(e.y * uPx.x / uPx.y, -e.x * uPx.y / uPx.x);
         vec3 s = texture(uSrc, uv).rgb, n1 = texture(uSrc, uv + e).rgb, n2 = texture(uSrc, uv - e).rgb, n3 = texture(uSrc, uv + f).rgb, n4 = texture(uSrc, uv - f).rgb;
-      #if HQ < 2
         float m = lu(s), a = lu(n2), b = lu(n3), c = lu(n4), d = lu(n1), mi = min(m, min(min(a, b), min(c, d))), ma = max(m, max(max(a, b), max(c, d)));
         if (ma - mi > max(0.04, ma * 0.11)) { // hay borde: se promedia a lo largo de él
           vec2 q = vec2((a + b) - (c + d), (b + d) - (a + c)); q = clamp(q / (min(abs(q.x), abs(q.y)) + max((a + b + c + d) * 0.03125, 0.0078)), -8.0, 8.0) * uPx;
           vec3 A = 0.5 * (baja(texture(uSrc, uv - q / 6.0).rgb) + baja(texture(uSrc, uv + q / 6.0).rgb)), B = 0.5 * A + 0.25 * (baja(texture(uSrc, uv - q * 0.5).rgb) + baja(texture(uSrc, uv + q * 0.5).rgb));
           vec3 C = sube(B); float l = lu(C); return l < mi || l > ma ? sube(A) : C;
         }
-      #endif
         vec3 mn = min(s, min(min(n1, n2), min(n3, n4))), mx = max(s, max(max(n1, n2), max(n3, n4)));
         vec3 w = sqrt(clamp(min(mn, 2.0 / uExposure - mx) / max(mx, 1e-4), 0.0, 1.0)) * mix(-0.10, -0.035, smoothstep(0.004, 0.030, uP.x)); // corriendo, menos: el ojo ya no lee el detalle y lo fino chispearía
         return max((s + (n1 + n2 + n3 + n4) * w) / (1.0 + 4.0 * w), 0.0);
