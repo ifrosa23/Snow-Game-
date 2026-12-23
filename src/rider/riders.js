@@ -2,6 +2,7 @@
 import { THREE, U } from '../gfx/shared.js';
 import { mengua } from '../gfx/geo.js';
 import { vista } from '../gfx/vista.js';
+import { cuerpo, apoyo, pega } from '../gfx/contacto.js';
 import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
 import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
@@ -19,6 +20,21 @@ const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIK
 const SOLE = V(0, -0.085, 0.02), TABLA = { ski: 0.045, speed: 0.045, board: 0.128 };
 
 const EMPTY = [];
+/** Cómo se apoya en la nieve el deportista s, cuerpo i: lo que le tapa de cielo al suelo. */
+function pisa(i, s) {
+  const { r, av } = s, sp = r.sport, T = s.trail, E = av.esc, W = r.W; W.py = r.p.y;
+  const alto = (v) => v.y - W.h(v.x, v.z), hueso = (k, u, v, w) => { a.copy(av.p[u]).add(av.p[v]).multiplyScalar(0.5); b.copy(av.p[u]).sub(av.p[v]).multiplyScalar(0.62); apoyo(i, k, a.x, a.z, b.x, b.z, w * E, alto(a) - w * E); };
+  if (r.mode === 'crash') { hueso(0, 0, 3, 0.17); hueso(1, 10, 12, 0.075); hueso(2, 13, 15, 0.075); return; }
+  const f = a.set(0, 0, 1).applyQuaternion(av.R);
+  if (sp === 'sled') { apoyo(i, 0, (T[0].x + T[1].x) / 2, (T[0].z + T[1].z) / 2, f.x * 0.55, f.z * 0.55, 0.23, alto(T[0]) + 0.20); for (const k of [0, 1]) apoyo(i, k + 1, T[k].x, T[k].z, f.x * 0.5, f.z * 0.5, 0.03, alto(T[k]) + 0.01); return; }
+  if (sp === 'bike') { for (const k of [0, 1]) apoyo(i, k, T[k].x, T[k].z, f.x * 0.10, f.z * 0.10, 0.035, alto(T[k]) + 0.01, 0.72, 0.055); apoyo(i, 2, (T[0].x + T[1].x) / 2, (T[0].z + T[1].z) / 2, f.x * 0.3, f.z * 0.3, 0.16, alto(T[1]) + 0.32); return; }
+  if (sp === 'moto') { for (const k of [0, 1]) apoyo(i, k, T[k].x + f.x * 0.07, T[k].z + f.z * 0.07, f.x * 0.40, f.z * 0.40, 0.075, alto(T[k]) + 0.01, 0.72, 0.03); const o = av.O; apoyo(i, 2, o.x - f.x * 0.3, o.z - f.z * 0.3, f.x * 0.85, f.z * 0.85, 0.25, alto(o) + 0.06); return; }
+  const pie = [12, 15];
+  if (sp === 'board') { b.copy(av.p[12]).sub(av.p[15]).normalize(); const h = alto(T[0]) - 0.045; apoyo(i, 0, T[0].x, T[0].z, b.x * 0.62, b.z * 0.62, 0.128, h); for (const k of [0, 1]) { const v = av.p[pie[k]]; apoyo(i, k + 1, v.x, v.z, 0.05, 0, 0.05, h, 0, 0.12); } return; }
+  const ski = sp === 'ski' || sp === 'speed', l = ski ? 0.74 : 0.135 * E, c = ski ? 0 : 0.035 * E;
+  for (const k of [0, 1]) { b.set(0, 0, 1).applyQuaternion(av.q[pie[k]]); const y = alto(T[k]) - (ski ? 0.055 : 0); apoyo(i, k, T[k].x + b.x * c, T[k].z + b.z * c, b.x * l, b.z * l, ski ? 0.046 : 0.047 * E, y, 0.72, (ski ? 0.085 : 0.065) * E); }
+  b.copy(av.p[0]); apoyo(i, 2, b.x, b.z, 0.25 * E, 0, 0.25 * E, Math.max(0.3, alto(b) - 0.25), 1.3); // el bulto del cuerpo
+}
 /** Ropa, guantes y botas sin cabeza ni mochila, para la cámara en primera persona. */
 function headless(g) {
   const z = g.attributes.aZ, T = g.attributes.aT, P = g.attributes.position, forro = (i) => T && T.getW(i) < 0.5 && T.getX(i) < -0.5 && P.getY(i) > 1.3; // el forro del cuello, visto desde los ojos, taparía media pantalla
@@ -42,7 +58,7 @@ export class Riders {
     registerGear(this.rig); this._costume('botas');
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
-    this.near = 15; this.finos = 8; this.tope = 1e9; this.cerca = []; this.tick = 0; this.blobs = [];
+    this.near = 15; this.finos = 8; this.tope = 1e9; this.cerca = []; this.tick = 0;
   }
   add(rider, outfit = OUTFITS.valle) {
     if (!this.free.length) return null;
@@ -100,12 +116,10 @@ export class Riders {
         if (s.o.costume) S.push(s.o.costume + n, s.id, q); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, q);
       }
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; // esc: talla infantil
-      if (so) this._blob(s, d);
+      if (so && d < 80 && s.ghost === undefined) cuerpo(d, r.p.x, r.p.y, r.p.z, pisa, s);
     }
     if (C.length > this.finos) { C.sort((a, b) => a - b); this.tope = C[this.finos - 1] + 0.01; } else this.tope = 1e9; // en un pelotón solo los primeros llevan todo el detalle
-    for (let i = 0; i < 4; i++) { const b = this.blobs[i], u = U.uBlob.value[i]; if (b) u.set(b[1], b[2], b[3], b[4]); else u.w = 0; }
-    this.blobs.length = 0;
-    S.end(); R.end();
+    pega(); S.end(); R.end();
   }
   /** Altura a la que descansan las tablas: el punto más alto bajo ellas, para que ningún bulto se las trague. */
   _rest(r, fine) {
@@ -118,11 +132,6 @@ export class Riders {
     const H = r.W.hf; let m = 1e9, u = 0; for (const z of [-0.45, 0, 0.45]) { a.set(0, 0, z).applyQuaternion(q).add(p); const y = a.y - H.at(a.x, a.z); if (y < m) m = y; u += y / 3; }
     const y = lerp(m, u, 0.35), f = Math.abs(Math.sin(r.lean * 0.98)), e = h * Math.sqrt(1 - f * f) + w * f - lerp(lerp(0.003, 0.016, f), 0.034 - 0.016 * clamp(r.speed / 14), r.sf.pow) - y; s.he = k && !solo ? (s.he + e) / 2 : e;
     if (k && dt > 1e-4) s.hy = clamp((s.hy || 0) + s.he * (1 - Math.exp(-9 * dt)), -0.07, 0.09);
-  }
-  /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */
-  _blob(s, d) {
-    if (d > 80 || s.fp || s.ghost !== undefined) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
-    const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
   _put(key, pos, rot, s, scale = one) {
     if (!s.ve && !s.s1 && !s.s2) return; const e = s.av.esc; if (e !== 1) { pos = P1.copy(pos).sub(s.av.O).multiplyScalar(e).add(s.av.O); scale = S1.copy(scale).multiplyScalar(e); } const R = this.rig, n = R.niv.get(key); M.compose(pos, rot, scale);
