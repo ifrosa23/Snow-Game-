@@ -15,7 +15,7 @@ export function inversa(m, o) {
 
 export class Tela {
   /**
-   * piezas: [{ nu, nv, abierta, R: reposo (3n), K, W: huesos y pesos (4n), eu, ev: factor de largo por vértice, B: rigidez a la flexión (N·m), rho: masa por m², suave: 1 = membrana de relleno, pin: rigidez del anclaje (N/m; <0 = fijo), sosten: lo que aguanta su propio peso (la guata y las costuras reparten el sobrante a lo largo en vez de dejarlo caer), choca: máscara de cuerpos, margen(i): holgura extra }]
+   * piezas: [{ nu, nv, abierta, R: reposo (3n), K, W: huesos y pesos (4n), eu, ev: factor de largo por vértice, B: rigidez a la flexión (N·m), rho: masa por m², suave: 1 = membrana de relleno, pin: rigidez del anclaje (N/m; <0 = fijo), sosten: lo que aguanta su propio peso (la guata y las costuras reparten el sobrante a lo largo en vez de dejarlo caer), aire: cuánta presión recibe, choca: máscara de cuerpos, margen(i): holgura extra }]
    * cuerpos: [{ t: 0 cápsula | 1 elipsoide, b: hueso, … }]
    */
   constructor(piezas, cuerpos, cosidos, { g = 9.8, presion = 0, amort = 4, mu = 0.35, grosor = 0.006 } = {}) {
@@ -25,8 +25,8 @@ export class Tela {
   nivel(f, x = null) {
     this.f = f; const P = this.piezas; let n = 0; this.off = P.map((p) => { const o = n; p.nuf = p.nu / f; p.nvf = (p.nv - 1) / f + 1; n += p.nuf * p.nvf; return o; }); this.n = n;
     const R = (this.R = new Float64Array(n * 3)), K = (this.K = new Uint8Array(n * 4)), W = (this.W = new Float64Array(n * 4)), im = (this.im = new Float64Array(n)), B = new Float64Array(n), rho = new Float64Array(n), eu = new Float64Array(n), ev = new Float64Array(n), sv = new Float64Array(n), pin = new Float64Array(n);
-    this.mar = new Float64Array(n); this.cho = new Uint32Array(n); this.pieza = new Uint8Array(n); this.pk = new Float64Array(n); this.so = new Float64Array(n);
-    P.forEach((p, q) => { for (let j = 0; j < p.nvf; j++) for (let i = 0; i < p.nuf; i++) { const s = j * f * p.nu + i * f, d = this.off[q] + j * p.nuf + i; for (let e = 0; e < 3; e++) R[d * 3 + e] = p.R[s * 3 + e]; for (let e = 0; e < 4; e++) { K[d * 4 + e] = p.K[s * 4 + e]; W[d * 4 + e] = p.W[s * 4 + e]; } B[d] = p.B[s]; rho[d] = p.rho[s]; eu[d] = p.eu[s]; ev[d] = p.ev[s]; sv[d] = p.suave[s]; pin[d] = p.pin[s]; this.so[d] = p.sosten[s]; this.mar[d] = p.margen[s]; this.cho[d] = p.choca[s]; this.pieza[d] = q; } });
+    this.mar = new Float64Array(n); this.cho = new Uint32Array(n); this.pieza = new Uint8Array(n); this.pk = new Float64Array(n); this.so = new Float64Array(n); this.ai = new Float64Array(n);
+    P.forEach((p, q) => { for (let j = 0; j < p.nvf; j++) for (let i = 0; i < p.nuf; i++) { const s = j * f * p.nu + i * f, d = this.off[q] + j * p.nuf + i; for (let e = 0; e < 3; e++) R[d * 3 + e] = p.R[s * 3 + e]; for (let e = 0; e < 4; e++) { K[d * 4 + e] = p.K[s * 4 + e]; W[d * 4 + e] = p.W[s * 4 + e]; } B[d] = p.B[s]; rho[d] = p.rho[s]; eu[d] = p.eu[s]; ev[d] = p.ev[s]; sv[d] = p.suave[s]; pin[d] = p.pin[s]; this.so[d] = p.sosten[s]; this.ai[d] = p.aire[s]; this.mar[d] = p.margen[s]; this.cho[d] = p.choca[s]; this.pieza[d] = q; } });
     this.sv = sv; const D = (a, b) => Math.hypot(R[a * 3] - R[b * 3], R[a * 3 + 1] - R[b * 3 + 1], R[a * 3 + 2] - R[b * 3 + 2]);
     // Masas: el área de cada celda
     const area = (this.area = new Float64Array(n)), hu = new Float64Array(n), hv = new Float64Array(n);
@@ -83,7 +83,7 @@ export class Tela {
       if (this.m % 5 === 0) this.normales(); const k0 = Math.max(0, 1 - freno * dt), vm = 2.5 * dt;
       for (let i = 0, o = 0; i < n; i++, o += 3) {
         if (!im[i]) { p[o] = T[o]; p[o + 1] = T[o + 1]; p[o + 2] = T[o + 2]; continue; }
-        const bl = sv[i] > 0.5 ? 0 : 1, P = pres * (piezas[pieza[i]].pres ?? 1) * bl * this.area[i] * im[i] * dt; let dx = (v[o] * k0 + nor[o] * P) * dt, dy = (v[o + 1] * k0 + nor[o + 1] * P - g * dt * bl) * dt, dz = (v[o + 2] * k0 + nor[o + 2] * P) * dt; const l = Math.hypot(dx, dy, dz); if (l > vm) { const q = vm / l; dx *= q; dy *= q; dz *= q; }
+        const bl = sv[i] > 0.5 ? 0 : 1, P = pres * (piezas[pieza[i]].pres ?? 1) * this.ai[i] * bl * this.area[i] * im[i] * dt; let dx = (v[o] * k0 + nor[o] * P) * dt, dy = (v[o + 1] * k0 + nor[o + 1] * P - g * dt * bl) * dt, dz = (v[o + 2] * k0 + nor[o + 2] * P) * dt; const l = Math.hypot(dx, dy, dz); if (l > vm) { const q = vm / l; dx *= q; dy *= q; dz *= q; }
         p[o] = x[o] + dx; p[o + 1] = x[o + 1] + dy; p[o + 2] = x[o + 2] + dz;
         const k = pk[i]; if (k > 0) { const q = im[i] / (im[i] + i2 / k); p[o] += (T[o] - p[o]) * q; p[o + 1] += (T[o + 1] - p[o + 1]) * q; p[o + 2] += (T[o + 2] - p[o + 2]) * q; }
         if (so[i] > 0) p[o + 1] += (T[o + 1] - p[o + 1]) * (im[i] / (im[i] + i2 / so[i]));

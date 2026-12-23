@@ -2,11 +2,12 @@
 import { clamp, smooth, lerp } from '../core/util.js';
 import { P } from '../gfx/particles.js';
 import { E, humo } from '../gfx/estelas.js';
+import { M } from '../gfx/trails.js';
 import { JETS } from '../rider/gear.js';
 import { THREE } from '../gfx/shared.js';
 
 const R = Math.random, S = () => R() - 0.5, q3 = new THREE.Vector3(), BLANCO = humo([1, 1, 1], 0.4);
-const REST = { ski: [1.5, 0.14, 0.08], speed: [1.5, 0.14, 0.08], board: [1.3, 0.3, 0], sled: [1.0, 0.1, 0] }; // largo, ancho y adelanto de la marca en reposo
+const REST = { ski: [1.6, 0.098, 0.08], speed: [1.6, 0.098, 0.08], board: [1.25, 0.265, 0], sled: [1.0, 0.045, 0] }; // largo, ancho y adelanto de la marca en reposo
 
 export class Fx {
   constructor(trails, parts, air) { this.tr = trails; this.pt = parts; this.es = air; this.st = new WeakMap(); }
@@ -19,30 +20,33 @@ export class Fx {
     const d = me ? 1 : clamp(1.25 - far / 110), sp = r.speed, sf = r.sf, soft = 1 - sf.ice, snow = soft * (1 - sf.rock), pow = sf.pow * snow, m = r.mode, sport = r.sport, [A, B] = s.trail, step = me ? clamp(sp * 0.016, 0.16, 0.55) : clamp(far * 0.02, 0.6, 1.8);
     const ground = m === 'ground' || m === 'foot', near = me || far < 40 ? 1 : 0;
     if (m === 'ground') {
-      const dep = snow * lerp(0.42, 1, sf.pow), lean = Math.abs(r.lean), sk = Math.abs(r.skid), edge = smooth(0.15, 0.7, lean), berm = dep * (0.35 + sk * 0.6 + edge * 0.4);
+      // Metros de verdad: en pista los cantos cortan un par de centímetros; en polvo el esquí se hunde a media bota.
+      const pw = sf.pow, lean = r.lean, al = Math.abs(lean), sk = Math.min(1, Math.abs(r.skid)), edge = smooth(0.15, 0.7, al), dep = snow * (lerp(0.013, 0.080, pw) + edge * lerp(0.016, 0.040, pw)), berm = snow * (lerp(0.005, 0.020, pw) + edge * lerp(0.008, 0.016, pw) + sk * lerp(0.030, 0.050, pw)), lado = -Math.sign(lean) * Math.max(edge, sk * 0.85), ras = sk * (1 - pw * 0.5), sc = Math.min(1, sk * 1.3);
       // El surco se abre ya bajo la espátula, no solo por detrás de la bota.
-      const f = near * 0.6 * (1 - Math.min(1, sk * 1.2)), fx = Math.sin(r.yaw) * f, fz = Math.cos(r.yaw) * f; if (near && sp < 0.9 && snow > 0.05) this._rest(s, o, dep, ring); else o.rest = null;
+      const f = near * 0.6 * (1 - Math.min(1, sk * 1.2)), fx = Math.sin(r.yaw) * f, fz = Math.cos(r.yaw) * f, dos = me || far < 45; if (near && sp < 0.9 && snow > 0.05) this._rest(s, o, dep, ring); else o.rest = null;
       if (sport === 'ski' || sport === 'speed') {
-        const w = 0.125 + sk * 1.15 - edge * 0.02 + sf.pow * 0.05;
-        T.line(o.a, A.x + fx, A.z + fz, w, dep * (0.55 + edge * 0.35), berm, step, ring);
-        if (me || far < 45) T.line(o.b, B.x + fx, B.z + fz, w, dep * (0.55 + edge * 0.35), berm, step, ring);
-      } else if (sport === 'board') T.line(o.a, A.x + fx, A.z + fz, lerp(0.29, 0.14, edge) + sk * 1.25 + sf.pow * 0.06, dep * (0.6 + edge * 0.4), berm, step, ring);
-      else if (sport === 'sled') { T.line(o.a, A.x, A.z, 0.09 + sk * 0.3, dep * 0.75, berm * 0.6, step, ring); if (me || far < 45) T.line(o.b, B.x, B.z, 0.09 + sk * 0.3, dep * 0.75, berm * 0.6, step, ring); }
-      else if (sport === 'bike') { T.line(o.a, B.x, B.z, 0.13 + sk * 0.4, dep * 0.7, berm * 0.7, step, ring); if (me && Math.abs(r.w) > 0.15) T.line(o.b, A.x, A.z, 0.12, dep * 0.6, berm * 0.6, step, ring); else T.lift(o.b); }
-      else if (sport === 'moto') { const q = -0.35; T.line(o.c, r.p.x + Math.sin(r.yaw) * q, r.p.z + Math.cos(r.yaw) * q, 0.52 + sk * 0.6, dep * 0.7, berm, step, ring); if (me || far < 45) { T.line(o.a, A.x, A.z, 0.17, dep * 0.6, berm, step, ring); T.line(o.b, B.x, B.z, 0.17, dep * 0.6, berm, step, ring); } }
+        const w = lerp(lerp(0.096, 0.058, edge), 0.125, pw) + sk * 1.15, d2 = dep * (1 - 0.45 * sc * (1 - pw));
+        T.line(o.a, A.x + fx, A.z + fz, w, d2, berm, step, ring, M.SURCO, lado, ras); if (dos) T.line(o.b, B.x + fx, B.z + fz, w, d2, berm, step, ring, M.SURCO, lado, ras);
+      } else if (sport === 'board') T.line(o.a, A.x + fx, A.z + fz, lerp(lerp(0.262, 0.085, edge), 0.31 - 0.08 * edge, pw) + sk * 1.25, dep * (1 - 0.35 * sc * (1 - pw)) * (1 + pw * 0.25), berm * 1.15, step, ring, M.SURCO, lado, ras);
+      else if (sport === 'sled') { T.line(o.a, A.x, A.z, 0.040 + sk * 0.3, dep * 1.2, berm * 0.7, step, ring, M.SURCO, lado, ras); if (dos) T.line(o.b, B.x, B.z, 0.040 + sk * 0.3, dep * 1.2, berm * 0.7, step, ring, M.SURCO, lado, ras); }
+      else if (sport === 'bike') { const h = snow * lerp(0.013, 0.060, pw); T.line(o.a, B.x, B.z, 0.108 + sk * 0.45, h, berm * 0.7, step, ring, sk > 0.35 ? M.SURCO : M.RUEDA, lado, ras); if (me && Math.abs(r.w) > 0.15) T.line(o.b, A.x, A.z, 0.105, h * 0.9, berm * 0.6, step, ring, M.RUEDA, lado); else T.lift(o.b); }
+      else if (sport === 'moto') { const q = -0.35, h = snow * lerp(0.026, 0.110, pw); T.line(o.c, r.p.x + Math.sin(r.yaw) * q, r.p.z + Math.cos(r.yaw) * q, 0.40 + sk * 0.6, h, berm * 1.3, step, ring, sk > 0.45 ? M.SURCO : M.ORUGA, lado, ras); if (dos) { T.line(o.a, A.x, A.z, 0.135, h * 0.6, berm, step, ring, M.SURCO, lado); T.line(o.b, B.x, B.z, 0.135, h * 0.6, berm, step, ring, M.SURCO, lado); } }
+      if (near && (sport === 'ski') && snow > 0.2) this._picos(s, o, snow, pw, ring);
       this._spray(s, o, dt, d, snow, pow, me);
     } else if (m === 'foot') {
       T.lift(o.a); T.lift(o.b); T.lift(o.c);
-      const v = Math.hypot(r.v.x, r.v.z);
-      if (v > 0.5 && snow > 0.2 && (me || far < 50)) {
-        const st = lerp(0.68, 1.35, smooth(3.4, 5.6, v)); o.foot += v * dt;
-        if (o.foot > st) { o.foot = 0; o.side = -o.side; const x = Math.sin(r.yaw), z = Math.cos(r.yaw), q = o.side * 0.12; T.stamp(r.p.x + z * q, r.p.z - x * q, x, z, 0.17, 0.13, snow * (0.5 + 0.5 * sf.pow), snow * 0.5, ring); if (v > 5) pt.emit(P.POLVO, r.p.x + z * q, r.p.y + 0.05, r.p.z - x * q, S() * 0.6 + r.v.x * 0.2, 0.7 + R() * 0.6, S() * 0.6 + r.v.z * 0.2, 0.09, 0.5, 0.5 * snow); }
+      // Una pisada donde cae cada bota, con la puntera un poco hacia fuera.
+      const v = Math.hypot(r.v.x, r.v.z), fa = s.av.fase - 0.12, k = Math.floor(fa * 2);
+      if (k !== o.paso) { const cae = o.paso !== undefined; o.paso = k; if (cae && v > 0.3 && snow > 0.2 && (me || far < 60)) {
+        const iz = !(k & 1), p = iz ? A : B, a = r.yaw + (iz ? 0.10 : -0.10), x = Math.sin(a), z = Math.cos(a), e = s.av.esc, h = snow * lerp(0.022, 0.13, sf.pow) * (v > 3.4 ? 1.15 : 1);
+        T.stamp(p.x + x * 0.02, p.z + z * 0.02, x, z, 0.315 * e, 0.118 * e, h * Math.min(1, e * 1.1), snow * lerp(0.008, 0.022, sf.pow) * (v > 3.4 ? 1.6 : 1), ring, M.BOTA, iz ? 1 : -1);
+        if (v > 5) pt.emit(P.POLVO, p.x, r.p.y + 0.05, p.z, S() * 0.6 + r.v.x * 0.2, 0.7 + R() * 0.6, S() * 0.6 + r.v.z * 0.2, 0.09, 0.5, 0.5 * snow); }
       }
     } else {
       T.lift(o.a); T.lift(o.b); T.lift(o.c);
       if (m === 'crash' && r.rag) {
         const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
-        T.line(o.d, p.x, p.z, 0.75, snow * 0.6, snow * 0.8, 0.3, ring);
+        T.line(o.d, p.x, p.z, 0.62, snow * lerp(0.035, 0.12, sf.pow), snow * 0.05, 0.3, ring, M.GOLPE, 0, 0.6);
         if (r.p.y - r.W.h(p.x, p.z) > 0.7) T.lift(o.d);
         else if (sp > 2) { o.acc += dt * (14 + sp * 3) * d * pt.k; while (o.acc > 1) { o.acc--; const k = sp * 0.35; pt.emit(P.POLVO, p.x + S() * 0.9, p.y + 0.15 + R() * 0.3, p.z + S() * 0.9, r.v.x * 0.35 + S() * k, 1 + R() * 0.22 * sp, r.v.z * 0.35 + S() * k, 0.24 + R() * 0.25, 0.8 + R() * 0.9, 0.9); if (R() < 0.7) pt.emit(P.GRANO, p.x + S() * 0.6, p.y + 0.2, p.z + S() * 0.6, r.v.x * 0.5 + S() * sp * 0.6, 1.5 + R() * 0.3 * sp, r.v.z * 0.5 + S() * sp * 0.6, 0.016 + R() * 0.024, 0.8); } }
       } else T.lift(o.d);
@@ -50,13 +54,15 @@ export class Fx {
       if (m === 'fly') this._fly(s, o, dt, d, me);
     }
     // Vaho
-    if (me && ground && sp < 5) { o.bre -= dt; if (o.bre < 0) { o.bre = 2.6 + R(); const h = s.av.p[3], f = [Math.sin(r.yaw), Math.cos(r.yaw)]; for (let i = 0; i < 4; i++) pt.emit(P.VAHO, h.x + f[0] * 0.16, h.y + 0.1, h.z + f[1] * 0.16, f[0] * (0.5 + R() * 0.4) + r.v.x, 0.05 + R() * 0.1, f[1] * (0.5 + R() * 0.4) + r.v.z, 0.05, 1.3 + R() * 0.5); } }
+    if (me && ground && sp < 5 && !this.sinVaho) { o.bre -= dt; if (o.bre < 0) { o.bre = 2.6 + R(); const h = s.av.p[3], f = [Math.sin(r.yaw), Math.cos(r.yaw)]; for (let i = 0; i < 4; i++) pt.emit(P.VAHO, h.x + f[0] * 0.16, h.y + 0.1, h.z + f[1] * 0.16, f[0] * (0.5 + R() * 0.4) + r.v.x, 0.05 + R() * 0.1, f[1] * (0.5 + R() * 0.4) + r.v.z, 0.05, 1.3 + R() * 0.5); } }
   }
 
+  /** Agujero y plato de la roseta donde pica cada bastón. */
+  _picos(s, o, snow, pw, ring) { const c = s.pica; if (!c) return; for (let i = 0; i < 2; i++) { const p = c[i], y = p.w, a = o['p' + i]; if (y < 0.02 && a > 0.05) { this.tr.stamp(p.x, p.z, 0, 1, 0, 0.09, snow * lerp(0.035, 0.11, pw), 0, ring, M.BASTON); o['p' + i] = 0; } else if (y > 0.05) o['p' + i] = y; } }
   /** Parado: el equipo asienta la nieve que tiene debajo. */
   _rest(s, o, dep, ring) {
     const { r } = s, [A, B] = s.trail, E = REST[r.sport], q = o.rest; if (!E || Math.hypot(A.x - r.p.x, A.z - r.p.z) > 1.2 || (q && Math.hypot(q[0] - A.x, q[1] - A.z) < 0.1 && Math.abs(q[2] - r.yaw) < 0.04)) return;
-    o.rest = [A.x, A.z, r.yaw]; const x = Math.sin(r.yaw), z = Math.cos(r.yaw); for (const p of A.distanceToSquared(B) > 0.01 ? [A, B] : [A]) this.tr.stamp(p.x + x * E[2], p.z + z * E[2], x, z, E[0], E[1], dep * 0.45, dep * 0.4, ring);
+    o.rest = [A.x, A.z, r.yaw]; const x = Math.sin(r.yaw), z = Math.cos(r.yaw); for (const p of A.distanceToSquared(B) > 0.01 ? [A, B] : [A]) this.tr.stamp(p.x + x * E[2], p.z + z * E[2], x, z, E[0], E[1], dep * 0.8, dep * 0.25, ring);
   }
 
   _spray(s, o, dt, d, snow, pow, me) {
@@ -133,7 +139,7 @@ export class Fx {
     const { r } = s, sn = (1 - r.sf.ice) * (1 - r.sf.rock); if (sn < 0.1 || (!me && s.dist > 90)) return;
     const k = clamp(d.imp / 11, 0.12, 2) * (d.big ? 1 : 0.5);
     this.burst(r.p.x, r.p.y, r.p.z, r.v.x, r.v.z, k, r.sf.pow);
-    const v = Math.hypot(r.v.x, r.v.z) || 1; this.tr.stamp(r.p.x, r.p.z, r.v.x / v, r.v.z / v, 0.9 + k * 0.5, 0.5 + k * 0.45, sn * clamp(0.35 + k * 0.5), sn * clamp(0.4 + k * 0.4), me ? 0 : 1);
+    const v = Math.hypot(r.v.x, r.v.z) || 1; this.tr.stamp(r.p.x, r.p.z, r.v.x / v, r.v.z / v, 0.9 + k * 0.5, 0.42 + k * 0.40, sn * clamp(0.02 + k * 0.05, 0, 0.15) * lerp(0.5, 1.2, r.sf.pow), sn * clamp(0.02 + k * 0.025, 0, 0.07), me ? 0 : 1, M.GOLPE);
   }
   confetti(x, y, z, n = 160) { for (let i = 0; i < n * this.pt.k; i++) { const a = R() * 6.283, q = R() * 5; this.pt.emit(P.CONFETI, x + S() * 2, y + R(), z + S() * 2, Math.cos(a) * q, 5 + R() * 9, Math.sin(a) * q, 0.05 + R() * 0.05, 3 + R() * 3); } }
 }
