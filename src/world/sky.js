@@ -114,6 +114,7 @@ export class Sky {
           float z = k.b / max(fade, 1e-3), hz = 1.0 - exp(-z * 1.9 - z * z * 3.0); c = c * (1.0 - k.a) + mix(cc, skyBase(d) * k.a, hz * 0.85);
         }
         c = mix(c, fogColor(d), uWhite * 0.85 * smoothstep(0.9, 0.0, up));
+        if (uLzN > 0.5 && uLuces > 0.01) c += haces(d, 4000.0);
         outColor = finish(c, 1.0);
       }`,
     });
