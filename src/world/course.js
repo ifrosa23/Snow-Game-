@@ -361,7 +361,7 @@ export class Snowmen {
       q4.setFromAxisAngle(Y, a + g); if (d === 'carrot') q4.multiply(q5.setFromAxisAngle(X, 1.57)); P.it[sig] = { S: new Suelto(F, m4v.set(o.x + x, o.y - 0.08 + y0 * s, o.z + z), q4, v3, s3), s, leve, t: 0 }; P.m.tint.setXYZ(sig, ...o.col); P.m.tint.needsUpdate = true;
     }
     for (let i = 0; i < 9; i++) this._bit(o.x + R() * 0.6, o.y + (0.3 + Math.random() * 1.6) * s, o.z + R() * 0.6, v.x * (0.5 + Math.random() * 0.6) + R() * 6, 1.5 + Math.random() * 4.5, v.z * (0.5 + Math.random() * 0.6) + R() * 6, (0.05 + 0.15 * Math.random() ** 2) * s);
-    this.fx.burst(o.x, o.y + 0.7, o.z, v.x, v.z, 1.1, 1, 0.8);
+    s3.set(1, 1, 1); this.fx.burst(o.x, o.y + 0.7, o.z, v.x, v.z, 1.1, 1, 0.8);
   }
   /** Devuelve los que toca el deportista en este paso. */
   touch(r, rad = 1.0) {
@@ -380,7 +380,7 @@ export class Snowmen {
       for (let i = 0; i < P.n; i++) {
         const b = P.it[i]; if (!b) continue; hay = true; b.t += dt; const fin = b.S ? 16 : 7; if (b.t > fin) { P.it[i] = null; P.m.setMatrixAt(i, HIDE); ch = true; continue; } const baja = Math.max(0, b.t - fin + 1.5) * 0.4;
         if (b.S) {
-          const S = b.S, p = S.p, quieto = S.quieto > 0.5; if (quieto && !baja) continue; const pol = 1 - hf.mask(p.x, p.z, 1); S.step(dt, h, (0.34 + 0.34 * pol), 0.05 * pol); ch = true;
+          const S = b.S, p = S.p, quieto = S.quieto > 0.5; if (quieto && !baja) continue; const pol = 1 - hf.mask(p.x, p.z, 1); S.step(dt, h, 0.5 + 0.35 * pol, 0.05 * pol); ch = true;
           if (S.golpe > 1.6 && dt > 1e-4) { const w = 0.34 * b.s, vh = Math.hypot(S.v.x, S.v.z) || 1; this.fx.tr.stamp(p.x, p.z, S.v.x / vh, S.v.z / vh, w * 1.5, w, (b.leve ? 0.015 : 0.05) * (0.5 + pol), 0.02 * (0.3 + pol), 1, HUELLA.GOLPE); if (!b.leve && S.golpe > 4.6 && P.q[0] !== 'cabeza' && Math.random() < 0.5) { P.it[i] = null; P.m.setMatrixAt(i, HIDE); for (let j = 0; j < 4; j++) this._bit(p.x, p.y, p.z, S.v.x * 0.7 + (Math.random() - 0.5) * 4, 1 + Math.random() * 2.4, S.v.z * 0.7 + (Math.random() - 0.5) * 4, (0.09 + 0.12 * Math.random()) * b.s); this.fx.burst(p.x, p.y, p.z, S.v.x * 0.5, S.v.z * 0.5, 0.22, 1, 0.4); continue; } } // el gajo que cae fuerte se deshace en terrones
           P.m.setMatrixAt(i, m4.compose(v3.set(p.x, p.y - baja, p.z), S.q, s3.setScalar(b.s))); continue;
         }
@@ -390,6 +390,7 @@ export class Snowmen {
       }
       P.m.visible = hay; if (ch) P.m.instanceMatrix.needsUpdate = true;
     }
+    s3.set(1, 1, 1);
   }
   dispose() { this.group.removeFromParent(); this.g.dispose(); this.gf.dispose(); this.gp.dispose(); this.pools.forEach((P) => P.g.dispose()); }
 }

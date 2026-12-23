@@ -81,9 +81,9 @@ export class World {
           m.d = d; m.nx = qx / k; m.nz = qz / k; m.o = t; m.kind = 'arco'; hay = true; continue;
         }
         const u = dx * t.ux + dz * t.uz; if (u < -0.25 || u > t.l + 0.25) continue;
-        const e = dx * t.nx + dz * t.nz; if (e > 2 || e < -2 || p.y > t.y + t.k * u + 1.05) continue;
+        const e = dx * t.nx + dz * t.nz; if (e > 2 || e < -2 || p.y > t.y + t.k * u + 1.05 || (t.hueco && p.y < t.y + t.k * u + 1.05 - t.hueco)) continue; // hueco: a esa altura ya se pasa por debajo
         const s = t === antes ? m.s : e - (v.x * t.nx + v.z * t.nz) * T < 0 ? -1 : 1, d = rad - e * s; if (d <= m.d) continue;
-        m.d = d; m.s = s; m.nx = t.nx * s; m.nz = t.nz * s; m.o = t; m.kind = 'valla'; hay = true;
+        m.d = d; m.s = s; m.nx = t.nx * s; m.nz = t.nz * s; m.o = t; m.kind = t.kind || 'valla'; hay = true;
       }
     }
     if (!hay) m.o = null; return hay;

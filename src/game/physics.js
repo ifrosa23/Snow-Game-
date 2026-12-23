@@ -238,7 +238,7 @@ export class Rider {
     if (!W.vallas.length || T <= 0 || !W.blando(p, v, 0.34, T, m)) { m.o = null; return false; }
     const vn = v.x * m.nx + v.z * m.nz, x = m.d - 0.3;
     if (!ya) {
-      m.v = Math.max(0, -vn); if (m.v > 13 && this.invul <= 0) { this.crash(m.kind); return true; }
+      m.v = Math.max(0, -vn); if (m.v > (m.o.duro || 13) && this.invul <= 0) { this.crash(m.kind); return true; }
       if (m.v > 1) { this.stab -= m.v * 2.5; this.emit('bump', { kind: m.kind, v: m.v }); }
     }
     if (x > 0) { p.x += m.nx * x; p.z += m.nz * x; }
