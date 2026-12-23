@@ -1,6 +1,7 @@
 // Terreno: LOD continuo por cuadrantes (CDLOD) con la altura leída en la GPU y sombreado de nieve, roca y hielo.
 import { THREE, U, mat, ALUD_GLSL } from '../gfx/shared.js';
 import { FAR_H } from '../gfx/textures.js';
+import { SUELO_GLSL } from '../gfx/shadows.js';
 import { N, SIZE, HALF, CELL, CRAG, SAL, slopeTexels } from './height.js';
 
 export const HEIGHT_GLSL = /* glsl */ `
@@ -58,7 +59,7 @@ float saliente(vec3 p, vec3 w, vec2 k, vec2 l){
 `;
 
 /** Sombreado del suelo; lo reutilizan los saltos esculpidos. */
-export const GROUND_GLSL = TRAIL_H + PARED_GLSL + /* glsl */ `
+export const GROUND_GLSL = TRAIL_H + PARED_GLSL + SUELO_GLSL + /* glsl */ `
 #ifndef ALT_T
 #define ALT_T
 uniform highp sampler2D uHeightT;
@@ -67,7 +68,6 @@ float altT(vec2 xz){ vec2 f = (xz + 4096.0) / 4.0 - 0.5; ivec2 i = ivec2(f); f -
 vec3 gRel = vec3(0.0); // de lo que se ve a la pared lisa de la que sobresale
 float gFar = 0.0; // 1 = sierra exterior: allí el detalle inventado sobra
 float gAbove = 0.0; // metros de más sobre el relieve con el que se calcularon las sombras
-uniform vec4 uBlob[4]; // sombra de contacto bajo los deportistas: x, y, z, fuerza
 // Huellas: x = hundimiento, yz = pendiente que añaden, w = nieve removida en los bordes.
 vec2 gEje = vec2(0.0); // lado largo de lo que abarca el píxel sobre el suelo (m): a ras de ladera, varias rodadas
 float surco(vec2 c){ return c.g * (1.0 - sat(c.r * 5.0)) * 0.05 - c.r * 0.13; }
@@ -224,7 +224,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   alb *= 0.68 * (1.0 - tr.x * 0.14) * (1.0 + cav * 0.20 + band) * (0.94 + 0.10 * nzA.b);
   alb = mix(alb, alb * vec3(0.82, 0.95, 1.10), sat(-cav * 1.2)); // la luz que entra en los huecos sale azul
   float ao = mix(1.0, m.a, 0.85) * (1.0 - tr.x * 0.34) * (1.0 + cav * 0.26) * (1.0 - occ * 0.62);
-  if (d < 90.0) { float bl = 1.0; for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; bl *= 1.0 - uBlob[i].w * exp(-dot(q, q) * 1.7); } ao *= mix(1.0, bl, 0.5); alb *= mix(vec3(0.80, 0.86, 0.96), vec3(1.0), bl); } // al tapar el cielo el sol solo dejaría un cerco pardo: se compensa el tono
+  if (d < 90.0) { float bl = 1.0; for (int i = 0; i < 4; i++) { vec3 q = wp - uBlob[i].xyz; q.y *= 0.6; bl *= 1.0 - 0.62 * uBlob[i].w * exp(-dot(q, q) * 1.7); } ao *= mix(1.0, bl, 0.5); alb *= mix(vec3(0.80, 0.86, 0.96), vec3(1.0), bl); } // al tapar el cielo el sol solo dejaría un cerco pardo: se compensa el tono
   float glit = 1.0 - groom * 0.35, spec = 0.05, tapa = 1.0; // tapa: sol que deja pasar el canto de la nieve
 
   // --- Roca: aflora según la máscara; el propio relieve de la piedra decide el borde con la nieve
@@ -353,7 +353,7 @@ vec3 shadeGround(vec3 wp, vec2 S, vec4 m, float groomExtra){
   // --- Luz
   float sun = mountainSun(wp.xz, gAbove);
   float ndl = dot(n, uSunDir), nbl = dot(nb, uSunDir);
-  if (sun > 0.001 && d < 420.0) sun *= castShadow(wp, nb);
+  if (sun > 0.001 && d < 420.0) sun *= mix(sombraSuelo(wp, nb), 1.0, 0.86 * cerrado());
   // Más allá de las sombras dibujadas, el suelo del bosque queda en la penumbra media que darían los árboles.
   if (m.b > 0.02) { float fz = smoothstep(260.0, 640.0, d) * (1.0 - far); sun *= 1.0 - (1.0 - exp(-0.80 * m.b * m.b * sqrt(1.0 - uSunDir.y * uSunDir.y) / max(uSunDir.y, 0.06))) * fz; ao *= 1.0 - 0.26 * m.b * fz; alb *= mix(vec3(1.0), vec3(0.84, 0.95, 1.08), m.b * fz); }
   sun *= smoothstep(-0.08, 0.10, mix(nbl, dot(nL, uSunDir), muro * rock)) * tapa * sr * (1.0 - copa);

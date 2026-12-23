@@ -110,10 +110,10 @@ export class Riders {
     const H = r.W.hf, x = r.p.x, z = r.p.z; if (r.sf.deck) return r.p.y; const h = H.at(x, z); if (!fine || r.mode !== 'ground' || r.S.wheels) return h;
     const fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), n = r.n, k = -(n.x * fx + n.z * fz) / Math.max(0.3, n.y); let m = h; for (const o of [-0.6, -0.3, 0.3, 0.6]) m = Math.max(m, H.at(x + fx * o, z + fz * o) - k * o); return h + (m - h) * 0.8;
   }
-  /** Guarda los cuatro más cercanos para oscurecer el suelo bajo ellos. */
+  /** Guarda los pies de los cuatro más cercanos: de ellos sale lo borrosa que cae su sombra. */
   _blob(s, d) {
-    if (d > 80 || s.fp || s.ghost !== undefined) return; const p = s.r.p, g = s.r.W.h(p.x, p.z), h = Math.max(0, p.y - g), k = 0.62 * Math.exp(-h * 1.1); if (k < 0.03) return;
-    const e = [d, p.x, g + 0.1, p.z, k], B = this.blobs; let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
+    if (d > 80 || s.ghost !== undefined) return; const p = s.r.p, e = [d, p.x, p.y, p.z, 1], B = this.blobs;
+    let i = B.length; while (i > 0 && B[i - 1][0] > d) i--; B.splice(i, 0, e); if (B.length > 4) B.length = 4;
   }
   _put(key, pos, rot, s, scale = one) {
     if (!s.ve && !s.s1 && !s.s2) return; const e = s.av.esc; if (e !== 1) { pos = P1.copy(pos).sub(s.av.O).multiplyScalar(e).add(s.av.O); scale = S1.copy(scale).multiplyScalar(e); } const R = this.rig, n = R.niv.get(key); M.compose(pos, rot, scale);

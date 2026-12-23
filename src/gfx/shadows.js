@@ -31,11 +31,11 @@ export class Shadows {
       return new THREE.WebGLRenderTarget(size, size, { depthTexture: d, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false }); // el color no se usa: un canal basta
     });
     U.uSM0.value = this.rt[0].depthTexture; U.uSM1.value = this.rt[1].depthTexture;
-    U.uSMp.value.set(1 / size, 1 / size, 1, 1);
+    U.uSMp.value.x = 1 / size;
   }
   /** Encara las dos cascadas a lo que se mira; `cerca` es el medio lado de la nítida. Va antes de decidir qué se dibuja. */
   apunta(focus, sun, cerca) {
-    this.r[0] = cerca; this.frame++;
+    this.r[0] = cerca; U.uSMp.value.y = 0.5 / cerca; this.frame++;
     this.x.crossVectors(ARRIBA, sun).normalize(); this.y.crossVectors(sun, this.x);
     for (let i = 0; i < 2; i++) {
       const v = vista.sombra[i]; v.on = false; if (i >= this.enabled) continue;
@@ -59,6 +59,63 @@ export class Shadows {
     renderer.setRenderTarget(null);
   }
 }
+
+/**
+ * Sombra arrojada sobre la nieve. El borde se abre con los metros que separan el suelo de lo que lo tapa: nítido en el contacto, blando lejos.
+ * El mapa solo contesta «¿hay algo más cerca del sol que este punto?», así que se parte en dos preguntas: lo pegado al suelo (tapa en su sitio pero ya no un metro más arriba)
+ * se mira en el propio píxel, y lo alto (tapa también desde más arriba) se promedia en un disco ancho. Junto a un deportista no hace falta partir nada:
+ * los metros por el rayo del sol hasta su eje se saben, y todas las tomas van con ese radio.
+ * El suelo no se pinta en los mapas: basta con levantarlo menos de un téxel, lo justo para que unos esquís tumbados sobre él no lo peinen de rayas.
+ */
+export const SUELO_GLSL = /* glsl */ `
+uniform vec4 uBlob[4]; // los deportistas más cercanos: dónde pisan y si lo hay
+#if SHADOWS > 0
+#define METRO (1.0 / 1599.0)
+#define TOMA(x, y) texture(uSM0, vec3(a.xy + vec2(x, y) * p, z + dot(g, vec2(x, y))))
+#if SHADOWS > 1
+float sombraAmplia(vec3 wp, vec3 n){
+  vec3 a = (uSV1 * vec4(wp + n * 0.2, 1.0)).xyz, f = abs(a - 0.5); float q = max(f.x, f.y), p = uSMp.x * 1.25; if (q > 0.499 || a.z > 1.0) return 1.0;
+  float s = texture(uSM1, a + vec3(-0.50, -0.43, 0.0) * p) + texture(uSM1, a + vec3(0.43, -0.50, 0.0) * p) + texture(uSM1, a + vec3(0.50, 0.43, 0.0) * p) + texture(uSM1, a + vec3(-0.43, 0.50, 0.0) * p);
+  return mix(s * 0.25, 1.0, smoothstep(0.42, 0.499, q));
+}
+#endif
+float sombraSuelo(vec3 wp, vec3 n){
+  vec3 a = (uSV0 * vec4(wp + n * (0.75 * uSMp.x / uSMp.y), 1.0)).xyz, e = abs(a - 0.5); float m = max(e.x, e.y), s = 1.0;
+  if (m < 0.49 && a.z < 1.0) {
+    float r = HQ > 1 ? 3.0 : HQ > 0 ? 2.2 : 1.8, u = METRO; // r = radio en téxeles de lo que está lejos; u = un metro hacia el sol
+    vec2 h = uSunDir.xz; float ih = 1.0 / max(dot(h, h), 0.02), k = 0.03 * uSMp.y / uSMp.x;
+    for (int i = 0; i < 4; i++) {
+      vec3 q = uBlob[i].xyz - wp; float t = dot(q.xz, h) * ih, y = uSunDir.y * t - q.y; q.xz -= h * t; // t = metros hasta él; y = a qué altura pasa el rayo
+      float w = uBlob[i].w * smoothstep(1.9, 1.1, length(q.xz)) * smoothstep(-1.4, -0.7, y) * smoothstep(3.2, 2.2, y);
+      r = mix(r, clamp(t * k, 1.0, HQ > 1 ? 6.0 : HQ > 0 ? 4.5 : 3.0), w); u *= 1.0 - w;
+    }
+    float p = r * uSMp.x, z = a.z; vec2 g = (mat3(uSV0) * n).xy * (p * METRO / (uSMp.y * uSMp.y * max(dot(n, uSunDir), 0.12))); // el suelo sube y baja de una toma a otra: cada una compara con su altura
+#if HQ > 1
+    vec3 b = vec3(0.25, 0.42, 0.0) * uSMp.x; float c = texture(uSM0, a + b), d = texture(uSM0, a - b), f = c, j = d; // c, d = luz en su sitio; f, j = luz más arriba
+    if (c + d < 1.999) { f = texture(uSM0, a + b - vec3(0.0, 0.0, 1.1 * u)); j = texture(uSM0, a - b - vec3(0.0, 0.0, 1.9 * u)); }
+    z -= 0.7 * u;
+    s = (1.0 - 0.5 * (f - c + j - d)) * (0.063 * (f + j) + 0.112 * (TOMA(-0.029, -0.484) + TOMA(0.314, 0.403) + TOMA(-0.418, -0.033) + TOMA(0.409, -0.124) + TOMA(-0.147, 0.484)) + 0.0785 * (TOMA(-0.507, -0.497) + TOMA(0.776, 0.219) + TOMA(-0.661, 0.401) + TOMA(0.484, -0.586)));
+#elif HQ > 0
+    float c = texture(uSM0, a), f = c; if (c < 0.999) f = texture(uSM0, vec3(a.xy, a.z - 1.3 * u));
+    z -= 0.6 * u;
+    s = (1.0 - f + c) * (f + TOMA(-0.504, -0.513) + TOMA(0.331, -0.635) + TOMA(0.708, 0.116) + TOMA(0.107, 0.712) + TOMA(-0.642, 0.321)) / 6.0;
+#else
+    s = (TOMA(-0.465, -0.429) + TOMA(0.428, -0.467) + TOMA(0.466, 0.427) + TOMA(-0.431, 0.467)) * 0.25;
+#endif
+#if SHADOWS > 1
+    if (m > 0.40) s = mix(s, sombraAmplia(wp, n), (m - 0.40) / 0.09);
+#endif
+    return s;
+  }
+#if SHADOWS > 1
+  return sombraAmplia(wp, n);
+#endif
+  return 1.0;
+}
+#else
+float sombraSuelo(vec3 wp, vec3 n){ return 1.0; }
+#endif
+`;
 
 let basic = null, skinned = null, copias = null;
 const depthFS = 'void main(){ outColor = vec4(1.0); }';
