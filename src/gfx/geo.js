@@ -29,7 +29,7 @@ export function mengua(g, celda, caras = false) {
     let j = casa.get(k); if (j === undefined) { casa.set(k, (j = S.length)); S.push([0, 0, 0, 0, -1, 1e9]); }
     de[i] = j; const s = S[j]; s[0] += P[o]; s[1] += P[o + 1]; s[2] += P[o + 2]; s[3]++;
   }
-  for (let i = 0; i < n; i++) { const s = S[de[i]], d = Math.hypot(P[i * 3] - s[0] / s[3], P[i * 3 + 1] - s[1] / s[3], P[i * 3 + 2] - s[2] / s[3]); if (d < s[5]) { s[5] = d; s[4] = i; } } // se queda el más céntrico de cada casilla
+  for (let i = 0; i < n; i++) { const s = S[de[i]], x = P[i * 3] - s[0] / s[3], y = P[i * 3 + 1] - s[1] / s[3], z = P[i * 3 + 2] - s[2] / s[3], d = x * x + y * y + z * z; if (d < s[5]) { s[5] = d; s[4] = i; } } // se queda el más céntrico de cada casilla
   const ix = [], ya = new Set(), M = S.length; for (let i = 0; i < I.length; i += 3) { let a = de[I[i]], b = de[I[i + 1]], c = de[I[i + 2]]; if (a === b || b === c || a === c) continue; while (a > b || a > c) [a, b, c] = [b, c, a]; const k = (a * M + b) * M + c; if (!ya.has(k)) { ya.add(k); ix.push(a, b, c); } }
   const o = new THREE.BufferGeometry(); for (const k in g.attributes) { const q = g.attributes[k], w = q.itemSize, A = new q.array.constructor(S.length * w); for (let j = 0; j < S.length; j++) for (let e = 0; e < w; e++) A[j * w + e] = q.array[S[j][4] * w + e]; o.setAttribute(k, new THREE.BufferAttribute(A, w, q.normalized)); }
   o.setIndex(ix); return o;

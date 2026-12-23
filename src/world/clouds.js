@@ -5,17 +5,19 @@ import { rng, lerp } from '../core/util.js';
 /** Ruido celular periódico en 3D: da el aspecto de coliflor. */
 function billows(N = 64) {
   const d = new Uint8Array(N * N * N), oct = [[4, 0.62], [8, 0.27], [16, 0.11]].map(([c, w], i) => { const r = rng(31 + i), P = new Float32Array(c * c * c * 3); for (let k = 0; k < P.length; k++) P[k] = r(); return { c, w, P }; });
-  for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
-    let s = 0;
-    for (const { c, w, P } of oct) {
-      const px = (x / N) * c, py = (y / N) * c, pz = (z / N) * c, ix = px | 0, iy = py | 0, iz = pz | 0; let m = 9;
-      for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) {
-        const q = (((iz + k + c) % c) * c * c + ((iy + j + c) % c) * c + ((ix + i + c) % c)) * 3, dx = ix + i + P[q] - px, dy = iy + j + P[q + 1] - py, dz = iz + k + P[q + 2] - pz, l = dx * dx + dy * dy + dz * dz; if (l < m) m = l;
+  const V = [0, -1, 1], sum = new Float64Array(N * N * N); // primero la casilla propia: con un punto ya cerca, las vecinas que no pueden mejorarlo se saltan enteras
+  for (const { c, w, P } of oct) for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
+    const px = (x / N) * c, py = (y / N) * c, pz = (z / N) * c, ix = px | 0, iy = py | 0, iz = pz | 0, fx = px - ix, fy = py - iy, fz = pz - iz; let m = 9;
+    for (let a = 0; a < 3; a++) {
+      const k = V[a], gz = k < 0 ? fz : k > 0 ? 1 - fz : 0, z2 = gz * gz; if (z2 >= m) continue; const qz = ((iz + k + c) % c) * c * c;
+      for (let b = 0; b < 3; b++) {
+        const j = V[b], gy = j < 0 ? fy : j > 0 ? 1 - fy : 0, y2 = z2 + gy * gy; if (y2 >= m) continue; const qy = qz + ((iy + j + c) % c) * c;
+        for (let e = 0; e < 3; e++) { const i = V[e], gx = i < 0 ? fx : i > 0 ? 1 - fx : 0; if (y2 + gx * gx >= m) continue; const q = (qy + ((ix + i + c) % c)) * 3, dx = ix + i + P[q] - px, dy = iy + j + P[q + 1] - py, dz = iz + k + P[q + 2] - pz, l = dx * dx + dy * dy + dz * dz; if (l < m) m = l; }
       }
-      s += w * Math.max(0, 1 - Math.sqrt(m) * 0.92);
     }
-    d[o] = Math.min(255, s * 300);
+    sum[o] += w * Math.max(0, 1 - Math.sqrt(m) * 0.92);
   }
+  for (let o = 0; o < d.length; o++) d[o] = Math.min(255, sum[o] * 300);
   const t = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
   return t;
 }
