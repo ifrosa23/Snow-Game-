@@ -46,7 +46,7 @@ export class Fx {
       T.lift(o.a); T.lift(o.b); T.lift(o.c);
       if (m === 'crash' && r.rag) {
         const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
-        T.line(o.d, p.x, p.z, 0.62, snow * lerp(0.035, 0.12, sf.pow), snow * 0.05, 0.3, ring, M.GOLPE, 0, 0.6);
+        { const a = Math.abs(Math.sin(g.t * 6.1)), b = Math.abs(Math.sin(g.t * 9.7 + 1)); T.line(o.d, p.x, p.z, 0.40 + 0.42 * a, snow * lerp(0.035, 0.12, sf.pow) * (0.65 + 0.6 * b), snow * (0.03 + 0.03 * b), 0.3, ring, M.GOLPE, 0, 0.8); } // atravesado abre surco ancho; de punta, estrecho y más hondo
         if (r.p.y - r.W.h(p.x, p.z) > 0.7) T.lift(o.d);
         else if (sp > 2) { o.acc += dt * (14 + sp * 3) * d * pt.k; while (o.acc > 1) { o.acc--; const k = sp * 0.35; pt.emit(P.POLVO, p.x + S() * 0.9, p.y + 0.15 + R() * 0.3, p.z + S() * 0.9, r.v.x * 0.35 + S() * k, 1 + R() * 0.22 * sp, r.v.z * 0.35 + S() * k, 0.24 + R() * 0.25, 0.8 + R() * 0.9, 0.9); if (R() < 0.7) pt.emit(P.GRANO, p.x + S() * 0.6, p.y + 0.2, p.z + S() * 0.6, r.v.x * 0.5 + S() * sp * 0.6, 1.5 + R() * 0.3 * sp, r.v.z * 0.5 + S() * sp * 0.6, 0.016 + R() * 0.024, 0.8); } }
       } else T.lift(o.d);
@@ -150,7 +150,11 @@ export class Fx {
     this.burst(r.p.x, r.p.y, r.p.z, r.v.x, r.v.z, k, r.sf.pow);
     if (this.bolas && r.n.y < 0.90 && r.sf.pow > 0.3) for (let i = 2 + k * 3 * (s.dist < 50 || me ? 1 : 0.4); i > 0; i--) this.bolas.suelta(r.p.x + S() * 1.6, r.p.y + 0.1, r.p.z + S() * 1.6, r.v.x * 0.3 + S() * 3, 0.8 + R() * 2, r.v.z * 0.3 + S() * 3, 0.03 + 0.08 * R() * R());
     if (this.coladas && k > 0.5 && r.n.y < 0.80 && r.sf.pow > 0.3) this.coladas.suelta(r.p.x, r.p.z, r.v.x * 0.35, r.v.z * 0.35, 0.15 + 0.2 * k);
-    const v = Math.hypot(r.v.x, r.v.z) || 1; this.tr.stamp(r.p.x, r.p.z, r.v.x / v, r.v.z / v, 0.9 + k * 0.5, 0.42 + k * 0.40, sn * clamp(0.02 + k * 0.05, 0, 0.15) * lerp(0.5, 1.2, r.sf.pow), sn * clamp(0.02 + k * 0.025, 0, 0.07), me ? 0 : 1, M.GOLPE);
+    // La hondonada del aterrizaje, con salpicaduras alrededor, y dentro la forma de lo que se lleva en los pies.
+    const v = Math.hypot(r.v.x, r.v.z) || 1, vx = r.v.x / v, vz = r.v.z / v, T = this.tr, ring = me ? 0 : 1, h = sn * clamp(0.015 + k * 0.05, 0, 0.15) * lerp(0.45, 1.2, r.sf.pow), b = sn * clamp(0.012 + k * 0.025, 0, 0.07), sy = Math.sin(r.yaw), cy = Math.cos(r.yaw), e = s.av.esc;
+    T.stamp(r.p.x, r.p.z, vx, vz, 0.7 + k * 0.5, 0.36 + k * 0.40, h, b, ring, M.GOLPE);
+    for (let i = me ? 3 : 1; i > 0; i--) { const l = S() * (0.5 + 0.6 * k), f = (0.2 + R() * 0.9) * (0.6 + 0.5 * k), a = S() * 1.6; T.stamp(r.p.x + vz * l + vx * f, r.p.z - vx * l + vz * f, vx + vz * a, vz - vx * a, 0.2 + R() * 0.4 * k, 0.16 + R() * 0.34 * k, h * (0.35 + 0.45 * R()), b * (0.5 + 0.5 * R()), ring, M.GOLPE); }
+    const t = { ski: [1.62, 0.115, 0.13], speed: [1.62, 0.115, 0.13], board: [1.50, 0.27, 0], sled: [1.05, 0.05, 0.19], bike: [0.55, 0.11, 0], moto: [1.3, 0.40, 0] }[r.sport]; if (t) for (const q of t[2] ? [-t[2], t[2]] : [0]) T.stamp(r.p.x + cy * q * e, r.p.z - sy * q * e, sy, cy, t[0] * e, t[1] * e, h * 1.15 + sn * 0.006, b * 0.4, ring, M.SURCO);
   }
   confetti(x, y, z, n = 160) { for (let i = 0; i < n * this.pt.k; i++) { const a = R() * 6.283, q = R() * 5; this.pt.emit(P.CONFETI, x + S() * 2, y + R(), z + S() * 2, Math.cos(a) * q, 5 + R() * 9, Math.sin(a) * q, 0.05 + R() * 0.05, 3 + R() * 3); } }
 }

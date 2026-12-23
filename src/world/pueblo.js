@@ -1,4 +1,5 @@
 // Valdenieve: casas de montaña, iglesia, mercadillo, calles despejadas, cordones de nieve y todo lo que hay por el suelo.
+import { muneco as hombre } from './muneco.js';
 import { THREE, mat, LIT } from '../gfx/shared.js';
 import { GeoB, rgb, mengua, ACABADO as K } from '../gfx/geo.js';
 import { rng, lerp, TAU, Track } from '../core/util.js';
@@ -120,7 +121,7 @@ function brasero(t, r) {
   for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; t.bar([Math.cos(a) * 0.34, -0.05, Math.sin(a) * 0.34], [Math.cos(a) * 0.22, 0.42, Math.sin(a) * 0.22], 0.022, C.hierro, 5); } for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, c = Math.cos(a), s = Math.sin(a); t.bar([c * 0.22, 0.42, s * 0.22], [c * 0.33, 0.80, s * 0.33], 0.013, C.hierro, 4, { cap: false }); } for (const [y, R] of [[0.42, 0.22], [0.60, 0.275], [0.80, 0.33]]) t.arco(R - 0.014, R + 0.014, 0.001, 0, 0, 0, C.hierro, { a1: 0.001, seg: 1 }).tube(Array.from({ length: 14 }, (_, i) => [Math.cos((i / 14) * TAU) * R, y, Math.sin((i / 14) * TAU) * R]), 0.016, 4, C.hierro, { closed: true });
   t.ball(0.21, 0, 0.55, 0, [1.0, 0.20, 0.03], { sy: 0.6, seg: 9, em: 0.9 }); for (let i = 0; i < 7; i++) { const a = r() * TAU, q = 0.10 + r() * 0.12; t.bar([Math.cos(a) * q, 0.50 + r() * 0.08, Math.sin(a) * q], [-Math.cos(a) * q * 0.7, 0.78 + r() * 0.14, -Math.sin(a) * q * 0.7], 0.034, i & 1 ? C.oscura : [0.9, 0.16, 0.02], 6, { em: i & 1 ? 0 : 0.6 }); } for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3, h = 0.20 + r() * 0.20; t.cyl(0.060, 0.004, h, 5, Math.cos(a) * 0.09, 0.70, Math.sin(a) * 0.09, [1.0, 0.36, 0.05], { em: 1.15, rx: (r() - 0.5) * 0.3, rz: (r() - 0.5) * 0.3, cap: false }); }
 }
-function muneco(b, x, y, z, a, k = 1) { b.push(x, y, z, a, 0, 0, k); b.mat(K.NIEVE); b.ball(0.52, 0, 0.42, 0, C.nieve, { seg: 22, sy: 0.92 }); b.ball(0.38, 0, 1.13, 0, C.nieve, { seg: 20 }); b.ball(0.27, 0, 1.67, 0, C.nieve, { seg: 18 }); b.mat(0); b.cyl(0.05, 0.004, 0.3, 6, 0, 1.68, 0.25, rgb(0xe8701a), { rx: Math.PI / 2 }); for (const s of [-0.09, 0.09]) b.ball(0.032, s, 1.76, 0.24, C.hierro, { seg: 5 }); for (const q of [1.0, 1.18, 1.34]) b.ball(0.035, 0, q, 0.36, C.hierro, { seg: 5 }); b.cyl(0.3, 0.3, 0.04, 12, 0, 1.87, 0, C.hierro); b.cyl(0.19, 0.18, 0.32, 12, 0, 1.89, 0, C.hierro); b.tube(Array.from({ length: 12 }, (_, i) => [Math.cos((i / 12) * TAU) * 0.29, 1.43, Math.sin((i / 12) * TAU) * 0.29]), 0.07, 5, C.rojo, { closed: true }); b.box(0.13, 0.45, 0.05, 0.14, 1.2, 0.36, C.rojo); for (const s of [-1, 1]) b.bar([s * 0.3, 1.25, 0], [s * 0.95, 1.55, 0.1], 0.022, C.oscura, 4); b.pop(); }
+function muneco(b, x, y, z, a, k = 1) { b.push(x, y, z, a, 0, 0, k * 0.86); hombre(b, (q) => C.rojo.map((c) => c * q)); b.pop(); }
 
 /** Luces, bolas y estrella del abeto de la plaza (el árbol lo pone el bosque). */
 function adornos(b, t, h) {

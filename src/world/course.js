@@ -1,9 +1,10 @@
 // Lo que se monta para cada evento: arcos, puertas, aros, dianas, vallas con patrocinadores del valle y muñecos de nieve.
-import { THREE, mat, LIT } from '../gfx/shared.js';
+import { THREE, U, mat, LIT } from '../gfx/shared.js';
 import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
 import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
 import { rng, clamp, TAU } from '../core/util.js';
 import { VIENTO_GLSL } from './viento.js';
+import { muneco, chistera, zanahoria, terron } from './muneco.js';
 
 const C = { red: rgb(0xd8232a), blue: rgb(0x1f6fd6), white: rgb(0xf2f4f5), black: rgb(0x17191c), yellow: rgb(0xffc21a), orange: rgb(0xff6a13), green: rgb(0x2fa84f), steel: rgb(0x9aa4ad), snow: [0.74, 0.76, 0.80], navy: rgb(0x14233c), pink: rgb(0xe64a9b) };
 export const TINT = { rojo: C.red, azul: C.blue, amarillo: C.yellow, verde: C.green, naranja: C.orange, gris: rgb(0x8b95a0) };
@@ -27,7 +28,7 @@ export function label(text, { w = 1024, h = 128, bg = '#d8232a', fg = '#fff', fo
 }
 export const SPONSORS = [['QUESOS ROYA', '#f0b429', '#22180a'], ['HOTEL IBÓN HELADO', '#12497a', '#eaf6ff'], ['CHOCOLATES UMBRÍA', '#4a2413', '#ffe2b8'], ['ESQUÍS LOBATO', '#f2f4f5', '#c3162b'], ['RADIO VALDENIEVE 97.3', '#c3162b', '#fff'], ['CALDO DE LA ABUELA', '#2f7d4c', '#fff4cf'], ['GUANTES MARMOTA', '#e8590c', '#fff'], ['SOCORRO ALUD 112', '#14233c', '#ffd23a']];
 
-const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
+const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), CERCA = 16;
 
 function inst(geo, material, n, shadow = true) {
   const m = new THREE.InstancedMesh(geo, material, n); m.frustumCulled = false; const col = new THREE.InstancedBufferAttribute(new Float32Array(n * 3).fill(1), 3); geo.setAttribute('aTint', col); m.tint = col;
@@ -103,17 +104,10 @@ function kit() {
     K.monton = new GeoB().lathe([[0.8, -0.035], [0.56, 0], [0.4, 0.028], [0.27, 0.068], [0.16, 0.118], [0.08, 0.15], [0.03, 0.157]], 18, C.snow).build(); K.mMonton = montonMat();
     K.gate = b.build(); K.pano = new THREE.PlaneGeometry(1.24, 0.98, 12, 6).translate(0, 1.29, 0); }
   K.ring = aro();
-  { const b = new GeoB(); b.ball(0.62, 0, 0.5, 0, C.snow, { sy: 0.92, seg: 14 }).ball(0.44, 0, 1.28, 0, C.snow, { seg: 14 }).ball(0.31, 0, 1.86, 0, C.snow, { seg: 14 });
-    b.cyl(0.05, 0.005, 0.34, 7, 0, 1.86, 0.27, C.orange, { rx: Math.PI / 2 }); for (const x of [-0.11, 0.11]) b.ball(0.035, x, 1.95, 0.275, C.black, { seg: 6 }); for (const y of [1.15, 1.32, 1.48]) b.ball(0.032, 0, y, 0.43 - Math.abs(y - 1.3) * 0.2, C.black, { seg: 6 });
-    b.cyl(0.38, 0.38, 0.05, 14, 0, 2.08, 0, C.black); b.cyl(0.24, 0.22, 0.34, 14, 0, 2.1, 0, C.black); b.cyl(0.245, 0.24, 0.07, 14, 0, 2.13, 0, T_());
-    b.tube(Array.from({ length: 17 }, (_, i) => { const a = (i / 16) * TAU; return [Math.cos(a) * 0.32, 1.6 + Math.sin(a * 2) * 0.02, Math.sin(a) * 0.32]; }), 0.075, 6, T_()); b.box(0.13, 0.5, 0.05, 0.2, 1.36, 0.36, T_(), { rx: -0.2 });
-    for (const s of [1, -1]) b.bar([s * 0.38, 1.36, 0], [s * 0.95, 1.72, 0.12], 0.026, rgb(0x4a3020), 5); K.man = b.build(); }
-  { const b = new GeoB(); b.ball(1, 0, 0, 0, C.snow, { seg: 18 }); K.ball = b.build(); }
-  { const b = new GeoB(); b.cyl(0.38, 0.38, 0.05, 12, 0, -0.1, 0, C.black); b.cyl(0.24, 0.22, 0.34, 12, 0, -0.08, 0, C.black); K.hat = b.build(); }
-  { const b = new GeoB(); b.cyl(0.055, 0.005, 0.4, 7, 0, -0.2, 0, C.orange); K.carrot = b.build(); }
+  for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['ball', terron], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria]]) { const b = new GeoB(); f(b); K[k] = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
-  K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, rough: 0.9, spec: 0.03 }); K.mBall.side = THREE.DoubleSide;
+  K.mPano = panoMat(); K.mGate = propMaterial({ instanced: true, tint: true, rough: 0.6, spec: 0.15, double: true, day: 0.12 }); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mSolid = propMaterial({ rough: 0.55, spec: 0.2, double: true }); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
   return K;
 }
 /** Pintura sobre la nieve: deja ver algo del suelo. */
@@ -205,10 +199,17 @@ export class Snowmen {
   constructor(world, list, fx) {
     this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.fell = []; this.group = new THREE.Group(); this.left = list.length;
     this.g = this.k.man.clone(); this.m = inst(this.g, this.k.mBall, list.length); this.group.add(this.m);
-    const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.on = true; o.i = i; o.s ||= 1; this.m.tint.setXYZ(i, ...cols[i % cols.length]); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
+    this.gf = this.k.manF.clone(); this.f = inst(this.gf, this.k.mBall, CERCA); this.sitio = Array(CERCA).fill(null); this.group.add(this.f); // los que se ven de cerca, con todo el detalle
+    const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.on = true; o.i = i; o.f = -1; o.s ||= 1; o.col = cols[i % cols.length]; this.m.tint.setXYZ(i, ...o.col); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
     this.bits = []; this.pools = [['ball', 90], ['hat', 14], ['carrot', 14]].map(([n, c]) => { const g = this.k[n].clone(), m = inst(g, this.k.mBall, c); this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null) }; });
   }
-  _set(o) { if (o.on) this.m.setMatrixAt(o.i, m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s))); else this.m.setMatrixAt(o.i, HIDE); }
+  _set(o) { const M = o.on ? m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s)) : HIDE; this.m.setMatrixAt(o.i, o.f < 0 ? M : HIDE); if (o.f >= 0) { this.f.setMatrixAt(o.f, M); this.f.instanceMatrix.needsUpdate = true; } }
+  /** Cambia por el modelo fino a los que están a menos de 24 m de la cámara. */
+  _cerca() {
+    const c = U.uCam.value, S = this.sitio; let ch = false;
+    for (const o of this.list) { const d = (o.x - c.x) ** 2 + (o.z - c.z) ** 2; if (o.f >= 0 && d > 28 * 28) { const k = o.f; o.f = -1; S[k] = null; this.f.setMatrixAt(k, HIDE); this._set(o); this.f.instanceMatrix.needsUpdate = ch = true; } else if (o.f < 0 && d < 24 * 24) { const k = S.indexOf(null); if (k < 0) continue; S[k] = o; o.f = k; this.f.tint.setXYZ(k, ...o.col); this.f.tint.needsUpdate = true; this._set(o); ch = true; } }
+    if (ch) this.m.instanceMatrix.needsUpdate = true;
+  }
   _bit(k, x, y, z, vx, vy, vz, s) { const P = this.pools[k], i = P.i; P.i = (i + 1) % P.n; P.it[i] = { x, y, z, vx, vy, vz, s, t: 0, a: Math.random() * 6, w: (Math.random() - 0.5) * 14, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize() }; }
   smash(o, v) {
     o.on = false; this.left--; this._set(o); this.m.instanceMatrix.needsUpdate = true; const R = () => Math.random() - 0.5, s = o.s;
@@ -226,7 +227,7 @@ export class Snowmen {
   _domino(o, v) { for (const b of this.list) if (b.on && !b.due) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz); if (d < 2.7 && dx * v.x + dz * v.z > -0.25 * d * Math.hypot(v.x, v.z)) { b.due = 0.05 + d * 0.035; b.dv = { x: v.x * 0.72 + (dx / d) * 5, z: v.z * 0.72 + (dz / d) * 5 }; } } }
   reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; for (const P of this.pools) { P.it.forEach((b, i) => b && P.m.setMatrixAt(i, HIDE)); P.it.fill(null); P.m.instanceMatrix.needsUpdate = true; } }
   update(dt) {
-    for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
+    this._cerca(); for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
     for (const P of this.pools) {
       let ch = false;
       for (let i = 0; i < P.n; i++) {
@@ -238,5 +239,5 @@ export class Snowmen {
       if (ch) P.m.instanceMatrix.needsUpdate = true;
     }
   }
-  dispose() { this.group.removeFromParent(); this.g.dispose(); this.pools.forEach((P) => P.g.dispose()); }
+  dispose() { this.group.removeFromParent(); this.g.dispose(); this.gf.dispose(); this.pools.forEach((P) => P.g.dispose()); }
 }
