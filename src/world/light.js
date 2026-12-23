@@ -5,7 +5,7 @@ import { N, HALF, SIZE } from './height.js';
 
 // Paleta por elevación solar (grados): sol, cénit, horizonte, resplandor, rebote de la nieve, exposición.
 const KEYS = [
-  { e: -14, sun: [0.10, 0.15, 0.27], zen: [0.006, 0.012, 0.035], hor: [0.024, 0.042, 0.099], glow: [0.02, 0.03, 0.06], bnc: [0.012, 0.018, 0.034], ex: 2.1 },
+  { e: -14, sun: [0.088, 0.114, 0.162], zen: [0.0016, 0.0032, 0.0088], hor: [0.0058, 0.0100, 0.0205], glow: [0.004, 0.006, 0.011], bnc: [0.0040, 0.0060, 0.0105], ex: 2.1 },
   { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.018, 0.046, 0.135], hor: [0.128, 0.165, 0.285], glow: [0.42, 0.17, 0.09], bnc: [0.036, 0.050, 0.090], ex: 1.6 },
   { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.050, 0.125, 0.33], hor: [0.60, 0.43, 0.47], glow: [1.45, 0.50, 0.20], bnc: [0.13, 0.15, 0.21], ex: 1.0 },
   { e: 2.5, sun: [2.3, 0.90, 0.34], zen: [0.078, 0.20, 0.48], hor: [0.85, 0.68, 0.62], glow: [2.1, 0.88, 0.34], bnc: [0.27, 0.27, 0.33], ex: 0.60 },
@@ -23,6 +23,9 @@ export const WEATHERS = {
 };
 
 const G = 1024, GC = SIZE / G;
+
+/** Dirección de la luna: baja y de lado, para que cada loma tenga su cara clara y su sombra larga. */
+export const LUNA = [0.60, 0.47, 0.65];
 
 export class Light {
   constructor(hf) {
@@ -60,7 +63,7 @@ export class Light {
   /** Dirección de la luz principal: el sol o, de noche cerrada, la luna. */
   static lightDir(hour, out) {
     const el = Light.sunAt(hour, out);
-    if (el < -5.5) out.set(0.42, 0.62, 0.55).normalize();
+    if (el < -5.5) out.fromArray(LUNA).normalize();
     else if (el < 1.2) { out.y = Math.sin(1.2 * DEG); out.normalize(); }
     return el;
   }

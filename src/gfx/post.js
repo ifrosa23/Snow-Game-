@@ -145,7 +145,7 @@ export class Post {
         s = mix(vec3(l), s, uTint.w) * uTint.rgb;
         // Contraste suave con sombras frías y luces cálidas.
         s = mix(s, s * s * (3.0 - 2.0 * s), 0.14);
-        s += (1.0 - smoothstep(0.0, 0.5, l)) * vec3(-0.004, 0.0, 0.010);
+        s += (1.0 - smoothstep(0.0, 0.5, l)) * vec3(-0.004, 0.0, 0.010) * (1.0 - 0.75 * uNight); // de noche los negros son negros
         if (uFrost > 0.0) {
           float n = texture(uNoiseT, vUv * vec2(1.7, 1.0)).g * 0.6 + texture(uRockT, vUv * vec2(1.4, 0.8)).a * 0.5;
           float f = smoothstep(0.62, 1.0, r * 2.6 * uFrost + n * 0.42) * uFrost;
