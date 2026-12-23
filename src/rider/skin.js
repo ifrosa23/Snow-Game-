@@ -32,7 +32,8 @@ vec3 forma(int id){
   dob = p == 0 ? dot(aF, vec4(a.y, b.y, a.w, b.w)) : dot(aF.xy, p == 1 ? a.xy : p == 2 ? b.xy : p == 3 ? a.zw : b.zw); return position + aD * dob;
 }
 vec3 put(vec3 q){ return vec3(dot(R0, vec4(q, 1.0)), dot(R1, vec4(q, 1.0)), dot(R2, vec4(q, 1.0))); }
-/** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas, 16 con la braga subida. */
+/** Prendas que este personaje no lleva: 1 sin mochila, 2 sin casco, 4 con botas de esquí en vez de las blandas, 8 sin gafas, 16 con la braga subida, 32 con un disfraz que tapa el cuerpo de la chaqueta, 64 con uno que lo tapa todo. */
+bool tapada(int z, float pieza, int id){ if (z > 1 && z != 10 && z != 9) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return (k & 64) == 64 || ((k & 32) == 32 && (z == 10 || (z == 0 && pieza < 0.5))); }
 bool off(int z, int id){ if (z != 2 && z != 8 && z != 9 && z != 14 && z != 15 && z != 30 && (z < 4 || z > 6)) return false; int k = int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5); return z == 8 ? (k & 1) == 1 : z == 4 || z == 15 ? (k & 2) == 2 : z == 5 || z == 6 ? (k & 8) == 8 : z == 9 ? (k & 16) == 16 : z == 30 ? (k & 16) == 0 : (k & 4) == 4; }
 /** Gafas subidas al casco: giran por delante y la cinta las sigue. */
 vec3 gafas(vec3 q, int id){ if ((int(texelFetch(uPal, ivec2(14, id), 0).g * 255.0 + 0.5) & 2) == 2) { float w = smoothstep(0.088, 0.045, q.z); q.x *= 1.0 - 0.060 * w; q.z = 0.003 + (q.z - 0.003) * (1.0 - 0.085 * w); } float g = texelFetch(uBones, ivec2(DAT_ + 2, id), 0).z; if (g < 0.004) return q; float a = 0.62 * g * smoothstep(-0.13, 0.07, q.z), c = cos(a), s = sin(a); vec2 v = q.yz - vec2(1.690, -0.012); v = vec2(c * v.x + s * v.y, c * v.y - s * v.x); return vec3(q.x * (1.0 + 0.05 * g * smoothstep(0.0, 0.05, q.z)), vec2(1.690, -0.012) + v * (1.0 + 0.055 * sin(3.1416 * min(g, 1.0) * 0.5) * smoothstep(-0.02, 0.06, q.z))); }
@@ -203,7 +204,7 @@ export class Skins {
       out vec3 vW, vN, vB, vG, vTx, vTy; out vec4 vX, vT; out vec2 vO, vS; flat out ivec2 vI;
       void main(){
         int id = int(aId + 0.5), z = ${membrane ? '10' : 'int(aZ.x + 0.5)'};
-        if (off(z, id)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        if (off(z, id)${membrane ? '' : ' || tapada(z, aT.z + aT.w, id)'}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
         vec3 q = ${membrane ? 'position' : 'forma(id)'};
         ${membrane ? 'q.z += sin(uTime * 31.0 + q.y * 21.0 + q.x * 17.0) * 0.008 * smoothstep(0.16, 0.3, abs(q.x) + 0.1);' : `float vi = texelFetch(uBones, ivec2(${DAT}, id), 0).z;
         if (z <= 1 && vi > 0.01) { // el viento infla y sacude lo que va suelto: mangas, faldón y perneras, sobre todo por detrás
@@ -378,7 +379,11 @@ export class Skins {
           for (int i = 0; i < 2; i++) { float yc = i == 0 ? 1.345 : 1.035, c = abs(y - yc) - 0.0075, k = (1.0 - edge(0.0, c)) * bar(0.060, 0.262, f), h = (1.0 - edge(0.0, max(abs(y - yc) - 0.0115, abs(f - 0.088) - 0.014))); if (f > 0.05 && f < 0.27) AO *= 1.0 - 0.35 * exp(-max(c, 0.0) / 0.005) * (1.0 - k); A = mix(A, ci, k); G += ey * sign(y - yc) * smoothstep(0.004, 0.0075, abs(y - yc)) * k * 0.6; A = mix(A, vec3(0.014), h); spec = mix(spec, 0.25, h); rough = mix(rough, 0.4, h); }
         } else if (z >= 11) {
           rough = 0.8; spec = 0.06; if (z == 11 && pt == 3) A = mix(A, lin(pal(12).rgb), smoothstep(0.10, 0.13, vor(vec2(an * 1.7, b.y * 9.0)).x));
-          float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w;
+          if (z == 11 && (int(pf.g * 255.0 + 0.5) & 64) == 64) { // pelaje: mechones largos, con la raíz en sombra y la punta clara
+            bool br = ax > 0.24; vec2 m = br ? vec2(b.y * 0.8 + b.z, ax) : vec2(an * 0.21, b.y); vec3 lado = br ? normalize(vec3(0.0, 0.7, 0.7)) : normalize(vec3(b.z, 0.0, -b.x) + 1e-4); float e = 0.0035;
+            float t0 = texture(uNoiseT, vec2(m.x * 5.5, m.y * 0.55)).g, h0 = texture(uNoiseT, vec2(m.x * 19.0 + t0 * 0.35, m.y * 1.5)).b, h1 = texture(uNoiseT, vec2((m.x + e) * 19.0 + t0 * 0.35, m.y * 1.5)).b, f0 = texture(uNoiseT, vec2(m.x * 61.0, m.y * 3.6)).r;
+            float fi = (h0 - 0.5) * 0.9 + (f0 - 0.5) * 0.55 * (1.0 - smoothstep(0.0012, 0.004, px)); A *= clamp(0.80 + 0.62 * fi + 0.35 * (t0 - 0.5), 0.35, 1.25); AO *= clamp(0.84 + 0.7 * fi, 0.35, 1.0); G += lado * clamp((h0 - h1) * 5.5, -0.7, 0.7); rough = 0.62; spec = 0.05; sheen = 1.6;
+          } else { float w = texture(uClothT, vec2(an * 0.3 + b.x, b.y) * 3.0).b; AO *= 0.75 + 0.35 * w; A *= 0.92 + 0.12 * w; }
         }
         // Del espacio de reposo al mundo
         vec3 tx = normalize(vTx), ty = normalize(vTy), tz = cross(tx, ty), n = ropa ? normalize(mat3(tx, ty, tz) * G) : normalize(normalize(vN) * side + mat3(tx, ty, tz) * (G - g0) * side + Wn);
@@ -402,7 +407,7 @@ export class Skins {
     });
     this.mat = make(false); this.matW = make(true); this.matC = CARAS.ok ? materialCara(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null; this.matP = PELO.ok ? materialPelo(SKIN_VS, SILUETA, CERCA, uniforms, DAT) : null;
     const sombra = (extra, pos) => mat({ uniforms, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 2, defines: { SHADOWS: 0 },
-      vs: SKIN_VS + extra + 'void main(){ int id = int(aId + 0.5), z = int(aZ.x + 0.5); if (off(z, id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(' + pos + ', 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
+      vs: SKIN_VS + extra + 'void main(){ int id = int(aId + 0.5), z = int(aZ.x + 0.5); if (off(z, id) || tapada(z, aT.z + aT.w, id) || texelFetch(uBones, ivec2(' + DAT + ', id), 0).w > 1.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; } skin(id); gl_Position = projectionMatrix * viewMatrix * vec4(' + pos + ', 1.0); }', fs: 'void main(){ outColor = vec4(1.0); }' });
     this.depth = sombra('', 'put(z == 5 || z == 6 ? gafas(position, id) : forma(id))'); this.depthP = PELO.ok ? sombra(PELO_VS(DAT), 'vaiven(put(pelo(position, id)), position)') : null;
   }
   /** Registra una prenda (una geometría). Cada pasada (cuadro, sombra nítida y sombra amplia) lleva su propia lista de personajes. */

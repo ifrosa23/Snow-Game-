@@ -101,6 +101,8 @@ const GROUPS = () => [
 /** Semiespacio que se resta: quita lo que queda por encima de y = a + b·z. */
 const above = (a, b) => ({ f: (x, y, z) => (a + b * z - y) / Math.hypot(1, b) });
 /** Disfraces y prendas sueltas: se dibujan además del cuerpo. */
+/** Mechones: cada columna de pelo cae a capas, y la punta de cada una sale por encima de la siguiente. */
+const pelaje = (x, y, z) => { const b = Math.abs(x) > 0.24, u = (b ? y * 0.8 + z : Math.atan2(x, z) * 0.21) * 17, v = b ? -Math.abs(x) : y, c = Math.floor(u), f = u - c, q = v * 8.5 + 0.37 * Math.sin(c * 12.9) * 3; return 0.0125 * (1 - (q - Math.floor(q))) * Math.sin(Math.PI * f) ** 0.7 - 0.005; };
 const COSTUMES = {
   // Bota de esquí: casco rígido, caña, ganchos y suela normalizada. Sustituye a la bota blanda al esquiar.
   botas: () => [
@@ -146,8 +148,8 @@ const COSTUMES = {
     { zone: 11, bones: [0, 1, 2, 4, 5, 7, 8, 10, 13, 11, 14], soft: 0.05, s: shape([
       ell([0, 1.32, -0.01], [0.245, 0.215, 0.19]), ell([0, 1.03, 0.01], [0.225, 0.22, 0.195]),
       ...both((s, m) => [cone(m([0.2, 1.42, 0]), m([0.42, 1.24, 0]), 0.112, 0.094), cone(m([0.42, 1.24, 0]), m([0.57, 1.1, 0.045]), 0.094, 0.085), cone(m([0.1, 0.9, 0]), m([0.135, 0.5, 0.03]), 0.128, 0.108), cone(m([0.135, 0.5, 0.03]), m([0.148, 0.24, 0.005]), 0.108, 0.11)]),
-    ], 0.05, { warp: (x, y, z) => 0.013 * Math.sin(y * 55 + Math.sin(x * 40) * 1.6) * Math.sin(x * 46 + z * 52) }) },
-    { zone: 11, bones: [3], s: shape([ell([0, 1.72, -0.012], [0.16, 0.16, 0.165])], 0.02, { cut: [ell([0, 1.64, 0.14], [0.088, 0.1, 0.09])], warp: (x, y, z) => 0.012 * Math.sin(y * 60 + x * 25) * Math.sin(x * 50 + z * 50) }) },
+    ], 0.05, { warp: pelaje }) },
+    { zone: 11, bones: [3], s: shape([ell([0, 1.72, -0.012], [0.16, 0.16, 0.165])], 0.02, { cut: [ell([0, 1.64, 0.14], [0.088, 0.1, 0.09])], warp: pelaje }) },
     { zone: 12, bones: [3], s: shape([...both((s, m) => [cone(m([0.12, 1.8, 0]), m([0.2, 1.87, 0.02]), 0.032, 0.022), cone(m([0.2, 1.87, 0.02]), m([0.205, 1.96, 0.045]), 0.022, 0.006)])], 0.012) },
   ],
 };

@@ -40,7 +40,7 @@ export class Pantallas {
     // ----- Vestuario
     const V = add('vestuario', 'Vestuario', `<div class="ve panel"><header><h1>Vestuario</h1><p id="ve-r"></p></header><div class="ve-q"><div class="aj"><span>Quién eres</span>${paso('data-v="cara" aria-label="Quién eres"', NOMBRES.map((n, i) => `<option value="${i}">${n}</option>`).join(''))}</div><div class="aj"><span>En la cabeza</span>${paso('data-v="toca" aria-label="En la cabeza"', ['Casco', 'Gorro', 'Nada'].map((n, i) => `<option value="${i}">${n}</option>`).join(''))}</div></div><ul class="ve-l" id="ve-l"></ul><button type="button" class="bt" data-a="volver">${icon('back')} Volver</button></div>`);
     V.addEventListener('click', (e) => { const b = e.target.closest('[data-o]'); if (b) { G.wear(b.dataset.o); G.audio.tick(); this.wardrobe(b.dataset.o); return; } if (e.target.closest('[data-a]')) G.closeWardrobe(); });
-    V.addEventListener('change', (e) => { const k = e.target.dataset.v, d = G.save.d; if (k) G.persona(k === 'cara' ? +e.target.value : d.cara, k === 'toca' ? +e.target.value : d.toca); });
+    V.addEventListener('change', (e) => { const k = e.target.dataset.v, d = G.save.d; if (k) { G.persona(k === 'cara' ? +e.target.value : d.cara, k === 'toca' ? +e.target.value : d.toca); G.retrato(); } });
     this._orbit(V);
 
     // ----- Ajustes
