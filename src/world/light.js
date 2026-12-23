@@ -5,8 +5,8 @@ import { N, HALF, SIZE } from './height.js';
 
 // Paleta por elevación solar (grados): sol, cénit, horizonte, resplandor, rebote de la nieve, exposición.
 const KEYS = [
-  { e: -14, sun: [0.088, 0.114, 0.162], zen: [0.0016, 0.0032, 0.0088], hor: [0.0058, 0.0100, 0.0205], glow: [0.004, 0.006, 0.011], bnc: [0.0040, 0.0060, 0.0105], ex: 2.1 },
-  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.018, 0.046, 0.135], hor: [0.128, 0.165, 0.285], glow: [0.42, 0.17, 0.09], bnc: [0.036, 0.050, 0.090], ex: 1.6 },
+  { e: -14, sun: [0.100, 0.118, 0.138], zen: [0.0026, 0.0056, 0.0165], hor: [0.0080, 0.0150, 0.0330], glow: [0.004, 0.006, 0.011], bnc: [0.0040, 0.0060, 0.0105], ex: 2.1 },
+  { e: -7, sun: [0.05, 0.08, 0.15], zen: [0.013, 0.036, 0.115], hor: [0.072, 0.108, 0.215], glow: [0.42, 0.17, 0.09], bnc: [0.024, 0.036, 0.070], ex: 1.7 },
   { e: -2, sun: [0.12, 0.05, 0.03], zen: [0.050, 0.125, 0.33], hor: [0.60, 0.43, 0.47], glow: [1.45, 0.50, 0.20], bnc: [0.13, 0.15, 0.21], ex: 1.0 },
   { e: 2.5, sun: [2.3, 0.90, 0.34], zen: [0.078, 0.20, 0.48], hor: [0.85, 0.68, 0.62], glow: [2.1, 0.88, 0.34], bnc: [0.27, 0.27, 0.33], ex: 0.60 },
   { e: 9, sun: [3.0, 1.98, 1.22], zen: [0.09, 0.25, 0.60], hor: [0.792, 0.845, 0.977], glow: [1.5, 0.95, 0.52], bnc: [0.38, 0.38, 0.43], ex: 0.45 },
@@ -139,7 +139,7 @@ export class Light {
     }
     // Nieve de cara al sol: se cierra el diafragma para que conserve el relieve.
     const lit = smooth(0.02, 0.6, s / n) * clamp(this.w.sun), front = s > 0.01 ? q / s : 0;
-    this.eyeT = this.elev > -3 ? lerp(1.78, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit) : 1;
+    this.eyeT = lerp(1, lerp(1.78, lerp(1.06 + 0.24 * smooth(8, 20, this.elev) * (1 - smooth(0.12, 0.62, front)), 0.86, smooth(0.30, 0.92, front)), lit), smooth(-7, -0.5, this.elev));
     this.eye = dt > 0 ? damp(this.eye, this.eyeT, this.eyeT > this.eye ? 0.9 : 2.2, dt) : this.eyeT;
     U.uExposure.value = this.ex * this.eye;
     const b = smooth(1.12, 1.6, this.eye) * clamp(this.w.sun) * (1 - this.night); U.uBal.value.set(1 + 0.12 * b, 1 + 0.015 * b, 1 - 0.08 * b);
@@ -177,7 +177,8 @@ export class Light {
     // Al cambiar de sol a luna la luz directa pasa por cero para que no salte.
     const gate = Math.abs(el + 5.5) < 1.6 ? Math.abs(el + 5.5) / 1.6 : 1;
     mix('sun', U.uSunCol.value, w.sun * gate * (1 - 0.8 * un));
-    mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('glow', U.uGlow.value, w.sun); mix('bnc', U.uBounce.value);
+    mix('zen', U.uZen.value); mix('hor', U.uHor.value); mix('bnc', U.uBounce.value);
+    if (el > -5.5) mix('glow', U.uGlow.value, w.sun * smooth(-5.5, -2, el)); else U.uGlow.value.set(...KEYS[0].glow).multiplyScalar(w.sun * smooth(-5.5, -9, el)); // el resplandor va detrás de la luz principal: se apaga antes de que esta salte a la luna (el del sol ya puesto lo pinta sky.js)
     // Cielo cubierto: gris luminoso, menos azul.
     const day = clamp((el + 8) / 20), g = Math.max(clamp((w.cloud - 0.45) / 0.5) * 0.88, un * 0.8);
     const L = lerp(0.034, 1.12, day * day) * (1 - 0.30 * smooth(0.6, 1, w.snow)), nb = 1 - day; // de noche, el nublado azulea
