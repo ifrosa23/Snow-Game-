@@ -20,7 +20,9 @@ La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería m
 - **29 pruebas** con tres estrellas cada una: carreras contra rivales, estampidas de 32 corredores, carreras que mezclan deportes, snowpark, half-pipe, Gran Salto, vuelo rasante, diana, térmicas, guerra de muñecos, kilómetro lanzado y escapadas del alud.
 - **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche (al anochecer se encienden ventanas, farolas y guirnaldas) y cinco tipos de tiempo, de la ventisca que no deja ver al mar de nubes que deja solo las cumbres fuera.
 - **Huellas de verdad:** cada canto, rueda, oruga, bota y bastón deja su marca, con su ancho y su hondura en metros, el cordón de nieve a los lados y sombra dentro del surco. Las pistas amanecen con la pana de la máquina, el pueblo está pisoteado y con roderas, y siempre hay eses de quien pasó antes.
-- **Nieve viva:** polvo que salta de los cantos, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con una nube de polvo con volumen de verdad, que hierve, avanza y te deja a la sombra.
+- **Nieve viva:** polvo que salta de los cantos, bolas que se sueltan de las laderas empinadas y ruedan dejando su rastro, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con una nube de polvo con volumen de verdad, que hierve, avanza y te deja a la sombra.
+- **Un monte que responde:** el viento va a rachas que se ven venir por el bosque, levantan velos de nieve y se oyen al llegar; los abetos se cimbrean y, si los rozas, sueltan la nieve de las ramas y se quedan verdes un buen rato.
+- **Sombras de verdad:** nítidas donde algo toca la nieve y más borrosas cuanto más lejos cae la sombra, con el oscurecido justo debajo de tablas, botas, ruedas y patas.
 - **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio.
 - **Personas:** ocho para elegir, con mirada, parpadeo y gestos; 16 conjuntos, de la equipación de la escuela al traje de yeti, con pliegues sacados de una simulación de tela que cambian al doblar brazos y piernas; y posturas propias para cada deporte y para cuando se espera de pie.
 - **Tres cámaras:** cercana, lejana y en primera persona, con tus brazos, tus tablas o el manillar delante.
@@ -59,8 +61,8 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 | `src/gfx` | Texturas generadas, huellas en la nieve (cuatro mapas, de 20 a 720 metros), partículas, sombras y postproceso |
 | `src/audio` | Viento, cantos, golpes y música, sintetizados en directo |
 | `src/ui` | Portada, marcador, mapa, menús y controles táctiles |
-| `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node); horno de la ropa con simulación de tela (`tools/gen-ropa.mjs`) y preparación de cabezas, piel y pelo (`tools/gente`) |
-| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña, caras, pelo y ropa |
+| `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node); dibujo de las nubes altas siguiendo el viento (`tools/gen-cirros.py`); horno de la ropa con simulación de tela (`tools/gen-ropa.mjs`) y preparación de cabezas, piel y pelo (`tools/gente`) |
+| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña, nubes altas, caras, pelo y ropa |
 | `dev` | Páginas de prueba para mirar el paisaje y los personajes por separado |
 
 La partida se guarda en el propio navegador.

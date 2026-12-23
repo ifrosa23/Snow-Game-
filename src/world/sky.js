@@ -8,10 +8,11 @@ export class Sky {
     this.uCloud = { value: 0.3 };
     this.uSunReal = { value: new THREE.Vector3() };
     this.uAurora = { value: 1 };
+    this.uCirros = { value: new THREE.DataTexture(new Uint8Array(4), 1, 1) }; this.uCirros.value.needsUpdate = true; // sin nubes altas hasta que llegue su dibujo
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.material = mat({
-      uniforms: { uInv: this.uInv, uCloud: this.uCloud, uSunReal: this.uSunReal, uAurora: this.uAurora, uDome0: clouds.uDome0, uDome1: clouds.uDome1, uDomeK: clouds.uDomeK, uCielo: clouds.uWind },
+      uniforms: { uInv: this.uInv, uCloud: this.uCloud, uSunReal: this.uSunReal, uAurora: this.uAurora, uCirros: this.uCirros, uDome0: clouds.uDome0, uDome1: clouds.uDome1, uDomeK: clouds.uDomeK, uCielo: clouds.uWind },
       depthWrite: false,
       vs: /* glsl */ `
       uniform mat4 uInv;
@@ -22,7 +23,7 @@ export class Sky {
         gl_Position = vec4(position.xy, 1.0, 1.0);
       }`,
       fs: /* glsl */ `
-      uniform float uCloud, uAurora, uDomeK; uniform sampler2D uDome0, uDome1;
+      uniform float uCloud, uAurora, uDomeK; uniform sampler2D uDome0, uDome1, uCirros;
       uniform vec3 uSunReal;
       uniform vec2 uCielo;
       in vec3 vD;
@@ -35,15 +36,11 @@ export class Sky {
         return textureLod(t, uv, 0.0);
       #endif
       }
-      // Cirros: velo alto y deshilachado. Las hebras se leen con el tamaño real del píxel: junto al horizonte se funden en vez de motear.
-      vec4 hebra(vec2 q, vec2 gx, vec2 gy, vec2 s, vec2 o){ return textureGrad(uNoiseT, q * s + o, gx * s, gy * s); }
-      vec2 cirroXZ(vec3 d, out float tc){ const float R = 6.371e6; float y = max(d.y, 0.004); tc = R * (-y + sqrt(y * y + 14000.0 / R)); return d.xz * tc / 52000.0 + uCielo * 0.7; }
+      // Cirros: mechones que el viento estira a siete kilómetros sobre la estación. Vienen dibujados en una baldosa sin costura (tools/gen-cirros.py); aquí se tienden, se borran por zonas para que no se note que se repite y se leen con el tamaño real del píxel.
+      vec2 cirroXZ(vec3 d, out float tc){ const float R = 6.371e6; float y = max(d.y, 0.004); tc = R * (-y + sqrt(y * y + 14000.0 / R)); return d.xz * tc / 65000.0 + uCielo * 0.56; }
       vec2 cirrus(vec2 q, vec2 gx, vec2 gy, float y, float tc){ // x = opacidad, y = lejanía
-        vec2 wv = vec2(textureLod(uNoiseT, q * 0.31, 3.5).g + textureLod(uNoiseT, q * 0.83 + 0.21, 4.0).r * 0.5, textureLod(uNoiseT, q * 0.31 + 0.4, 3.5).r + textureLod(uNoiseT, q * 0.83 + 0.66, 4.0).b * 0.5) - 0.75; // solo curvas amplias: hebras largas, no onduladas
-        const mat2 G = mat2(0.86, 0.5, -0.5, 0.86); q = G * (q + wv * 0.12); gx = G * gx * 0.8; gy = G * gy * 0.8;
-        float s0 = hebra(q, gx, gy, vec2(0.55, 0.9), vec2(0.17)).g, s1 = hebra(q, gx, gy, vec2(0.8, 2.3), vec2(0.0)).r, s2 = hebra(q, gx, gy, vec2(1.0, 5.6), wv * 0.05).g, s3 = hebra(q, gx, gy, vec2(1.5, 13.0), wv * 0.07).b, s4 = hebra(q, gx, gy, vec2(3.1, 24.0), wv * 0.11 + 0.3).b;
-        float m = s0 * 0.36 + s1 * 0.38 + s2 * 0.24 + s3 * 0.09, h = smoothstep(0.49, 0.88, m), velo = smoothstep(0.42, 0.78, s0 * 0.55 + s1 * 0.45);
-        return vec2((h * 0.62 * (0.66 + 0.42 * s3 + 0.24 * (s4 - 0.5)) + velo * velo * 0.09) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
+        float zona = textureLod(uNoiseT, q * 0.31 + 0.2, 3.0).g + 0.5 * textureLod(uNoiseT, q * 0.83 + 0.6, 3.0).r;
+        return vec2(textureGrad(uCirros, q, gx, gy).r * (0.14 + 0.52 * smoothstep(0.62, 0.84, zona)) * smoothstep(0.0, 0.16, y), tc * 0.35 / 60000.0);
       }
       void main(){
         vec3 d = normalize(vD); float tc; vec2 cq = cirroXZ(d, tc), cx = dFdx(cq), cy = dFdy(cq);
@@ -123,6 +120,12 @@ export class Sky {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 900;
     this.m = new THREE.Matrix4();
+  }
+  /** Baja el dibujo de los cirros; a la mitad en los aparatos justos de memoria. */
+  async carga(base = '', mitad = false) {
+    const b = await (await fetch(base + 'assets/cielo/cirros.jpg')).blob(); let i = null; if (typeof createImageBitmap === 'function') try { i = await createImageBitmap(b, mitad ? { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high' } : {}); } catch { /* sin reescalado: va entera por el camino de siempre */ }
+    if (!i) { const u = URL.createObjectURL(b); i = new Image(); i.src = u; await i.decode(); URL.revokeObjectURL(u); }
+    const t = new THREE.Texture(i); t.format = THREE.RedFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 8; t.flipY = false; t.unpackAlignment = 1; t.needsUpdate = true; this.uCirros.value = t;
   }
   update(camera) {
     this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

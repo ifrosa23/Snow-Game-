@@ -1,4 +1,4 @@
-// Cables: cintas que miran a la cámara y nunca bajan de un píxel y medio de ancho. Lo que les falta de grueso lo pierden en opacidad: de lejos son un hilo fino y seguido, no una línea de puntos.
+// Cables: cintas que miran a la cámara y nunca bajan de dos píxeles de ancho. Lo que les falta de grueso lo pierden en opacidad: de lejos son un hilo fino y seguido, no una línea de puntos.
 import { THREE, mat, LIT } from '../gfx/shared.js';
 
 export class Cables {
@@ -23,8 +23,8 @@ export class Cables {
       in vec3 aD; in vec2 aS; uniform float uAlto; out float vS, vA; out vec3 vW, vL;
       void main(){
         vec3 V = position - uCam, L = cross(normalize(aD), V); float d = length(V), l = length(L); L = l > 1e-3 ? L / l : vec3(1.0, 0.0, 0.0);
-        float px = 2.0 * max(0.1, -(viewMatrix * vec4(position, 1.0)).z) / (projectionMatrix[1][1] * uAlto), w = max(aS.y, 0.75 * px);
-        vS = aS.x; vL = L; vA = sqrt(aS.y / w) * (1.0 - smoothstep(1300.0, 2400.0, d)); vW = position + L * aS.x * w;
+        float px = 2.0 * max(0.1, -(viewMatrix * vec4(position, 1.0)).z) / (projectionMatrix[1][1] * uAlto), w = max(aS.y, px); // dos píxeles en triángulo: el hilo pesa lo mismo caiga donde caiga
+        vS = aS.x; vL = L; vA = 0.85 * sqrt(aS.y / w) * (1.0 - smoothstep(1300.0, 2400.0, d)); vW = position + L * aS.x * w;
         gl_Position = vA < 0.01 ? vec4(3.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
       fs: LIT + /* glsl */ `
