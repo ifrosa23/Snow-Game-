@@ -534,11 +534,11 @@ export class Terrain {
           float ice = step(abs(hc - uLakeY), 0.35) * step(distance(p, uLakeC.xy), uLakeC.z);
           vec2 dt = dc < 260.0 ? detH(p) : vec2(0.0);
           y += ((mix(0.17, 0.025, m.g) + m.r * 0.2) * dt.x + m.r * ${CRAG.toFixed(2)} * dt.y * (1.0 - st)) * (1.0 - ice) * (1.0 - smoothstep(170.0, 260.0, dc));
-          // Las huellas hunden la malla de verdad junto a la cámara.
+          // Las huellas hunden la malla de verdad junto a la cámara: media en pirámide de dos celdas de ancho, que con menos la orilla sale en dientes de sierra.
           vec2 tu = (p - uTrailR.xy) * uTrailR.z;
           if (dc < 30.0 && max(abs(tu.x), abs(tu.y)) < 0.46) {
-            float s = 0.0; for (int k = 0; k < 4; k++) s += alto(textureLod(uTrail0, (tu + (vec2(k & 1, k >> 1) - 0.5) * aI.z * uTrailR.z * 0.6) * vec2(0.5, 1.0) + vec2(0.75, 0.5), 0.0).rg);
-            y += s * 0.25 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
+            float s = 0.0, e = aI.z * (1.0 + k) * uTrailR.z * 0.5; for (int i = 0; i < 9; i++) { vec2 o = vec2(i % 3, i / 3) - 1.0; s += alto(textureLod(uTrail0, (tu + o * e) * vec2(0.5, 1.0) + vec2(0.75, 0.5), 0.0).rg) * (2.0 - abs(o.x)) * (2.0 - abs(o.y)); }
+            y += s * 0.0625 * (1.0 - smoothstep(18.0, 29.0, dc)) * (1.0 - ice) * mix(1.0, 0.55, m.g);
           }
         }
         vW = vec3(p.x, y, p.y) + sal; vA = aludVer(p, 0.0);
