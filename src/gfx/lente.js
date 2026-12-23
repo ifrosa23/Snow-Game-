@@ -26,7 +26,7 @@ export class Lente {
         // Nieve: un pegote roto y desenfocado, con huecos; al derretirse encoge por los bordes.
         float ro = r0 * (1.0 + 0.9 * (n.r - 0.5) + 0.5 * (g.g - 0.5) + 0.10 * sin(an * 3.0 + z)), ta = mix(0.45, 0.98, vB.x), nieve = smoothstep(ta, ta - 0.46, ro) * smoothstep(0.0, 0.4, vB.x) * (0.62 + 0.62 * g.r);
         // Gota: contorno de agua, no de canica. Por dentro se ve la escena del revés, con una sombra fina abajo y un brillo arriba.
-        float w = smoothstep(0.95, 0.35, vB.x), r = r0 * (1.0 + 0.16 * sin(an * 2.0 + z) + 0.12 * sin(an * 3.0 - z * 1.7) + 0.5 * (n.g - 0.5)), gota = smoothstep(0.98, 0.70, r) * w; vec2 d = -q * vR * 3.4 * gota * (0.35 + 0.65 * r) / vec2(uAs, 1.0);
+        float w = smoothstep(0.95, 0.35, vB.x), r = r0 * (1.0 + 0.16 * sin(an * 2.0 + z) + 0.12 * sin(an * 3.0 - z * 1.7) + 0.5 * (n.g - 0.5)), gota = smoothstep(1.02, 0.52, r) * w; vec2 d = -q * vR * 3.4 * gota * (0.35 + 0.65 * r) / vec2(uAs, 1.0);
         float br = gota * (0.34 * smoothstep(0.42, 0.0, distance(q, vec2(-0.22, 0.42))) - 0.22 * smoothstep(0.45, 1.0, r) * (0.3 + 0.7 * sat(0.6 - q.y)));
         outColor = vec4(d, nieve, br) * vB.y;
       }`,
@@ -74,6 +74,11 @@ export const LENTE_GLSL = /* glsl */ `
 uniform sampler2D uLente; uniform vec4 uVid; // hay algo pegado, vaho, gafas y frío
 vec4 pegado(){ return uVid.x > 0.5 ? texture(uLente, vUv) : vec4(0.0); }
 vec3 cristal(vec3 s, vec4 p, vec3 borrosa){
+  float ag = uVid.x > 0.5 ? smoothstep(0.0008, 0.010, length(p.xy)) : 0.0;
+  if (ag > 0.0) { // el agua está pegada al cristal, a un dedo del ojo: lo que deja ver se sale de foco
+    vec3 b = vec3(0.0); vec2 e = vec2(uPx.x / uPx.y, 1.0) * mix(0.004, 0.011, ag); for (int i = 0; i < 9; i++) { float a = float(i) * 2.4; b += min(texture(uSrc, vUv + p.xy + vec2(cos(a), sin(a)) * e * sqrt((float(i) + 0.5) / 9.0)).rgb, vec3(12.0)); }
+    s = mix(s, b / 9.0, 0.92 * smoothstep(0.0, 0.35, ag));
+  }
   vec3 luz = ambient(vec3(0.0, 0.8, 0.6), 1.0) * 0.85 + uSunCol * 0.10 + borrosa * 0.35; // la nieve pegada recoge la luz de alrededor
   s = mix(s, luz, sat(p.b) * 0.90) * (1.0 + min(p.a, 0.0)); s += luz * max(p.a, 0.0) * 1.3;
   if (uVid.y > 0.003) { float n = texture(uNoiseT, vUv * vec2(0.9, 0.5) + 0.1).r, f = uVid.y * smoothstep(0.62, 0.05, vUv.y + abs(vUv.x - 0.5) * 0.35 + (n - 0.5) * 0.4); s = mix(s, borrosa * 0.8 + luz * 0.16, f * 0.62); }
