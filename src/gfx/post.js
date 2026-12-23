@@ -33,6 +33,7 @@ export class Post {
     this.uBloom = { value: null }; this.uRays = { value: null };
     this.uTint = { value: new THREE.Vector4(1, 1, 1, 1) }; // rgb + saturación
     this.uFrost = { value: 0 };
+    this.uZona = { value: null }; this.uLoc = { value: new THREE.Vector4(1.0, 0.22, 0, 0) }; // cuánto se bajan las luces y se abren las sombras, y tamaño de la mancha
     // Desenfoque de lente (solo en fotos y vestuario): fuerza y distancia de enfoque. Mientras está a cero no se guarda la profundidad.
     this.dof = 0; this.focus = 5; this.uDepth = { value: null }; this.uLen = { value: new THREE.Vector2(0.3, 3e4) }; this.uDof = { value: new THREE.Vector3() };
     const ZV = `uniform highp sampler2D uDepth; uniform vec2 uLen; // cerca y lejos
@@ -64,16 +65,16 @@ export class Post {
           vec3 s = (a * wa + b * wb + c * wc + d * wd + e * we) / (wa + wb + wc + wd + we);
           float l = max(s.r, max(s.g, s.b)) * uExposure;
           s *= smoothstep(1.3, 4.0, l);
-          outColor = vec4(s, 1.0);
-        } else outColor = vec4((a + b + c + d) * 0.2 + e * 0.2, 1.0);
+          outColor = vec4(s, log2(max(l, 0.01))); // en el alfa viaja cuánta luz hay en cada zona, en pasos de diafragma
+        } else outColor = (texture(uSrc, vUv + uPx * vec2(-1., -1.)) + texture(uSrc, vUv + uPx * vec2(1., -1.)) + texture(uSrc, vUv + uPx * vec2(-1., 1.)) + texture(uSrc, vUv + uPx) + texture(uSrc, vUv)) * 0.2;
       }`, { uSrc: this.uSrc, uPx: this.uPx, uFirst: { value: 0 } });
     this.up = M(`uniform sampler2D uSrc; uniform vec2 uPx;
       void main(){
         vec3 s = texture(uSrc, vUv).rgb * 4.0;
         s += (texture(uSrc, vUv + uPx * vec2(1, 0)).rgb + texture(uSrc, vUv - uPx * vec2(1, 0)).rgb + texture(uSrc, vUv + uPx * vec2(0, 1)).rgb + texture(uSrc, vUv - uPx * vec2(0, 1)).rgb) * 2.0;
         s += texture(uSrc, vUv + uPx).rgb + texture(uSrc, vUv - uPx).rgb + texture(uSrc, vUv + uPx * vec2(1, -1)).rgb + texture(uSrc, vUv + uPx * vec2(-1, 1)).rgb;
-        outColor = vec4(s / 16.0 * 0.85, 1.0);
-      }`, { uSrc: this.uSrc, uPx: this.uPx }, { blending: THREE.AdditiveBlending, transparent: true });
+        outColor = vec4(s / 16.0 * 0.85, 0.0);
+      }`, { uSrc: this.uSrc, uPx: this.uPx }, { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, transparent: true });
     this.rays = M(`uniform sampler2D uSrc; uniform vec3 uSun;
       void main(){
         vec2 d = (uSun.xy - vUv) * 0.9 / 26.0; vec2 p = vUv; vec3 s = vec3(0.0); float w = 1.0;
@@ -81,7 +82,13 @@ export class Post {
         for (int i = 0; i < 26; i++) { s += texture(uSrc, p).rgb * w; w *= 0.95; p += d; }
         outColor = vec4(s / 15.0, 1.0);
       }`, { uSrc: this.uSrc, uSun: this.uSun });
-    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost;
+    this.final = M(`flat in float vFl; uniform sampler2D uSrc, uBloom, uRays; uniform vec4 uP, uTint; uniform vec3 uSun; uniform vec2 uPx; uniform float uFrost; uniform sampler2D uZona; uniform vec4 uLoc;
+      // Revelado por zonas, como hace el ojo: lo que está mucho más claro que la escena se baja y lo muy oscuro se abre un poco, zona a zona, para que el relieve de cada una se siga viendo. Lo propio de cada píxel pone el límite y así no salen halos.
+      vec3 zonas(vec3 s){
+        float z = 0.25 * (texture(uZona, vUv + uLoc.zw).a + texture(uZona, vUv - uLoc.zw).a + texture(uZona, vUv + uLoc.zw * vec2(1.0, -1.0)).a + texture(uZona, vUv + uLoc.zw * vec2(-1.0, 1.0)).a);
+        float m = log2(max(max(s.r, max(s.g, s.b)) * uExposure, 0.01)), b = m + clamp(z - m, -0.35, 0.9), a = max(b + 0.42, 0.0), o = max(-2.1 - b, 0.0);
+        return s * exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
+      }
       vec3 ghost(vec2 p, float r, vec3 c){ float e = length(p); return c * smoothstep(r, r * 0.88, e) * (0.35 + 0.65 * smoothstep(r * 0.45, r, e)); }
       void main(){
         vec2 c = vUv - 0.5; float r = dot(c, c);
@@ -109,8 +116,7 @@ export class Post {
           f += ghost(p + ax * 0.42, 0.020, vec3(0.050, 0.030, 0.012)) + ghost(p - ax * 0.22, 0.034, vec3(0.030, 0.026, 0.012)) + ghost(p - ax * 0.62, 0.075, vec3(0.008, 0.022, 0.018)) + ghost(p - ax * 1.18, 0.150, vec3(0.008, 0.014, 0.026));
           s += f * vFl / uExposure;
         }
-        s *= 1.0 - r * uP.z;
-        s = tonemap(s);
+        s = tonemap(zonas(s) * (1.0 - r * uP.z));
         float l = dot(s, vec3(0.25, 0.62, 0.13));
         s = mix(vec3(l), s, uTint.w) * uTint.rgb;
         // Contraste suave con sombras frías y luces cálidas.
@@ -125,7 +131,7 @@ export class Post {
         s = toSRGB(clamp(s, 0.0, 1.0));
         s += (hash12(gl_FragCoord.xy + fract(uTime * 7.0) * 113.0) - 0.5) / 140.0;
         outColor = vec4(s, 1.0);
-      }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost }, { vs: VSF });
+      }`, { uSrc: this.uSrc, uBloom: this.uBloom, uRays: this.uRays, uP: this.uP, uSun: this.uSun, uPx: this.uPx, uTint: this.uTint, uFrost: this.uFrost, uZona: this.uZona, uLoc: this.uLoc }, { vs: VSF });
     this.w = this.h = 0;
   }
   resize(w, h) {
@@ -174,7 +180,7 @@ export class Post {
     }
     this.renderer.autoClear = auto;
     this.uSrc.value = full.texture;
-    this.uBloom.value = c[0].texture;
+    this.uBloom.value = c[0].texture; const z = c.find((q) => q.height < 48) || c[c.length - 1]; this.uZona.value = z.texture; this.uLoc.value.z = 0.75 / z.width; this.uLoc.value.w = 0.75 / z.height;
     this.uRays.value = this.rayRT.texture;
     this.uPx.value.set(1 / this.w, 1 / this.h);
     this.final.uniformsNeedUpdate = true;
