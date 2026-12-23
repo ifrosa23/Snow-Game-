@@ -93,14 +93,15 @@ export class Sky {
       // Lo que solo hay de noche. clr = lo que dejan ver las nubes; vuelve sumado al cielo.
       vec3 noche(vec3 c, vec3 d, float px, float clr){
         float up = max(d.y, 0.0), osc = uNight * smoothstep(0.075, 0.010, dot(c, vec3(0.27, 0.60, 0.13))), vis = 1.0 - smoothstep(0.5, 0.85, uCloud); // osc: hasta que el cielo no está oscuro no salen
+        c *= 1.0 - osc * (0.14 + 0.44 * smoothstep(0.0, 0.42, up)); // la bóveda queda más oscura que la nieve a la que alumbra la luna
         // Lejos, las luces de los pueblos del llano; y el velo del propio aire.
         float ho = exp(-up * 8.5), ll = max(dot(normalize(d.xz + 1e-5), vec2(-0.50, 0.866)), 0.0); c += osc * (ho * vec3(0.0010, 0.0017, 0.0021) + exp(-up * 15.0) * vec3(0.0062, 0.0049, 0.0026) * ll * ll * ll * ll);
         if (clr > 0.02 && d.y > -0.02 && osc > 0.01) {
           vec3 ex = exp(-vec3(0.70, 0.82, 1.00) * 0.095 / (up + 0.045)) * osc * clr; // cerca del horizonte el aire se come la luz, la azul antes
           float la = dot(d, ${v3(VN)}); vec3 e = vec3(0.0); float br = 0.0;
-          if (abs(la) < 0.42) { vec3 t = textureLod(uVia, vec2((atan(dot(d, ${v3(VT)}), dot(d, ${v3(VP)})) + 0.1745329) / 3.4906585, 0.5 - la / 0.8452365), max(log2(px * float(textureSize(uVia, 0).x) * 0.2865) - 0.4, 0.0)).rgb; t *= t; br = t.g; e = t * (0.042 + 0.062 * t); }
+          if (abs(la) < 0.42) { vec3 t = textureLod(uVia, vec2((atan(dot(d, ${v3(VT)}), dot(d, ${v3(VP)})) + 0.1745329) / 3.4906585, 0.5 - la / 0.8452365), max(log2(px * float(textureSize(uVia, 0).x) * 0.2865) - 0.4, 0.0)).rgb; t *= t; br = t.g; t = mix(vec3(dot(t, vec3(0.34, 0.46, 0.20))), t, 0.66); e = t * (0.030 + 0.044 * t) * (0.36 + 0.64 * smoothstep(0.04, 0.21, up)); }
           float ti = 0.55 * (1.0 - smoothstep(0.04, 0.30, up)); vec3 u = cubo(d); e += estrellas(u, px, 19.0, 0.021, 0.52, ti) + estrellas(u, px, 61.0, 0.0125, 0.20 + 0.60 * br, 0.0);
-          if (uFugB.w > 0.0) { vec3 ab = uFugB.xyz - uFugA.xyz; float l2 = dot(ab, ab), x = dot(d - uFugA.xyz, ab) / l2, y = length(d - uFugA.xyz - ab * x) / px, k = uFugA.w - x; if (k > 0.0) e += vec3(0.82, 0.93, 1.0) * uFugB.w * exp(-y * y * 0.8) * exp(-k * 6.0) * smoothstep(0.0, 0.05, x) * smoothstep(-0.0, 0.012, k); }
+          if (uFugB.w > 0.0) { vec3 ab = uFugB.xyz - uFugA.xyz; float l2 = dot(ab, ab), x = dot(d - uFugA.xyz, ab) / l2, y = length(d - uFugA.xyz - ab * x) / px, k = uFugA.w - x; if (k > 0.0) e += vec3(0.82, 0.93, 1.0) * uFugB.w * exp(-y * y * 0.8) * exp(-k * 4.6) * smoothstep(0.0, 0.05, x) * smoothstep(-0.0, 0.012, k); }
           c += e * ex;
           if (uAurora > 0.01) c += aurora(d) * 0.055 * uAurora * osc * clr;
         }
@@ -178,7 +179,7 @@ export class Sky {
     const L = this.light, h = L.hour, t = performance.now() / 1000, dt = Math.min(0.1, Math.max(0, t - (this.reloj ?? t))), F = this.fug, A = this.uFugA.value, B = this.uFugB.value; this.reloj = t; if (h >= 12 && this.antes < 12) this.noche++; this.antes = h;
     const r = Math.abs(Math.sin(this.noche * 127.1 + 3.7) * 43758.5453) % 1, hay = this.fuerza ?? (L.rate === 0 && NOCTURNAS.includes(h) ? 0.9 : r < 0.34 ? 0.55 + r * 1.3 : 0);
     this.uAurora.value = hay * Math.min(1, Math.max(0, (-9 - L.elev) / 5)) * Math.min(1, Math.max(0, (0.7 - L.w.cloud) / 0.3));
-    F.t += dt; if (F.t < F.dur) { A.w = (F.t / F.dur) * 1.35; B.w = 0.75 * Math.min(1, F.t * 12) * Math.min(1, (F.dur - F.t) * 5); return; } B.w = 0;
+    F.t += dt; if (F.t < F.dur) { A.w = (F.t / F.dur) * 1.35; B.w = 1.7 * Math.min(1, F.t * 12) * Math.min(1, (F.dur - F.t) * 5); return; } B.w = 0;
     if (L.night < 0.98 || L.w.cloud > 0.6 || (F.falta -= dt) > 0) return;
     // Sale dentro de lo que se está mirando, cayendo de lado.
     const R = Math.random, e = camera.matrixWorld.elements, az = Math.atan2(-e[8], -e[10]) + (R() - 0.5) * 1.1, el = 0.20 + R() * 0.40, g = (0.12 + R() * 0.16) * (R() < 0.5 ? -1 : 1), b = el - 0.05 - R() * 0.09;
