@@ -136,7 +136,7 @@ export class Game {
   canWear(o) { return o.stars ? this.save.stars >= o.stars : this.save.level >= o.need; }
 
   // ---------------------------------------------------------------- Estados
-  setState(s) { const p = this.state; if (s !== 'free' && s !== 'event') { if (this.rewOn) this._rewEnd(); this.binoc = false; } this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
+  setState(s) { const p = this.state; if (p === 'map' && s !== p && this.camera.view?.enabled) this.camera.clearViewOffset(); if (s !== 'free' && s !== 'event') { if (this.rewOn) this._rewEnd(); this.binoc = false; } this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
   title() { this.setState('title'); this.port.start(); }
   play() { this.port.end(); this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
   pause() { if (this.state === 'free' || this.state === 'event') { this.back = this.state; this.setState('pause'); } }
@@ -176,7 +176,7 @@ export class Game {
   /** Deja al deportista en el hueco libre junto al panel; se recalcula si se gira el móvil con la pantalla abierta. */
   _encuadre() { const O = this.cam.orbit, S = this.state, tall = VP.h > VP.w, R = S === 'results'; if (!O || (!R && S !== 'wardrobe')) return; O.d0 ??= O.dist; O.dist = O.d0 * (tall ? (R ? 1.5 : 1.6) : 1); O.side = tall ? 0 : R ? -0.21 : 0.17; O.sideY = tall ? (R ? 0.31 : 0.23) : 0; O.lejos = O.dist; }
   closeWardrobe() { this.fx.sinVaho = false; this.cam.setOrbit(null); this.player.r.ojo = null; this.resume(); }
-  photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0 }); this.player.slot.fp = false; }
+  photo() { this.back = this.state; this.setState('photo'); const r = this.player.r; this.cam.setOrbit({ az: this.cam.yaw + Math.PI + this.cam.az, el: 0.2, dist: 5.5, up: 1, fov: 48, k: 7, t: 0, sideY: VP.h < 480 ? 0.08 : 0.05 }); this.player.slot.fp = false; } // la imagen sube un poco para que la barra no tape las tablas
 
   endPhoto() { this.cam.setOrbit(null); this.resume(); }
   /** Vuelve a ver la última bajada; se abre desde la pausa o desde los resultados. */
@@ -308,7 +308,7 @@ export class Game {
     M.x = clamp(M.x + (s * vy - c * vx) * sp, -3900, 3900); M.z = clamp(M.z + (c * vy + s * vx) * sp, -3900, 3900); M.D = clamp(M.D * (1 + I.zoom * 0.13), 260, 5200); if (I.down('boost')) M.D = clamp(M.D * (1 - dt), 260, 5200);
     if (this.input.gp) { M.Y += I.camX; M.E = clamp(M.E + I.camY, 0.28, 1.45); }
     M.d += (M.D - M.d) * k; M.yaw += wrapPi(M.Y - M.yaw) * k; M.el += (M.E - M.el) * k;
-    const y = this.hf.base(M.x, M.z); M.y = M.y === undefined ? y : damp(M.y, y, 4, dt); const ce = Math.cos(M.el), C = this.camera; C.position.set(M.x - Math.sin(M.yaw) * ce * M.d, M.y + Math.sin(M.el) * M.d, M.z - Math.cos(M.yaw) * ce * M.d); const g = this.hf.base(C.position.x, C.position.z) + 60; if (C.position.y < g) C.position.y = g; C.fov = 46; C.up.set(0, 1, 0); C.lookAt(M.x, M.y + M.d * 0.03, M.z); if (C.view?.enabled) C.clearViewOffset(); C.updateProjectionMatrix(); C.updateMatrixWorld(true);
+    const y = this.hf.base(M.x, M.z); M.y = M.y === undefined ? y : damp(M.y, y, 4, dt); const ce = Math.cos(M.el), C = this.camera; C.position.set(M.x - Math.sin(M.yaw) * ce * M.d, M.y + Math.sin(M.el) * M.d, M.z - Math.cos(M.yaw) * ce * M.d); const g = this.hf.base(C.position.x, C.position.z) + 60; if (C.position.y < g) C.position.y = g; C.fov = 46; C.up.set(0, 1, 0); C.lookAt(M.x, M.y + M.d * 0.03, M.z); C.setViewOffset(VP.w, VP.h, (this.ui.map.fx || 0) * VP.w, (this.ui.map.fy || 0) * VP.h, VP.w, VP.h); C.updateProjectionMatrix(); C.updateMatrixWorld(true);
   }
   /** Arrastre del mapa en píxeles. */
   mapDrag(dx, dy) { const M = this.map, k = (M.d * 0.85) / VP.h, s = Math.sin(M.yaw), c = Math.cos(M.yaw); M.x = clamp(M.x + c * dx * k + s * dy * k * 1.25, -3900, 3900); M.z = clamp(M.z - s * dx * k + c * dy * k * 1.25, -3900, 3900); }

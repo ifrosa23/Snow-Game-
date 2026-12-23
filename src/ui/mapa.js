@@ -26,7 +26,7 @@ export class Mapa {
       </aside>
       <footer class="m-pie"><button type="button" class="bt" id="m-cerrar">${icon('back')} <span>Volver<span class="mas"> a la nieve</span></span></button><p class="m-ayuda" id="m-ayuda"></p></footer>
     </section>`);
-    ui.root.append(this.root); const q = (i) => $('#' + i, this.root); this.mk = q('m-mks'); this.lista = q('m-lista'); this.evs = q('m-evs'); this.ficha = q('m-ficha'); this.res = q('m-res'); this.ayuda = q('m-ayuda'); this.side = $('.m-lado', this.root);
+    ui.root.append(this.root); const q = (i) => $('#' + i, this.root); this.mk = q('m-mks'); this.lista = q('m-lista'); this.evs = q('m-evs'); this.ficha = q('m-ficha'); this.res = q('m-res'); this.ayuda = q('m-ayuda'); this.side = $('.m-lado', this.root); this.mira = $('.m-mira', this.root); this.fx = this.fy = 0;
     q('m-cerrar').addEventListener('click', () => G.closeMap());
     for (const b of $$('.chip', this.root)) b.addEventListener('click', () => { this.filter = b.dataset.f; $$('.chip', this.root).forEach((x) => x.setAttribute('aria-pressed', x === b)); this.list(); this.G.audio.tick?.(); });
     this.items = [];
@@ -51,8 +51,10 @@ export class Mapa {
     const G = this.G, S = G.save; txt(this.res, `${S.stars} de ${EVENTS.length * 3} estrellas · ${S.d.places.length} de ${Object.keys(G.spots).length} sitios · ${S.d.bells.length} de ${G.amb.bells.length} cencerros`);
     for (const o of this.items) { if (o.t === 'ev') { const ok = G.unlocked(o.e), s = S.d.stars[o.id]; cls(o.b, 'cerrado', !ok); html($('.mk-s', o.b), ok ? (s ? stars(s) : '') : `${icon('lock')}${o.e.star}`); cls(o.b, 'nuevo', ok && !s); } else { const k = G.known(o.id); cls(o.b, 'cerrado', !k); txt($('.mk-t', o.b), k ? o.name : 'Sin descubrir'); } }
     this.list(); this.sel = null; show(this.ficha, false); show(this.lista, true); txt(this.ayuda, G.input.device === 'touch' ? 'Arrastra para moverte, pellizca para acercarte' : G.input.device === 'pad' ? 'Palancas para moverte y girar, A para elegir' : 'Arrastra o WASD para moverte, rueda para acercarte, botón derecho para girar');
-    if (sel) { const o = this.items.find((i) => i.t === 'ev' && i.id === sel); if (o) this.pick(o); }
+    this._hueco(); if (sel) { const o = this.items.find((i) => i.t === 'ev' && i.id === sel); if (o) this.pick(o); }
   }
+  /** Lo que hay que correr la imagen (en partes de la pantalla) para que lo elegido quede en medio de lo que el panel deja libre. */
+  _hueco() { const r = caja(this.side), W = VP.w, H = VP.h; this.fx = r.width && r.left > W * 0.35 ? 0.5 - r.left / W / 2 : 0; this.fy = r.width && !this.fx && r.top > H * 0.35 ? 0.5 - r.top / H / 2 : 0; this.mira.style.left = `${(50 - this.fx * 100).toFixed(1)}%`; this.mira.style.top = `${(50 - this.fy * 100).toFixed(1)}%`; }
   list() {
     const G = this.G, S = G.save.d, L = EVENTS.filter((e) => this.filter === 'todo' || kindOf(e) === this.filter);
     this.evs.innerHTML = L.map((e) => { const ok = G.unlocked(e), s = S.stars[e.id]; return `<li><button type="button" class="fila ${ok ? '' : 'cerrado'}" data-e="${e.id}">${disc(e.dif, e.sport)}<span class="f-n">${esc(e.name)}<small>${ok ? esc(legsText(e)) : `Se abre con ${e.star} estrellas`}</small></span>${ok ? stars(s) : `<span class="f-l">${icon('lock')}${e.star}</span>`}</button></li>`; }).join('');
@@ -76,7 +78,8 @@ export class Mapa {
   use() { const b = this.sel && $('#f-ir', this.ficha); if (b) { b.click(); return; } const o = this.near; if (o) this.pick(o, true); }
   update(dt) {
     const G = this.G, c = G.camera, W = VP.w, H = VP.h, L = [], far = G.map.d; let best = null, bd = 90; const I = G.input; if (I.hit('use') || I.hit('jump')) this.use(); if (I.hit('g2') || I.hit('back')) { if (this.sel) this.back(); else G.closeMap(); }
-    const cx = W / 2, cy = H / 2, R = (this.box ||= []); if (!((this.fr = (this.fr || 0) + 1) % 12) || !R.length) { R.length = 0; for (const n of [this.side, $('.m-top', this.root), $('.m-pie', this.root)]) { const r = caja(n); if (r.width) R.push([r.left - 26, r.top - 26, r.right + 26, r.bottom + 34]); } } // nada de marcas bajo los paneles
+    const R = (this.box ||= []); if (!((this.fr = (this.fr || 0) + 1) % 12) || !R.length) { R.length = 0; this._hueco(); for (const n of [this.side, $('.m-top', this.root), $('.m-pie', this.root)]) { const r = caja(n); if (r.width) R.push([r.left - 26, r.top - 26, r.right + 26, r.bottom + 34]); } } // nada de marcas bajo los paneles
+    const cx = W * (0.5 - this.fx), cy = H * (0.5 - this.fy);
     for (const o of this.items) {
       v.set(o.x, o.y, o.z).project(c); const vis = v.z < 1 && Math.abs(v.x) < 1.08 && Math.abs(v.y) < 1.08 && !o.off && (o.t === 'ev' || far > 0); if (!vis) { show(o.b, false); continue; } o.px = (v.x * 0.5 + 0.5) * W; o.py = (0.5 - v.y * 0.5) * H - 14; o.z1 = v.z; if (o !== this.sel && R.some((r) => o.px > r[0] && o.px < r[2] && o.py > r[1] && o.py < r[3])) { show(o.b, false); continue; } L.push(o);
     }
