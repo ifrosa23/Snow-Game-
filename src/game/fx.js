@@ -72,7 +72,7 @@ export class Fx {
 
   _spray(s, o, dt, d, snow, pow, me) {
     const { r } = s, sp = r.speed, pt = this.pt; if (sp < 2.5 || snow < 0.05) return;
-    const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
+    const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : sk > 0.2 ? -Math.sign(r.skid) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
     const carve = smooth(0.12, 0.7, al) * smooth(5, 16, sp), eng = r.S.engine ? 0.8 * Math.max(0, r.in.fwd) * (1 + 1.6 * r.pat) : 0;
     const k = snow * (carve * 0.8 + sk * 1.3 + pow * smooth(6, 22, sp) * 0.75 + eng + smooth(18, 38, sp) * 0.18);
     const C = s.trail, n = r.n;
@@ -80,8 +80,15 @@ export class Fx {
     o.acc += dt * k * (26 + sp * 2.6) * d * pt.k;
     while (o.acc > 1) {
       o.acc--;
-      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : -0.2 - R() * 0.4, side = out * (carve * 0.32 + sk * 0.1) * sp, fw = sp * (sk > 0.3 ? 0.62 : 0.3 + R() * 0.2), q = sp * 0.05;
-      pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.8 + sp * (0.07 + sk * 0.1 + carve * 0.07 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.13 + R() * 0.16 + pow * 0.12 + sk * 0.1, 0.55 + R() * (0.6 + pow * 0.8), 0.35 + 0.5 * Math.min(1, k));
+      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : -0.2 - R() * 0.4, side = out * (carve * 0.32 + sk * (0.06 + 0.40 * R())) * sp, fw = sp * (sk > 0.3 ? 0.66 + 0.34 * R() : 0.3 + R() * 0.2), q = sp * 0.05; // en una frenada el abanico sale por delante, ladera abajo
+      pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.9 + sp * (0.08 + sk * 0.15 + carve * 0.09 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.16 + R() * 0.20 + pow * 0.14 + sk * 0.12, 0.6 + R() * (0.7 + pow * 0.9), 0.45 + 0.5 * Math.min(1, k));
+    }
+    // Cola: unas pocas bocanadas grandes que se quedan flotando detrás y dan cuerpo a la nube
+    o.ac5 = (o.ac5 || 0) + dt * snow * (carve * 0.7 + sk * 1.1 + pow * smooth(8, 22, sp) * 0.9 + eng * 0.5) * 9 * d * pt.k * smooth(5, 14, sp);
+    while (o.ac5 > 1) {
+      o.ac5--;
+      const p = C[R() < 0.5 ? 0 : 1], b = -0.7 - R() * 0.6, side = out * (carve * 0.22 + sk * 0.12) * sp, fw = sp * (0.25 + R() * 0.25);
+      pt.emit(P.POLVO, p.x + sx * b + S() * 0.3, p.y + 0.15 + R() * 0.2, p.z + cx * b + S() * 0.3, sx * fw + cx * side + S() * 1.2, 0.9 + R() * (0.8 + sp * 0.05), cx * fw - sx * side + S() * 1.2, 0.30 + R() * 0.16 + pow * 0.10, 1.3 + R() * (0.7 + pow * 0.6), 0.55 + 0.3 * pow);
     }
     // Granos y terrones
     o.ac2 += dt * snow * (carve * 1.2 + sk * 2.4 + eng * 1.6 + pow * smooth(10, 25, sp) * 0.5) * (34 + sp * 6) * d * pt.k * (me ? 1 : 0.4);
@@ -95,8 +102,8 @@ export class Fx {
     const vx = r.v.x / sp, vz = r.v.z / sp;
     while (o.ac3 > 1) {
       o.ac3--;
-      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve), fw = sp * (0.88 - 0.4 * u);
-      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.10 + sk * 0.10) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.055 + R() * 0.065 + pow * 0.03, 0.3 + R() * 0.42, 0.95);
+      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve + 0.7 * sk), fw = sp * (0.88 - (0.4 - 0.25 * Math.min(1, sk)) * u);
+      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.12 + sk * 0.17) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.065 + R() * 0.085 + pow * 0.03, 0.34 + R() * 0.48, 0.95);
     }
     // Terrones que el canto arranca de una ladera empinada y se van rodando
     if (this.bolas && n.y < 0.93) {
