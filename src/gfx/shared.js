@@ -176,7 +176,8 @@ vec3 farolas(vec3 wp, vec3 n){
     if (l > 0.002) {
       const float e = 5.0 / 8192.0; vec2 g = vec2(textureLod(uLampT, uv + vec2(e, 0.0), 0.0).r - textureLod(uLampT, uv - vec2(e, 0.0), 0.0).r, textureLod(uLampT, uv + vec2(0.0, e), 0.0).r - textureLod(uLampT, uv - vec2(0.0, e), 0.0).r) / (l + 0.06);
       float gl = length(g); g *= min(1.0, 1.5 / max(gl, 1e-3)) * 2.2; vec3 ld = normalize(vec3(g.x, 1.0, g.y));
-      lamp = vec3(1.0, 0.80, 0.58) * l * uLuces * 1.5 * (0.16 + 1.02 * sat((dot(n, ld) + 0.08) / 1.08));
+      // Farolas cálidas en el pueblo y focos blancos en las pistas: con luz naranja, la sombra que deja la luna parecería barro.
+      lamp = mix(vec3(1.0, 0.80, 0.58), vec3(0.74, 0.85, 1.00), smoothstep(420.0, 640.0, distance(wp.xz, vec2(-150.0, 2120.0)))) * l * uLuces * 1.5 * (0.16 + 1.02 * sat((dot(n, ld) + 0.08) / 1.08));
     }
   }
   return lamp;

@@ -47,7 +47,8 @@ function telas() {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 8; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; return t;
 }
 
-export function carteles(P, spots) {
+/** libre(x, z): si ahí no estorba a nadie que tome la salida de una prueba. */
+export function carteles(P, spots, libre = () => true) {
   const { hf } = P, b = new GeoB(), DOM = typeof document !== 'undefined', at = (x, z) => hf.at(x, z), list = [];
   const T = { p: [], n: [], u: [], i: [] }; // caras con dibujo
   const face = (o, ry, pts, uv) => { const k = T.p.length / 3, S = Math.sin(ry), C = Math.cos(ry); pts.forEach(([x, y], j) => { T.p.push(o[0] + x * C, o[1] + y, o[2] - x * S); T.n.push(S, 0, C); T.u.push(uv[j][0], 1 - uv[j][1]); }); for (let j = 1; j + 1 < pts.length; j++) T.i.push(k, k + j, k + j + 1); };
@@ -61,7 +62,9 @@ export function carteles(P, spots) {
   list.forEach((s, i) => {
     const f = [Math.sin(s.yaw), Math.cos(s.yaw)], r = [-f[1], f[0]], put = (a, l) => [s.x + f[0] * a + r[0] * l, s.z + f[1] * a + r[1] * l], off = typeof s.que === 'number'; if (s.id === 'bruja') return;
     // Poste con cartel en flecha, chapa de altitud y rombo de aviso
-    const [x, z] = put(8.5, 4.6), y = at(x, z), ry = s.yaw + Math.PI + 0.32, c = Math.cos(ry), q = Math.sin(ry), fw = 0.085;
+    let l = 4.6, av = 8.5, mejor = 1e9; const y0 = at(...put(8.5, 0)); // el sitio libre más a mano y más a la altura de la salida
+    for (const u of [8.5, 5, 12, 1.5, 16]) for (const k of [4.6, 6, 7.5, 9, 10.5, 12]) { const o = put(u, k), c = k + Math.abs(u - 8.5) * 0.7 + Math.abs(at(...o) - y0) * 3 + (libre(...o) ? 0 : 100); if (c < mejor) { mejor = c; l = k; av = u; } }
+    const [x, z] = put(av, l), y = at(x, z), ry = s.yaw + Math.PI + 0.32 + (l - 4.6) * 0.03, c = Math.cos(ry), q = Math.sin(ry), fw = 0.085;
     b.mat(K.TABLA); for (const e of [-0.62, 0.62]) b.cyl(0.07, 0.06, 3.3, 8, x + e * c, y - 0.6, z - e * q, WOOD, { sn: 0.2 }); b.mat(0); for (const e of [-0.62, 0.62]) b.ball(0.11, x + e * c, y + 2.73, z - e * q, SNOW, { sy: 0.6, seg: 8 });
     const pl = [[-1.12, 0], [-0.94, -0.205], [1.06, -0.205], [1.06, 0.205], [-0.94, 0.205]].map(([a, d]) => [a * 1.28, d * 1.28]), v0 = (i * ROW + 3) / H, v1 = ((i + 1) * ROW - 3) / H, uv = pl.map(([a, d]) => [(a / 1.28 + 1.12) / 2.18 * 0.985, lerp(v1, v0, (d / 1.28 + 0.205) / 0.41)]);
     face([x + q * fw, y + 2.32, z + c * fw], ry, pl, uv); b.push(x + q * (fw - 0.03), y + 2.32, z + c * (fw - 0.03), ry); b.box(2.54, 0.51, 0.03, 0.08, 0, -0.005, DARK, { sn: 0 }); b.box(2.56, 0.07, 0.13, 0.08, 0.285, 0, SNOW); b.pop();

@@ -74,7 +74,7 @@ export class Props {
   _block(x, z, a, w, d, y0, y1) { this.boxes.push({ x, z, s: Math.sin(a), c: Math.cos(a), w: w / 2, d: d / 2, y0, y1, r: Math.hypot(w, d) / 2 }); }
 
   _lifts() {
-    const { hf } = this, b = new GeoB(), hilo = new GeoB(), tramos = new Map(), tramo = (x, z) => { const k = `${Math.floor(x / 220)},${Math.floor(z / 220)}`; if (!tramos.has(k)) tramos.set(k, { g: new GeoB(), x: (Math.floor(x / 220) + 0.5) * 220, z: (Math.floor(z / 220) + 0.5) * 220 }); return tramos.get(k).g; };
+    const { hf } = this, b = new GeoB(), tramos = new Map(), tramo = (x, z) => { const k = `${Math.floor(x / 220)},${Math.floor(z / 220)}`; if (!tramos.has(k)) tramos.set(k, { g: new GeoB(), x: (Math.floor(x / 220) + 0.5) * 220, z: (Math.floor(z / 220) + 0.5) * 220 }); return tramos.get(k).g; };
     // Las piezas menudas van aparte, por estación o por tramo de línea, y solo se dibujan de cerca.
     const add = this._add.bind(this), menudo = (g, x, z, lejos, baja) => { const o = add(g.build(), this.solid); Object.assign(o.userData, { x, z, lejos, baja }); this.pueblo.push(o); };
     this.lifts = []; const V = this.piezasV;
@@ -125,18 +125,14 @@ export class Props {
         this.trees.add(x, y, z, cab ? 0.8 : 0.42, hp);
       }
       for (const sd of [-1, 1]) {
-        let prev = null; const cortes = [0], P = []; for (let i = 1; i < pts.length; i++) { const m = Math.ceil((pts[i][0] - pts[i - 1][0]) / 9); for (let k = 1; k <= m; k++) cortes.push(lerp(pts[i - 1][0], pts[i][0], k / m)); }
-        for (const s of cortes) {
-          const p = [x0 + Math.sin(a) * s + Math.cos(a) * off * sd, cable(s), z0 + Math.cos(a) * s - Math.sin(a) * off * sd];
-          if (prev) hilo.bar(prev, p, cab ? 0.07 : 0.045, COL.black, 3, { cap: false }); // solo para la sombra: lo que se ve es la cinta
-          prev = p; P.push(p);
-        }
+        const cortes = [0], P = []; for (let i = 1; i < pts.length; i++) { const m = Math.ceil((pts[i][0] - pts[i - 1][0]) / 9); for (let k = 1; k <= m; k++) cortes.push(lerp(pts[i - 1][0], pts[i][0], k / m)); }
+        for (const s of cortes) P.push([x0 + Math.sin(a) * s + Math.cos(a) * off * sd, cable(s), z0 + Math.cos(a) * s - Math.sin(a) * off * sd]);
         this.cables.tira(P, cab ? 0.055 : 0.035);
       }
       this.lifts.push({ ...l, x0, z0, a, L, c: [x0 + (Math.sin(a) * L) / 2, (ya + yb) / 2, z0 + (Math.cos(a) * L) / 2, Math.hypot(L, yb - ya) / 2 + 60], cable, postes, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
     }
     this._fija(b.build(), this.solid, { lado: 480 }); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 270, 170);
-    this.group.add(this.cables.build()); for (const t of trocea(hilo.build(), 32)) this.sombras.pon(t, depthMaterial(), SHADOW_NEAR);
+    this.group.add(this.cables.build());
     // Sillas y cabinas en movimiento: las sillas cercanas usan un modelo con cojines, barra y reposapiés.
     const c = new GeoB();
     c.box(0.09, 2.5, 0.09, 0, -1.2, 0, COL.steelD); c.box(2.1, 0.1, 0.55, 0, -2.5, 0.12, COL.black, { sn: 0.6 }); c.box(2.1, 0.62, 0.08, 0, -2.12, -0.17, COL.red, { rx: 0.16 }); c.box(2.2, 0.06, 0.06, 0, -2.0, 0.5, COL.steel); c.box(0.06, 0.06, 0.7, 1.05, -2.0, 0.15, COL.steel); c.box(0.06, 0.06, 0.7, -1.05, -2.0, 0.15, COL.steel);
