@@ -11,16 +11,18 @@ export class Varas {
     this.P = P;
   }
   _pon(v) { const k = Math.floor(v.x / CASILLA) * 65536 + Math.floor(v.z / CASILLA); let c = this.g.get(k); if (!c) this.g.set(k, (c = [])); c.push(Object.assign(v, { fx: 0, fz: 0, wx: 0, wz: 0, rx: 0, rz: 0, s: null, dx: 0, dz: 0, on: false, V: null })); }
-  /** Vértices de un palo, con su sitio de siempre. fal: metros a los que deja de arrastrar la cuerda que lleva atada. */
+  /** Cuánto acompaña al palo lo que está a (x, y, z) de su pie: él, entero; la cuerda que lleva atada, menos cuanto más lejos, hasta `fal` metros; y lo que haya plantado al lado, nada. */
+  _parte(v, x, y, z) { const r = Math.hypot(x, z), R = v.fal || v.ra; return r > R || y < 0.03 || (v.fal && r > 0.1 && Math.abs(x * v.ez - z * v.ex) > 0.2) ? 0 : v.fal ? 1 - r / R : 1; }
+  /** Vértices de un palo, con su sitio de siempre y lo que les toca moverse. */
   _busca(v) {
-    const R = v.fal || v.ra, R2 = R * R; v.V = []; for (const a of v.at) { const p = a.array; let i0 = 1e9, i1 = -1; for (let i = 0; i < p.length; i += 3) { const dx = p[i] - v.x, dz = p[i + 2] - v.z; if (dx * dx + dz * dz < R2 && Math.abs(p[i + 1] - v.y) < 6) { if (i < i0) i0 = i; i1 = i; } } if (i1 >= 0) v.V.push({ a, i0, o: p.slice(i0, i1 + 3) }); }
+    const R = v.fal || v.ra, R2 = R * R; v.V = []; for (const a of v.at) { const p = a.array; let i0 = 1e9, i1 = -1; for (let i = 0; i < p.length; i += 3) { const dx = p[i] - v.x, dz = p[i + 2] - v.z; if (dx * dx + dz * dz < R2 && Math.abs(p[i + 1] - v.y) < 6 && this._parte(v, dx, p[i + 1] - v.y, dz) > 0) { if (i < i0) i0 = i; i1 = i; } } if (i1 < 0) continue; const o = p.slice(i0, i1 + 3), k = new Float32Array(o.length / 3); for (let i = 0; i < k.length; i++) k[i] = this._parte(v, o[i * 3] - v.x, o[i * 3 + 1] - v.y, o[i * 3 + 2] - v.z); v.V.push({ a, i0, o, k }); }
   }
   /** Pasa a los vértices lo que está vencido: gira por el pie, con la punta algo retrasada. */
   _dobla(v) {
-    const m = Math.hypot(v.fx, v.fz), ux = m > 1e-5 ? v.fx / m : 1, uz = m > 1e-5 ? v.fz / m : 0, R = v.fal || v.ra;
-    for (const { a, i0, o } of v.V) {
+    const m = Math.hypot(v.fx, v.fz), ux = m > 1e-5 ? v.fx / m : 1, uz = m > 1e-5 ? v.fz / m : 0;
+    for (const { a, i0, o, k: K } of v.V) {
       const p = a.array; for (let i = 0; i < o.length; i += 3) {
-        const x = o[i] - v.x, y = o[i + 1] - v.y, z = o[i + 2] - v.z, r = Math.hypot(x, z), k = r > R || y < 0.03 ? 0 : v.fal ? 1 - r / R : 1; let X = 0, Y = 0; if (k > 0) { const an = m * k * (0.84 + 0.1 * y), c = Math.cos(an), s = Math.sin(an), q = x * ux + z * uz; X = q * c + y * s - q; Y = y * c - q * s - y; }
+        const k = K[i / 3]; if (!k) continue; const x = o[i] - v.x, y = o[i + 1] - v.y, z = o[i + 2] - v.z; let X = 0, Y = 0; { const an = m * k * (0.84 + 0.1 * y), c = Math.cos(an), s = Math.sin(an), q = x * ux + z * uz; X = q * c + y * s - q; Y = y * c - q * s - y; }
         p[i0 + i] = o[i] + ux * X; p[i0 + i + 1] = o[i + 1] + Y; p[i0 + i + 2] = o[i + 2] + uz * X;
       }
       a.addUpdateRange(i0, o.length); a.needsUpdate = true;
