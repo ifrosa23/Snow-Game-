@@ -93,7 +93,8 @@ export class Camera {
       const big = r.S.engine ? 1 : r.S.wheels ? 0.4 : 0; const lj = this.mode === 1; this.em = this.ready ? damp(this.em || 0, smooth(0.14, 0.55, -v.y / Math.max(sp, 5)), 2.5, dt) : 0; /* en lo empinado se sube un poco: si no, taparía la bajada */ D = lj ? 4.5 + big + sp * 0.034 : 3.3 + big * 0.95 + sp * 0.010; H = lj ? 1.75 + big * 0.3 + sp * 0.012 : 0.95 + big * 0.28 + sp * 0.006 + 0.35 * this.em; aim = lj ? 1.05 : 1.3; ahead = 0.085;
       if (air) { const k = smooth(0.3, 1.6, r.airT + r.pred.T); D += k * (lj ? 1.5 : 1.25); H += k * (lj ? 0.9 : 0.55); }
     }
-    const ancha = clamp((VP.w / VP.h - 1.78) / 0.4); D *= far * this.zoomK * (o.portrait ? 1.25 : 1 + 0.06 * ancha); // en una pantalla muy ancha, un paso más atrás para que quepan las tablas H *= 0.55 + 0.45 * far * this.zoomK;
+    const ancha = clamp((VP.w / VP.h - 1.78) / 0.4); // en una pantalla muy ancha, un paso más atrás para que quepan las tablas
+    D *= far * this.zoomK * (o.portrait ? 1.25 : 1 + 0.06 * ancha); H *= 0.55 + 0.45 * far * this.zoomK;
     this.dist = this.ready ? damp(this.dist, D, 3.2, dt) : D; this.up = this.ready ? damp(this.up, H, 3.2, dt) : H;
     // En vuelo la cámara sigue también el picado.
     const pit = fly ? clamp(Math.atan2(v.y, hs || 1), -1.1, 0.8) * (r.S.canopy ? 0.3 : 0.62) : air ? clamp(Math.atan2(v.y, hs || 1), -0.7, 0.5) * 0.35 : 0;
