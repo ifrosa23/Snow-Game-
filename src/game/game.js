@@ -141,7 +141,7 @@ export class Game {
 
   // ---------------------------------------------------------------- Estados
   setState(s) { const p = this.state; if (p === 'map' && s !== p && this.camera.view?.enabled) this.camera.clearViewOffset(); if (s !== 'free' && s !== 'event') { if (this.rewOn) this._rewEnd(); this.binoc = false; } this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
-  title() { this.setState('title'); this.port.start(); }
+  title() { this.silla.corta(); this.setState('title'); this.port.start(); }
   play() { this.port.end(); this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
   pause() { if (this.state === 'free' || this.state === 'event') { this.back = this.state; this.setState('pause'); } }
   resume() { this.setState(this.run ? 'event' : 'free'); this.last = 0; }
@@ -188,7 +188,7 @@ export class Game {
   closeReplay() { if (this.state !== 'replay') return; this.rep.close(); this.flash(); this.setState(this.antes); this._encuadre(); }
 
   setSport(id) {
-    if (this.run) { this.ui.toast('En los eventos el deporte lo pone la prueba'); return; } const r = this.player.r; if (r.sport === id) return; if (r.mode === 'grind') return;
+    if (this.run) { this.ui.toast('En los eventos el deporte lo pone la prueba'); return; } const r = this.player.r; if (r.sport === id || r.mode === 'grind' || this.silla.on) return;
     if (r.setSport(id)) { this.cam.kick = 0.6; this.still = this.still && r.S.kind === 'snow'; }
   }
   onLeg(id) { this.clearRewind(); this.flash(); this.ui.sportBig(id); this.audio.whoosh(1); this.flow = Math.min(1, this.flow + 0.35); this.cam.kick = 1; }

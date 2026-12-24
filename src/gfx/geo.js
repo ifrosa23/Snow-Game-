@@ -1,5 +1,5 @@
 // Constructor de mallas low-poly con color por vértice: cajas, cilindros, tejados, tubos, revoluciones.
-import { THREE, mat, LIT } from './shared.js';
+import { THREE, mat, LIT, CERCA } from './shared.js';
 import { rng } from '../core/util.js';
 
 const v = new THREE.Vector3(), nm = new THREE.Matrix3(), e = new THREE.Euler();
@@ -291,7 +291,7 @@ export function propMaterial({ instanced = false, rough = 0.6, spec = 0.25, doub
         vW = w.xyz; vN = mat3(M) * normal; vC = aCol${tint ? ' * mix(vec3(1.0), aTint, step(aCol.r, 0.0))' : ''}; vM = aMat;
         ${tint ? 'if (aCol.r < 0.0) vC = aTint * -aCol.r;' : ''}
         ${surf ? 'vU = aUV.xy; vK = aUV.z;' : ''}
-        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position = projectionMatrix * viewMatrix * w;${instanced ? ' ' + CERCA : ''}
       }`,
     fs: LIT + (surf ? SURF : '') + /* glsl */ `
       ${surf ? 'in vec2 vU; flat in float vK;' : ''}
