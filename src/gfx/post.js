@@ -20,7 +20,8 @@ export const REVELA = /* glsl */ `
     vec4 Z = 0.25 * (texture(uZona, uv + uLoc.zw) + texture(uZona, uv - uLoc.zw) + texture(uZona, uv + uLoc.zw * vec2(1.0, -1.0)) + texture(uZona, uv + uLoc.zw * vec2(-1.0, 1.0)));
     float m = log2(max(max(s.r, max(s.g, s.b)) * uExposure, 0.01)); vec3 q = clamp((m + vec3(2.8, 0.4, -0.5)) / vec3(2.4, 0.9, 0.9), 0.0, 1.0);
     float z = mix(mix(mix(Z.x, Z.y, q.x), Z.z, q.y), Z.w, q.z), b = m + clamp(z - m, -0.35, 0.9), a = max(b + mix(0.42, 0.95, uNight), 0.0), o = max(-2.1 - b, 0.0); // de noche lo alumbrado se queda a media altura: lo más claro son las lámparas
-    return s * exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
+    s *= exp2(o * o / (o + 0.4) * uLoc.y * (1.0 - uNight) - a * a / (a + 0.25) * uLoc.x);
+    return mix(s, vec3(max(s.r, max(s.g, s.b)) * 1.5), 0.94 * smoothstep(2.0, 3.2, m) * (1.0 - uNight)); // de día, el sol y sus reflejos queman: blancos y lo más claro que hay, no una moneda amarilla más apagada que el cielo de alrededor
   }
   vec3 revela(vec3 s, vec2 uv){
     vec2 c = uv - 0.5; s = tonemap(zonas(s, uv) * uBal * (1.0 - dot(c, c) * (uP.z - 0.2)));
