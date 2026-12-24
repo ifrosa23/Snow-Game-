@@ -21,9 +21,12 @@ const COL = {
 export { COL };
 /** Lo que viaja de pie en el portaesquís de una cabina: un par de esquís, suela con suela, o una tabla. */
 function portaesqui(b, x, y, z, i, s) {
-  const tabla = i === 2, c = [[COL.blue, COL.white], [COL.orange, COL.black], [COL.yellow, COL.dark], [COL.green, COL.white]][i], F = tabla ? [[0, 0.09, 0.05], [0.03, 0.17, 0.038], [0.09, 0.235, 0.02], [0.20, 0.275, 0.004], [0.62, 0.250, 0], [0.90, 0.250, 0], [1.32, 0.275, 0.004], [1.43, 0.235, 0.02], [1.49, 0.17, 0.038], [1.52, 0.09, 0.05]] : [[0, 0.075, 0], [0.12, 0.098, 0], [0.70, 0.074, 0], [1.28, 0.098, 0.004], [1.46, 0.105, 0.018], [1.58, 0.078, 0.045], [1.65, 0.02, 0.07]];
+  const tabla = i === 2, c = [[COL.blue, COL.white], [COL.orange, COL.black], [COL.yellow, COL.dark], [COL.green, COL.white]][i];
+  // Perfil de abajo arriba: altura, ancho y cuánto se separa de la pared; las puntas, redondas.
+  const N = 7, punta = (h, H, w, o, e) => Array.from({ length: N }, (_, k) => { const u = 1 - k / N, v = 1 - u * u * 0.985; return [H + (h - H) * u, w * Math.pow(v, e), o * u * u]; });
+  const F = tabla ? [...punta(0, 0.20, 0.275, 0.052, 0.5), [0.20, 0.275, 0], [0.62, 0.250, 0], [0.90, 0.250, 0], [1.32, 0.275, 0], ...punta(1.52, 1.32, 0.275, 0.052, 0.5).reverse()] : [[0, 0.075, 0], [0.12, 0.098, 0], [0.70, 0.074, 0], [1.28, 0.098, 0], [1.44, 0.106, 0], ...punta(1.65, 1.44, 0.106, 0.075, 0.62).reverse()];
   for (const l of tabla ? [s] : [1, -1]) {
-    for (let k = 0; k < F.length - 1; k++) { const [h, w, o] = F[k], [H, W, P] = F[k + 1], q = tabla ? (k === 3 || k === 5 ? c[1] : k === 4 ? COL.red : c[0]) : k === 0 || k === F.length - 2 || k === 3 ? c[1] : c[0]; for (const e of [0.004, 0.018]) { const X = x + l * (o + e), Y = x + l * (P + e), f = l * (e > 0.01 ? 1 : -1), A = [X, y + h, z + (w / 2) * f], B = [X, y + h, z - (w / 2) * f], C = [Y, y + H, z - (W / 2) * f], D = [Y, y + H, z + (W / 2) * f]; b.quad(A, B, C, D, e > 0.01 ? q : tabla && (k === 3 || k === 5) ? COL.yellow : COL.black); } }
+    for (let k = 0; k < F.length - 1; k++) { const [h, w, o] = F[k], [H, W, P] = F[k + 1], m = (h + H) / 2, q = tabla ? (m > 0.62 && m < 0.90 ? COL.red : m > 0.20 && m < 1.32 ? c[1] : c[0]) : m < 0.12 || m > 1.585 || (m > 1.28 && m < 1.44) ? c[1] : c[0]; if (H - h < 1e-4) continue; for (const e of [0.004, 0.018]) { const X = x + l * (o + e), Y = x + l * (P + e), f = l * (e > 0.01 ? 1 : -1), A = [X, y + h, z + (w / 2) * f], B = [X, y + h, z - (w / 2) * f], C = [Y, y + H, z - (W / 2) * f], D = [Y, y + H, z + (W / 2) * f]; b.quad(A, B, C, D, e > 0.01 ? q : tabla && m > 0.20 && m < 1.32 ? COL.yellow : COL.black); } }
     for (const h of tabla ? [0.50, 1.02] : [0.52, 0.80]) b.box(tabla ? 0.10 : 0.055, tabla ? 0.13 : 0.10, tabla ? 0.17 : 0.062, x + l * (tabla ? 0.066 : 0.045), y + h, z, COL.black);
   }
 }

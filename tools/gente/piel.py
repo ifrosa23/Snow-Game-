@@ -60,8 +60,12 @@ for k, g in enumerate(J['gente']):
     if g['barba']:
         lim = 1.6075 + 0.85 * np.clip(ax - 0.030, 0, 1) - 0.004 + 0.006 * (medio - 0.5); b = sm(0.007, -0.013, y - lim) * sm(1.538, 1.562, y - 0.18 * np.clip(0.06 - z, 0, 1)) * sm(-0.004, 0.012, z); big = (1 - sm(0.022, 0.034, ax)) * sm(1.629, 1.620, y) * sm(1.598, 1.603, y) * sm(0.07, 0.085, z); pat = sm(0.004, 0.014, z) * sm(0.036, 0.026, z) * sm(1.612, 1.625, y) * sm(1.665, 1.650, y) * sm(0.055, 0.062, ax)
         b = np.clip(np.maximum(np.maximum(b, big), pat), 0, 1) * (1 - np.clip(labio * 1.6, 0, 1)); b *= 1 - 0.75 * np.exp(-(((ax - 0.012) / 0.007) ** 2 + ((y - 1.584) / 0.006) ** 2)); h = rgb(g['pelo']) * 0.72 + 0.03; pel = np.clip((pelillo - 0.50) * 3.2, 0, 1); C += (b * g['barba'] * (0.26 + 0.40 * pel))[..., None] * (h - C)
-    if g['pecas']:
-        m = (np.exp(-((mej - np.array([0.03, 1.64, 0.092])) ** 2).sum(-1) / 0.03 ** 2) + 0.35 * cara) * g['pecas']; p = np.clip((np.asarray(Image.fromarray((rng.random((TH, TW)) ** 26 * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.75)), np.float32) / 255 - 0.05) * 6, 0, 1) * np.clip((grueso - 0.25) * 2, 0.2, 1); C *= 1 - np.clip(m * p, 0, 1)[..., None] * np.array([0.16, 0.27, 0.33])
+    if g['pecas']: # motas blandas de medio a un milímetro, más juntas en pómulos y nariz
+        def motas(cuantas, r):
+            a = (rng.random((TH, TW)) < cuantas) * rng.uniform(0.35, 1.0, (TH, TW)) * 6.2832 * r * r; e = np.exp(-(np.arange(-5, 6) / r) ** 2 / 2); e /= e.sum()
+            for eje in (0, 1): a = sum(np.roll(a, i - 5, eje) * e[i] for i in range(11))
+            return a
+        q = (mej - np.array([0.033, 1.643, 0.094])) / np.array([0.026, 0.017, 0.034]); m = np.clip(np.exp(-(q ** 2).sum(-1)) + 0.8 * d([0, 1.650, 0.112], 0.017) + 0.20 * cara, 0, 1) * (0.55 + 0.9 * medio) * g['pecas'] * (1 - np.clip(labio * 2, 0, 1)); C *= 1 - np.clip(m * (motas(0.022, 0.95) + 0.8 * motas(0.012, 1.5)), 0, 1)[..., None] * np.array([0.12, 0.25, 0.32])
     # Cejas y pelo corto en sienes y nuca
     h = rgb(g['pelo']); ce = cejas(g, P, N, C); C += np.clip(ce * (0.95 if g['sexo'] else 0.8), 0, 0.92)[..., None] * (h * 0.7 + 0.01 - C)
     C += (np.clip(pe, 0, 1) * (0.55 + 0.42 * pelillo))[..., None] * (h * (0.42 + 0.75 * pelillo)[..., None] - C)

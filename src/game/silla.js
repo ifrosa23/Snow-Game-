@@ -16,7 +16,7 @@ export function enSilla(T, t, rot, av) {
   T.pel.set(0, 0.605, 0.035); rot(T.pq, -0.14, 0, 0); rot(T.cq, 0.02 + 0.014 * u, m * 0.22, 0.02 * d); rot(T.hq, 0.10 + 0.10 * Math.sin(t * 0.43 + s), m, 0.03 * d);
   if (tabla) { T.fL.set(0.20, y, 0.60 + 0.012 * d); T.fR.set(-0.19, y, 0.38 + 0.012 * d); rot(T.fqL, -0.05 * u, -0.30, 0); rot(T.fqR, -0.05 * u, -0.62, 0); T.kL.set(0.05, 0.4, 1); T.kR.set(-0.3, 0.4, 1); }
   else { T.fL.set(0.13, y + 0.006 * u, 0.495 + 0.016 * d); T.fR.set(-0.13, y - 0.006 * u, 0.495 - 0.016 * d); rot(T.fqL, -0.05 + 0.03 * d, 0.05, 0); rot(T.fqR, -0.05 - 0.03 * d, -0.05, 0); T.kL.set(0.12, 0.35, 1); T.kR.set(-0.12, 0.35, 1); }
-  for (const [B, l] of T.dos) { B.h.set(l * 0.225, 0.92, 0.435); B.g.set(-l, 0.05, 0.10); B.e.set(l * 0.55, -0.8, -0.35); B.ag = B.w = B.dr = 1; B.n = B.pm = B.cl = 0; }
+  for (const [B, l] of T.dos) { const j = l === this.codo; B.h.set(l * (j ? 0.125 : 0.225), 0.92, 0.435); B.g.set(-l, 0.05, 0.10); B.e.set(l * (j ? 0.10 : 0.55), -0.8, j ? -0.15 : -0.35); B.ag = B.w = B.dr = 1; B.n = B.pm = B.cl = 0; } // del lado de quien va pegado, la mano más adentro y el codo bajo
 }
 
 /** De pie en la cabina: una mano en el pasamanos, o en el asidero si queda a mano (r.asa: dónde, visto desde sus pies), el peso en una pierna y la vista en las ventanas. */
@@ -36,8 +36,8 @@ export class Silla {
     r.rag = null; r.mode = 'silla'; r.gesto = l.cab ? enCabina : enSilla; r.libre = l.cab; r.semilla = 1.7; r.grab = r.tuck = r.lean = r.skid = r.comp = r.charge = 0; r.boosting = false; s.av.first = true; this.on = true; l.yo = 0; this.ver = 0; this.vai = 0.10; this.t = 0; this.pol = 0;
     s.sinMochila = true; G.riders._pal(s); G.tricks.reset(); G.clearRewind(); G.still = false; G.player.slot.ge.risa = 1.6;
     // Compañía: alguien en la plaza de al lado o tres personas repartidas por las ventanas.
-    r.vecino = 0; const pasa = (dep, gesto, x, y, z, giro) => { const c = G.gente._pers(dep, 1, gesto); if (!c) return null; c.slot.sinMochila = c.slot.solid = true; G.riders._pal(c.slot); c.r.mode = 'silla'; c.sitio = [x, y, z, giro]; this.con.push(c); return c; };
-    if (l.cab) { this.cab ||= new Cabina(G); GENTE.forEach(([x, z, a], i) => { const c = pasa('foot', enCabina, x, SUELO, z, a); if (c) { c.r.semilla = i * 2.3 + 0.4; c.r.asa = null; if (i === 2) { const X = ANILLA[0] - x, Z = ANILLA[2] - z; c.r.asa = { x: X * Math.cos(a) - Z * Math.sin(a), y: ANILLA[1], z: X * Math.sin(a) + Z * Math.cos(a) }; } } }); } else if (sube) { const d = Math.random() < 0.6 ? 'ski' : 'board', c = pasa(d, enSilla, d === 'board' || r.sport === 'board' ? 0.7575 : 0.2525, PIES, 0, 0); if (c) { c.r.vecino = -1; r.vecino = 1; } }
+    r.vecino = r.codo = 0; const pasa = (dep, gesto, x, y, z, giro) => { const c = G.gente._pers(dep, 1, gesto); if (!c) return null; c.slot.sinMochila = c.slot.solid = true; G.riders._pal(c.slot); c.r.mode = 'silla'; c.sitio = [x, y, z, giro]; this.con.push(c); return c; };
+    if (l.cab) { this.cab ||= new Cabina(G); GENTE.forEach(([x, z, a], i) => { const c = pasa('foot', enCabina, x, SUELO, z, a); if (c) { c.r.semilla = i * 2.3 + 0.4; c.r.asa = null; if (i === 2) { const X = ANILLA[0] - x, Z = ANILLA[2] - z; c.r.asa = { x: X * Math.cos(a) - Z * Math.sin(a), y: ANILLA[1], z: X * Math.sin(a) + Z * Math.cos(a) }; } } }); } else if (sube) { const d = Math.random() < 0.6 ? 'ski' : 'board', c = pasa(d, enSilla, d === 'board' || r.sport === 'board' ? 0.7575 : 0.2525, PIES, 0, 0); if (c) { c.r.vecino = -1; r.vecino = 1; if (c.sitio[0] < 0.5) { c.r.codo = -1; r.codo = 1; } } }
     this.planos = this._guion(); this._plano(0); G.flash(); G.audio.whoosh(0.6); G.ui.toast(l.name); this.update(1e-4);
     const u = G.save.d.tut; if (!((u.silla || 0) >= 2)) { u.silla = (u.silla || 0) + 1; G.save.soon(); G.ui.tip(l.cab ? 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya».' : 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya», o salta de la silla en marcha.', 7, () => !this.on); }
   }
@@ -91,7 +91,7 @@ export class Silla {
     }
     c.yaw = yw; c.az = 0;
   }
-  _vuelve() { const { G } = this, r = G.player.r, s = G.player.slot; this.on = false; r.gesto = null; r.vecino = 0; r.libre = false; s.fp = false; this.cab?.pon(this.M, false); s.sinMochila = false; G.riders._pal(s); G.forceSport(r, this.dep); r.mode = 'ground'; s.av.first = true; }
+  _vuelve() { const { G } = this, r = G.player.r, s = G.player.slot; this.on = false; r.gesto = null; r.vecino = r.codo = 0; r.libre = false; s.fp = false; this.cab?.pon(this.M, false); s.sinMochila = false; G.riders._pal(s); G.forceSport(r, this.dep); r.mode = 'ground'; s.av.first = true; }
   /** Se acabó el viaje: a la salida de la estación, deslizando. */
   deja() {
     if (!this.on) return; const { G, l } = this, { hf } = G, r = G.player.r, [x, z] = this.sube ? l.to : l.from; this._vuelve(); this.suelta();

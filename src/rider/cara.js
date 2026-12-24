@@ -83,9 +83,10 @@ export function materialCara(SKIN_VS, SILUETA, CERCA, uniforms, dat) {
       // Nieve en la cara tras un revolcón
       float sn = piel * smoothstep(0.45, 0.62, texture(uNoiseT, vB.xy * 6.0 + vB.zz * 4.0).g * 0.7 + texture(uNoiseT, vB.xy * 1.9).g * 0.3 + 0.2 * vX.y) * smoothstep(0.35, 0.9, vX.y); A = mix(A, vec3(0.66, 0.68, 0.72), sn); piel *= 1.0 - sn;
       // Luz: bajo la piel el rojo llega más lejos que el azul, y suaviza el paso a la sombra.
-      vec3 w = mix(vec3(0.05), vec3(0.24, 0.13, 0.09), piel); float s0 = castShadow(vW, n), sh = mix(s1, min(s0, s1), smoothstep(-0.05, 0.28, ndl)) * sm * (z == 23 || z == 20 ? 0.08 + 0.92 * vU.x * vU.x : 1.0); vec3 dif = clamp((ndl + w) / (1.0 + w), 0.0, 1.0), pen = mix(vec3(sh), pow(vec3(max(sh, 1e-4)), vec3(0.84, 1.0, 1.05)), piel);
-      vec3 oc = mix(vec3(AO), pow(vec3(max(AO, 1e-3)), vec3(0.74, 0.98, 1.08)), piel), c = A * (uSunCol * dif * pen * (0.55 + 0.45 * oc) + ambient(n, 1.0) * oc + headlamp(vW, n));
-      c += A * uSunCol * sm * s1 * vA.y * piel * max(0.0, 0.10 - ndl) * smoothstep(0.066, 0.076, abs(vB.x)) * vec3(0.85, 0.20, 0.10); // orejas a contraluz
+      vec3 w = mix(vec3(0.05), mix(vec3(0.085, 0.055, 0.045), vec3(0.19, 0.115, 0.085), exp(-dot(vB.xy - vec2(0.0, 1.632), (vB.xy - vec2(0.0, 1.632)) * vec2(5200.0, 2600.0))) * smoothstep(0.095, 0.112, vB.z)), piel); float s0 = castShadow(vW, n), sh = mix(s1, min(s0, s1), smoothstep(-0.05, 0.28, ndl)) * sm * (z == 23 || z == 20 ? 0.08 + 0.92 * vU.x * vU.x : 1.0); vec3 dif = clamp((ndl + w) / (1.0 + w), 0.0, 1.0), pen = mix(vec3(sh), pow(vec3(max(sh, 1e-4)), vec3(0.90, 1.0, 1.04)), piel);
+      vec3 oc = mix(vec3(AO), max(vec3(AO), ((AO * (2.0404 * A - 0.3324) - 4.7951 * A + 0.6417) * AO + 2.7552 * A + 0.6903) * AO), piel), // lo que rebota entre pliegues también ilumina
+        c = A * (uSunCol * dif * pen * (0.55 + 0.45 * oc) + ambient(n, 1.0) * oc * (1.0 + 0.35 * piel) + headlamp(vW, n)); // la nieve de alrededor le devuelve luz a la cara
+      c += A * uSunCol * sm * s1 * vA.y * piel * max(0.0, 0.10 - ndl) * smoothstep(0.066, 0.076, abs(vB.x)) * vec3(0.34, 0.12, 0.07); // orejas a contraluz
       vec3 H = normalize(V + uSunDir); float nh = max(dot(n, H), 0.0), nv = max(dot(n, V), 0.0), fr = pow(1.0 - nv, 4.0); spec *= bri;
       c += uSunCol * sh * sat(ndl * 4.0) * spec * (pow(nh, p2) * (p2 + 8.0) * 0.028 + pow(nh, p2 * 3.2) * (p2 * 3.2 + 8.0) * 0.010);
       vec3 R = reflect(-V, n), sk = R.y > 0.0 ? skyBase(R) : mix(uHor, uBounce, sat(-R.y * 3.0)) * 0.9; bool ojo = z == 21 || z == 22; c += sk * AO * (ojo ? 0.035 + 0.6 * fr : spec * (0.25 + 1.6 * fr));

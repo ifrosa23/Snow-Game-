@@ -393,7 +393,7 @@ export class Skins {
           rough = 0.85; spec = 0.05; sheen = 0.5; float hb = step(0.0050, dot(g0, g0) - 1.0 + step(0.012, abs(b.x - 0.0565)) * 0.0); A = vec3(0.022, 0.023, 0.026) * (0.8 + 0.4 * sin((b.y + b.z) * 2400.0) * (1.0 - smoothstep(0.0004, 0.0012, px)));
         }
         else if (z == 4) {
-          rough = 0.42; spec = 0.26; sheen = 0.0; vec3 hc = A, c2 = lin(pal(0).rgb); if (distance(c2, A) < 0.16) c2 = ac; float azc = abs(atan(b.x, b.z - 0.003));
+          rough = 0.52; spec = 0.10; sheen = 0.0; vec3 hc = A, c2 = lin(pal(0).rgb); if (distance(c2, A) < 0.16) c2 = ac; float azc = abs(atan(b.x, b.z - 0.003));
           // Dibujo discreto: nervio, filete doble o cuadros según el estampado
           if (pt == 1) { A = mix(A, ac, 1.0 - edge(0.026, ax)); A = mix(A, c2, bar(0.034, 0.042, ax)); }
           else if (pt == 0) { float q = ax - 0.040 - 0.16 * max(0.0, b.z) + 0.05 * max(0.0, -b.z); A = mix(A, c2, bar(0.0, 0.0045, q) * step(1.70, b.y)); }
