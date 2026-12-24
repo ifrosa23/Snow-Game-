@@ -28,7 +28,7 @@ export class Ragdoll {
     if (src && src[0].distanceToSquared(rider.p) > 6) src = null; // fuera de cámara la pose no se actualiza
     const vel = rider.v.clone(); if (rider.n && vel.dot(rider.n) < 0) vel.addScaledVector(rider.n, -vel.dot(rider.n) * 1.25);
     w.x += (Math.random() - 0.5) * 5; w.y += (Math.random() - 0.5) * 5; w.z += (Math.random() - 0.5) * 5;
-    const vu = new Vector3(), cm = src ? src[0] : v.set(0, 0.95, 0).applyQuaternion(rider.q).add(rider.p).clone(), sv = vel.length(); if (sv > 3) vu.crossVectors(rider.n || UP, vel).normalize().multiplyScalar(Math.min(6, sv * 0.24)); // el equipo se clava y el cuerpo sigue: sale volteando hacia delante
+    const vu = new Vector3(), cm = src ? src[0] : v.set(0, 0.95, 0).applyQuaternion(rider.q).add(rider.p).clone(), sv = vel.length(); if (sv > 3) vu.crossVectors(rider.n || UP, vel).normalize().multiplyScalar(Math.min(6, sv * 0.24 + (rider.sport === 'foot' ? 1.6 : 0))); // el equipo se clava y el cuerpo sigue: sale volteando hacia delante
     REST.forEach((r, i) => {
       const p = src ? src[i].clone() : new Vector3(...r).applyQuaternion(q.copy(rider.q)).add(rider.p);
       p.y += 0.12;
