@@ -14,6 +14,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.Gravity;
@@ -46,6 +47,8 @@ public final class Alud extends Activity {
     /** Dirección que Android reserva para lo que va dentro de una app: nunca sale a internet. */
     private static final String SITIO = "appassets.androidplatform.net", ORIGEN = "https://" + SITIO + "/";
     private WebView web;
+    private boolean delante; // la app está a la vista
+    private int caidas; private long desde; // veces seguidas que el motor web se ha caído nada más abrirlo
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -63,10 +66,9 @@ public final class Alud extends Activity {
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void abre() {
+        desde = SystemClock.elapsedRealtime();
         try { web = viejo() ? null : new WebView(this); } catch (RuntimeException e) { web = null; } // el móvil no tiene con qué dibujar páginas, o se está actualizando ahora mismo
-        if (web == null) {
-            TextView t = new TextView(this); t.setText(R.string.sin_motor); t.setGravity(Gravity.CENTER); t.setTextColor(0xFFFFFFFF); t.setTextSize(18); t.setPadding(80, 40, 80, 40); setContentView(t); return;
-        }
+        if (web == null) { avisa(R.string.sin_motor); return; }
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false);
@@ -78,11 +80,19 @@ public final class Alud extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest q) { return sirve(q.getUrl()); }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest q) { return !SITIO.equals(q.getUrl().getHost()); }
-            @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail d) { cierra(); abre(); return true; } // si el sistema se queda sin memoria y lo cierra, vuelve a la portada
+            @Override public boolean onRenderProcessGone(WebView w, RenderProcessGoneDetail d) { // el sistema lo cierra si se queda sin memoria: se vuelve a la portada, pero ni a escondidas ni en bucle
+                if (w != web) return true;
+                caidas = SystemClock.elapsedRealtime() - desde < 90000 ? caidas + 1 : 1; cierra();
+                if (caidas > 2) avisa(R.string.se_cae); else if (delante) abre(); // en los demás casos, se prueba otra vez al volver a la app (onResume)
+                return true;
+            }
         });
         web.addJavascriptInterface(new Puente(), "AludApp");
         setContentView(web); web.requestFocus(); oculta();
         web.loadUrl(ORIGEN + "index.html");
+    }
+    private void avisa(int texto) {
+        TextView t = new TextView(this); t.setText(texto); t.setGravity(Gravity.CENTER); t.setTextColor(0xFFFFFFFF); t.setTextSize(18); t.setPadding(80, 40, 80, 40); setContentView(t);
     }
     /** El motor web de Google se actualiza solo desde Play; los de antes de la versión 105 no saben colocar la interfaz del juego. */
     private static boolean viejo() {
@@ -158,7 +168,7 @@ public final class Alud extends Activity {
     }
     @SuppressWarnings("deprecation") @Override public void onBackPressed() { atras(); }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) oculta(); }
-    @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); oculta(); }
+    @Override protected void onPause() { super.onPause(); delante = false; if (web != null) web.onPause(); }
+    @Override protected void onResume() { super.onResume(); delante = true; if (web != null) web.onResume(); else abre(); oculta(); }
     @Override protected void onDestroy() { cierra(); super.onDestroy(); }
 }
