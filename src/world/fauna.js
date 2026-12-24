@@ -18,14 +18,15 @@ export class Fauna {
     this.cruza = null; this.tc = 14; this.perro = { ...this._nuevo('perro', PERRO.x, PERRO.z, 1.1), est: 'casa', sit: 1, t: 0, k: 1, ladra: 0, fiel: 0 };
     const y = hf.at(HIELO.x, HIELO.z); this.ping = Array.from({ length: NP }, (_, i) => ({ ...this._nuevo('pinguino', HIELO.x + Math.cos(-i * 0.13) * HIELO.r, HIELO.z + Math.sin(-i * 0.13) * HIELO.r, 0), y, i, k: i === NP - 1 ? 0.66 : 0.94 + r() * 0.12, panza: 0, vx: 0, vz: 0, t: 0 })); this.pa = 0; this.pt = 0;
   }
-  _nuevo(e, x, z, yaw) { return { e, x, z, y: this.G.hf.at(x, z), yaw, v: 0, m: 0, fase: R(), pi: 0, lar: 0, anc: 0, cue: 0, gir: 0, cueT: 0, girT: 0, t: R() * 4, sit: 0, cola: 0, hz: 0, on: true, k: 1, d: 1e9 }; }
+  _nuevo(e, x, z, yaw) { return { e, x, z, y: this.G.hf.at(x, z), yaw, v: 0, w: 0, da: false, m: 0, fase: R(), pi: 0, lar: 0, anc: 0, cue: 0, gir: 0, cueT: 0, girT: 0, t: R() * 4, sit: 0, cola: 0, hz: 0, on: true, k: 1, d: 1e9 }; }
   _estorba(x, z, r = 0.6) { const h = this.G.hf; return this.G.world.hit(x, h.base(x, z) + 0.6, z, r, o); }
   _cuesta(x, z) { const h = this.G.hf; return Math.hypot(h.base(x + 3, z) - h.base(x - 3, z), h.base(x, z + 3) - h.base(x, z - 3)) / 6; }
 
-  /** Gira hacia un rumbo, coge velocidad y avanza la zancada según lo recorrido, para que las patas no patinen. */
+  /** Gira hacia un rumbo y coge velocidad poco a poco, y avanza la zancada según lo recorrido, para que las patas no patinen. Parado solo se da la vuelta si le queda muy de lado, y pisando: `vp` es lo que se mueven las patas. */
   _anda(b, dt, yaw, v, giro = 3.2) {
-    const F = this.B[b.e].f, va = F.vel[0] * 1.7; b.yaw = wrapPi(b.yaw + clamp(wrapPi(yaw - b.yaw), -giro * dt, giro * dt)); b.v = damp(b.v, v, v > b.v ? 2.2 : 3.5, dt); if (b.v < 0.03) b.v = 0;
-    b.m = b.v < va ? smooth(0, va * 0.4, b.v) : 1 + smooth(va, va * 2.2, b.v); const L = lerp(F.zan[0], F.zan[1], clamp(b.m - 1)) * b.k, s = Math.sin(b.yaw), c = Math.cos(b.yaw), f0 = b.fase; b.x += s * b.v * dt; b.z += c * b.v * dt; b.fase = (b.fase + (b.v * dt) / L) % 1;
+    const F = this.B[b.e].f, va = F.vel[0] * 1.7, e = wrapPi(yaw - b.yaw), ae = Math.abs(e); if (v > 0.05 || b.v > 0.4 || ae > 0.75) b.da = true; else if (ae < 0.1) b.da = false;
+    b.w += clamp((b.da ? clamp(e * 6, -giro, giro) : 0) - b.w, -20 * dt, 20 * dt); b.yaw = wrapPi(b.yaw + b.w * dt); b.v += clamp(damp(b.v, v, v > b.v ? 2.2 : 3.5, dt) - b.v, -13 * dt, 9 * dt); if (b.v < 0.03) b.v = 0;
+    const vp = Math.max(b.v, Math.abs(b.w) * F.alt * b.k * 0.4), m = vp < va ? smooth(0, va * 0.4, vp) : 1 + smooth(va, va * 2.2, vp); b.m = b.v < vp ? Math.min(0.6, m) : m; const L = lerp(F.zan[0], F.zan[1], clamp(b.m - 1)) * b.k, s = Math.sin(b.yaw), c = Math.cos(b.yaw), f0 = b.fase; b.x += s * b.v * dt; b.z += c * b.v * dt; b.fase = (b.fase + (vp * dt) / L) % 1;
     if (b.d < 75 && b.v > 0.1 && b.e !== 'pinguino') this._huella(b, f0, s, c);
   }
   /** Pisadas: el zorro clava las patas en línea; la liebre deja su Y; los demás, por pares. */
@@ -107,7 +108,7 @@ export class Fauna {
   }
   render(cam) {
     const c = cam.position, hq = this.G.quality.q.hq, pon = (b, max, cerca, pan = 0) => {
-      const d = Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z); if (d > max) return; const pi = b.pi - pan * 1.42, s = Math.sin(b.yaw), k = Math.cos(b.yaw), sp = Math.sin(pi), cp = Math.cos(pi), ro = b.e === 'pinguino' ? b.m * 0.15 * Math.sin(b.fase * TAU) : 0, cr = Math.cos(ro), sr = Math.sin(ro), e = m4.elements, q = b.k; // ejes: izquierda, arriba y morro, con el balanceo de quien anda torcido
+      const d = Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z); if (d > max) return; const pi = b.pi - pan * 1.42, s = Math.sin(b.yaw), k = Math.cos(b.yaw), sp = Math.sin(pi), cp = Math.cos(pi), ro = b.e === 'pinguino' ? b.m * 0.15 * Math.sin(b.fase * TAU) : -clamp(b.v * b.w * 0.07, -0.3, 0.3), cr = Math.cos(ro), sr = Math.sin(ro), e = m4.elements, q = b.k; // ejes: izquierda, arriba y morro, con el balanceo de quien anda torcido; corriendo se tumban en la curva
       const X = [k, 0, -s], Y = [-s * sp, cp, -k * sp]; for (let i = 0; i < 3; i++) { e[i] = (X[i] * cr + Y[i] * sr) * q; e[4 + i] = (Y[i] * cr - X[i] * sr) * q; } e[8] = s * cp * q; e[9] = sp * q; e[10] = k * cp * q; e[12] = b.x; e[13] = b.y + pan * 0.13; e[14] = b.z; if (d < 40) cuerpo(d, b.x, b.y, b.z, this.pisa, b); this.B[b.e].pon(m4, d > cerca, b.fase, pan > 0.4 ? 0 : b.m, b.cue + pan * 1.2 + (b.gua > 0 ? 0.25 * Math.sin(b.gua * 21) : 0), b.gir, b.lar, b.anc, b.sit, b.cola);
     };
     for (const k in this.B) this.B[k].begin(); for (const H of this.man) if (H.act) for (const b of H.L) pon(b, 420, hq ? 42 : 20); if (this.cruza) pon(this.cruza, 160, hq ? 60 : 25); pon(this.perro, 200, hq ? 45 : 22); if (this.pv) for (const b of this.ping) pon(b, 260, hq ? 30 : 14, b.panza); for (const k in this.B) this.B[k].end();
