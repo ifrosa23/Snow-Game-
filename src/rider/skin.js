@@ -281,7 +281,7 @@ export class Skins {
       vec3 G, A; float AO; // normal en reposo, color y oclusión que van retocando los detalles
       /** Costura: hendidura fina con su sombra. d = distancia con signo, dir = hacia dónde crece. */
       void seam(float d, vec3 dir, float w, float k){ float q = max(w, px * 0.9), e = exp(-d * d / (q * q)) * k * w / q; G += dir * (d / q) * e * 1.5; A *= 1.0 - 0.42 * e; AO *= 1.0 - 0.35 * e; }
-      ${COSIDO}${membrane ? MEMBRANA : PEINADO}
+      ${COSIDO}${PEINADO}${membrane ? MEMBRANA : ''}
       void main(){
         ${membrane ? 'const int z = 10;' : 'int z = vI.x;'} float dc = distance(vW, uCam); vec3 Wn = vec3(0.0);
         if (vX.w > 1.5) { luz(vX.w); return; } float al = roza(vX.w);
