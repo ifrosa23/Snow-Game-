@@ -19,7 +19,7 @@ export class Driver {
     if (rider.mode === 'air') { this._air(rider); return; }
     this.plan = null; I.jump = false;
     if (rider.mode === 'grind') { I.steer = 0; I.fwd = 0; return; }
-    const look = clamp(6 + sp * 0.62, 7, 34);
+    const look = clamp(6 + sp * 0.74, 7, 40);
     track.at(Math.min(track.length, this.s + look), a);
     const off = clamp(this.lane + (this.line ? this.line(this.s + look) : 0) + this.dodge + this.hueco + Math.sin(this.t * 0.5 + this.wob) * 1.2, -13, 13); // hueco: lo que se abre para no echarse encima de otro
     // Derecha de la marcha = (−dz, dx)
@@ -30,13 +30,13 @@ export class Driver {
     for (let k = 1; k <= 5; k++) {
       const d = 4 + k * sp * 0.42;
       track.at(this.s + d, a); track.at(this.s + d + 14, b);
-      const th = Math.abs(wrapPi(Math.atan2(b.dx, b.dz) - Math.atan2(a.dx, a.dz))) / 14, vc = Math.sqrt((rider.S.aC || 12) * (0.42 + 0.3 * this.skill) / Math.max(th, 1e-3));
+      const th = Math.abs(wrapPi(Math.atan2(b.dx, b.dz) - Math.atan2(a.dx, a.dz))) / 14, vc = Math.sqrt((rider.S.aC || 12) * (rider.S.wheels ? 0.84 : 1) * (0.42 + 0.3 * this.skill) / Math.max(th, 1e-3));
       vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 3.8 * d));
     }
     if (this._see(rider, sp)) vmax = Math.min(vmax, 15);
     if (Math.abs(this.q.d) > 14) vmax = Math.min(vmax, 17);
     vmax *= 0.82 + 0.26 * this.skill;
-    I.steer = clamp(-err * 2.6 + rider.w * 0.12, -1, 1);
+    I.steer = clamp(-err * 4.6 + rider.w * 0.26, -1, 1);
     I.fwd = sp > vmax + 1.5 ? -clamp((sp - vmax) * 0.22, 0.25, 1) : Math.abs(err) < 0.35 || sp < 8 ? 1 : 0.25;
     if (rider.mode === 'foot') { I.mx = Math.sin(want); I.mz = Math.cos(want); }
     // Atasco: se recoloca en el trazado.

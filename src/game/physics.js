@@ -40,7 +40,7 @@ export function choque(a, b, dt, blando = 1) {
   for (const [q, k, g] of [[a, ka, 1], [b, kb, -1]]) {
     const x = (nx * j + rx * de) * k * g, z = (nz * j + rz * de) * k * g, w = Math.hypot(q.v.x, q.v.z) || 1, emp = (-q.v.z * x + q.v.x * z) / w;
     if (q.mode === 'ground' && w > 3) q.yaw = wrapPi(q.yaw - Math.atan2(emp, w) * 0.7); // el empujón también le gira las tablas
-    q.v.x += x; q.v.z += z; q.p.x += x * t; q.p.z += z * t; q.cantoV += clamp(emp * 2.2, -7, 7); q.stab = Math.max(12, q.stab - Math.hypot(x, z) * 5);
+    q.v.x += x; q.v.z += z; q.p.x += x * t; q.p.z += z * t; q.leanV += clamp(emp * 1.5, -4.5, 4.5); q.stab = Math.max(12, q.stab - Math.hypot(x, z) * 5);
   }
   return -rel;
 }
@@ -60,10 +60,12 @@ export class Rider {
     this.mode = 'ground';
     this.t = 0; this.airT = 0; this.stab = 100; this.charge = 0; this.fuel = 1;
     this.spin = 0; this.flip = 0; this.spinV = 0; this.flipV = 0; this.grab = 0; this.grabT = 0;
-    this.lean = 0; this.skid = 0; this.comp = 0; this.compV = 0; this.tuck = 0; this.beta = 0; this.accel = 0; this.dist = 0;
+    this.lean = 0; this.leanV = 0; this.skid = 0; this.skidV = 0; this.comp = 0; this.compV = 0; this.tuck = 0; this.beta = 0; this.accel = 0; this.dist = 0;
     this.dragK = 1; this.pushK = 1; this.assist = true; this.speed = 0; this.prox = 99; this.phase = 0; this.step3 = 0;
     this.last = 'ski'; this.flyT = 0; this.hop = 0; this.canopy = 0; this.invul = 0;
-    this.canto = 0; this.cantoV = 0; // −1..1: hacia dónde y cuánto está echado el cuerpo (+ = derecha)
+    this.freno = 0;               // lo que tira hacia atrás la frenada, en veces el peso
+    this.para = false;            // frenada en seco: se queda con las tablas cruzadas hasta que se le mande otra cosa
+    this.remo = 0;                // remadas dadas con los bastones o los patines; la parte decimal es por dónde va la de ahora
     this.load = 1;                // peso sobre la nieve, en veces el propio: sube en los valles y baja en los lomos
     this.der = 0;                 // 0..1: cuánto se ha pasado del agarre y resbala de lado
     this.abs = false;             // absorbiendo un bache: las piernas siguen al suelo y el cuerpo va recto
@@ -84,7 +86,7 @@ export class Rider {
   /** Fuera de la nieve y del aire (a pie, por un raíl, rodando), lo que leen la cámara y el sonido se va a su sitio. */
   _calma(peso, hondo) { this.load += (peso - this.load) * K[8]; this.hondo += (hondo - this.hondo) * K[8]; this.beta -= this.beta * K[10]; this.bache -= this.bache * K[12]; this.golpe = 0; this.der -= this.der * K[8]; }
   /** Lo que se acumula al deslizar, volar o caer, a cero. */
-  _suelta() { this.canto = this.cantoV = this.der = this.hondo = this.rod = this.celda = this.pat = this.aLat = this.apoyo = this.pen = this.penV = this.cab = this.cabV = this.rolV = this.perdida = this.suelo = this.bache = this.golpe = 0; this.load = this.ine = 1; this.abs = false; this.nx = this.nz = 1e9; }
+  _suelta() { this.leanV = this.skidV = this.freno = this.der = this.hondo = this.rod = this.celda = this.pat = this.aLat = this.apoyo = this.pen = this.penV = this.cab = this.cabV = this.rolV = this.perdida = this.suelo = this.bache = this.golpe = 0; this.load = this.ine = 1; this.abs = this.para = false; this.nx = this.nz = 1e9; }
 
   place(x, z, yaw, speed = 0, y = null) {
     this.W.py = y ?? 1e9; const h = this.W.h(x, z);
@@ -182,7 +184,8 @@ export class Rider {
     // Rozamiento, aire, freno y empuje
     const N = clamp(this.load, 0, 2.2), mu = S.mu[0] * sf.groom + S.mu[1] * (0.55 * sf.pow + 0.8 * this.hondo) + S.mu[2] * sf.ice + S.mu[3] * sf.rock * (1 - sf.ice);
     const Kd = lerp(S.drag, S.tuck, this.tuck) * this.dragK;
-    let dec = mu * G * N * vela * air + Kd * sp * sp + brk * S.brake * (0.4 + 0.6 * N) * (1 - 0.6 * sf.ice) * smooth(-0.5, 3, sp);
+    const fr = brk * S.brake * (0.4 + 0.6 * N) * (1 - 0.6 * sf.ice) * smooth(-0.5, 3, sp); this.freno += (fr / G - this.freno) * K[9];
+    let dec = mu * G * N * vela * air + Kd * sp * sp + fr;
     if (!S.two && vf < 0) dec += 7; // no se deja ir hacia atrás
     if (S.canopy) dec += 0.0016 * sp * sp;
     if (!brk) dec -= 0.35 * Math.min(dec, Math.abs(F * vr) / Math.max(sp, 1)); // derrapar en la curva frena, pero no castiga tanto como de verdad
@@ -190,6 +193,7 @@ export class Rider {
     let pat = 0;
     if (tk > 0 && sp < S.pushV) {
       const up = Math.max(0, f.y), k = clamp(1 - up / S.climb, 0, 1); let a = S.push * this.pushK * tk * (1 - Math.max(0, vf) / S.pushV) * (0.35 + 0.65 * k);
+      if (!S.engine && !S.wheels) { this.remo += dt * (0.92 + 0.035 * sp); const u = this.remo % 1; a *= u < 0.5 ? 0.5 + 1.57 * Math.sin(u * TAU) : 0.5; } // a golpes: empuja, recoge y vuelve a empujar
       if (S.engine) { const tr = 10.5 * nieve * clamp(this.load, 0.15, 1.5); pat = clamp(a / Math.max(tr, 0.1) - 0.72) * 1.4 + this.der * 0.7 * tk; a = Math.min(a, tr); } // la oruga no pasa de lo que agarra
       v.addScaledVector(f, a * dt);
       if (up > 0 && k > 0) v.addScaledVector(f, G * up * 0.85 * k * tk * dt * (S.engine ? 1.1 : 0.8));
@@ -200,7 +204,7 @@ export class Rider {
     v.y -= G * dt;
     let vn = v.dot(n), pisa = 0; // pisa: lo que ha empujado la nieve en este paso
     if (vn < 0 && !(this.hop > 0)) { v.addScaledVector(n, -vn); pisa = -vn; }
-    if (brk > 0.3 && v.lengthSq() < 0.5) v.set(0, 0, 0);
+    if ((brk > 0.3 || this.para) && v.lengthSq() < 0.5) v.set(0, 0, 0);
     if (!tk && v.lengthSq() < 0.09 && n.y > 0.985) v.set(0, 0, 0);
 
     // Salto: mantener carga, soltar salta. Soltarlo cuando la nieve empuja da algo más de altura.
@@ -240,33 +244,33 @@ export class Rider {
     if (this.mode !== 'ground') return;
     if (sp > 3 && this.rails(0.55, 0.35, 0.12)) return;
 
-    // Estado visual: el cuerpo se pone donde lo equilibran la curva y la ladera, y se adelanta a la curva que viene.
-    const lat = ((0.35 * this.aLat + 0.65 * this.apoyo) / (G * clamp(this.load, 0.7, 1.7))) * smooth(0, 6.5, sp); // + = se inclina a la derecha
-    this.lean += (Math.atan(lat / Math.sqrt(1 + lat * lat * 0.277)) - this.lean) * K[13];
-    const sk = brk * smooth(2, 6, sp) * (I.steer < -0.15 ? 1 : I.steer > 0.15 ? -1 : this.skidS || 1), dk = (this.apoyo > 0 ? -0.34 : 0.34) * this.der;
+    // Frenar en seco cruza las tablas; despacio basta con la cuña. Una vez parado se queda así, con los cantos clavados, hasta que se empuja, se gira o se salta.
+    if (brk > 0.3 && sp > 3.6) this.para = true; else if (tk > 0.1 || I.jump || (brk < 0.1 && (sp > 1.2 || Math.abs(I.steer) > 0.3))) this.para = false;
     if (I.steer > 0.15) this.skidS = -1; else if (I.steer < -0.15) this.skidS = 1;
-    this.skid += ((Math.abs(sk) > Math.abs(dk) ? sk : dk) - this.skid) * K[7];
+    const sk = this.para ? Math.max(brk, 1 - smooth(0.7, 2, sp)) * (this.skidS || 1) : 0, dk = (this.apoyo > 0 ? -0.34 : 0.34) * this.der, sd = Math.abs(sk) > Math.abs(dk) ? sk : dk, ws = S.two ? 9.5 : 7;
+    this.skidV += ((sd - this.skid) * ws * ws - this.skidV * 1.9 * ws) * dt; this.skid += this.skidV * dt;
     this.yawOff -= this.yawOff * K[9];
     this._groundQ(dt);
     if (this.sport === 'speed') { this.canopy = approach(this.canopy, sp > 4 ? 1 : 0.35, dt * 1.4); if (I.fwd < -0.4 && sp > 10.5) this._leave(2.6); }
   }
   /** Curva y agarre: gira las tablas, frena el resbalón de lado y devuelve la fuerza que ha hecho la nieve. */
   _curva(dt, sp, vf, vr, brk, tk, nieve) {
-    const S = this.S, st = this.in.steer, peso = clamp(0.3 + 0.7 * this.load, 0.35, 1.6), va = sp > 1 ? sp : 1, gR = -G * r.y; // gR: lo que tira la ladera hacia la derecha
-    // El cuerpo entra antes que los esquís: pasar de un canto al otro lleva un instante.
-    const wc = S.canto * (1 - 0.14 * this.sf.pow); this.cantoV += ((st - this.canto) * wc * wc - this.cantoV * 1.7 * wc) * dt; this.canto += this.cantoV * dt;
-    const su = 1 - smooth(0.1, 0.45, Math.abs(st)), c = lerp(this.canto, st, 0.3 + 0.3 * su), ac = Math.abs(c); // su: mando suelto, las tablas se enderezan con la marcha
-
-    // Se pide una curva y la nieve da lo que da, más si se va cargado. De ahí para arriba, derrapa.
-    const cabe = S.aC * nieve * peso * (0.66 + 0.34 * smooth(5, 14, sp));
-    const pide = c * Math.min(S.turn * va * smooth(0, 1.5, sp), S.aC * 1.32) * (1 + 0.5 * brk) * (tk ? 1 - 0.14 * tk * smooth(9, 18, sp) : 1) * (S.engine || S.wheels ? smooth(0, 3.5, sp) : 1);
+    const S = this.S, st = this.in.steer, ac = Math.abs(st), peso = clamp(0.3 + 0.7 * this.load, 0.35, 1.6), va = sp > 1 ? sp : 1, gR = -G * r.y; // gR: lo que tira la ladera hacia la derecha
+    const su = 1 - smooth(0.1, 0.45, ac), cabe = S.aC * nieve * peso * (0.66 + 0.34 * smooth(5, 14, sp)); // su: mando suelto, las tablas se enderezan con la marcha; cabe: lo que da de sí la nieve, más si se va cargado
+    // Lo que se pide con el mando: a media palanca una curva larga; a fondo, la más cerrada que se aguanta de pie. Frenando se cierra más, a costa de derrapar.
+    const quiere = (this.ai ? st : st * (0.62 + 0.38 * ac * ac)) * Math.min(S.turn * va * smooth(0, 1.5, sp), S.giro) * (1 + 0.5 * brk) * (tk ? 1 - 0.14 * tk * smooth(9, 18, sp) : 1) * (S.engine || S.wheels ? smooth(0, 3.5, sp) : 1);
+    // El cuerpo es un péndulo al revés: antes de que la nieve pueda empujarlo hay que echar su peso hacia dentro, y eso lleva lo que lleva. La curva sale en parte de lo que ya va tumbado y en parte de girar los pies, que es inmediato y a poca velocidad basta.
+    const gl = G * (0.6 + 0.4 * clamp(this.load, 0.7, 1.7)), de = smooth(0, 6.5, sp), tope = cabe * (1 - 0.4 * brk), lat = (clamp(quiere - gR, -tope, tope) / gl) * de, wc = S.canto * (1 - 0.14 * this.sf.pow);
+    this.leanV += clamp((Math.atan(lat / Math.sqrt(1 + lat * lat * 0.277)) - this.lean) * wc * wc - this.leanV * 2 * wc, -S.vuelco, S.vuelco) * dt; this.lean = clamp(this.lean + this.leanV * dt, -1.02, 1.02);
+    const t = Math.tan(this.lean), lleva = (t / Math.sqrt(1 - 0.277 * t * t)) * gl / Math.max(de, 0.4) + gR, pide = lerp(quiere, lleva, (0.7 - 0.2 * su) * smooth(2, 12, sp));
+    // La nieve da lo que da. De ahí para arriba, derrapa.
     const hace = pide - gR, q = Math.abs(hace) / Math.max(cabe, 0.1), sg = hace < 0 ? -1 : 1;
     let d = smooth(1.02, 1.5, q); if (brk) d = Math.max(d, brk * smooth(0.12, 0.6, ac)); if (tk && S.engine) d = Math.max(d, tk * smooth(0.45, 1, ac) * (1 - 0.6 * smooth(12, 24, sp)));
     d *= smooth(2.5, 7, sp); this.der += (d - this.der) * (d > this.der ? K[7] : lerp(K[4], K[14], su));
     const beta = Math.atan2(vr, vf > 0.5 ? vf : 0.5); this.beta = Math.abs(beta); this.apoyo = q > 1 ? sg * cabe : hace;
     let w = -((q > 1 ? sg * cabe * (1 + 0.1 * this.der) : hace) + gR) / va; // lo que gira la trayectoria…
     const eb = -sg * this.der * (0.28 + 0.17 * brk) * S.deriva - beta, ae = Math.abs(eb) - 0.05; if (ae > 0) w += (eb < 0 ? -6 : 6) * (1 + 1.7 * su) * ae * smooth(1, 5, sp); // …y lo que se cruzan los esquís respecto a ella
-    if (sp < 2.6 && S.sitio) w -= c * S.turn * S.sitio * (1 - smooth(0.3, 2.6, sp));
+    if (sp < 2.6 && S.sitio) w -= st * S.turn * S.sitio * (1 - smooth(0.3, 2.6, sp));
     this.w += (w - this.w) * K[S.resp];
     let y = this.yaw + this.w * dt; if (y > PI) y -= TAU; else if (y < -PI) y += TAU; this.yaw = y;
     this.tuck += (tk * (1 - 0.5 * Math.abs(st)) - this.tuck) * K[5];
@@ -416,7 +420,7 @@ export class Rider {
       this.flipV = tf && T > 0.2 ? damp(this.flipV, tf, 5.5, dt) : this._settle(this.flip, this.flipV, TAU, S.flip * 1.1, dt);
     } else { this.spinV = damp(this.spinV, ts, ts ? 5.5 : 3.2, dt); this.flipV = damp(this.flipV, tf, tf ? 5.5 : 3.2, dt); }
     this.spin += this.spinV * dt; this.flip += this.flipV * dt;
-    this.lean = damp(this.lean, 0, 4, dt); this.skid = damp(this.skid, 0, 6, dt); this.tuck = damp(this.tuck, 0, 3, dt); this.yawOff = damp(this.yawOff, 0, 9, dt);
+    this.lean = damp(this.lean, 0, 4, dt); this.leanV = this.skidV = this.freno = 0; this.para = false; this.skid = damp(this.skid, 0, 6, dt); this.tuck = damp(this.tuck, 0, 3, dt); this.yawOff = damp(this.yawOff, 0, 9, dt);
     // Agarres
     if (I.grab && this.airT > 0.12 && T > 0.12) { if (this.grab !== I.grab) { this.grab = I.grab; this.grabT = 0; this.emit('grab', { id: I.grab }); } this.grabT += dt; }
     else if (this.grab) { this.grabs?.push([this.grab, this.grabT]); this.grab = 0; }
@@ -478,7 +482,7 @@ export class Rider {
     this.yaw = nyaw; this.sw = S.two ? back : false;
     // Caer cruzado: los esquís muerden donde apuntan, tiran de uno hacia ahí y levantan nieve hasta enderezarse.
     const tor = clamp(wrapPi(body - nyaw - (this.sw ? PI : 0)), -1, 1), muerde = S.kind === 'snow' ? 0.4 : 0;
-    this.yaw = wrapPi(nyaw + tor * muerde); this.yawOff = tor * (1 - muerde); this.canto = 0; this.cantoV = ok < 3 ? clamp(tor * 9, -3.5, 3.5) : 0; if (muerde) this.skid = clamp(tor * 0.9, -0.8, 0.8);
+    this.yaw = wrapPi(nyaw + tor * muerde); this.yawOff = tor * (1 - muerde); this.leanV = ok < 3 ? clamp(tor * 6, -2.5, 2.5) : 0; if (muerde) this.skid = clamp(tor * 0.9, -0.8, 0.8);
     d.sw1 = this.sw;
     this.w = 0; this.spin = this.flip = 0; this.spinV = this.flipV = 0;
     this.mode = foot || (S.kind === 'fly' && !S.ski) ? 'foot' : 'ground';
