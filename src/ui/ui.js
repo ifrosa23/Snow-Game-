@@ -47,7 +47,7 @@ export class UI {
   }
   /** En el móvil, jugar es a pantalla completa y en horizontal (si el navegador deja). */
   llena() { if (tactil() && this.G.save.d.cfg.full) completa(); }
-  start() { const G = this.G; this.llena(); G.audio.unlock(); G.audio.sting('sitio'); this.flash(); G.play(); this._tutorial(); }
+  start() { const G = this.G; this.llena(); G.audio.unlock(); G.audio.sting('sitio'); this.flash(); G.play(); this._tutorial(); G.estrena(); }
   select(sel) { if (sel) { this.map.open(sel); } }
 
   // ----- Avisos
@@ -95,7 +95,7 @@ export class UI {
     ];
   }
   _tips(dt) {
-    const G = this.G, n = this.hud.e.tip, live = !this.wheelOpen && (G.state === 'free' || (G.state === 'event' && G.run?.state === 'go')), T = this.tips[0]; if (!T || !live) { if (n._v !== false && (!T || !live)) show(n, false); if (T?.done?.()) this.tips.shift(); return; }
+    const G = this.G, n = this.hud.e.tip, live = !this.wheelOpen && (G.state === 'free' || (G.state === 'event' && G.run?.state === 'go')), T = this.tips[0], sube = G.silla.on && !T?.silla; if (!T || !live || sube || this.cartel) { if (n._v !== false) show(n, false); if (!sube && T?.done?.()) this.tips.shift(); return; } // las lecciones esperan a bajarse de la silla y a que se quite el cartel que haya
     if (this.tipO !== T) { this.tipO = T; this.tipT = 0; this.tipK = null; } const D = G.input.device; if (this.tipK !== D) { this.tipK = D; html(n, typeof T.h === 'function' ? T.h() : T.h); } this.tipT += dt; show(n, true); if (this.tipT > T.t || (this.tipT > 1.2 && T.done?.())) { this.tips.shift(); show(n, false); if (!this.tips.length && !G.save.d.tut.base && G.save.d.time > 60) { G.save.d.tut.base = 1; G.save.soon(); } }
   }
 

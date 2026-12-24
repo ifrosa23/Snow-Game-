@@ -3,6 +3,7 @@ import { Vector3, Matrix4, Quaternion } from '../../vendor/three/three.module.mi
 import { U } from '../gfx/shared.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 import { encuadra } from './camera.js';
+import { icon } from '../ui/icons.js';
 import { raiz, cuelga } from '../rider/pose.js';
 import { Cabina, SUELO, BARRA, ANILLA } from '../world/cabina.js';
 
@@ -31,16 +32,16 @@ export function enCabina(T, t, rot, av) {
 export class Silla {
   constructor(G) { this.G = G; this.on = false; this.con = []; this.cola = 0; this.M = new Matrix4(); this.vai = 0; this.az = this.el = this.va = this.ve = 0; this.zoom = 1; this.ver = 0; }
 
-  /** l: remonte de Props.lifts; sube: hacia la estación de arriba. */
-  toma(l, sube) {
-    const G = this.G, r = G.player.r, s = G.player.slot; this.suelta(); this.l = l; this.sube = sube; this.dep = r.sport; this.v = l.cab ? VEL_CAB : VEL; if (l.cab || (r.sport !== 'ski' && r.sport !== 'board')) G.forceSport(r, 'foot'); // con ruedas, motor o trineo, el aparato viaja aparte; en la cabina, las tablas van en el portaesquís
+  /** l: remonte de Props.lifts; sube: hacia la estación de arriba; estreno: el final del viaje con el que empieza la primera partida. */
+  toma(l, sube, estreno = false) {
+    const G = this.G, r = G.player.r, s = G.player.slot; this.suelta(); this.estreno = estreno; this.l = l; this.sube = sube; this.dep = r.sport; this.v = l.cab ? VEL_CAB : VEL; if (l.cab || (r.sport !== 'ski' && r.sport !== 'board')) G.forceSport(r, 'foot'); // con ruedas, motor o trineo, el aparato viaja aparte; en la cabina, las tablas van en el portaesquís
     r.rag = null; r.mode = 'silla'; r.gesto = l.cab ? enCabina : enSilla; r.libre = l.cab; r.semilla = 1.7; r.grab = r.tuck = r.lean = r.skid = r.comp = r.charge = 0; r.boosting = false; s.av.first = true; this.on = true; l.yo = 0; this.ver = 0; this.vai = 0.10; this.t = 0; this.pol = 0;
     s.sinMochila = true; G.riders._pal(s); G.tricks.reset(); G.clearRewind(); G.still = false; G.player.slot.ge.risa = 1.6;
     // Compañía: alguien en la plaza de al lado o tres personas repartidas por las ventanas.
     r.vecino = r.codo = 0; const pasa = (dep, gesto, x, y, z, giro) => { const c = G.gente._pers(dep, 1, gesto); if (!c) return null; c.slot.sinMochila = c.slot.solid = true; G.riders._pal(c.slot); c.r.mode = 'silla'; c.sitio = [x, y, z, giro]; this.con.push(c); return c; };
     if (l.cab) { this.cab ||= new Cabina(G); GENTE.forEach(([x, z, a], i) => { const c = pasa('foot', enCabina, x, SUELO, z, a); if (c) { c.r.semilla = i * 2.3 + 0.4; c.r.asa = null; if (i === 2) { const X = ANILLA[0] - x, Z = ANILLA[2] - z; c.r.asa = { x: X * Math.cos(a) - Z * Math.sin(a), y: ANILLA[1], z: X * Math.sin(a) + Z * Math.cos(a) }; } } }); } else if (sube) { const d = Math.random() < 0.6 ? 'ski' : 'board', c = pasa(d, enSilla, d === 'board' || r.sport === 'board' ? 0.7575 : 0.2525, PIES, 0, 0); if (c) { c.r.vecino = -1; r.vecino = 1; if (c.sitio[0] < 0.5) { c.r.codo = -1; r.codo = 1; } } }
-    this.planos = this._guion(); this._plano(0); G.flash(); G.audio.whoosh(0.6); G.ui.toast(l.name); this.update(1e-4);
-    const u = G.save.d.tut; if (!((u.silla || 0) >= 2)) { u.silla = (u.silla || 0) + 1; G.save.soon(); G.ui.tip(l.cab ? 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya».' : 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya», o salta de la silla en marcha.', 7, () => !this.on); }
+    this.planos = estreno ? this._llegada() : this._guion(); this._plano(0); G.flash(); if (estreno) G.ui.banner(`${icon('lift')}<p><b>Valdenieve</b><small>La primera silla de la mañana</small></p>`, 4400); else { G.audio.whoosh(0.6); G.ui.toast(l.name); } this.update(1e-4);
+    const u = G.save.d.tut; if (!((u.silla || 0) >= 2)) { u.silla = (u.silla || 0) + 1; G.save.soon(); G.ui.tips.unshift({ h: l.cab ? 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya».' : 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya», o salta de la silla en marcha.', t: 7, done: () => !this.on, silla: true }); }
   }
   /** Los planos del viaje: por dónde va la silla, cuánto dura y desde dónde se mira. Entre uno y otro se salta un trozo de cable. */
   _guion() {
@@ -60,6 +61,8 @@ export class Silla {
       { d: d(Z), T: 5, mira: [[0, -0.5, -0.2], [0.5, 0, 0.02], [1, 0, 0.0]] },
     ];
   }
+  /** Los últimos metros de un tirón y desde dentro: las tablas colgando sobre la nieve, el valle bajo las nubes a la espalda y la estación de arriba, que se acerca. */
+  _llegada() { const T = 16; return [{ d: this.l.L - 11 - this.v * T, T, mira: [[0, 0.04, -0.74], [0.17, 0, -0.62], [0.33, 0.1, -0.06], [0.55, 1.72, -0.07], [0.70, 1.85, -0.05], [0.88, 0.1, 0.0], [1, 0, 0.04]] }]; }
   _plano(n) { const P = this.planos[n]; if (!P) return false; this.n = n; this.p = P; this.t = 0; this.toca = false; this.az = this.el = 0; if (n) { this.G.eyeCut = true; this.G.settle(); this.G.player.slot.av.first = true; for (const c of this.con) c.slot.av.first = true; } return true; }
   _dentro() { return this.ver ? this.ver === 1 : !this.p.fuera; }
   /** Cambia entre ir dentro y verse desde fuera, y ya no se mueve de ahí. */
@@ -95,7 +98,7 @@ export class Silla {
   _vuelve() { const { G } = this, r = G.player.r, s = G.player.slot; this.on = false; r.gesto = null; r.vecino = r.codo = 0; r.libre = false; s.fp = false; this.cab?.pon(this.M, false); s.sinMochila = false; G.riders._pal(s); G.forceSport(r, this.dep); r.mode = 'ground'; s.av.first = true; }
   /** Se acabó el viaje: a la salida de la estación, deslizando. */
   deja() {
-    if (!this.on) return; const { G, l } = this, { hf } = G, r = G.player.r, [x, z] = this.sube ? l.to : l.from; this._vuelve(); this.suelta();
+    if (!this.on) return; const { G, l } = this, { hf } = G, r = G.player.r, [x, z] = this.sube ? l.to : l.from; if (this.estreno) { this.estreno = false; G.spawn('loma', true); G.cam.dist = 26; G.flash(); G.audio.sting('sitio'); return; } this._vuelve(); this.suelta();
     const gx = hf.base(x + 8, z) - hf.base(x - 8, z), gz = hf.base(x, z + 8) - hf.base(x, z - 8), y = Math.atan2(-gx, -gz); r.place(x + Math.sin(y) * 12, z + Math.cos(y) * 12, y, r.S.kind === 'snow' ? 2.5 : 0); G.clearRewind(); G.settle(); G.flash(); G.cam.cut(); G.audio.sting('sitio');
   }
   /** Al vacío: la silla sigue sola. */

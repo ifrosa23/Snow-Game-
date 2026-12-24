@@ -144,6 +144,8 @@ export class Game {
   // ---------------------------------------------------------------- Estados
   setState(s) { const p = this.state; if (p === 'map' && s !== p && this.camera.view?.enabled) this.camera.clearViewOffset(); if (s !== 'free' && s !== 'event') { if (this.rewOn) this._rewEnd(); this.binoc = false; } this.state = s; this.input.spend(); this.input.nav = null; this.ui.state(s, p); this.audio.scene(s, this); }
   title() { this.silla.corta(); this.setState('title'); this.port.start(); }
+  /** La primera vez se llega como se llega a esquiar: sentado en la silla, a punto de bajarse arriba. */
+  estrena() { const u = this.save.d.tut, s = this.spots.loma, l = !u.estreno && this.props.lifts.find((x) => !x.cab && Math.hypot(x.to[0] - s.px, x.to[1] - s.pz) < 60); if (!l) return; u.estreno = 1; this.save.soon(); this.forceSport(this.player.r, 'ski'); this.silla.toma(l, true, true); }
   play() { this.port.end(); this.setState('free'); this.light.rate = 1 / 78; this.amb.fill(this.quality.q.amb); this.spawn(this.save.d.spot); this.cam.dist = 26; this.save.d.plays++; this.save.soon(); }
   pause() { if (this.state === 'free' || this.state === 'event') { this.back = this.state; this.setState('pause'); } }
   resume() { this.setState(this.run ? 'event' : 'free'); this.last = 0; }
