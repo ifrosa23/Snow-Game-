@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="nombre">Alud</string>
-    <string name="sin_motor">Alud necesita «Android System WebView» (o Chrome). Actívalo o actualízalo en Google Play y vuelve a abrir el juego.</string>
+    <string name="sin_motor">Alud necesita «Android System WebView» (o Chrome) al día. Actívalo o actualízalo en Google Play y vuelve a abrir el juego.</string>
     <color name="noche">#0D1420</color>
 
     <style name="Juego" parent="@android:style/Theme.Material.NoActionBar">

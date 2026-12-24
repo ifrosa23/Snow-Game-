@@ -8,6 +8,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
@@ -62,8 +63,9 @@ public final class Alud extends Activity {
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void abre() {
-        try { web = new WebView(this); } catch (RuntimeException e) { // el móvil no tiene con qué dibujar páginas, o se está actualizando ahora mismo
-            web = null; TextView t = new TextView(this); t.setText(R.string.sin_motor); t.setGravity(Gravity.CENTER); t.setTextColor(0xFFFFFFFF); t.setTextSize(18); t.setPadding(80, 40, 80, 40); setContentView(t); return;
+        try { web = viejo() ? null : new WebView(this); } catch (RuntimeException e) { web = null; } // el móvil no tiene con qué dibujar páginas, o se está actualizando ahora mismo
+        if (web == null) {
+            TextView t = new TextView(this); t.setText(R.string.sin_motor); t.setGravity(Gravity.CENTER); t.setTextColor(0xFFFFFFFF); t.setTextSize(18); t.setPadding(80, 40, 80, 40); setContentView(t); return;
         }
         WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
         WebSettings s = web.getSettings();
@@ -81,6 +83,12 @@ public final class Alud extends Activity {
         web.addJavascriptInterface(new Puente(), "AludApp");
         setContentView(web); web.requestFocus(); oculta();
         web.loadUrl(ORIGEN + "index.html");
+    }
+    /** El motor web de Google se actualiza solo desde Play; los de antes de la versión 105 no saben colocar la interfaz del juego. */
+    private static boolean viejo() {
+        PackageInfo p = WebView.getCurrentWebViewPackage();
+        if (p == null || p.versionName == null || !p.packageName.matches("com\\.(google\\.)?android\\.(webview|chrome).*")) return false;
+        try { return Integer.parseInt(p.versionName.split("\\.")[0]) < 105; } catch (NumberFormatException e) { return false; }
     }
     private void cierra() { WebView w = web; web = null; if (w == null) return; setContentView(new View(this)); w.destroy(); }
 
