@@ -238,7 +238,7 @@ export class AirRun extends Run {
   }
   begin(f) { this.n = 0; this.bestS = 0; this.bestN = ''; this.log = []; super.begin(f); }
   place() { this.sport(this.ev.sport); this.r.place(this.x0, this.z0, this.yaw, 0); this.fly = false; this.wait = 0; }
-  go() { const r = this.r; r.v.x += this.dx * 9; r.v.z += this.dz * 9; r.pushK = 1.6; }
+  go() { const r = this.r; r.v.x += this.dx * 10.4; r.v.z += this.dz * 10.4; r.pushK = 1.6; }
   event(type, d) {
     super.event(type, d); if (this.state !== 'go') return;
     if (type === 'leave' && d.T > 0.7) this.fly = true;

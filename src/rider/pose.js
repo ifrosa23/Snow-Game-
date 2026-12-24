@@ -452,7 +452,7 @@ export class Avatar {
   // ---------- Resolución
   update(r, dt, t) {
     const T = this.T, P = this.P;
-    if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag, dt); this.first = false; this.mode = 'crash'; this.snow = Math.max(this.snow, Math.min(0.46 + 0.22 * r.sf.pow, this.snow + dt * 0.5)); return this; } // rebozado, más en polvo que en pista, sin tapar la ropa
+    if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag, dt); this.mode = 'crash'; this.snow = Math.max(this.snow, Math.min(0.46 + 0.22 * r.sf.pow, this.snow + dt * 0.5)); return this; } // rebozado, más en polvo que en pista, sin tapar la ropa
     this._base(); this.sty ||= manera(r.ai); this._inercia(r, dt); this._clavada(r, dt); this._equilibrio(r, dt, t); const cambia = this.mode !== r.mode; this.mT = cambia ? 0 : this.mT + dt; if (r.mode === 'air') this.vuelo = r.airT; else if (cambia && this.mode === 'air' && r.mode === 'ground' && !this.first) { this.caeT = 0; this.caeA = 0.36 * smooth(0.2, 1.3, this.vuelo); } this.caeT += dt; this.amor = this.caeT < 1.5 ? (this.caeA * this.caeT / 0.15) * Math.exp(1 - this.caeT / 0.15) : 0; // amor: al caer, las piernas ceden y se vuelven a estirar, más cuanto más largo fue el vuelo
     const sport = r.sport, fly = r.S.kind === 'fly', quieto = (r.mode === 'ground' || r.mode === 'foot') && Math.hypot(r.v.x, r.v.z) < 0.6 && Math.abs(r.in.fwd) < 0.1 && Math.abs(r.in.steer) < 0.1 && !r.in.jump; this.idl = this.first ? +quieto : damp(this.idl, quieto ? 1 : 0, quieto ? 2.8 : 8, dt); if (!quieto && this.idl < 0.02) this.idl = 0; if (this.idl > 0) this._mirada(r, dt, t);
     if (sport === 'bike' || sport === 'moto') {
@@ -474,7 +474,7 @@ export class Avatar {
     if (this.wave > 0) { if (this.sk < 0.02) this.alto = +(this.wave > 1.2); this.wave -= dt; if (r.ai) this.sc = Math.min(6, this.sc + dt); } else this.sc = Math.max(0, this.sc - dt * 0.5); this.sk = damp(this.sk, this.wave > 0 && this.sc < 2.8 ? 1 : 0, 8, dt); if (this.sk > 0.01) this._saluda(T, t, this.sk); // quien saluda se cansa y baja el brazo
 
     this._aVista(r, t, dt);
-    if (this.alz > 0) { if (this.first && (this.yp.distanceToSquared(r.p) > 9 || r.mode === 'air' || r.mode === 'fly' || r.v.lengthSq() > 93)) this.alz = 0; else if (pie && !r.S.canopy) { // a pie: una rodilla en la nieve, las manos en la otra y arriba
+    if (this.alz > 0) { const lejos = this.yp.distanceToSquared(r.p); if (lejos > 30 || (this.first && (lejos > 9 || r.mode === 'air' || r.mode === 'fly' || r.v.lengthSq() > 93))) this.alz = 0; else if (pie && !r.S.canopy) { // a pie: una rodilla en la nieve, las manos en la otra y arriba
       const s = this.alz * 0.36 * smooth(0, 0.45, this.alz) + 0.64 * smooth(0, 0.6, this.alz), l = this.first ? (this.rod = this.lado() > 0 ? 1 : -1) : this.rod, A = l > 0 ? 'L' : 'R', B = l > 0 ? 'R' : 'L'; T.pel.y -= 0.45 * s; T.pel.z -= 0.04 * s; T.pq.multiply(_q.setFromAxisAngle(X, 0.3 * s)); T.cq.multiply(_q.setFromAxisAngle(X, 0.3 * s)); T.hq.multiply(_q.setFromAxisAngle(X, 0.22 * Math.sin(PI * s)));
       T['f' + A].lerp(_f.set(l * 0.14, 0.1, 0.25), s); T['f' + B].lerp(_f.set(-l * 0.13, 0.17, -0.36), s); T['fq' + A].slerp(rot(_q, 0, l * 0.12, 0), s); T['fq' + B].slerp(rot(_q, 1.05, -l * 0.06, 0), s); T['k' + A].lerp(_f.set(l * 0.12, 0.5, 1), s); T['k' + B].lerp(_f.set(-l * 0.15, -0.6, 0.8), s);
       pon(T[A], s, l * 0.22, 0.6, 0.34, l, -0.1, -0.5); pon(T[B], s, l * 0.04, 0.6, 0.4, -l, -0.1, -0.4);
