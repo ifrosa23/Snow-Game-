@@ -92,7 +92,7 @@ export class Riders {
 
   /** ph: alto de la imagen en píxeles; decide a partir de qué distancia se nota menos detalle. */
   update(dt, t, cam, ph) {
-    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), C = this.cerca, corte = (this.ojo ||= V()).distanceToSquared(cam.position) > 16; this.ojo.copy(cam.position); S.peludo.value = this.near / zoom; S.begin(); R.begin(); this.tick++; C.length = 0;
+    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), C = this.cerca, corte = (this.ojo ||= V()).distanceToSquared(cam.position) > 16; this.ojo.copy(cam.position); S.peludo.value = this.near / zoom; S.begin(); R.begin(); this.tick++; C.length = 0; this.dm = damp(this.dm || 1 / 60, clamp(dt, 0.004, 0.05), 2, dt);
     cam.getWorldDirection(dir);
     for (const s of this.slots) {
       if (s.hide) continue;
@@ -103,14 +103,14 @@ export class Riders {
       // Qué se dibuja: él, si asoma por el cuadro, y su sombra, si puede alcanzarlo.
       const vela = r.S.canopy, ra = vela ? 10 : 2.4, y = r.p.y + (vela ? 4 : 1), x = r.p.x, z = r.p.z, so = s.fp || vista.ve(x, y, z, ra + largo); s.ve = s.fp || vista.ve(x, y, z, ra); s.s1 = so && vista.sombrea(0, x, y, z, ra); s.s2 = so && vista.sombrea(1, x, y, z, ra);
       if (!so && d > 170) { s.acc += dt; continue; }
-      // De lejos basta con animar en fotogramas alternos; fuera de cuadro, lo justo para que siga dejando huella.
-      const every = d > 260 || !so ? 4 : d > 90 ? 2 : 1; s.acc += dt; const toca = every === 1 || (this.tick + s.id) % every === 0 || !s.drawn; if (!so && !toca) continue;
+      // De lejos basta con cambiar de postura treinta, veinte o doce veces por segundo; fuera de cuadro, lo justo para que siga dejando huella.
+      const D0 = d * zoom / esc, T0 = !so || D0 > 260 ? 1 / 12 : D0 > 130 ? 1 / 20 : D0 > 48 ? 1 / 30 : 0, every = T0 ? clamp(Math.round(T0 / this.dm), 1, 8) : 1; s.acc += dt; const toca = every === 1 || (this.tick + s.id) % every === 0 || !s.drawn; if (!so && !toca) continue;
       // La física pisa un suelo suavizado; aquí se asienta sobre el que se ve, hundido según lo blanda que esté la nieve.
       const gr = r.mode === 'ground' || r.mode === 'foot', y0 = r.p.y; r.W.py = y0;
       if (d < 60) { const g = gr ? clamp(this._rest(r, d < 32) - y0, -0.16, 0.24) + 0.004 - r.sf.pow * 0.02 * clamp(r.speed / 5) - Math.min(0.075, r.hondo * 0.085) * smooth(0.5, 2.5, r.speed) : 0; s.dy = dt > 1e-4 ? damp(s.dy || 0, g, gr ? 26 : 12, dt) : g; r.p.y += s.dy + (s.hy || 0) + (gr && TABLA[r.sport] ? TABLA[r.sport] * Math.abs(Math.sin(r.lean * 0.98)) : 0); } // de canto, la tabla sube lo que le sobresale el canto de abajo
       // Las piernas amortiguan: un bulto de la nieve levanta los pies, no la cadera.
       const c0 = r.comp; if (d < 32 && gr) { s.dl = dt > 1e-4 ? damp(s.dl ?? s.dy, s.dy, 3.5, dt) : s.dl ?? s.dy; r.comp += clamp((s.dy - s.dl) * 3.5, -0.3, 0.5); }
-      if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
+      if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).copy(r.p); } else if (b.copy(r.p).sub(s.at).lengthSq() > 1e-8) { av.lleva(b, S.bones, S.offset(s.id)); s.at.copy(r.p); } // entre postura y postura el cuerpo sigue avanzando, no va a saltos
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1 + 0.48 * this._quita(s, d > 6 ? 9 : roce(cam.position, av.p), corte ? 0 : dt); if (s.fade > 1.5) s.s1 = s.s2 = false; else if (s.fade > 1.479) s.ve = false; s.mez = s.fade > 1; // 0 siempre opaco, de 1 a 1.48 se va deshaciendo al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
       s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'silla' || (r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2); // parado, las gafas van arriba

@@ -345,11 +345,11 @@ export class Avatar {
   /** Manos en los puños de un manillar: H origen del giro, eje, x a lo ancho, y y z del puño, k peso. */
   _manillar(H, ejeG, an, x, y, z, ex, ey) { const q = _q2.setFromAxisAngle(ejeG, an); for (const s of [1, -1]) { const B = s > 0 ? this.T.L : this.T.R; B.h.set(s * x, y, z).applyQuaternion(q).add(H); B.g.set(-s, -0.05, 0.12).applyQuaternion(q); B.ag = B.w = 1; B.n = 0; B.e.set(s * ex, ey, -0.45); } }
   _bike(r) {
-    const T = this.T, air = r.mode === 'air', co = clamp(r.comp, -0.5, 0.9), sp = r.speed, pe = this.ped, a = this.crank, st = this.steer, y0 = 0.34, cl = Math.cos(a), sl = Math.sin(a), px = 0.135, R = 0.17, k = r.tuck * (1 - pe), e = this.es, F = this.fp ? 1 : 0, { n1, n2, n3 } = this, an = smooth(3, 9, sp) * (1 - this.idl), dl = this.dl, th = Math.atan(r.freno || 0), ph = r.lean;
+    const T = this.T, air = r.mode === 'air', co = clamp(r.comp, -0.5, 0.9), sp = r.speed, pe = this.ped, a = this.crank, st = this.steer, y0 = 0.34, cl = Math.cos(a), sl = Math.sin(a), px = 0.135, R = 0.17, k = r.tuck * (1 - pe), e = this.es, F = this.fp ? 1 : 0, { n1, n2, n3 } = this, an = smooth(3, 9, sp) * (1 - this.idl), dl = this.dl, th = Math.atan(r.freno || 0), ph = r.lean, cu = air ? 0 : clamp(-this.N.z / Math.max(0.3, this.N.y), -0.35, 0.75) * smooth(1, 5, sp); // cu: cuesta abajo, el peso atrás para no salir por encima del manillar
     T.fL.set(px, y0 + 0.095 - sl * R, 0.02 + cl * R - 0.05); T.fR.set(-px, y0 + 0.095 + sl * R, 0.02 - cl * R - 0.05); rot(T.fqL, 0.05 + sl * 0.22 * pe - 0.12 * th, 0.08, 0); rot(T.fqR, 0.05 - sl * 0.22 * pe - 0.12 * th, -0.08, 0);
     // De pie sobre los pedales. La bici se tumba más que quien la lleva: el cuerpo se queda por fuera de la curva, cargando el pedal bajo, y la bici cabecea debajo.
     const c = 0.35 + 0.35 * k + smooth(0, 0.8, r.charge) * 0.4 + co * 0.7 + (air ? 0 : this.amor) + 0.12 * Math.abs(ph) + 0.15 * th, ang = air || F ? 0 : ph, vai = Math.sin(a) * pe;
-    T.rr = ph * 0.92 - vai * 0.07 + 0.006 * n1 * an; T.pel.set(vai * 0.06 + ang * 0.13 - dl * 0.012, 1.17 - 0.2 * clamp(c, 0, 1.1) - 0.04 * th - 0.06 * F + 0.02 * pe * Math.abs(cl), -0.26 - 0.13 * c + 0.14 * pe - 0.16 * th - 0.05 * F);
+    T.rr = ph * 0.92 - vai * 0.07 + 0.006 * n1 * an; T.pel.set(vai * 0.06 + ang * 0.13 - dl * 0.012, 1.17 - 0.2 * clamp(c, 0, 1.1) - 0.09 * th - 0.05 * Math.max(0, cu) - 0.06 * F + 0.02 * pe * Math.abs(cl), -0.26 - 0.13 * c + 0.14 * pe - 0.27 * th - 0.2 * cu - 0.05 * F);
     rot(T.pq, 0.52 + 0.25 * k - 0.3 * F - 0.06 * pe, 0, vai * 0.1 - ang * 0.22); rot(T.cq, 0.8 + (0.32 * k - 0.08 * pe) * (1 - F) + 0.12 * c - 0.38 * F + 0.02 * n3 * an, -st * 0.3 + this.tw * 0.5, -ang * 0.42 + vai * 0.05 + dl * 0.01); /* en primera persona, más erguido, que se vea el manillar */ rot(T.hq, 0.14 - 0.1 * pe, -st * 0.8 - ang * 0.25 - r.in.steer * 0.14 * an + 0.04 * n2 * an, -ang * 0.4);
     T.kL.set(0.28 + 0.3 * Math.max(0, -ang), 0.2, 1); T.kR.set(-0.28 - 0.3 * Math.max(0, ang), 0.2, 1);
     // En una curva fuerte saca el pie de dentro, que va rozando la nieve por si acaso.
@@ -582,6 +582,10 @@ export class Avatar {
     this.O.copy(x[0]); this.R.copy(q[0]); this.ci[0] = this.ci[1] = 0.25;
     // La postura de pie arranca de cero al levantarse, y desde cómo quedó tumbado.
     this.first = true; this.alz = 1; this.yp.copy(p[0]); for (let i = 0; i < BONES; i++) this.yq[i].copy(q[i]);
+  }
+  /** Adelanta d metros el cuerpo ya compuesto, sin tocar la postura. */
+  lleva(d, out, o) {
+    for (const v of this.p) v.add(d); for (const v of this.joints) v.add(d); this.O.add(d); for (let b = 0; b < BONES; b++, o += 12) { out[o + 3] += d.x; out[o + 7] += d.y; out[o + 11] += d.z; }
   }
   /** Escribe las matrices de piel (3 filas por hueso) en la textura compartida. */
   write(out, o) {
