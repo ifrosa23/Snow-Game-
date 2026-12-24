@@ -31,7 +31,7 @@ export const SPORTS = {
     name: 'Moto de nieve', kind: 'snow', two: false, engine: true, turn: 1.8, aC: 14.5, giro: 12.5, k: 9, slide: 6.2, resp: 8, mu: [0.075, 0.09, 0.05, 0.3], drag: 0.0046, tuck: 0.0046,
     push: 11.5, pushV: 39, climb: 1.2, brake: 9, pop: [1.4, 3.2], absorb: 15, amort: 9, balan: 0.0085, spin: 3.2, flip: 4.2, grabs: ['Sin manos', 'Superman', 'Sin pies', 'Todo suelto'], canto: 8.5, vuelco: 11, pierna: 0.26, sitio: 0, deriva: 1.4,
   },
-  foot: { name: 'A pie', kind: 'foot', walk: 1.9, run: 5, jump: 4.4, spin: 6, flip: 6, drag: 0.004, tuck: 0.004, pop: [4.4, 4.4], absorb: 12, grabs: ['Estrella', 'Estrella', 'Estrella', 'Estrella'] },
+  foot: { name: 'A pie', kind: 'foot', walk: 1.9, run: 5, jump: 3.8, spin: 6, flip: 6, drag: 0.004, tuck: 0.004, pop: [4.4, 4.4], absorb: 12, grabs: ['Estrella', 'Estrella', 'Estrella', 'Estrella'] },
   wing: {
     name: 'Traje aéreo', kind: 'fly', kL: 0.00524, kD0: 0.00098, kDi: 0.00086, clMin: 0.2, clMax: 1.95, roll: 1.12, rollR: 3.4, vs: 19, turnK: 1.7, gmax: 34, clR: 4.2, trim: -0.33, damp: 1.5, drag: 0.004, spin: 0, flip: 0,
   },

@@ -323,8 +323,9 @@ export class Rider {
     p.x += h.nx * h.d; p.z += h.nz * h.d;
     if (vn >= 0) return;
     if (-vn > (h.kind === 'casa' ? 9 : 6.5) && this.invul <= 0) { this.crash(h.kind); return; }
+    if (this.mode === 'foot') { v.x -= vn * h.nx; v.z -= vn * h.nz; if (-vn > 2.5) this.emit('bump', { kind: h.kind, v: -vn }); return; } // andando se roza la pared y se sigue de lado, sin rebotar ni girarse
     v.x -= 1.5 * vn * h.nx; v.z -= 1.5 * vn * h.nz; v.multiplyScalar(0.8);
-    this.yaw = Math.atan2(v.x, v.z); this.stab -= -vn * 5;
+    { const y = Math.atan2(v.x, v.z); this.yawOff = clamp(wrapPi(this.yawOff + this.yaw - y), -2.4, 2.4); this.yaw = y; } this.stab -= -vn * 5; // el rebote lo gira, pero no de golpe
     this.emit('bump', { kind: h.kind, v: -vn });
   }
 
@@ -404,7 +405,7 @@ export class Rider {
     if (p.y > this.yMax) this.yMax = p.y;
 
     // Salto con margen: soltar justo después del labio también cuenta.
-    if (I.jump && S.pop && !this.popped && this.airT < 0.05) this.late = this.charge = 0.001;
+    if (I.jump && S.pop && S.kind !== 'foot' && !this.popped && this.airT < 0.05) this.late = this.charge = 0.001;
     if (this.late) { if (!I.jump && this.airT < 0.22) { this.popped = true; v.y += lerp(S.pop[0], S.pop[1], 0.7); this.predict(); this.T0 = this.airT + this.pred.T; this.late = 0; this.emit('pop', {}); } else if (this.airT >= 0.22) this.late = 0; }
 
     // Rotación
@@ -483,6 +484,7 @@ export class Rider {
     // Caer cruzado: los esquís muerden donde apuntan, tiran de uno hacia ahí y levantan nieve hasta enderezarse.
     const tor = clamp(wrapPi(body - nyaw - (this.sw ? PI : 0)), -1, 1), muerde = S.kind === 'snow' ? 0.4 : 0;
     this.yaw = wrapPi(nyaw + tor * muerde); this.yawOff = tor * (1 - muerde); this.leanV = ok < 3 ? clamp(tor * 6, -2.5, 2.5) : 0; if (muerde) this.skid = clamp(tor * 0.9, -0.8, 0.8);
+    if (foot) { this.yaw = body; this.yawOff = this.leanV = 0; } // a pie se cae mirando adonde se miraba
     d.sw1 = this.sw;
     this.w = 0; this.spin = this.flip = 0; this.spinV = this.flipV = 0;
     this.mode = foot || (S.kind === 'fly' && !S.ski) ? 'foot' : 'ground';
@@ -656,14 +658,14 @@ export class Rider {
     let mx = I.mx, mz = I.mz; const m = Math.min(1, Math.hypot(mx, mz));
     if (S.canopy) this.canopy = approach(this.canopy, v.length() > 2.5 ? 1 : 0.25, dt);
     if (m > 0.08) {
-      const a = Math.atan2(mx, mz);
-      this.w = clamp(wrapPi(a - this.yaw) * 10, -9, 9); this.yaw = wrapPi(this.yaw + this.w * dt);
+      // Parado se da la vuelta en seguida; corriendo hay que abrirse, y para volver sobre sus pasos primero frena.
+      const a = Math.atan2(mx, mz), e = wrapPi(a - this.yaw), g = lerp(7.5, 3.4, smooth(1, 4.5, Math.hypot(v.x, v.z)));
+      this.w += clamp(clamp(e * 7, -g, g) - this.w, -60 * dt, 60 * dt); this.yaw = wrapPi(this.yaw + this.w * dt);
       const up = -(n.x * Math.sin(a) + n.z * Math.cos(a)) / n.y; // pendiente hacia donde se camina
-      let sp = lerp(F.walk, F.run, smooth(0.35, 0.95, m)) * (I.boost ? 1.25 : 1) * clamp(1 - Math.max(0, up) * 0.75, 0.25, 1) * (1 - 0.22 * sf.pow) * (1 + clamp(-up * 0.4, 0, 0.5));
+      let sp = lerp(F.walk, F.run, smooth(0.35, 0.95, m)) * (I.boost ? 1.25 : 1) * clamp(1 - Math.max(0, up) * 0.75, 0.25, 1) * (1 - 0.22 * sf.pow) * (1 + clamp(-up * 0.4, 0, 0.5)) * (1 - 0.8 * smooth(0.7, 2.2, Math.abs(e)));
       if (S.kind === 'fly') sp *= 1.25;
-      const k = 1 - Math.exp(-7 * dt), dirx = Math.sin(this.yaw), dirz = Math.cos(this.yaw);
-      v.x += (dirx * sp - v.x) * k; v.z += (dirz * sp - v.z) * k;
-    } else { const k = Math.exp(-9 * dt); v.x *= k; v.z *= k; this.w = 0; }
+      const tx = Math.sin(this.yaw) * sp - v.x, tz = Math.cos(this.yaw) * sp - v.z, k = Math.min(1 - Math.exp(-7 * dt), (11 * dt) / Math.max(1e-3, Math.hypot(tx, tz))); v.x += tx * k; v.z += tz * k; // nadie coge la carrera de golpe
+    } else { const k = 1 - Math.min(1 - Math.exp(-9 * dt), (14 * dt) / Math.max(1e-3, Math.hypot(v.x, v.z))); v.x *= k; v.z *= k; this.w -= clamp(this.w, -60 * dt, 60 * dt); this.yaw = wrapPi(this.yaw + this.w * dt); }
     // Ladera demasiado empinada: resbala.
     if (n.y < 0.62) { const s = (0.62 - n.y) * 60; v.x += n.x * s * dt; v.z += n.z * s * dt; }
     if (I.jump && !this.jumpHeld && n.y > 0.4) {
@@ -678,7 +680,7 @@ export class Rider {
     if (dy < -0.45 - Math.hypot(v.x, v.z) * dt * 1.7) { v.y = Math.min(0, v.y); this._footAir(); this.emit('leave', { pop: 0, T: this.pred.T, foot: true }); return; }
     v.y = clamp(dy / dt, -8, 8) * 0.5; p.y = h;
     this._collide();
-    this.lean = damp(this.lean, clamp(-this.w * 0.05, -0.25, 0.25), 6, dt); this.tuck = 0; this.skid = 0; this.yawOff = 0; this.sw = false;
+    this.lean = damp(this.lean, clamp(-this.w * Math.hypot(v.x, v.z) * 0.02, -0.28, 0.28), 6, dt); this.tuck = 0; this.skid = 0; this.yawOff = 0; this.sw = false;
     f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); frame(f, t3.copy(n).lerp(Y, 0.86), qa); this.q.slerp(qa, 1 - Math.exp(-14 * dt));
   }
   _footAir() {

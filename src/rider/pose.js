@@ -30,6 +30,11 @@ function dobla(A, T, a, b, min, pole, E) {
   _b.copy(pole).addScaledVector(_a, -pole.dot(_a)); if (_b.lengthSq() < 1e-5) _b.set(_a.y, -_a.x, 0.1); _b.normalize();
   const c = (a * a + d * d - b * b) / (2 * a * d), s = Math.sqrt(Math.max(0, 1 - c * c)); E.copy(A).addScaledVector(_a, a * c).addScaledVector(_b, a * s); return d;
 }
+/** El codo y la rodilla giran alrededor del miembro sin dar la vuelta de golpe: K, hacia dónde deberían caer; k0, dónde quedaron (en el marco de `Q`); m, cuánto pueden girar en este fotograma. */
+function polo(A, T, K, k0, Q, m) {
+  _a.copy(T).sub(A).normalize(); K.addScaledVector(_a, -K.dot(_a)).normalize(); _b.copy(k0).applyQuaternion(Q); _b.addScaledVector(_a, -_b.dot(_a)); if (_b.lengthSq() < 1e-6) return; _b.normalize();
+  const c = clamp(_b.dot(K), -1, 1); if (Math.acos(c) > m) { _c.copy(K).addScaledVector(_b, -c); if (_c.lengthSq() < 1e-6) _c.crossVectors(_a, _b); K.copy(_b).multiplyScalar(Math.cos(m)).addScaledVector(_c.normalize(), Math.sin(m)); }
+}
 /** Dos huesos: de A hacia T, con la articulación apuntando a `pole`. */
 function limb(A, T, a, b, min, pole, R, qU, qL, E, end) {
   const d = dobla(A, T, a, b, min, pole, E); end.copy(A).addScaledVector(_a, d); _d.crossVectors(_b, _a);
@@ -52,11 +57,11 @@ const rot = (q, x, y, z) => { q.setFromAxisAngle(Yv, y); if (x) q.multiply(_q3.s
 // Un brazo: h muñeca (o lo que agarra, si ag = 1), e hacia dónde cae el codo, g eje del puño, u hacia dónde van los nudillos, b del puño a la punta del bastón.
 // k hacia dónde quedó el codo, en el marco del pecho; w cuánto manda g, n cuánto manda u; cl bastón clavado en la nieve, pm palma apoyada en el pomo, dr bastón colgando de la dragonera.
 const VB = ['h', 'e', 'g', 'u', 'b'], NB = ['w', 'n', 'ag', 'cl', 'pm', 'dr'], VK = ['pel', 'fL', 'fR', 'kL', 'kR'], QK = ['pq', 'cq', 'fqL', 'fqR'];
-const brazo = () => ({ k: V(0, -1, 0), h: V(), e: V(), g: V(0, 0, 1), u: V(0, -1, 0), b: V(0, -1, 0), w: 0, n: 0, ag: 0, cl: 0, pm: 0, dr: 0 });
+const brazo = () => ({ k: V(0, -1, 0), h: V(), e: V(), g: V(0, 0, 1), u: V(0, -1, 0), b: V(0, -1, 0), w: 0, n: 0, ag: 0, cl: 0, pm: 0, dr: 0, ta: 0, tg: 0, fl: 0.2, de: 0, t0: 0, f0: 0.2, d0: 0 });
 const blank = () => { const o = { rp: 0, rr: 0, gy: 0, hom: 0, hq: Q(), L: brazo(), R: brazo() }; for (const k of VK) o[k] = V(); for (const k of QK) o[k] = Q(); o.hL = o.L.h; o.hR = o.R.h; o.eL = o.L.e; o.eR = o.R.e; o.dos = [[o.L, 1], [o.R, -1]]; return o; };
 const quieta = () => { const o = { hq: V(), L: {}, R: {} }; for (const k of VK) o[k] = V(); for (const k of QK) o[k] = V(); for (const n of VB) { o.L[n] = V(); o.R[n] = V(); } return o; };
 /** Cada parte del cuerpo tiene su rapidez: los pies van con la nieve, la cadera los sigue y el tronco, los brazos y la cabeza llegan después. */
-const RAP = { pel: 18, fL: 26, fR: 26, kL: 15, kR: 15, pq: 15, cq: 12, fqL: 26, fqR: 26, hq: 11, h: 12, e: 9, g: 14, u: 14, b: 11 };
+const RAP = { pel: 18, fL: 26, fR: 26, kL: 15, kR: 15, pq: 15, cq: 12, fqL: 26, fqR: 26, hq: 9.5, h: 12, e: 9, g: 14, u: 14, b: 11 };
 
 // ---------- Vocabulario de los brazos. MC: marco del cuerpo en el que se dictan (los mismos gestos valen de frente a pie y de lado en la tabla); SH: hombros de la postura que se está componiendo.
 const MC = { c: 1, s: 0, x: 0, y: 0, z: 0 }, SH = { L: V(), R: V() };
@@ -127,7 +132,7 @@ export class Avatar {
     this.O = V(); this.R = Q(); this.RU = Q(); this.OU = V(); this.vq = Q(); this.vk = 0; this.N = V(0, 1, 0); this.off = V(); this.mode = ''; this.mT = 9; this.joints = Array.from({ length: 15 }, () => V());
     this.alz = 0; this.yq = Array.from({ length: BONES }, Q); this.yp = V(); this.ej = [V(), V(), V(), V(), V()]; // cuánto le falta para estar de pie, y cómo estaba tumbado
     this.ojo = { on: false, e: V(), l: V(1, 0, 0), u: V(0, 1, 0), f: V(0, 0, 1) }; this.fw = 0; this.fpA = false; this.fb = [0, 1].map(() => ({ h: V(), e: V(), g: V(), u: V(), b: V() })); // en primera persona: ojos y vista de frente, cuánto mandan sobre los brazos y dónde van estos
-    this.vuelo = this.caeA = this.amor = 0; this.caeT = 9; this.h = 0; this.wheel = 0; this.crank = this.niv = this.ped = 0; this.steer = 0; this.snow = 0; this.fase = 0;
+    this.ro = [V(0, 0, 1), V(0, 0, 1)]; this.sT = 9; this.vuelo = this.caeA = this.amor = 0; this.caeT = 9; this.h = 0; this.wheel = 0; this.crank = this.niv = this.ped = 0; this.steer = 0; this.snow = 0; this.fase = this.go = 0;
     this.seed = AZ() * 10; this.wave = 0; this.sk = this.sc = this.alto = 0; this.esc = 1; // esc: talla (la chiquillería va a menos de 1)
     this.s = V(); this.sv = V(); this.pv = V(); this.sl = V(); this.kh = 0; this.sty = null; this.l0 = 0; this.dl = 0; this.pl = 9; this.plS = 1; this.idl = 0; this.rie = 1; this.rT = 1; this.fp = false; this.ci = [0.2, 0.2]; // ci: cuánto cierra cada mano
     this.es = { i: -1, a: -1, t: 0, d: 0, ta: 0, s: 1, sa: 1, n: 0, l: AZ() < 0.5 ? 1 : -1, l0: 0, lT: 1, lt: 0, mt: 0, mx: 0, my: 0, x: 0, y: 0, vx: 0, vy: 0, c: 0, oj: 1 };
@@ -370,10 +375,11 @@ export class Avatar {
   }
 
   _foot(r, t, dt) {
-    const T = this.T, E = this.sty, A = T.L, B = T.R, sp = Math.hypot(r.v.x, r.v.z), run = smooth(1.9, 3.3, sp), go = smooth(0.08, 0.85, sp), spr = smooth(4, 8.5, sp), id = this.idl, e = this.es, vela = r.S.canopy;
+    const T = this.T, E = this.sty, A = T.L, B = T.R, sp = Math.hypot(r.v.x, r.v.z), run = smooth(1.9, 3.3, sp), g1 = smooth(0.08, 0.85, sp), go = (this.go = this.first ? g1 : this.go + clamp(g1 - this.go, -dt / 0.26, dt / 0.16)), spr = smooth(4, 8.5, sp), id = this.idl, e = this.es, vela = r.S.canopy;
     if (r.mode === 'air') { this._saltoPie(r, t); return; }
     // Zancada: cada pie toca con el talón, rueda sobre la planta, despega de puntera y vuelve por el aire. La fase avanza con el suelo, así el pie apoyado no resbala.
-    const st = lerp(0.62 + 0.5 * sp, 0.95 + 0.37 * sp, run), D = Math.min(lerp(0.62, lerp(0.38, 0.28, spr), run), lerp(0.84, 0.70, run) / st); if (this.first) this.fase = r.dist / st; else this.fase += (sp * dt) / st; const u = this.fase - Math.floor(this.fase), a = u * TAU;
+    const st = lerp(0.62 + 0.5 * sp, 0.95 + 0.37 * sp, run), D = Math.min(lerp(0.62, lerp(0.38, 0.28, spr), run), lerp(0.84, 0.70, run) / st); if (this.first) this.fase = r.dist / st; else if (g1 < 0.02 && go < 0.02) this.fase = D * 0.5 + (this.lado() > 0 ? 0 : 0.5); else this.fase += (sp * dt) / st; // se arranca adelantando la pierna que no carga
+    const u = this.fase - Math.floor(this.fase), a = u * TAU;
     const tr = D * st, zc = tr * lerp(0.41, 0.33, run), t0 = lerp(0.36, 0.1, run), t1 = lerp(0.92, 1.05, run) * go, li = lerp(0.045, lerp(0.17, 0.34, spr), run), l = this.lado() * id, le = Math.max(0, -l), ld = Math.max(0, l);
     this._pie(u, D, tr, zc, t0, t1, li, run, 1, T.fL, T.fqL, go, 0.118 + 0.014 * le, -0.02 + 0.085 * le, 0.2 + 0.12 * le); this._pie((u + 0.5) % 1, D, tr, zc, t0, t1, li, run, -1, T.fR, T.fqR, go, -0.118 - 0.014 * ld, -0.02 + 0.085 * ld, -0.2 - 0.12 * ld);
     T.kL.set(lerp(0.2, 0.06, go), 0, 1); T.kR.set(-lerp(0.2, 0.06, go), 0, 1);
@@ -448,7 +454,7 @@ export class Avatar {
     const T = this.T, P = this.P;
     if (r.mode === 'crash' && r.rag) { this._ragdoll(r.rag, dt); this.first = false; this.mode = 'crash'; this.snow = Math.max(this.snow, Math.min(0.46 + 0.22 * r.sf.pow, this.snow + dt * 0.5)); return this; } // rebozado, más en polvo que en pista, sin tapar la ropa
     this._base(); this.sty ||= manera(r.ai); this._inercia(r, dt); this._clavada(r, dt); this._equilibrio(r, dt, t); const cambia = this.mode !== r.mode; this.mT = cambia ? 0 : this.mT + dt; if (r.mode === 'air') this.vuelo = r.airT; else if (cambia && this.mode === 'air' && r.mode === 'ground' && !this.first) { this.caeT = 0; this.caeA = 0.36 * smooth(0.2, 1.3, this.vuelo); } this.caeT += dt; this.amor = this.caeT < 1.5 ? (this.caeA * this.caeT / 0.15) * Math.exp(1 - this.caeT / 0.15) : 0; // amor: al caer, las piernas ceden y se vuelven a estirar, más cuanto más largo fue el vuelo
-    const sport = r.sport, fly = r.S.kind === 'fly', quieto = (r.mode === 'ground' || r.mode === 'foot') && Math.hypot(r.v.x, r.v.z) < 0.6 && Math.abs(r.in.fwd) < 0.1 && Math.abs(r.in.steer) < 0.1 && !r.in.jump; this.idl = this.first ? +quieto : damp(this.idl, quieto ? 1 : 0, quieto ? 2.8 : 14, dt); if (!quieto && this.idl < 0.02) this.idl = 0; if (this.idl > 0) this._mirada(r, dt, t);
+    const sport = r.sport, fly = r.S.kind === 'fly', quieto = (r.mode === 'ground' || r.mode === 'foot') && Math.hypot(r.v.x, r.v.z) < 0.6 && Math.abs(r.in.fwd) < 0.1 && Math.abs(r.in.steer) < 0.1 && !r.in.jump; this.idl = this.first ? +quieto : damp(this.idl, quieto ? 1 : 0, quieto ? 2.8 : 8, dt); if (!quieto && this.idl < 0.02) this.idl = 0; if (this.idl > 0) this._mirada(r, dt, t);
     if (sport === 'bike' || sport === 'moto') {
       this.steer = damp(this.steer, clamp(r.w * (1 - smooth(6, 30, r.speed) * 0.75) * 0.5 - (r.mode === 'ground' ? Math.sign(r.w) * Math.max(0, r.beta - 0.06) * 1.3 : 0), -0.6, 0.6), 9, dt); // derrapando, contravolante
       this.wheel += ((r.mode === 'air' ? r.vT || r.speed : r.speed) * dt) / 0.36;
@@ -473,8 +479,8 @@ export class Avatar {
     const cero = this.first, D = this.D, k = cero ? 1 : 1 - Math.exp(-(pie ? 20 : r.grab ? 9 : 13) * dt), kr = cero ? 1 : 1 - Math.exp(-6 * dt);
     if (cero) { for (const n of VK) { P[n].copy(T[n]); D[n].set(0, 0, 0); } for (const n of QK) { P[n].copy(T[n]); D[n].set(0, 0, 0); } P.hq.copy(T.hq); D.hq.set(0, 0, 0); for (const n of VB) { P.L[n].copy(T.L[n]); P.R[n].copy(T.R[n]); D.L[n].set(0, 0, 0); D.R[n].set(0, 0, 0); } }
     else if (dt > 0) {
-      const f = pie && !r.gesto ? lerp(20, 420, smooth(0.05, 0.45, this.mT)) : r.grab ? 15 : 0, b = pie ? 34 : r.grab ? 15 : 0, br = r.mode === 'air' && !pie && r.popped ? 1 + 0.9 * (1 - smooth(0.12, 0.4, this.mT)) : 1; // br: el brío del despegue
-      for (const n of VK) { const w = f || RAP[n] * br; muelle(P[n], D[n], T[n], w, dt, Math.exp(-w * dt)); } for (const n of QK) { const w = f || RAP[n] * br; muelleQ(P[n], D[n], T[n], w, dt, Math.exp(-w * dt)); } { const w = pie ? 24 : RAP.hq; muelleQ(P.hq, D.hq, T.hq, w, dt, Math.exp(-w * dt)); }
+      this.sT = r.grab ? 0 : this.sT + dt; const ag = r.mode === 'air' && this.sT < 0.4, f = pie && !r.gesto ? lerp(20, 420, smooth(0.05, 0.45, this.mT)) : ag ? (sport === 'sled' ? 9 : 12) : r.mode === 'air' ? 16 : 0, b = pie ? 22 : ag ? 12 : 0, br = r.mode === 'air' && !pie && r.popped ? 1 + 0.6 * (1 - smooth(0.12, 0.4, this.mT)) : 1; // br: el brío del despegue
+      for (const n of VK) { const w = pie || ag ? f || RAP[n] : n === 'pel' ? RAP.pel * br : f || RAP[n]; muelle(P[n], D[n], T[n], w, dt, Math.exp(-w * dt)); } for (const n of QK) { const w = pie || ag ? f || RAP[n] : n === 'cq' || n === 'pq' ? RAP[n] * br : f || RAP[n]; muelleQ(P[n], D[n], T[n], w, dt, Math.exp(-w * dt)); } { const w = pie ? 24 : RAP.hq; muelleQ(P.hq, D.hq, T.hq, w, dt, Math.exp(-w * dt)); }
       for (const n of VB) { const w = b || RAP[n] * br, e = Math.exp(-w * dt); muelle(P.L[n], D.L[n], T.L[n], w, dt, e); muelle(P.R[n], D.R[n], T.R[n], w, dt, e); }
     }
     for (const n of NB) { P.L[n] += (T.L[n] - P.L[n]) * k; P.R[n] += (T.R[n] - P.R[n]) * k; }
@@ -512,9 +518,11 @@ export class Avatar {
     q[3].copy(U).multiply(P.hq); p[3].copy(OFF.he).applyQuaternion(q[2]).add(p[2]);
     this._brazo(P.L, MANO.L, U, C, P.hom); this._brazo(P.R, MANO.R, U, C, P.hom);
     p[10].copy(OFF.hiL).applyQuaternion(q[0]).add(p[0]); p[13].copy(OFF.hiR).applyQuaternion(q[0]).add(p[0]);
-    limb(p[10], V0.copy(P.fL).applyQuaternion(R).add(O), L.th, L.sh, 0.24, V1.copy(P.kL).applyQuaternion(R), RE.lL, q[10], q[11], p[11], p[12]); q[12].copy(R).multiply(P.fqL);
-    limb(p[13], V0.copy(P.fR).applyQuaternion(R).add(O), L.th, L.sh, 0.24, V1.copy(P.kR).applyQuaternion(R), RE.lR, q[13], q[14], p[14], p[15]); q[15].copy(R).multiply(P.fqR);
+    this._pierna(P.fL, P.kL, P.fqL, this.ro[0], RE.lL, 10, R, O); this._pierna(P.fR, P.kR, P.fqR, this.ro[1], RE.lR, 13, R, O);
     this._juntas();
+  }
+  _pierna(f, k, fq, ro, M, i, R, O) {
+    const { q, p } = this, T = V0.copy(f).applyQuaternion(R).add(O), K = V1.copy(k).applyQuaternion(R); { _a.copy(T).sub(p[i]); const d = _a.length(), m = 0.42; if (d < m) T.addScaledVector(_b.set(i === 10 ? 0.6 : -0.6, -0.8, 0).applyQuaternion(q[0]), m - d); } /* ni el pie atraviesa la cadera */ if (this.h > 0) polo(p[i], T, K, ro, q[0], this.h * 9); limb(p[i], T, L.th, L.sh, 0.24, K, M, q[i], q[i + 1], p[i + 1], p[i + 2]); ro.copy(K).applyQuaternion(_q2.copy(q[0]).invert()); q[i + 2].copy(R).multiply(fq);
   }
   _juntas() {
     const { q, p, joints: j } = this; j[0].copy(p[0]); j[1].copy(p[2]); j[2].copy(p[3]).addScaledVector(_a.set(0, 1, 0).applyQuaternion(q[3]), 0.12);
@@ -524,9 +532,9 @@ export class Avatar {
   _brazo(B, M, U, C, hom) {
     const { q, p } = this, i = M.i, S = p[i], E = p[i + 1], W = p[i + 2], T = V0.copy(B.h).applyQuaternion(U).add(C).addScaledVector(this.s, this.kh), K = V1.copy(B.e).applyQuaternion(U), G = V2.copy(B.g).applyQuaternion(U), N = V3.copy(B.u).applyQuaternion(U);
     if (this.fw > 0.001) { const Z = this.fb[M.s > 0 ? 0 : 1], O = this.ojo, w = this.fw; T.lerp(alMundo(O, Z.h, _a).add(O.e).addScaledVector(this.s, 0.45), w); K.lerp(alMundo(O, Z.e, _a), w); G.lerp(alMundo(O, Z.g, _a), w); if (B.n > 0.01) N.lerp(alMundo(O, Z.u, _a), w); }
-    S.copy(M.sh).applyQuaternion(q[2]).add(p[2]); if (this.h > 0) { // el codo gira alrededor del brazo sin dar la vuelta de golpe
-      _a.copy(T).sub(S).normalize(); K.addScaledVector(_a, -K.dot(_a)).normalize(); _b.copy(B.k).applyQuaternion(q[2]); _b.addScaledVector(_a, -_b.dot(_a)).normalize(); const c = clamp(_b.dot(K), -1, 1), g = Math.acos(c), m = this.h * 8; if (g > m) { _c.copy(K).addScaledVector(_b, -c); if (_c.lengthSq() < 1e-6) _c.crossVectors(_a, _b); K.copy(_b).multiplyScalar(Math.cos(m)).addScaledVector(_c.normalize(), Math.sin(m)); }
-    } B.k.copy(K).applyQuaternion(_q2.copy(q[2]).invert()); dobla(S, T, L.ua, L.fa, 0.17, K, V4); V4.sub(S).multiplyScalar(1 / L.ua).applyQuaternion(_q2.copy(q[2]).invert());
+    S.copy(M.sh).applyQuaternion(q[2]).add(p[2]); B.t0 = B.tg; B.f0 = B.fl; B.d0 = B.de;
+    { _a.copy(T).sub(S); const d = _a.length(), m = 0.33; if (d < m) T.addScaledVector(_b.set(M.s * 0.45, -0.35, 0.82).applyQuaternion(q[2]), m - d); } // la mano no pasa por dentro del hombro: lo rodea por delante
+    if (this.h > 0) polo(S, T, K, B.k, q[2], this.h * 8); B.k.copy(K).applyQuaternion(_q2.copy(q[2]).invert()); dobla(S, T, L.ua, L.fa, 0.17, K, V4); V4.sub(S).multiplyScalar(1 / L.ua).applyQuaternion(_q2.copy(q[2]).invert());
     const up = smooth(-0.5, 0.95, V4.y), de = Math.max(0, V4.z), at = Math.max(0, -V4.z), cr = Math.max(0, -V4.x * M.s); S.add(V4.set(-M.s * (0.022 * up + 0.012 * de + 0.02 * cr), 0.042 * up + hom, 0.028 * de + 0.02 * cr - 0.016 * at).applyQuaternion(q[2])); // sube al levantarlo y se adelanta al alargarlo
     limb(S, T, L.ua, L.fa, 0.17, K, M.R, q[i], q[i + 1], E, W); this._mano(B, M, G, N); const ag = B.ag * B.w;
     if (ag > 0.01) for (let k = 0; k < 2; k++) { V5.copy(M.g).applyQuaternion(q[i + 2]).multiplyScalar(-ag).add(T); limb(S, V5, L.ua, L.fa, 0.17, K, M.R, q[i], q[i + 1], E, W); this._mano(B, M, G, N); }
@@ -536,10 +544,11 @@ export class Avatar {
     const F = this.q[M.i + 1], H = this.q[M.i + 2], s = M.s, w = B.w; let gi = s * 0.3, fl = 0.2, de = -0.06; // suelta: algo vuelta hacia el muslo y con los dedos caídos
     if (w > 0.001) {
       _e.copy(M.u).applyQuaternion(F); if (B.n > 0.001) _e.lerp(_b.copy(N).normalize(), B.n); _d.copy(G).normalize(); _e.addScaledVector(_d, -_e.dot(_d)); if (_e.lengthSq() < 1e-4) _e.copy(M.e).applyQuaternion(F).addScaledVector(_d, -_d.dot(_a.copy(M.e).applyQuaternion(F))).negate(); _e.normalize();
-      _q2.copy(F).invert().multiply(basis(_e, _d, _q)).multiply(M.q); let a = 2 * Math.atan2(_q2.x * M.u.x + _q2.y * M.u.y + _q2.z * M.u.z, _q2.w); if (a > PI) a -= TAU; else if (a < -PI) a += TAU;
+      _q2.copy(F).invert().multiply(basis(_e, _d, _q)).multiply(M.q); let a = 2 * Math.atan2(_q2.x * M.u.x + _q2.y * M.u.y + _q2.z * M.u.z, _q2.w); if (a > PI) a -= TAU; else if (a < -PI) a += TAU; { const v = s * B.ta; if (a - v > PI + 0.8) a -= TAU; else if (v - a > PI + 0.8) a += TAU; } B.ta = s * a; // al borde de la media vuelta se queda del lado en que estaba
       _q3.setFromAxisAngle(M.u, -a).multiply(_q2); const m = Math.hypot(_q3.x, _q3.y, _q3.z), k = m > 1e-5 ? (2 * Math.atan2(m, Math.abs(_q3.w)) * (_q3.w < 0 ? -1 : 1)) / m : 2; _a.set(_q3.x, _q3.y, _q3.z).multiplyScalar(k);
       gi = lerp(gi, s * clamp(s * a, -1.4, 1.5), w); fl = lerp(fl, clamp(-s * _a.dot(M.e), -1.05, 1.05), w); de = lerp(de, clamp(_a.dot(M.n), -0.61, 0.35), w);
     }
+    if (this.h > 0) { const m = this.h * 11; gi = B.t0 + clamp(gi - B.t0, -m, m); fl = B.f0 + clamp(fl - B.f0, -m, m); de = B.d0 + clamp(de - B.d0, -m, m); } B.tg = gi; B.fl = fl; B.de = de; // ninguna muñeca gira más deprisa
     _q3.setFromAxisAngle(M.u, gi * 0.5); F.multiply(_q3); H.copy(F).multiply(_q3); _a.copy(M.e).multiplyScalar(-s * fl).addScaledVector(M.n, de); const m = _a.length(); if (m > 1e-5) H.multiply(_q3.setFromAxisAngle(_a.multiplyScalar(1 / m), m));
   }
   /** De tumbado a de pie: recoge las piernas, planta los pies, endereza el tronco y al final suelta las manos. Los huesos se encadenan de nuevo, así nada se estira, y nada queda bajo la nieve. */
