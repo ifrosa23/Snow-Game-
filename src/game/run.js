@@ -169,7 +169,7 @@ export class RaceRun extends Run {
     if (b.done) { I.fwd = -1; I.steer = Math.sin(b.seed) * 0.3; I.jump = false; I.grab = 0; I.boost = false; return; }
     b.drv.drive(b.r, dt);
     // Goma elástica suave: nadie se escapa del todo ni se queda descolgado.
-    const gap = b.prog - this.P.prog, k = clamp(gap / 130, -1, 1), e = b.boss ? 0.45 : 1; b.r.dragK = (1 + 0.6 * Math.max(0, k) * e - 0.4 * Math.max(0, -k)) / b.pace; b.r.pushK = (1 + 0.6 * Math.max(0, -k) - 0.25 * Math.max(0, k) * e) * b.pace;
+    const gap = b.prog - this.P.prog, k = clamp(gap / 130, -1, 1), e = b.boss ? 0.45 : 1; b.r.dragK = (1.04 + 0.6 * Math.max(0, k) * e - 0.4 * Math.max(0, -k)) / b.pace; b.r.pushK = (1 + 0.6 * Math.max(0, -k) - 0.25 * Math.max(0, k) * e) * b.pace;
   }
   post(dt) { this._sitio(dt); }
   tick(dt) {
