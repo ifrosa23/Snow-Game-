@@ -1,6 +1,6 @@
 // Progreso guardado en el navegador: estrellas, experiencia, récords, sitios descubiertos y ajustes.
 const KEY = 'alud.v1';
-const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', cara: 0, toca: 0, tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, lente: true, calma: true, vib: true, assist: true, hud: true, ghost: true, full: true, units: 0 } });
+const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', cara: 0, toca: 0, tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, lente: true, calma: true, vib: true, assist: true, hud: true, ghost: true, full: true, units: 0, cam: 0 } });
 
 /** Aprovecha lo que se entienda de una partida guardada; lo que falte, sobre o esté roto vuelve a su valor de fábrica. */
 export function sane(o) {
@@ -10,7 +10,7 @@ export function sane(o) {
   d.v = 1; d.places = ids(o.places, F.places); d.bells = ids(o.bells, F.bells); d.tut = is(o.tut) ? o.tut : {};
   for (const k in is(o.stars) ? o.stars : {}) if (Array.isArray(o.stars[k])) d.stars[k] = [0, 1, 2].map((i) => !!o.stars[k][i]);
   for (const k in is(o.best) ? o.best : {}) if (Number.isFinite(o.best[k])) d.best[k] = o.best[k];
-  d.cfg = Object.fromEntries(Object.entries(F.cfg).map(([k, v]) => [k, typeof v === 'boolean' ? (k in c ? !!c[k] : v) : typeof v === 'number' ? num(+(c[k] ?? NaN), v, 1.5) : ['auto', 'baja', 'media', 'alta', 'ultra'].includes(c[k]) ? c[k] : v]));
+  d.cfg = Object.fromEntries(Object.entries(F.cfg).map(([k, v]) => [k, k === 'cam' ? ([0, 1, 2].includes(c[k]) ? c[k] : v) : typeof v === 'boolean' ? (k in c ? !!c[k] : v) : typeof v === 'number' ? num(+(c[k] ?? NaN), v, 1.5) : ['auto', 'baja', 'media', 'alta', 'ultra'].includes(c[k]) ? c[k] : v]));
   return d;
 }
 
