@@ -3,3 +3,7 @@ dist/
 *.log
 .DS_Store
 .cache/
+# la firma de la app de Android nunca se sube
+*.keystore
+*.jks
+*.idsig

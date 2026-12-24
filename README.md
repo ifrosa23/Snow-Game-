@@ -12,6 +12,12 @@ python3 -m http.server 8000
 
 Abre `http://localhost:8000`. No hay que instalar ni compilar nada, pero sí servirlo por HTTP (abrir `index.html` con doble clic no funciona). Hace falta un navegador con WebGL 2.
 
+### En Android, como app
+
+Descarga [`Alud.apk`](Alud.apk) en el móvil y ábrelo. Android avisará de que no viene de Google Play: hay que permitir que el navegador (o la app con la que lo abras) instale aplicaciones y seguir adelante. Vale desde Android 8.
+
+El juego va entero dentro: funciona sin conexión, a pantalla completa y sin más permiso que el de vibrar. Las fotos del modo foto se guardan en la galería. Para seguir una partida empezada en el navegador, ve a **Ajustes › Partida** y pulsa **Copiar**; luego, en la app, pulsa **Pegar** en el mismo sitio.
+
 La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería mover y sube o baja según los fotogramas que salgan. Se puede fijar a mano en **Ajustes**.
 
 ## Qué hay
@@ -31,7 +37,7 @@ La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería m
 - **Físicas con peso:** los cantos muerden en la pana, resbalan en el hielo y flotan en el polvo; en los valles te comprimes y en los cambios de rasante te quedas ligero. La moto levanta el morro al dar gas, la bici y el trineo cabecean, los trajes y las velas entran en pérdida si vas demasiado despacio, y las rachas de viento se notan en el aire. Los choques entre corredores empujan de verdad, y caer en nieve blanda duele menos.
 - **Caídas y cosas que ceden:** al caer ruedas y patinas según la pendiente y la nieve, dejas surco, te rebozas, y los esquís y los bastones saltan por su cuenta y vuelven cuando te levantas. Los jalones, las puertas y las banderolas se doblan y vuelven a su sitio, las vallas de red ceden y las de madera no, y los muñecos de nieve se rompen por piezas, con la chistera por los aires.
 - **Aire que se ve:** cristales de hielo que brillan al sol o bajo los focos, cintas de nieve a ras de suelo que siguen el viento, la rociada que se enciende a contraluz y rincones oscurecidos bajo aleros, ramas y deportistas.
-- **Modo foto:** gira alrededor de tu deportista, cambia la hora y el tiempo y desenfoca el fondo como con una cámara de verdad.
+- **Modo foto:** gira alrededor de tu deportista, cambia la hora y el tiempo y desenfoca el fondo como con una cámara de verdad. En la app de Android, la foto va a la galería.
 - **Repetición:** al acabar (o desde la pausa) ves tu bajada como en la tele, con cámara fija, dron, casco, lado y órbita, y a cámara lenta en los saltos.
 - **Fantasma:** tu mejor bajada de cada prueba corre a tu lado como una silueta de luz azul y te dice en cada puerta cuánto le sacas.
 - **Rebobinado:** si te caes, vuelves atrás unos segundos.
@@ -67,10 +73,11 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 | `src/audio` | Viento, cantos, golpes y música, sintetizados en directo |
 | `src/ui` | Portada, marcador, mapa, menús y controles táctiles |
 | `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node); dibujo de las nubes altas siguiendo el viento (`tools/gen-cirros.py`); horno de la ropa con simulación de tela (`tools/gen-ropa.mjs`) y preparación de cabezas, piel y pelo (`tools/gente`) |
+| `android` | La app de Android: una ventana que saca el juego del propio paquete. Se fabrica con `tools/apk.sh` (Java 17; el kit de Android lo baja solo) |
 | `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña, nubes altas, caras, pelo y ropa |
 | `dev` | Páginas de prueba para mirar el paisaje y los personajes por separado |
 
-La partida se guarda en el propio navegador.
+La partida se guarda en el propio navegador; en la app de Android, en el móvil.
 
 ## Ideas de partida
 

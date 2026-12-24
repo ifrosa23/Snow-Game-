@@ -32,6 +32,15 @@ export function completa(on = true) {
 }
 export const tactil = () => dedo.matches;
 
+// ----- Portapapeles: la app de Android tiene el suyo; los navegadores, según dónde esté metida la página
+const app = globalThis.AludApp;
+export async function copia(t) {
+  if (app) return app.copia(t); try { await navigator.clipboard.writeText(t); return true; } catch { /* a la antigua */ }
+  const n = document.createElement('textarea'); n.value = t; n.style.cssText = 'position:fixed;opacity:0'; document.body.append(n); n.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* no deja */ } n.remove(); return ok;
+}
+/** Lo que haya copiado, o null si no dejan mirarlo. */
+export async function pega() { if (app) return app.pega(); try { return await navigator.clipboard.readText(); } catch { return null; } }
+
 // Los deslizadores nativos solo siguen al dedo en horizontal de la pantalla física: con el escenario girado los movemos nosotros.
 let barra = null;
 const lleva = (e) => { const r = caja(barra), k = Math.max(0, Math.min(1, (dedoX(e) - r.left - 10) / Math.max(1, r.width - 20))), a = +barra.min || 0, b = barra.max === '' ? 100 : +barra.max, s = +barra.step || 0, v = a + k * (b - a), q = String(s ? a + Math.round((v - a) / s) * s : v); if (barra.value !== q) { barra.value = q; barra.dispatchEvent(new Event('input', { bubbles: true })); } };

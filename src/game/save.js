@@ -1,5 +1,5 @@
 // Progreso guardado en el navegador: estrellas, experiencia, récords, sitios descubiertos y ajustes.
-const KEY = 'alud.v1';
+const KEY = 'alud.v1', APP = globalThis.AludApp; // en la app de Android, el móvil guarda además su propia copia
 const FRESH = () => ({ v: 1, xp: 0, stars: {}, best: {}, places: ['loma'], bells: [], outfit: 'valle', cara: 0, toca: 0, tut: {}, spot: 'loma', done: 0, plays: 0, time: 0, km: 0, falls: 0, top: 0, cfg: { q: 'auto', music: 0.6, sfx: 0.9, invert: false, shake: 1, lente: true, calma: true, vib: true, assist: true, hud: true, ghost: true, full: true, units: 0, cam: 0 } });
 
 /** Aprovecha lo que se entienda de una partida guardada; lo que falte, sobre o esté roto vuelve a su valor de fábrica. */
@@ -17,11 +17,17 @@ export function sane(o) {
 export class Save {
   constructor() {
     this.d = FRESH(); this.ok = true; this.t = 0;
-    try { const s = localStorage.getItem(KEY); if (s) this.d = sane(JSON.parse(s)); } catch { this.ok = false; }
+    try { const s = APP?.lee() || localStorage.getItem(KEY); if (s) this.d = sane(JSON.parse(s)); } catch { this.ok = false; }
   }
-  flush() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); this.ok = true; } catch { this.ok = false; } }
+  flush() { const s = JSON.stringify(this.d); try { APP?.guarda(s); localStorage.setItem(KEY, s); this.ok = true; } catch { this.ok = !!APP; } }
   soon() { clearTimeout(this.t); this.t = setTimeout(() => this.flush(), 600); }
   wipe() { try { for (const k of Object.keys(localStorage)) if (k.startsWith('alud.f.')) localStorage.removeItem(k); } catch { /* sin almacenamiento */ } const c = this.d.cfg; this.d = FRESH(); this.d.cfg = c; this.flush(); }
+
+  /** La partida en una línea de texto, para seguirla en otro aparato. Los ajustes no viajan: cada uno tiene los suyos. */
+  codigo() { const { cfg, ...d } = this.d; void cfg; return 'ALUD-' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(d)))); }
+  /** Lee uno de esos códigos; null si no lo es. */
+  static descifra(t) { try { return sane(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(/ALUD-([\w+/]+=*)/.exec(String(t).replace(/\s+/g, ''))[1]), (c) => c.charCodeAt(0))))); } catch { return null; } }
+  pon(d) { d.cfg = this.d.cfg; this.d = d; this.flush(); }
 
   get stars() { let n = 0; for (const k in this.d.stars) n += this.d.stars[k].filter(Boolean).length; return n; }
   get level() { return Save.levelOf(this.d.xp).n; }
