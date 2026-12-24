@@ -19,6 +19,14 @@ const COL = {
   snow: [0.60, 0.62, 0.66], glass: rgb(0x26313c), warm: [1.0, 0.56, 0.2], steel: rgb(0x9aa4ad), steelD: rgb(0x4a525a), red: rgb(0xd8232a), yellow: rgb(0xffc21a), blue: rgb(0x1f6fd6), green: rgb(0x2fa84f), black: rgb(0x17191c), white: rgb(0xf2f4f5), orange: rgb(0xff6a13), concrete: rgb(0xa3a5a4), rubber: rgb(0x121315),
 };
 export { COL };
+/** Lo que viaja de pie en el portaesquís de una cabina: un par de esquís, suela con suela, o una tabla. */
+function portaesqui(b, x, y, z, i, s) {
+  const tabla = i === 2, c = [[COL.blue, COL.white], [COL.orange, COL.black], [COL.yellow, COL.dark], [COL.green, COL.white]][i], F = tabla ? [[0, 0.09, 0.05], [0.03, 0.17, 0.038], [0.09, 0.235, 0.02], [0.20, 0.275, 0.004], [0.62, 0.250, 0], [0.90, 0.250, 0], [1.32, 0.275, 0.004], [1.43, 0.235, 0.02], [1.49, 0.17, 0.038], [1.52, 0.09, 0.05]] : [[0, 0.075, 0], [0.12, 0.098, 0], [0.70, 0.074, 0], [1.28, 0.098, 0.004], [1.46, 0.105, 0.018], [1.58, 0.078, 0.045], [1.65, 0.02, 0.07]];
+  for (const l of tabla ? [s] : [1, -1]) {
+    for (let k = 0; k < F.length - 1; k++) { const [h, w, o] = F[k], [H, W, P] = F[k + 1], q = tabla ? (k === 3 || k === 5 ? c[1] : k === 4 ? COL.red : c[0]) : k === 0 || k === F.length - 2 || k === 3 ? c[1] : c[0]; for (const e of [0.004, 0.018]) { const X = x + l * (o + e), Y = x + l * (P + e), f = l * (e > 0.01 ? 1 : -1), A = [X, y + h, z + (w / 2) * f], B = [X, y + h, z - (w / 2) * f], C = [Y, y + H, z - (W / 2) * f], D = [Y, y + H, z + (W / 2) * f]; b.quad(A, B, C, D, e > 0.01 ? q : tabla && (k === 3 || k === 5) ? COL.yellow : COL.black); } }
+    for (const h of tabla ? [0.50, 1.02] : [0.52, 0.80]) b.box(tabla ? 0.10 : 0.055, tabla ? 0.13 : 0.10, tabla ? 0.17 : 0.062, x + l * (tabla ? 0.066 : 0.045), y + h, z, COL.black);
+  }
+}
 const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan el mundo sin rótulos
 
 const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), UNO = new THREE.Vector3(1, 1, 1), EU = new THREE.Euler(), ESI = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -140,11 +148,12 @@ export class Props {
     const g = new GeoB(); // silla de cuatro plazas
     g.box(0.24, 0.15, 0.40, 0.06, 0.08, 0, COL.steelD); g.tube([[0.10, 0.06, 0], [0.19, -0.02, 0], [0.20, -0.5, 0], [0.13, -0.92, -0.04], [0.02, -1.28, -0.14], [0, -1.62, -0.36]], 0.042, 8, COL.steel); g.tube([[-1.02, -2.52, -0.20], [-1.02, -1.86, -0.36], [-0.90, -1.66, -0.40], [0.90, -1.66, -0.40], [1.02, -1.86, -0.36], [1.02, -2.52, -0.20]], 0.036, 7, COL.steel); g.box(2.06, 0.05, 0.08, 0, -2.56, -0.16, COL.steelD); g.box(2.06, 0.05, 0.06, 0, -2.56, 0.26, COL.steelD);
     for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.505, cj = (w, h, d, y, z, rx, c) => { const q = (v) => Math.sign(v) * (1 - Math.pow(1 - Math.abs(v), 1.9)); g.push(x, y, z, 0, rx).grid(6, 6, (u, v) => { const X = q(u * 2 - 1), Z = q(v * 2 - 1); return [X * w / 2, h * Math.pow(Math.max(0, (1 - X ** 6) * (1 - Z ** 6)), 0.4), Z * d / 2]; }, c); g.quad([-w / 2, 0, -d / 2], [w / 2, 0, -d / 2], [w / 2, 0, d / 2], [-w / 2, 0, d / 2], COL.black).pop(); }; cj(0.48, 0.10, 0.50, -2.54, 0.05, 0.06, COL.black); cj(0.48, 0.09, 0.62, -2.16, -0.27, Math.PI / 2 - 0.22, COL.red); g.push(x, -2.16, -0.275, 0, -0.22).quad([0.24, -0.31, -0.005], [-0.24, -0.31, -0.005], [-0.24, 0.31, -0.005], [0.24, 0.31, -0.005], COL.steelD).pop(); if (i) g.bar([x - 0.2525, -2.42, -0.16], [x - 0.2525, -2.24, 0.16], 0.022, COL.steelD, 5); }
-    g.tube([[-1.0, -1.92, -0.34], [-1.0, -1.98, 0.10], [-0.94, -2.06, 0.44], [0.94, -2.06, 0.44], [1.0, -1.98, 0.10], [1.0, -1.92, -0.34]], 0.028, 7, COL.yellow); for (const x of [-0.5, 0.5]) { g.tube([[x, -2.06, 0.44], [x, -2.5, 0.60], [x, -2.98, 0.52]], 0.018, 6, COL.steel); g.box(0.62, 0.035, 0.07, x, -2.99, 0.52, COL.steel); } g.mat(K.NIEVE); cojin(g, 1.96, 0.05, 0.10, 0, -1.63, -0.40, 0, 5);
+    { const m = [[1.0, -1.92, -0.34], [1.0, -1.95, -0.12], [1.0, -1.98, 0.10], [0.99, -2.005, 0.22], [0.975, -2.03, 0.33], [0.955, -2.05, 0.40], [0.91, -2.06, 0.435], [0.84, -2.06, 0.44]], l = []; for (let i = 0; i < 14; i++) l.push([-0.72 + (i * 1.44) / 13, -2.06, 0.44]); g.tube([...m.map(([x, y, z]) => [-x, y, z]), ...l, ...m.reverse()], 0.024, 10, COL.yellow); } // en tramos cortos: quien va sentado la tiene a dos palmos de los ojos
+    for (const x of [-0.5, 0.5]) { g.tube([[x, -2.06, 0.44], [x, -2.5, 0.60], [x, -2.98, 0.52]], 0.018, 6, COL.steel); g.box(0.62, 0.035, 0.07, x, -2.99, 0.52, COL.steel); } g.mat(K.NIEVE); cojin(g, 1.96, 0.05, 0.10, 0, -1.63, -0.40, 0, 5);
     const k = new GeoB(); // cabina acristalada con la librea de las estaciones
-    k.tube([[0, 0.05, 0], [0, -0.7, 0], [0.0, -1.5, -0.06], [0, -2.1, 0]], 0.075, 8, COL.steelD); k.box(0.34, 0.34, 0.9, 0, 0.02, 0, COL.steelD); k.box(1.1, 0.10, 1.5, 0, -2.08, 0, COL.steelD); k.mat(K.LIBREA).hull(2.55, 2.55, 3.3, 0, -3.35, 0, COL.red, { rows: 18, seg: 32, e: 0.42, nose: 5, em: 0.10 }).mat(0); cojin(k, 1.9, 0.22, 2.6, 0, -2.16, 0, 0, 7); for (const s of [-1, 1]) { k.box(0.10, 0.55, 1.5, s * 1.32, -3.98, 0, COL.steelD); k.box(0.02, 2.0, 0.03, s * 1.275, -3.35, 0, COL.black); for (let i = 0; i < 4; i++) k.box(0.06, 1.55, 0.09, s * 1.38, -3.45, -0.55 + i * 0.36, [COL.blue, COL.yellow, COL.white, COL.green][i]); }
+    k.tube([[0, 0.05, 0], [0, -0.7, 0], [0.0, -1.5, -0.06], [0, -2.1, 0]], 0.075, 8, COL.steelD); k.box(0.34, 0.34, 0.9, 0, 0.02, 0, COL.steelD); k.box(1.1, 0.10, 1.5, 0, -2.08, 0, COL.steelD); k.mat(K.LIBREA).hull(2.55, 2.55, 3.3, 0, -3.35, 0, COL.red, { rows: 18, seg: 32, e: 0.42, nose: 5, em: 0.10 }).mat(0); cojin(k, 1.9, 0.22, 2.6, 0, -2.16, 0, 0, 7); for (const s of [-1, 1]) { k.box(0.10, 0.55, 1.5, s * 1.32, -3.98, 0, COL.steelD); k.box(0.02, 2.0, 0.03, s * 1.275, -3.35, 0, COL.black); for (let i = 0; i < 4; i++) portaesqui(k, s * 1.375, -4.16, -0.55 + i * 0.36, s > 0 ? i : 3 - i, s); }
     const total = (cab) => this.lifts.filter((l) => l.cab === cab).reduce((s, l) => s + l.n, 0);
-    const im = propMaterial({ instanced: true, rough: 0.5, spec: 0.3, above: 9, surf: true });
+    const im = (this.copia = propMaterial({ instanced: true, rough: 0.5, spec: 0.3, above: 9, surf: true }));
     const make = (g, n) => [[im, 0], [depthInst(), SHADOW_LAYER]].map(([mt, capa]) => { const m = new THREE.InstancedMesh(g, mt, n); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = m.visible = false; m.layers.set(capa); this.group.add(m); return m; });
     c.mat(0); for (const q of [c, g, k]) q.any = true;
     this.sillas = [make(c.build(), total(false)), make(g.build(), 48), make(k.build(), total(true))]; // lejos, cerca y cabinas; cada una con su lista de sombra
@@ -344,13 +353,18 @@ export class Props {
     for (const [x, z, I, R, o] of this.lamps) { const v = Math.hypot(x + 150, z - 2120) < 520; this.focos.pon(x, z, I * (v ? 0.95 : 1), R * (v ? 0.66 : 0.85), { h: R > 7 ? 4.1 : 2.7, ...o }); } // en el pueblo, charcos pequeños que dejan rincones azules entre farola y farola
     this.focos.hornea(); this.group.add(this.focos.destellos()); }
 
+  /** Por dónde va la silla (o cabina) i de un remonte: deja el sitio en V3 y devuelve si sube. l.mas: metros que lleva de más el cable cuando viaja en él quien juega. */
+  _sitio(l, i, time) { const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2, d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2) + (l.mas || 0)) % T, up = d < l.L, sd = up ? l.off : -l.off, t = up ? d : T - d; V3.set(l.x0 + S * t + C * sd, l.cable(t), l.z0 + C * t - S * sd); return up; }
+  /** Su matriz, en M4: la racha las ladea y las deja columpiándose. */
+  _cuelga(l, i, time, up) { const S = Math.sin(l.a), C = Math.cos(l.a), wv = Math.min(17, sopla(V3.x, V3.z)), W = U.uWind.value, tr = ((W.x * C - W.y * S) / (Math.hypot(W.x, W.y) + 0.01)) * (up ? 1 : -1), v = l.yo === i ? l.vaiven || 0 : 0; return M4.compose(V3, QT.setFromEuler(ESI.set(Math.sin(time * 1.1 + i) * (0.014 + wv * 0.004) + v, l.a + (up ? 0 : Math.PI), tr * wv * 0.007 + Math.sin(time * 1.45 + i * 2.3) * (0.004 + wv * 0.0055))), UNO); }
+  /** Matriz de la silla en la que va alguien (game/silla.js). */
+  silla(l, i, time, M) { return M.copy(this._cuelga(l, i, time, this._sitio(l, i, time))); }
+
   update(time, cam) {
     for (const s of this.sillas) s[0].count = s[1].count = 0;
-    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2; for (let i = 0; i < l.n; i++) {
-      const d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2)) % T, up = d < l.L, sd = up ? 1 : -1, t = up ? d : T - d, x = l.x0 + S * t + C * l.off * sd, z = l.z0 + C * t - S * l.off * sd, y = l.cable(t);
-      const ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
-      const wv = Math.min(17, sopla(x, z)), W = U.uWind.value, tr = (W.x * C - W.y * S) / (Math.hypot(W.x, W.y) + 0.01) * sd; M4.compose(V3.set(x, y, z), QT.setFromEuler(ESI.set(Math.sin(time * 1.1 + i) * (0.014 + wv * 0.004), l.a + (up ? 0 : Math.PI), tr * wv * 0.007 + Math.sin(time * 1.45 + i * 2.3) * (0.004 + wv * 0.0055))), UNO); // la racha las ladea y las deja columpiándose
-      const s = this.sillas[l.cab ? 2 : cam && this.sillas[1][0].count < 48 && this.sillas[1][1].count < 48 && this.rockNear > 0 && Math.hypot(x - cam.x, y - cam.y, z - cam.z) < 85 ? 1 : 0]; if (ve) s[0].setMatrixAt(s[0].count++, M4); if (so) s[1].setMatrixAt(s[1].count++, M4); if (up && !l.cab && this.viaja) this.viaja(M4, l, i); // quien sube sentado: gente.js
+    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; for (let i = 0; i < l.n; i++) {
+      const up = this._sitio(l, i, time), { x, y, z } = V3, ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
+      this._cuelga(l, i, time, up); const s = this.sillas[l.cab ? 2 : l.yo === i ? 1 : cam && this.sillas[1][0].count < 48 && this.sillas[1][1].count < 48 && this.rockNear > 0 && Math.hypot(x - cam.x, y - cam.y, z - cam.z) < 85 ? 1 : 0]; if (ve) s[0].setMatrixAt(s[0].count++, M4); if (so && !(l.dentro && l.yo === i)) s[1].setMatrixAt(s[1].count++, M4); if (up && !l.cab && l.yo !== i && this.viaja) this.viaja(M4, l, i); // quien sube sentado: gente.js
     } }
     for (const s of this.sillas) for (const m of s) { m.visible = m.count > 0; if (m.count) { const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 16); a.needsUpdate = true; } }
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.mesh.position.y = b.y + Math.sin(w) * 1.6; b.mesh.rotation.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015); }

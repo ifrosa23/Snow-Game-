@@ -282,4 +282,6 @@ vec3 lit(vec3 alb, vec3 n, vec3 wp, float above, float ao, float rough, float sp
   return c;
 }
 `;
+/** Final de un sombreador de vértices para lo que puede estar a menos de medio metro de los ojos (brazos, la barra de la silla): se reparte en la profundidad que queda delante en vez de cortarse. Todo lo que se toca entre sí ha de llevarlo, o se vería del revés. */
+export const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.999, projectionMatrix[3][2] * 2.0 - projectionMatrix[2][2], max(gl_Position.w, 0.0) * 2.0);';
 export { THREE };

@@ -10,7 +10,7 @@ export class Dentro {
 
   update(dt, live) {
     const G = this.G, r = G.player.r, s = G.player.slot, L = G.post.lente, A = G.audio, f = r.sf || {}, w = G.light.w; L.on = G.save.d.cfg.lente === false ? 0 : 1; if (!this.vale() || !G.cam.ready) { L.limpia(); if (!this.vale()) L.k.value.set(0, 0, 0, 0); } if (dt <= 0 || !this.vale()) return;
-    const sp = live ? r.speed : 0, g = r.mode === 'ground', nieve = r.S.kind === 'snow', fp = !!s.fp, lean = r.lean || 0, al = Math.abs(lean), pow = f.pow || 0;
+    const sp = live ? r.speed : 0, g = r.mode === 'ground', nieve = r.S.kind === 'snow', fp = !!s.fp && r.mode !== 'silla', lean = r.lean || 0, al = Math.abs(lean), pow = f.pow || 0;
     // Nieve que llega: la del propio canto, la polvo que se rompe contra el pecho y la que echa quien va delante.
     const canto = g && nieve ? smooth(0.35, 0.95, al) * smooth(7, 22, sp) : 0, hondo = g && nieve ? pow * smooth(6, 20, sp) : 0; let pol = fp ? canto * 0.35 + hondo * 1.5 : canto * (0.5 + 0.9 * pow) + hondo * 0.35;
     const X = sp > 1 ? r.v.x / sp : 0, Z = sp > 1 ? r.v.z / sp : 1, h = s.av.p[3];

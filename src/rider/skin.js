@@ -1,5 +1,5 @@
 // Dibujo de personajes por lotes: huesos y paletas en texturas, una llamada por prenda y nivel de detalle.
-import { THREE, mat, gemelo, LIT } from '../gfx/shared.js';
+import { THREE, mat, gemelo, LIT, CERCA } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { tex } from '../gfx/textures.js';
 import { mengua } from '../gfx/geo.js';
@@ -214,7 +214,6 @@ void pluma(vec3 e, float lar, float alr){
   float q = lar * 15.5, s = fract(q) - 0.5, d = (0.5 - abs(s)) / 15.5, fru = exp(-d / 0.010) * (1.0 - smoothstep(0.0015, 0.005, px));
   G += e * (s * 1.15 + sign(s) * 0.45 * exp(-d / 0.006)) + cross(e, N0) * (sin(alr * 330.0 + 2.4 * sin(alr * 91.0 + floor(q) * 2.1)) + 0.7 * sin(alr * 143.0 + floor(q) * 4.7)) * 0.26 * fru; AO *= 0.62 + 0.38 * smoothstep(0.0, 0.014, d);
 }`;
-const CERCA = 'if (gl_Position.w < 0.5) gl_Position.z = gl_Position.w * mix(-0.999, projectionMatrix[3][2] * 2.0 - projectionMatrix[2][2], max(gl_Position.w, 0.0) * 2.0);';
 
 /** Trama de puntos para transparentar sin ordenar, y la silueta de luz del fantasma: azul por dentro, para que se vea sobre la nieve, y encendida en el contorno. */
 const SILUETA = /* glsl */ `

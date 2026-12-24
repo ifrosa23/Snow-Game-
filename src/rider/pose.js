@@ -382,7 +382,7 @@ export class Avatar {
     if (pie || (fly && r.mode !== 'fly' && sport !== 'speed')) this._foot(r, t, dt);
     else if (sport === 'speed') this._speed(r, t);
     else if (r.mode === 'fly') sport === 'para' ? this._para(r, t) : this._wing(r, t, sport === 'rocket');
-    else this['_' + sport] ? this['_' + sport](r, t) : this._foot(r, t, dt);
+    else this['_' + sport] ? this['_' + sport](r, t, dt) : this._foot(r, t, dt);
     const G = ESPERAS[sport], libre = !r.gesto || r.gesto(T, t, rot, this) === false; // r.gesto: postura propia de quien la lleva; si devuelve false, espera como los demás
     if (G && libre && (r.mode === 'foot' || r.mode === 'ground')) this._espera(r, t, dt, G); if (sport === 'ski' && this.idl > 0.003 && libre) for (const B of [T.L, T.R]) if (B.pm + B.dr < 1) eje(B, this.idl * (1 - Math.max(B.pm, B.dr)), _f.copy(B.b).normalize().negate(), 0);
     if (sport === 'sled') this.rie = damp(this.rie, this.wave > 0 ? 0 : this.rT, 11, dt);

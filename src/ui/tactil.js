@@ -14,7 +14,7 @@ export class Tactil {
       <div class="t-gr" id="t-gr">${[1, 2, 3, 4].map((i) => `<button type="button" class="tb g g${i}" data-p="g${i}"><span></span></button>`).join('')}</div></div>
       <div class="t-sup"><button type="button" class="tb s" data-a="pause" aria-label="Pausa">${icon('pause')}</button><button type="button" class="tb s" data-a="map" aria-label="Vista de Montaña" id="t-map">${icon('map')}</button><button type="button" class="tb s" data-a="wheel" aria-label="Cambiar de deporte" id="t-dep">${icon('ski')}</button><button type="button" class="tb s" data-a="camera" aria-label="Cambiar de cámara">${icon('camera')}</button><button type="button" class="tb s" data-p="rewind" aria-label="Rebobinar: mantén pulsado">${icon('rewind')}</button></div>
     </div>`);
-    ui.root.append(this.root); const q = (i) => $('#' + i, this.root); this.pal = q('t-pal'); this.gr = q('t-gr'); this.dep = q('t-dep'); this.gasT = q('t-gas'); this.gas = $('.gas', this.root); this.map = q('t-map');
+    ui.root.append(this.root); const q = (i) => $('#' + i, this.root); this.pal = q('t-pal'); this.gr = q('t-gr'); this.dep = q('t-dep'); this.gasT = q('t-gas'); this.gas = $('.gas', this.root); this.salto = $('.salto', this.root); this.map = q('t-map');
     // Palanca: nace donde se apoya el dedo.
     const L = q('t-izq'); let id = null, x0 = 0, y0 = 0; const R = 58, k = this.pal.firstElementChild;
     const move = (e) => { let dx = dedoX(e) - x0, dy = dedoY(e) - y0; const d = Math.hypot(dx, dy); if (d > R * 1.25) { const m = (d - R * 1.25) / d; x0 += dx * m; y0 += dy * m; this.pal.style.left = x0 + 'px'; this.pal.style.top = y0 + 'px'; dx = dedoX(e) - x0; dy = dedoY(e) - y0; } const c = (v) => { const a = Math.abs(v / R); return a < 0.12 ? 0 : Math.sign(v) * Math.min(1, (a - 0.12) / 0.8); }; I.stick(c(dx), c(-dy)); k.style.transform = `translate(${clamp(dx, -R, R)}px,${clamp(dy, -R, R)}px)`; };
@@ -32,6 +32,6 @@ export class Tactil {
     const G = this.G, S = G.state, r = G.player.r, on = G.input.device === 'touch' && (S === 'free' || S === 'event') && !(G.run && (G.run.state === 'end')); show(this.root, on); if (!on) { if (this.was) { this.was = false; this.drop(); } return; } this.was = true;
     this.intro = G.run?.state === 'intro'; cls(this.root, 'intro', this.intro);
     const air = r.mode === 'air' && r.S.grabs, fly = r.mode === 'fly'; cls(this.gr, 'on', air); if (air && this.g !== r.sport) { this.g = r.sport; $$('span', this.gr).forEach((s, i) => txt(s, r.S.grabs[i])); }
-    html(this.dep, icon(r.sport)); show(this.dep, !G.run); show(this.map, !G.run); cls(this.gas, 'off', r.sport === 'foot' || (fly && r.sport !== 'rocket')); txt(this.gasT, fly ? 'Gas' : 'Impulso'); void SPORTS;
+    html(this.dep, icon(r.sport)); show(this.dep, !G.run && r.mode !== 'silla'); show(this.map, !G.run); cls(this.gas, 'off', r.sport === 'foot' || r.mode === 'silla' || (fly && r.sport !== 'rocket')); cls(this.salto, 'off', r.mode === 'silla' && !!G.silla.l.cab); txt(this.gasT, fly ? 'Gas' : 'Impulso'); void SPORTS;
   }
 }
