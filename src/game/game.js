@@ -27,6 +27,7 @@ import { cargaCaras } from '../rider/cara.js';
 import { cargaPelo } from '../rider/pelo.js';
 import { World, THERMALS } from './world.js';
 import { Dentro } from './dentro.js';
+import { Silla } from './silla.js';
 import { Rider, choque } from './physics.js';
 import { SPORTS, WHEEL } from './sports.js';
 import { Fx } from './fx.js';
@@ -77,7 +78,7 @@ export class Game {
     await step(0.84, 'Encerando las tablas'); await gente; await cirros; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh); adelanta(this, this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh, (this.muestras = muestras(this)));
     this.viento = new Viento(); this.world.racha = racha; this.sac = new Sacudidas(this); this.bolas = this.fx.bolas = new Bolas(this); this.scene.add(this.bolas.mesh); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
     this._oldTracks(); await step(0.92, 'Repartiendo forfaits');
-    this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this); this.dentro = new Dentro(this);
+    this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this); this.dentro = new Dentro(this); this.silla = new Silla(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true; this.persona();
     this._spots(); this.amb = new Ambient(this); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg();
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(8.7);
@@ -117,7 +118,7 @@ export class Game {
 
   /** Aparece en un sitio conocido. */
   spawn(id, quiet = false) {
-    if (!this.spots[id]) id = 'media'; const s = this.spots[id], r = this.player.r; r.rag = null; if (r.mode === 'crash') r.mode = 'ground'; this.tricks.reset(); this.clearRewind();
+    this.silla.corta(); if (!this.spots[id]) id = 'media'; const s = this.spots[id], r = this.player.r; r.rag = null; if (r.mode === 'crash') r.mode = 'ground'; this.tricks.reset(); this.clearRewind();
     if (s.balloon) { this.forceSport(r, 'wing'); r.place(s.x + Math.sin(s.yaw) * 4, s.z + Math.cos(s.yaw) * 4, s.yaw, 11, s.y); r.flyT = 0.4; } else { if (r.S.kind === 'fly' && !r.S.ski) this.forceSport(r, SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); if (id === 'pueblo') this.forceSport(r, 'foot'); else if (r.sport === 'foot') this.forceSport(r, 'ski'); if (id === 'bruja') this.forceSport(r, 'wing'); r.place(s.x, s.z, s.yaw, 0); }
     this.still = !s.balloon && r.sport !== 'wing' && !this.run;
     this.at = id; if (!s.balloon) { this.save.d.spot = id; this.save.soon(); } this.cam.setOrbit(null); this.cam.cut(); this.settle(); this.amb?.sweep(s.x, s.z); if (!quiet) this.discover(id);
@@ -154,7 +155,7 @@ export class Game {
   flash() { this.ui.flash(); }
 
   startEvent(id) {
-    const e = EV[id]; if (!e || !this.unlocked(e)) return; if (this.run) this.quit(true); this.amb.clear(); this.amb.clearCrowd(); this.gente.fuera(); this.flash(); this.player.r.assist = this.save.d.cfg.assist; const R = (this.run = new RUNS[e.type](this, e)); this.ev = e; this.setState('event'); R.setup(); this.ui.event(e); if (e.from && this.spots[e.from]) this.discover(e.from); this.audio.music('carrera');
+    const e = EV[id]; if (!e || !this.unlocked(e)) return; this.silla.corta(); if (this.run) this.quit(true); this.amb.clear(); this.amb.clearCrowd(); this.gente.fuera(); this.flash(); this.player.r.assist = this.save.d.cfg.assist; const R = (this.run = new RUNS[e.type](this, e)); this.ev = e; this.setState('event'); R.setup(); this.ui.event(e); if (e.from && this.spots[e.from]) this.discover(e.from); this.audio.music('carrera');
   }
   restart() { if (this.run) { this.flash(); this.setState('event'); this.run.restart(); } else { this.flash(); this.spawn(this.at || 'media'); } }
   /** Sale del evento y sigue libre donde esté. */
@@ -224,10 +225,10 @@ export class Game {
     if (want !== this.boostOn) { this.boostOn = want; this.audio.boost(want); }
   }
   _sim(dt) {
-    const { player: P0, input: I, run: R } = this, r = P0.r; if (this.still && (this.run || r.mode !== 'ground' || Math.abs(I.steer) > 0.25 || I.fwd > 0.2 || I.down('jump') || I.down('boost'))) this.still = false; // de pie en la salida hasta que se toca algo
-    const hold = (R && R.hold) || this.still, rew = I.down('rewind') && this.snaps.length > 2 && !hold && !(R && R.state === 'end');
+    const { player: P0, input: I, run: R } = this, r = P0.r, sil = this.silla.on; this.silla.update(dt); if (this.still && (this.run || r.mode !== 'ground' || Math.abs(I.steer) > 0.25 || I.fwd > 0.2 || I.down('jump') || I.down('boost'))) this.still = false; // de pie en la salida hasta que se toca algo
+    const hold = (R && R.hold) || this.still || sil, rew = I.down('rewind') && this.snaps.length > 2 && !hold && !(R && R.state === 'end');
     if (rew) this._rewind(dt); else {
-      if (this.rewOn) this._rewEnd(); this._drive(dt);
+      if (this.rewOn) this._rewEnd(); if (!sil) this._drive(dt);
       if (!hold) { const n = Math.max(1, Math.ceil(dt * 120 - 0.01)); for (let i = 0; i < n; i++) r.step(dt / n); this.snapT += dt; if (this.snapT > 0.05) { this.snapT = 0; if (r.mode !== 'crash') { const o = r.snap(); o.rt = this.rep.t; o.tr = this.trails.t; this.snaps.push(o); if (this.snaps.length > 280) this.snaps.shift(); } } }
     }
     this.world.windX = this.light.windX; this.world.windZ = this.light.windZ;
@@ -239,10 +240,10 @@ export class Game {
     }
     if (!hold && !rew) { this._contact(dt); this.tricks.update(dt, r, I); this.rep.rec(dt); }
     // Efectos en la nieve
-    for (const s of this.riders.slots) if (s.r !== r) { if (!s.r.static) this.fx.rider(s, dt, false); } if (!rew) this.fx.rider(P0.slot, dt, true);
+    for (const s of this.riders.slots) if (s.r !== r) { if (!s.r.static) this.fx.rider(s, dt, false); } if (!rew && !sil) this.fx.rider(P0.slot, dt, true);
     if (r.boosting && r.mode === 'ground') for (let i = 0; i < 2; i++) this.parts.emit(P.POLVO, r.p.x - r.v.x * 0.02 * i, r.p.y + 0.2, r.p.z - r.v.z * 0.02 * i, r.v.x * 0.4 + (Math.random() - 0.5) * 3, 1 + Math.random() * 2, r.v.z * 0.4 + (Math.random() - 0.5) * 3, 0.25, 0.8, 0.7);
     if (r.sport === 'para' || this.thermalsOn) this._wisps(dt);
-    this.save.d.time += dt; this.save.d.km += (r.speed * dt) / 1000; if (r.mode === 'ground') this.save.d.top = Math.max(this.save.d.top, r.speed * 3.6);
+    this.save.d.time += dt; if (!sil) this.save.d.km += (r.speed * dt) / 1000; if (r.mode === 'ground') this.save.d.top = Math.max(this.save.d.top, r.speed * 3.6);
   }
   _wisps(dt) { const p = this.player.r.p; for (const t of THERMALS) { if (Math.hypot(t.x - p.x, t.z - p.z) > 900 || Math.random() > dt * 26) continue; const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * t.r * 0.8, x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d; this.parts.emit(P.VAHO, x, this.hf.base(x, z) + 10 + Math.random() * 420, z, -Math.sin(a) * 4, 11, Math.cos(a) * 4, 2.2, 4.5, 1.6); } }
   _contact(dt) {
@@ -263,20 +264,20 @@ export class Game {
 
   /** Acción contextual de la tecla Usar. */
   _context() {
-    const r = this.player.r, p = r.p, R = this.run; this.ctx = null; if (r.mode === 'crash') return;
+    const r = this.player.r, p = r.p, R = this.run; this.ctx = null; if (r.mode === 'crash') return; if (this.silla.on) { this.ctx = { k: 'llega', text: 'Llegar ya' }; return; }
     if (R?.state === 'go' && this.state === 'event' && ['prox', 'land'].includes(R.ev.type) && r.mode === 'fly' && r.sport === 'wing') this.ctx = { k: 'para', text: 'Abrir el parapente' }; // en los vuelos de evento también hace falta el botón: con el dedo no hay otra manera
     if (this.state !== 'free') return;
     if (r.mode !== 'fly') {
       let best = 30, ev = null; for (const e of EVENTS) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < best && Math.abs(p.y - e.y) < 40) { best = d; ev = e; } }
       if (ev && !this.unlocked(ev)) { if (this.lockEv !== ev) { this.lockEv = ev; this.lockT = this.t; } if (best > 14 || this.t - this.lockT > 4) ev = null; } else this.lockEv = null;
       if (ev && r.speed < 16) { const ok = this.unlocked(ev); this.ctx = { k: ok ? 'ev' : 'lock', ev, text: ok ? `Empezar «${ev.name}»` : `«${ev.name}» se abre con ${ev.star} estrellas` }; return; }
-      if (r.speed < 9) for (const l of this.hf.world.lifts) for (const [a, b] of [[l.from, l.to], [l.to, l.from]]) if (Math.hypot(a[0] - p.x, a[1] - p.z) < 26) { this.ctx = { k: 'lift', to: b, text: `${this.hf.base(b[0], b[1]) > this.hf.base(a[0], a[1]) ? 'Subir' : 'Bajar'} en ${l.name}` }; return; }
+      if (r.speed < 9) for (const l of this.props.lifts) for (const [a, b] of [[l.from, l.to], [l.to, l.from]]) if (Math.hypot(a[0] - p.x, a[1] - p.z) < 26) { this.ctx = { k: 'lift', l, sube: a === l.from, text: `${this.hf.base(b[0], b[1]) > this.hf.base(a[0], a[1]) ? 'Subir' : 'Bajar'} en ${l.name}` }; return; }
     }
     if (r.mode === 'air' && r.S.kind === 'snow' && r.pred.T > 1.7 && r.airT > 0.25) this.ctx = { k: 'wing', text: 'Abrir el traje aéreo' }; else if (r.mode === 'fly' && (r.sport === 'wing' || r.sport === 'rocket')) this.ctx = { k: 'para', text: 'Abrir el parapente', soft: r.agl > 160 }; else if (r.mode === 'fly' && r.sport === 'para') this.ctx = { k: 'cut', text: 'Soltar la vela', soft: true }; else if (r.sport === 'foot') this.ctx = { k: 'gear', text: `Ponerse ${SPORTS[SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'].name.toLowerCase()}`, soft: true };
   }
   _use() {
     const c = this.ctx, r = this.player.r; if (this.run) { if (c?.k === 'para') r.setSport('para'); return; }
-    if (!c) return; if (c.k === 'ev') this.startEvent(c.ev.id); else if (c.k === 'wing') r.setSport('wing'); else if (c.k === 'para') r.setSport('para'); else if (c.k === 'cut') r.setSport('wing'); else if (c.k === 'gear') r.setSport(SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); else if (c.k === 'lift') { this.flash(); const [x, z] = c.to, gx = this.hf.base(x + 8, z) - this.hf.base(x - 8, z), gz = this.hf.base(x, z + 8) - this.hf.base(x, z - 8); let bx = x, bz = z; const a = Math.atan2(-gx, -gz); bx += Math.sin(a) * 12; bz += Math.cos(a) * 12; r.place(bx, bz, a, 0); this.clearRewind(); this.settle(); this.cam.cut(); this.zoomIn(60); this.audio.sting('sitio'); }
+    if (!c) return; if (c.k === 'ev') this.startEvent(c.ev.id); else if (c.k === 'wing') r.setSport('wing'); else if (c.k === 'para') r.setSport('para'); else if (c.k === 'cut') r.setSport('wing'); else if (c.k === 'gear') r.setSport(SPORTS[r.last]?.kind === 'snow' ? r.last : 'ski'); else if (c.k === 'lift') this.silla.toma(c.l, c.sube); else if (c.k === 'llega') this.silla.deja();
   }
 
   _keys() {
@@ -285,6 +286,7 @@ export class Game {
     if (S === 'wardrobe') { if (I.hit('pause')) this.closeWardrobe(); return; } if (S === 'pause') { if (I.hit('pause')) this.resume(); return; } if (S === 'results') { if (I.hit('restart')) this.restart(); else if (I.hit('pause')) this.quit(); return; }
     if (S === 'replay') { const R = this.rep; if (I.hit('pause') || I.hit('photo') || I.hit('g2')) this.closeReplay(); else if (I.hit('jump') || I.hit('use')) { R.toggle(); this.ui.rep.pinta(); } else if (I.hit('left') || I.hit('rewind')) R.seek(R.now - 3); else if (I.hit('right') || I.hit('shout')) R.seek(Math.min(R.T1 - 0.1, R.now + 3)); else if (I.hit('camera') || I.hit('g4')) this.ui.rep.otra(); else if (I.hit('wheel')) this.ui.rep.otra(-1); else if (I.hit('boost') || I.hit('g3')) this.ui.rep.lenta(); return; }
     if (I.hit('pause')) { this.pause(); return; } if (I.hit('map')) { if (this.run) this.pause(); else this.openMap(); return; } if (I.hit('photo')) { this.photo(); return; }
+    if (this.silla.on) { if (I.hit('camera')) this.silla.cambia(); if (I.hit('use')) this._use(); else if (I.hit('jump')) this.silla.salta(); this.ui.wheel(false); this.binoc = I.down('binoc'); return; }
     if (I.hit('camera')) { this.cam.mode = (this.cam.mode + 1) % 3; this.cam.cut(); this.ui.toast(['Cámara cercana', 'Cámara lejana', 'Primera persona'][this.cam.mode]); } if (I.hit('restart')) this.restart(); if (I.hit('use')) this._use(); if (I.hit('music')) this.ui.toast(this.audio.toggleMusic() ? 'Música encendida' : 'Música apagada');
     if (I.hit('shout')) { this.player.slot.av.wave = 1.5; this.player.slot.ge.risa = 2; this.gente.hola = 4; this.audio.shout(); for (const b of this.bots) if (b.slot.dist < 45) { b.slot.av.wave = 1.6; b.slot.ge.risa = 2.4; } }
     this.ui.wheel(I.down('wheel') && !this.run); for (let i = 0; i < 10; i++) if (I.hit('s' + i)) this.setSport(WHEEL[i]);
@@ -331,6 +333,7 @@ export class Game {
       if (!this.bi) { this.bi = { yaw: this.cam.yaw + this.cam.az, el: 0, fov: 24 }; } const b = this.bi, I = this.input; b.yaw += I.camX * 0.35 + (I.vx ? -I.vx * dt * 0.35 : 0); b.el = clamp(b.el - I.camY * 0.35 + I.vy * dt * 0.25, -0.8, 0.8); b.fov = clamp(b.fov * (1 + I.zoom * 0.12), 7, 34); const c = this.camera; c.position.copy(s.av.p[3]).y += 0.35; c.fov = b.fov; c.up.set(0, 1, 0); c.lookAt(v.set(Math.sin(b.yaw) * Math.cos(b.el), Math.sin(b.el), Math.cos(b.yaw) * Math.cos(b.el)).add(c.position)); c.updateProjectionMatrix(); c.updateMatrixWorld(true); s.fp = true; this._spy(dt); return;
     }
     if (this.bi) { this.bi = null; this.cam.cut(); }
+    if (this.silla.on) { this.silla.camara(this.state === 'pause' ? 1e-4 : dt); return; }
     if (live || this.state === 'pause') this.cam.update(this.state === 'pause' ? 0.0001 : dt, r, s, this.input, { portrait: VP.h > VP.w * 1.15, noFirst: this.run && this.run.state === 'end' }); void st;
   }
   _spy(dt) {

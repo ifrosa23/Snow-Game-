@@ -344,13 +344,18 @@ export class Props {
     for (const [x, z, I, R, o] of this.lamps) { const v = Math.hypot(x + 150, z - 2120) < 520; this.focos.pon(x, z, I * (v ? 0.95 : 1), R * (v ? 0.66 : 0.85), { h: R > 7 ? 4.1 : 2.7, ...o }); } // en el pueblo, charcos pequeños que dejan rincones azules entre farola y farola
     this.focos.hornea(); this.group.add(this.focos.destellos()); }
 
+  /** Por dónde va la silla (o cabina) i de un remonte: deja el sitio en V3 y devuelve si sube. l.mas: metros que lleva de más el cable cuando viaja en él quien juega. */
+  _sitio(l, i, time) { const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2, d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2) + (l.mas || 0)) % T, up = d < l.L, sd = up ? l.off : -l.off, t = up ? d : T - d; V3.set(l.x0 + S * t + C * sd, l.cable(t), l.z0 + C * t - S * sd); return up; }
+  /** Su matriz, en M4: la racha las ladea y las deja columpiándose. */
+  _cuelga(l, i, time, up) { const S = Math.sin(l.a), C = Math.cos(l.a), wv = Math.min(17, sopla(V3.x, V3.z)), W = U.uWind.value, tr = ((W.x * C - W.y * S) / (Math.hypot(W.x, W.y) + 0.01)) * (up ? 1 : -1), v = l.yo === i ? l.vaiven || 0 : 0; return M4.compose(V3, QT.setFromEuler(ESI.set(Math.sin(time * 1.1 + i) * (0.014 + wv * 0.004) + v, l.a + (up ? 0 : Math.PI), tr * wv * 0.007 + Math.sin(time * 1.45 + i * 2.3) * (0.004 + wv * 0.0055))), UNO); }
+  /** Matriz de la silla en la que va alguien (game/silla.js). */
+  silla(l, i, time, M) { return M.copy(this._cuelga(l, i, time, this._sitio(l, i, time))); }
+
   update(time, cam) {
     for (const s of this.sillas) s[0].count = s[1].count = 0;
-    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2; for (let i = 0; i < l.n; i++) {
-      const d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2)) % T, up = d < l.L, sd = up ? 1 : -1, t = up ? d : T - d, x = l.x0 + S * t + C * l.off * sd, z = l.z0 + C * t - S * l.off * sd, y = l.cable(t);
-      const ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
-      const wv = Math.min(17, sopla(x, z)), W = U.uWind.value, tr = (W.x * C - W.y * S) / (Math.hypot(W.x, W.y) + 0.01) * sd; M4.compose(V3.set(x, y, z), QT.setFromEuler(ESI.set(Math.sin(time * 1.1 + i) * (0.014 + wv * 0.004), l.a + (up ? 0 : Math.PI), tr * wv * 0.007 + Math.sin(time * 1.45 + i * 2.3) * (0.004 + wv * 0.0055))), UNO); // la racha las ladea y las deja columpiándose
-      const s = this.sillas[l.cab ? 2 : cam && this.sillas[1][0].count < 48 && this.sillas[1][1].count < 48 && this.rockNear > 0 && Math.hypot(x - cam.x, y - cam.y, z - cam.z) < 85 ? 1 : 0]; if (ve) s[0].setMatrixAt(s[0].count++, M4); if (so) s[1].setMatrixAt(s[1].count++, M4); if (up && !l.cab && this.viaja) this.viaja(M4, l, i); // quien sube sentado: gente.js
+    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; for (let i = 0; i < l.n; i++) {
+      const up = this._sitio(l, i, time), { x, y, z } = V3, ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
+      this._cuelga(l, i, time, up); const s = this.sillas[l.cab ? 2 : l.yo === i ? 1 : cam && this.sillas[1][0].count < 48 && this.sillas[1][1].count < 48 && this.rockNear > 0 && Math.hypot(x - cam.x, y - cam.y, z - cam.z) < 85 ? 1 : 0]; if (ve) s[0].setMatrixAt(s[0].count++, M4); if (so) s[1].setMatrixAt(s[1].count++, M4); if (up && !l.cab && l.yo !== i && this.viaja) this.viaja(M4, l, i); // quien sube sentado: gente.js
     } }
     for (const s of this.sillas) for (const m of s) { m.visible = m.count > 0; if (m.count) { const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 16); a.needsUpdate = true; } }
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.mesh.position.y = b.y + Math.sin(w) * 1.6; b.mesh.rotation.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015); }

@@ -81,7 +81,7 @@ export class Riders {
     for (const c of outfit.add || EMPTY) this._costume(c);
     if (outfit.costume) this._costume(outfit.costume);
   }
-  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, (o.pack === false || s.num ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0) | (o.braga ? 16 : 0) | (TAPA[o.costume] || 0), s.num || 0, Math.max(0, PELUCHE.indexOf(o.costume || ''))); s.cara = o.cara ?? s.cara ?? 0; s.gorro = o.helmet === false && !!o.add?.includes('gorro'); }
+  _pal(s) { const o = s.o; this.skins.setPalette(s.id, o.cols, o.pattern, o.quilt, (o.pack === false || s.num || s.sinMochila ? 1 : 0) | (o.helmet === false ? 2 : 0) | (s.hard ? 4 : 0) | (o.gafas === false ? 8 : 0) | (o.braga ? 16 : 0) | (TAPA[o.costume] || 0), s.num || 0, Math.max(0, PELUCHE.indexOf(o.costume || ''))); s.cara = o.cara ?? s.cara ?? 0; s.gorro = o.helmet === false && !!o.add?.includes('gorro'); }
   /** Dorsal de carrera (0 = sin dorsal). */
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
@@ -113,7 +113,7 @@ export class Riders {
       if (toca) { av.fp = !!s.fp; av.update(r, Math.min(0.1, s.acc), t); s.acc = 0; av.write(S.bones, S.offset(s.id)); s.drawn = true; (s.at ||= V()).set(r.p.x, y0, r.p.z); }
       s.fade = s.ghost !== undefined ? 2 + s.ghost * 0.99 : s.solid ? 0 : 1 + 0.48 * this._quita(s, d > 6 ? 9 : roce(cam.position, av.p), corte ? 0 : dt); if (s.fade > 1.5) s.s1 = s.s2 = false; else if (s.fade > 1.479) s.ve = false; s.mez = s.fade > 1; // 0 siempre opaco, de 1 a 1.48 se va deshaciendo al rozar la cámara, 2–3 silueta de luz, que no da sombra
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
-      s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2; // parado, las gafas van arriba
+      s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'silla' || (r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2); // parado, las gafas van arriba
       if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 16, (s.gorro ? 2 : s.o.helmet === false ? 0 : 1) + (Math.round(clamp(av.ci[0]) * 63) << 2) + (Math.round(clamp(av.ci[1]) * 63) << 8));
       // Nivel de detalle por tamaño en pantalla, con un margen para que no baile en la frontera.
       const D = d * zoom, cerca = Math.min(this.near, this.tope), hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && D < this.near) C.push(D);

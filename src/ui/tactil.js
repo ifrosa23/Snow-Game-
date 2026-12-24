@@ -32,6 +32,6 @@ export class Tactil {
     const G = this.G, S = G.state, r = G.player.r, on = G.input.device === 'touch' && (S === 'free' || S === 'event') && !(G.run && (G.run.state === 'end')); show(this.root, on); if (!on) { if (this.was) { this.was = false; this.drop(); } return; } this.was = true;
     this.intro = G.run?.state === 'intro'; cls(this.root, 'intro', this.intro);
     const air = r.mode === 'air' && r.S.grabs, fly = r.mode === 'fly'; cls(this.gr, 'on', air); if (air && this.g !== r.sport) { this.g = r.sport; $$('span', this.gr).forEach((s, i) => txt(s, r.S.grabs[i])); }
-    html(this.dep, icon(r.sport)); show(this.dep, !G.run); show(this.map, !G.run); cls(this.gas, 'off', r.sport === 'foot' || (fly && r.sport !== 'rocket')); txt(this.gasT, fly ? 'Gas' : 'Impulso'); void SPORTS;
+    html(this.dep, icon(r.sport)); show(this.dep, !G.run); show(this.map, !G.run); cls(this.gas, 'off', r.sport === 'foot' || r.mode === 'silla' || (fly && r.sport !== 'rocket')); txt(this.gasT, fly ? 'Gas' : 'Impulso'); void SPORTS;
   }
 }

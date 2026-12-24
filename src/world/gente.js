@@ -107,7 +107,7 @@ export class Gente {
   /** Llega cada silla que sube con su matriz: decide si lleva a alguien y con cuánto detalle se dibuja. */
   _viaja(M, sem) {
     const e = M.elements, c = this.G.camera.position, d = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z); if (d > 700) return; const L = d < (this.G.quality.q.hq ? 95 : 40) ? this.vc : this.vl; if (L.n >= L.max) return; const s = Math.abs(Math.sin(sem * 12.9898) * 43758.5453) % 1; if (s < 0.16) return;
-    const i = L.n++, p = this.G.player.r.p, V = L.V.array, h = Math.hypot(e[12] - p.x, e[14] - p.z) < 26 || this.hola > 0 ? 1 : 0; M.toArray(L.mesh.instanceMatrix.array, i * 16); V[i * 4] = s * 10; V[i * 4 + 1] = (0.25 + 0.75 * ((s * 7.3) % 1)) * (1 - 0.75 * U.uNight.value); V[i * 4 + 2] = h * Math.min(1, d / 6);
+    const i = L.n++, p = this.G.player.r.p, V = L.V.array, h = (Math.hypot(e[12] - p.x, e[14] - p.z) < 26 && !this.G.silla.on) || this.hola > 0 ? 1 : 0; M.toArray(L.mesh.instanceMatrix.array, i * 16); V[i * 4] = s * 10; V[i * 4 + 1] = (0.25 + 0.75 * ((s * 7.3) % 1)) * (1 - 0.75 * U.uNight.value); V[i * 4 + 2] = h * Math.min(1, d / 6);
   }
   _libre(x, z, r = 0.8) { return !this.G.world.hit(x, this.G.hf.base(x, z) + 0.8, z, r, q); }
   /** Se puede ir en línea recta de un punto a otro. */

@@ -105,7 +105,7 @@ export class Hud {
     show(E.ev, !!R && !intro); show(E.libre, !R); if (!R) { show(E.rank, false); show(E.ruta, false); } else if (!intro) this._event(R.hud());
     // Velocidad y altura
     const fly = r.mode === 'fly'; txt(E.v, Math.round(r.speed * 3.6)); txt(E.alt, `${num(r.p.y)} m`); txt(E.vz, fly ? `${r.v.y >= 0 ? '▲' : '▼'} ${dec(Math.abs(r.v.y))} m/s` : ''); html(E.dep, `${icon(r.sport)}<span>${SPORTS[r.sport].name}</span>`);
-    sty(E.imp, '--k', G.flow.toFixed(3)); cls(E.imp, 'gas', r.boosting && !fly); cls(E.imp, 'reb', G.draft); txt(E.impt, G.draft ? 'Rebufo' : 'Impulso'); show(E.imp, r.S.kind !== 'fly' && r.sport !== 'foot'); show(E.fuel, r.sport === 'rocket'); if (r.sport === 'rocket') { sty(E.fuel, '--k', clamp(r.fuel).toFixed(3)); cls(E.fuel, 'gas', r.boosting); }
+    sty(E.imp, '--k', G.flow.toFixed(3)); cls(E.imp, 'gas', r.boosting && !fly); cls(E.imp, 'reb', G.draft); txt(E.impt, G.draft ? 'Rebufo' : 'Impulso'); show(E.imp, r.S.kind !== 'fly' && r.sport !== 'foot' && r.mode !== 'silla'); show(E.fuel, r.sport === 'rocket'); if (r.sport === 'rocket') { sty(E.fuel, '--k', clamp(r.fuel).toFixed(3)); cls(E.fuel, 'gas', r.boosting); }
     const st = r.mode === 'ground' ? 1 - clamp(r.stab / 100) : 0; sty(E.stab, '--k', st.toFixed(3)); cls(E.stab, 'on', st > 0.12);
     const ch = r.mode === 'ground' && r.charge > 0.02 ? clamp(r.charge) : 0; sty(E.salto, '--k', ch.toFixed(3)); cls(E.salto, 'on', ch > 0.05); cls(E.salto, 'top', ch > 0.98);
     if (this.trT > 0) { this.trT -= dt; if (this.trT <= 0) E.truco.className = 'h-truco'; } if (this.calT > 0) { this.calT -= dt; if (this.calT <= 0) E.cal.className = 'h-cal'; }

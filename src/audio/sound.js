@@ -62,6 +62,8 @@ export class Sound {
   pasa(k, pan) { if (k < 0.04 || !this._gate('pasa', 0.06)) return; this._n(this.t, 0.15, 'bandpass', 620 + 1000 * k, 230, 0.08 + 0.36 * k, { q: 0.7, a: 0.05, pan }); }
   /** Tablas que castañetean sobre nieve dura. */
   traca(k) { if (k < 0.03 || !this._gate('traca', 0.035 + R() * 0.03)) return; this._n(this.t, 0.028, 'bandpass', 1500 + R() * 1300, 1100, 0.20 * k, { q: 1.6, pan: R() - 0.5 }); this._o(this.t, 0.03, 'sine', 170 + R() * 60, 90, 0.16 * k); }
+  /** La pinza del remonte, al pasar por las poleas de un poste. */
+  polea(k) { if (!this._gate('polea', 0.04)) return; const t = this.t; this._o(t, 0.08, 'sine', 118, 58, 0.34 * k); this._n(t, 0.045, 'bandpass', 900 + R() * 500, 420, 0.20 * k, { q: 1.4 }); this._o(t, 0.06, 'triangle', 400 + R() * 60, 372, 0.045 * k, { rev: 0.25 }); }
   scrape(k) { if (!this._gate('scrape', 0.07)) return; this._n(this.t, 0.14, 'bandpass', 1500, 700, 0.35 * clamp(k + 0.3), { q: 1.8 }); }
   grind(on, k) { this.gr = on ? k : null; if (on && this._gate('grind', 0.08)) { const t = this.t; if (k === 'tronco') this._o(t, 0.12, 'triangle', 210, 120, 0.4); else for (const f of [1240, 1873, 2790]) this._o(t, 0.28, 'sine', f, f * 0.99, 0.08, { rev: 0.2 }); } }
   gate(ring) { if (!this._gate('gate', 0.05)) return; const t = this.t; if (ring) { for (const [i, f] of [[0, 660], [1, 990], [2, 1320]]) this._o(t + i * 0.045, 0.24, 'sine', f, f, 0.13, { rev: 0.35 }); } else { this._o(t, 0.09, 'triangle', 880, 880, 0.2); this._o(t + 0.06, 0.14, 'triangle', 1318, 1318, 0.2, { rev: 0.2 }); } }
