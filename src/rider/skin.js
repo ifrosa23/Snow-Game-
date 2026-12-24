@@ -7,6 +7,7 @@ import { BONES } from './body.js';
 import { CARAS, materialCara } from './cara.js';
 import { PELO, materialPelo, PELO_VS } from './pelo.js';
 import { ROPA, dobleces } from './ropa.js';
+import { PEINADO, materialPelaje } from './pelaje.js';
 
 const DAT = BONES * 3, W = DAT + 6; // tres filas por hueso + datos (altura sobre el suelo, nieve pegada, viento, transparencia al acercarse) + gesto (mirada xy, parpadeo, sonrisa | boca, ceño, gafas subidas, quién es) + dobleces de la ropa (codo, hombro, rodilla, cadera; izquierda | derecha) + pelo suelto (vaivén xyz, qué lleva en la cabeza y, en los decimales, cómo de cerradas van las manos)
 
@@ -246,7 +247,7 @@ export class Skins {
     this.bones = new Float32Array(W * max * 4); this.pal = new Uint8Array(16 * max * 4);
     const T = (d, w, type) => { const t = new THREE.DataTexture(d, w, max, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true; return t; };
     this.tB = T(this.bones, W, THREE.FloatType); this.tP = T(this.pal, 16, THREE.UnsignedByteType);
-    const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP }, uClothT: { value: clothTexture() }, uNumT: { value: digits() }, uRopaT: { value: ROPA.atlas } };
+    const uniforms = { uBones: { value: this.tB }, uPal: { value: this.tP }, uClothT: { value: clothTexture() }, uNumT: { value: digits() }, uRopaT: { value: ROPA.atlas } }; this.uni = uniforms; this.peludo = { value: 0 };
     const make = (membrane) => mat({
       uniforms, side: membrane ? THREE.DoubleSide : THREE.FrontSide, alphaToCoverage: true,
       vs: SKIN_VS + /* glsl */ `
@@ -280,7 +281,7 @@ export class Skins {
       vec3 G, A; float AO; // normal en reposo, color y oclusión que van retocando los detalles
       /** Costura: hendidura fina con su sombra. d = distancia con signo, dir = hacia dónde crece. */
       void seam(float d, vec3 dir, float w, float k){ float q = max(w, px * 0.9), e = exp(-d * d / (q * q)) * k * w / q; G += dir * (d / q) * e * 1.5; A *= 1.0 - 0.42 * e; AO *= 1.0 - 0.35 * e; }
-      ${COSIDO}${membrane ? MEMBRANA : ''}
+      ${COSIDO}${membrane ? MEMBRANA : PEINADO}
       void main(){
         ${membrane ? 'const int z = 10;' : 'int z = vI.x;'} float dc = distance(vW, uCam); vec3 Wn = vec3(0.0);
         if (vX.w > 1.5) { luz(vX.w); return; } float al = roza(vX.w);
@@ -432,7 +433,7 @@ export class Skins {
         } else if (z >= 11) {
           rough = 0.8; spec = 0.06; if (z == 11 && pt == 3) A = mix(A, lin(pal(12).rgb), smoothstep(0.10, 0.13, vor(vec2(an * 1.7, b.y * 9.0)).x));
           if (z == 11 && (int(pf.g * 255.0 + 0.5) & 64) == 64) { // pelaje: mechones largos, con la raíz en sombra y la punta clara
-            bool br = ax > 0.24; vec2 m = br ? vec2(b.y * 0.8 + b.z, ax) : vec2(an * 0.21, b.y); vec3 lado = br ? normalize(vec3(0.0, 0.7, 0.7)) : normalize(vec3(b.z, 0.0, -b.x) + 1e-4); float e = 0.0035;
+            vec2 m = peinado(b); vec3 lado = normalize(cross(ax > 0.235 && b.y > 0.98 ? vec3(0.756 * sd, -0.654, 0.10) : vec3(0.0, -1.0, 0.0), g0) + 1e-4); float e = 0.0035;
             float t0 = texture(uNoiseT, vec2(m.x * 5.5, m.y * 0.55)).g, h0 = texture(uNoiseT, vec2(m.x * 19.0 + t0 * 0.35, m.y * 1.5)).b, h1 = texture(uNoiseT, vec2((m.x + e) * 19.0 + t0 * 0.35, m.y * 1.5)).b, f0 = texture(uNoiseT, vec2(m.x * 61.0, m.y * 3.6)).r;
             float fi = (h0 - 0.5) * 0.9 + (f0 - 0.5) * 0.55 * (1.0 - smoothstep(0.0012, 0.004, px)); A *= clamp(0.80 + 0.62 * fi + 0.35 * (t0 - 0.5), 0.35, 1.25); AO *= clamp(0.84 + 0.7 * fi, 0.35, 1.0); G += lado * clamp((h0 - h1) * 5.5, -0.7, 0.7); rough = 0.62; spec = 0.05; sheen = 1.6;
           } else if (pr.b > 0.0) { float cr = peluche(int(pr.b * 255.0 + 0.5), z, b, an); rough = mix(0.96, 0.10, cr); spec = mix(0.012, 0.7, cr); sheen = 1.5 * (1.0 - cr); wr = 0.22; }
@@ -467,8 +468,8 @@ export class Skins {
     this.pz = new Map([this.mat, this.matW, this.matC].filter(Boolean).map((m) => [m, previa(m, this.depth)])); // el pelo no: sus mechones tienen huecos
   }
   /** Registra una prenda (una geometría). Cada pasada (cuadro, sombra nítida y sombra amplia) lleva su propia lista de personajes. */
-  add(key, geo, { membrane = false, cara = false, pelo = false } = {}) {
-    const so = pelo ? this.depthP : this.depth; this.parts.set(key, [pelo ? this.matP : cara ? this.matC : membrane ? this.matW : this.mat, so, so].map((mt, i) => {
+  add(key, geo, { membrane = false, cara = false, pelo = false, pelaje = false } = {}) {
+    const so = pelo ? this.depthP : this.depth; this.parts.set(key, [pelaje ? (this.matF ||= materialPelaje(SKIN_VS, SILUETA, CERCA, this.uni, DAT, this.peludo)) : pelo ? this.matP : cara ? this.matC : membrane ? this.matW : this.mat, so, so].map((mt, i) => {
       const g = new THREE.InstancedBufferGeometry(), ids = new THREE.InstancedBufferAttribute(new Float32Array(this.max), 1).setUsage(THREE.DynamicDrawUsage); for (const k in geo.attributes) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); g.setAttribute('aId', ids); g.instanceCount = 0;
       const m = new THREE.Mesh(g, mt); m.frustumCulled = m.visible = false; if (i) m.layers.set(i === 1 ? SHADOW_NEAR : SHADOW_FAR); else m.renderOrder = 1; this.group.add(m); return { m, ids, n: 0, g };
     })); this.todas.push(...this.parts.get(key));
@@ -477,6 +478,8 @@ export class Skins {
   has(key) { return this.parts.has(key); }
   begin() { for (let i = 0; i < this.todas.length; i++) this.todas[i].n = 0; }
   /** pasada: 0 cuadro, 1 sombra nítida, 2 sombra amplia, 3 cuadro transparentado (para muy pocos a la vez). */
+  /** Prenda peluda: una copia por cada una de sus `n` capas de pelo, de fuera adentro. */
+  capas(key, id, n) { const p = this.parts.get(key)[0]; if (p.n + n <= p.ids.count) for (let k = n; k > 0; k--) p.ids.array[p.n++] = id + Math.round((k * 63) / n) * 128; }
   push(key, id, pasada = 0) { const L = this.parts.get(key); let p = L[pasada]; if (pasada === 3) { p ||= L[3] = this._gemela(L[0]); if (p.n >= p.ids.count) p = L[0]; } p.ids.array[p.n++] = id; }
   /** La misma prenda para dibujarla mezclada con el fondo. */
   _gemela(o) {

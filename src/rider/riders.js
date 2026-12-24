@@ -4,7 +4,7 @@ import { mengua } from '../gfx/geo.js';
 import { vista } from '../gfx/vista.js';
 import { cuerpo, apoyo, pega } from '../gfx/contacto.js';
 import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
-import { bodyGeometry, costumeGeometry, wingGeometry } from './body.js';
+import { bodyGeometry, costumeGeometry, pelajeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
 import { ROPA, viste } from './ropa.js';
 import { registerGear, BIKE, JETS, RIENDA } from './gear.js';
@@ -43,8 +43,8 @@ function pisa(i, s) {
 function headless(g) {
   const z = g.attributes.aZ, P = g.attributes.position.clone(), K = g.attributes.aK, W = g.attributes.aW, N = P.count, qu = new Uint8Array(N), X0 = P.array.slice();
   for (let i = 0; i < N; i++) { // lo que hay entre los hombros se recoge en tres puntos, uno a cada lado y otro sobre el pecho
-    const x = P.getX(i), n = Math.round(z.getX(i)); let br = 0; for (let k = 0; k < 4; k++) { const b = K.getComponent(i, k); if (b >= 4 && b <= 9) br += W.getComponent(i, k); }
-    if (P.getY(i) > 1.2 && Math.abs(x) < 0.155 && br < 0.6) { const c = P.getY(i) < 1.236 && Math.abs(x) < 0.11; qu[i] = c ? 3 : x < 0 ? 1 : 2; P.setXYZ(i, c ? 0 : x < 0 ? -0.14 : 0.14, c ? 1.235 : 1.31, c ? 0.01 : -0.01); } else if (!(n < 4 || n === 14)) qu[i] = 4;
+    const x = P.getX(i), n = Math.round(z.getX(i)); let br = 0, ca = 0; for (let k = 0; k < 4; k++) { const b = K.getComponent(i, k); if (b >= 4 && b <= 9) br += W.getComponent(i, k); else if (b === 3) ca += W.getComponent(i, k); }
+    if (P.getY(i) > 1.2 && Math.abs(x) < 0.155 && br < 0.6) { const c = P.getY(i) < 1.236 && Math.abs(x) < 0.11; qu[i] = c ? 3 : x < 0 ? 1 : 2; P.setXYZ(i, c ? 0 : x < 0 ? -0.14 : 0.14, c ? 1.235 : 1.31, c ? 0.01 : -0.01); } else if (!(n < 4 || n === 14 || (n === 11 && ca < 0.5))) qu[i] = 4;
   }
   const out = [], I = g.index.array; for (let i = 0; i < I.length; i += 3) {
     const a = qu[I[i]], b = qu[I[i + 1]], c = qu[I[i + 2]]; if (a === 4 || b === 4 || c === 4 || (a && b && c) || (a && (a === b || a === c)) || (b && b === c)) continue; out.push(I[i], I[i + 1], I[i + 2]);
@@ -86,13 +86,13 @@ export class Riders {
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
     if (this.skins.has(id + '0')) return;
-    const g = costumeGeometry(id, 0.05); this.skins.add(id + '0', costumeGeometry(id, this.hq ? 0.024 : 0.03)).add(id + '1', g).add(id + '2', mengua(g, 0.085)).add(id + '3', mengua(g, 0.17));
+    const g = costumeGeometry(id, 0.05), piel = TAPA[id] & 64, g0 = costumeGeometry(id, this.hq ? 0.024 : 0.03, piel); this.skins.add(id + '0', g0).add(id + '1', g).add(id + '2', mengua(g, 0.085)).add(id + '3', mengua(g, 0.17)); if (piel) { const f = pelajeGeometry(id, this.hq ? 0.034 : 0.045); this.skins.add(id + 'fp', headless(g0)).add(id + 'pelo', f, { pelaje: true }).add(id + 'pelofp', headless(f), { pelaje: true }); } // el que lo tapa todo también hace de mangas en primera persona
   }
   remove(s) { const i = this.slots.indexOf(s); if (i >= 0) { this.slots.splice(i, 1); this.free.push(s.id); s.r.joints = null; } }
 
   /** ph: alto de la imagen en píxeles; decide a partir de qué distancia se nota menos detalle. */
   update(dt, t, cam, ph) {
-    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), C = this.cerca, corte = (this.ojo ||= V()).distanceToSquared(cam.position) > 16; this.ojo.copy(cam.position); S.begin(); R.begin(); this.tick++; C.length = 0;
+    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), C = this.cerca, corte = (this.ojo ||= V()).distanceToSquared(cam.position) > 16; this.ojo.copy(cam.position); S.peludo.value = this.near / zoom; S.begin(); R.begin(); this.tick++; C.length = 0;
     cam.getWorldDirection(dir);
     for (const s of this.slots) {
       if (s.hide) continue;
@@ -123,7 +123,7 @@ export class Riders {
       for (let q = 0; q < 3; q++) {
         if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3, w = q || (s.mez ? 3 : 0); // a las sombras les basta con menos detalle
         S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, w); S.push('mano' + n, s.id, w); if (hard) S.push('botas' + n, s.id, w); if (ala) S.push('w', s.id, w);
-        if (q === 0 && s.fp) continue; if (CARAS.ok) { S.push('cara' + n, s.id, w); if (s.o.helmet === false) { S.push('sien' + n, s.id, w); if (!s.gorro) S.push('craneo' + n, s.id, w); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, w); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, w); }
+        const pe = q === 0 && TAPA[s.o.costume] & 64; if (q === 0 && s.fp) { if (pe) { S.push(s.o.costume + 'fp', s.id, w); S.capas(s.o.costume + 'pelofp', s.id, this.near > 12 ? 26 : 14); } continue; } if (pe && !n && !w) S.capas(s.o.costume + 'pelo', s.id, Math.round((this.near > 12 ? 14 : 9) * (1 - 0.55 * clamp((D - 4) / 9)))); if (CARAS.ok) { S.push('cara' + n, s.id, w); if (s.o.helmet === false) { S.push('sien' + n, s.id, w); if (!s.gorro) S.push('craneo' + n, s.id, w); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, w); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, w); }
         if (s.o.costume) S.push(s.o.costume + n, s.id, w); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, w);
       }
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; r.comp = c0; // esc: talla infantil
