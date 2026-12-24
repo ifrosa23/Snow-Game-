@@ -174,7 +174,7 @@ export class Game {
   }
   nextEvent(id) { const i = EVENTS.findIndex((e) => e.id === id), L = [...EVENTS.slice(i + 1), ...EVENTS.slice(0, i)]; return L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3 && !this.save.d.stars[e.id]) || L.find((e) => this.unlocked(e) && (this.save.d.stars[e.id] || []).filter(Boolean).length < 3) || L[0]; }
 
-  openWardrobe() { this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.fx.sinVaho = true; const yw = this.player.r.yaw, so = this.light.sun; this.cam.setOrbit({ who: this.player.slot, az: yw + clamp(wrapPi(Math.atan2(so.x, so.z) - yw), -0.7, 0.7), el: 0.08, dist: 3.55, up: 0.95, fov: 36, spin: 0, k: 5, t: 0, z: 0, q: 0, ret: 0 }); this._encuadre(); this.player.slot.fp = false; }
+  openWardrobe() { if (this.silla.on && this.silla.l.cab) this.silla.deja(); /* dentro de la cabina no hay sitio para probarse nada */ this.back = this.run ? 'event' : 'free'; this.setState('wardrobe'); this.fx.sinVaho = true; const yw = this.player.r.yaw, so = this.light.sun; this.cam.setOrbit({ who: this.player.slot, az: yw + clamp(wrapPi(Math.atan2(so.x, so.z) - yw), -0.7, 0.7), el: 0.08, dist: 3.55, up: 0.95, fov: 36, spin: 0, k: 5, t: 0, z: 0, q: 0, ret: 0 }); this._encuadre(); this.player.slot.fp = false; }
   /** Acerca la cámara a la cara un momento: al cambiar de persona o de gorro en el vestuario. */
   retrato() { const O = this.cam.orbit; if (O && this.state === 'wardrobe') O.ret = 3.2; }
   /** Deja al deportista en el hueco libre junto al panel; se recalcula si se gira el móvil con la pantalla abierta. */
@@ -184,7 +184,7 @@ export class Game {
 
   endPhoto() { this.cam.setOrbit(null); this.resume(); }
   /** Vuelve a ver la última bajada; se abre desde la pausa o desde los resultados. */
-  openReplay() { if (!this.rep.ready || (this.state !== 'pause' && this.state !== 'results')) return; this.antes = this.state; this.setState('replay'); this.flash(); this.rep.open(); this.ui.rep.entra(); this.audio.whoosh(0.6); }
+  openReplay() { if (!this.rep.ready || (this.state !== 'pause' && this.state !== 'results')) return; if (this.silla.on) this.silla.deja(); this.antes = this.state; this.setState('replay'); this.flash(); this.rep.open(); this.ui.rep.entra(); this.audio.whoosh(0.6); }
   closeReplay() { if (this.state !== 'replay') return; this.rep.close(); this.flash(); this.setState(this.antes); this._encuadre(); }
 
   setSport(id) {
