@@ -2,6 +2,7 @@
 import { Vector3, Matrix4, Quaternion } from '../../vendor/three/three.module.min.js';
 import { U } from '../gfx/shared.js';
 import { clamp, lerp, smooth } from '../core/util.js';
+import { encuadra } from './camera.js';
 import { raiz, cuelga } from '../rider/pose.js';
 import { Cabina, SUELO, BARRA, ANILLA } from '../world/cabina.js';
 
@@ -84,10 +85,10 @@ export class Silla {
     c.ve = 0.55; c.ready = true; c.dist = 5; const R = l.a + (this.sube ? 0 : Math.PI); let yw;
     if (this._dentro()) {
       s.fp = true; if (T) { this.va = clamp(this.va + gx, l.cab ? -3.6 : -2.2, l.cab ? 3.6 : 2.2); this.ve = clamp(this.ve - gy, -1.25, 0.75); } else if (!this.toca) { const m = P.mira || [[0, 0, -0.2], [1, 0, -0.2]]; let i = 0; while (i < m.length - 2 && m[i + 1][0] < k) i++; const f = smooth(m[i][0], m[i + 1][0], k), e = this.t < 0.1 ? 1 : 1 - Math.exp(-2.6 * dt); this.va = lerp(this.va, lerp(m[i][1], m[i + 1][1], f), e); this.ve = lerp(this.ve, lerp(m[i][2], m[i + 1][2], f), e); }
-      yw = R + this.va; b.set(Math.sin(yw) * Math.cos(this.ve), Math.sin(this.ve), Math.cos(yw) * Math.cos(this.ve)); (l.cab ? a.set(HUECO[0], SUELO + 1.65, HUECO[1]) : a.set(PLAZA, PIES + OJOS, 0.06)).applyMatrix4(this.M).addScaledVector(b, 0.09); b.add(a); const e = this.M.elements; c.pos.copy(a); c.pitch = this.ve; c._place(a, b, 80, Math.asin(clamp(e[1], -1, 1)) * 0.6, dt);
+      yw = R + this.va; b.set(Math.sin(yw) * Math.cos(this.ve), Math.sin(this.ve), Math.cos(yw) * Math.cos(this.ve)); (l.cab ? a.set(HUECO[0], SUELO + 1.65, HUECO[1]) : a.set(PLAZA, PIES + OJOS, 0.06)).applyMatrix4(this.M).addScaledVector(b, 0.09); b.add(a); const e = this.M.elements; c.pos.copy(a); c.pitch = this.ve; c._place(a, b, encuadra(82), Math.asin(clamp(e[1], -1, 1)) * 0.6, dt, 0.5);
     } else {
       s.fp = false; const F = P.fuera || { az: 0.62, el: 0.06, D: 5, giro: 0.04, fov: 48 }; if (T) { this.az += gx; this.el = clamp(this.el + gy, -0.9, 1.1); } this.zoom = clamp(this.zoom * (1 + I.zoom * 0.09), 0.6, 2.2);
-      const z = R + F.az + this.az + F.giro * this.t, el = clamp(F.el + this.el, -0.9, 1.3), D = F.D * this.zoom; a.set(0, l.cab ? -3.1 : -2.12, 0.12).applyMatrix4(this.M); b.set(Math.sin(z) * Math.cos(el), Math.sin(el), Math.cos(z) * Math.cos(el)).multiplyScalar(D).add(a); b.y = Math.max(b.y, c._floor(b.x, b.z, 0.7)); c.pos.copy(b); yw = z + Math.PI; c._place(b, a, F.fov, 0, dt);
+      const z = R + F.az + this.az + F.giro * this.t, el = clamp(F.el + this.el, -0.9, 1.3), D = F.D * this.zoom; a.set(0, l.cab ? -3.1 : -2.12, 0.12).applyMatrix4(this.M); b.set(Math.sin(z) * Math.cos(el), Math.sin(el), Math.cos(z) * Math.cos(el)).multiplyScalar(D).add(a); b.y = Math.max(b.y, c._floor(b.x, b.z, 0.7)); c.pos.copy(b); yw = z + Math.PI; c._place(b, a, F.fov, 0, dt, 0);
     }
     c.yaw = yw; c.az = 0;
   }

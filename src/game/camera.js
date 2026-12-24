@@ -6,7 +6,10 @@ import { VP } from '../core/pantalla.js';
 const V = () => new Vector3(), d = V(), t = V(), u = V(), a = V(), b = V(), Y = new Vector3(0, 1, 0), q = new Quaternion(), qr = new Quaternion(), Z = new Vector3(0, 0, 1), nn = V();
 
 // En primera persona se mira algo hacia abajo para que se vean manos, manillar y puntas de las tablas.
-const FP = { ski: [0.28, 0.08, 0.11], board: [0.44, 0.04, 0.10], bike: [0.42, 0.26, 0.20], moto: [0.42, 0.20, 0.20], sled: [0.26, 0.04, 0.07] }, F0 = [0.06, 0, 0], hb = {}; // [inclinación, atrás, arriba]
+const FP = { ski: [0.28, 0.08, 0.11], board: [0.34, 0.04, 0.10], bike: [0.46, 0.16, 0.02, 10], moto: [0.46, 0.16, 0.06, 8], sled: [0.26, 0.04, 0.07] }, FV = { wing: [0.10, 0.12, 0.09], rocket: [0.10, 0.12, 0.09], para: [0.20, 0, 0.06], speed: [0.24, 0, 0.06] }, F0 = [0.06, 0, 0], hb = {}; // [inclinación, atrás, arriba, grados de más]
+
+/** Campo de visión para esta pantalla. Está pensado para 16:9; en una más ancha se cierra algo, que si no los lados se estiran como en un ojo de pez. */
+export const encuadra = (fov) => { const A = VP.w / VP.h; return A > 1.78 ? (Math.atan(Math.tan((fov * Math.PI) / 360) * Math.pow(1.78 / A, 0.75)) * 360) / Math.PI : fov; };
 
 export class Camera {
   constructor(cam, world) {
@@ -24,17 +27,19 @@ export class Camera {
     m.y = clamp(m.y, -0.24, 0.16); m.x = clamp(m.x, -0.10, 0.10); m.z = g && r.S.kind !== 'foot' ? smooth(9, 40, sp) * (0.10 + 0.42 * (f.ice || 0) + 0.5 * (f.rock || 0) + 0.10 * (1 - (f.pow || 0))) : 0; return m;
   }
 
-  _place(pos, look, fov, roll, dt) {
+  /** recta: qué parte de la inclinación se hace bajando el cuadro en vez de girando la cámara. Es el objetivo descentrado de los fotógrafos de arquitectura: abetos, postes y casas de los lados siguen de pie aunque se mire cuesta abajo. Sin ella, el desplazamiento del cuadro lo lleva quien llama. */
+  _place(pos, look, fov, roll, dt, recta) {
     const c = this.c; this.t += dt;
     // Temblor: ruido suave que no marea.
     this.shake = damp(this.shake, 0, 5.5, dt); this.kick = damp(this.kick, 0, 7, dt);
     const s = this.shake * this.shakeK, T = this.t * 31; c.position.copy(pos);
     { const h = (0.35 + 0.65 * (1 - Math.min(1, this.ve || 0))) * this.shakeK, A = this.t; if (h > 0.01 && !this.orbit) { c.position.x += Math.sin(A * 1.9) * 0.010 * h; c.position.y += (Math.sin(A * 1.3 + 1) + 0.5 * Math.sin(A * 3.1)) * 0.009 * h; look = nn.copy(look); look.x += Math.sin(A * 1.1 + 3) * 0.022 * h; look.y += Math.sin(A * 1.47) * 0.020 * h; } } // pulso
     if (s > 0.002) c.position.add(a.set(Math.sin(T * 1.13) + Math.sin(T * 0.61), Math.sin(T * 0.97 + 2) + Math.sin(T * 0.53), Math.sin(T * 1.31 + 4)).multiplyScalar(s * 0.045));
-    c.up.copy(Y); c.lookAt(look);
+    c.up.copy(Y); c.lookAt(look); let g = 0; if (recta) { a.copy(look).sub(c.position); g = Math.tan(0.42 * Math.tanh((Math.atan2(a.y, Math.hypot(a.x, a.z)) * recta) / 0.42)); c.rotateX(-Math.atan(g)); }
     if (roll) { qr.setFromAxisAngle(Z, roll); c.quaternion.multiply(qr); }
     if (Math.abs(c.fov - fov) > 0.01) { c.fov = fov; }
-    c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    if (g) { const k = 1 / (2 * Math.tan((c.fov * Math.PI) / 360)); c.setViewOffset(VP.w, VP.h, (g * Math.sin(roll) * k * VP.w) / c.aspect, -g * Math.cos(roll) * k * VP.h, VP.w, VP.h); } else { if (recta !== undefined && c.view?.enabled) c.clearViewOffset(); c.updateProjectionMatrix(); }
+    c.updateMatrixWorld(true);
   }
   /** Altura mínima en un punto: la separación se mide en perpendicular, para que una pala muy inclinada no corte el encuadre. */
   _floor(x, z, gap) { const hf = this.W.hf; return hf.base(x, z) + gap / Math.max(0.4, hf.normal(x, z, 1.5, nn).y); }
@@ -69,16 +74,17 @@ export class Camera {
 
     if (first) {
       // Primera persona: ojos en la cabeza, mirada hacia donde se va.
-      const h = P.p[3], gd = M === 'ground' || M === 'air', F = gd && !I.down('back') ? FP[r.sport] || F0 : F0; this.pitch = damp(this.pitch, hs > 1 ? Math.atan2(v.y, hs) : 0, 7, dt);
+      const h = P.p[3], gd = M === 'ground' || M === 'air', F = I.down('back') ? F0 : (gd ? FP : fly ? FV : hb)[r.sport] || F0; this.pitch = damp(this.pitch, hs > 1 ? Math.atan2(v.y, hs) : 0, 7, dt);
       let e = 0; if (gd && r.sport !== 'board') { d.set(0, 0, 1).applyQuaternion(P.q[2]); const k = wrapPi(this.yaw - Math.atan2(d.x, d.z)); if (Math.abs(k) < 1.9) e = clamp(k, -0.4, 0.4) - k; } // la vista no se despega del pecho: en los derrapes mira hacia donde apunta el cuerpo
-      this.fy = this.ready ? damp(this.fy || 0, e, 8, dt) : e; this.ab = this.ready ? damp(this.ab || 0, gd ? clamp(r.lean || 0, -1, 1) * smooth(4, 16, sp) : 0, 3.2, dt) : 0; const yw = this.yaw + this.fy + this.az - this.ab * 0.17 + (I.down('back') ? Math.PI : 0), pt = this.pitch * 0.72 - F[0] - Math.min(this.el, 0.42) * 0.8 + mu.y * 0.16 * this.shakeK; // la mirada se adelanta a la salida de la curva y cabecea con los baches
+      this.fy = this.ready ? damp(this.fy || 0, e, 8, dt) : e; this.ab = this.ready ? damp(this.ab || 0, gd ? clamp(r.lean || 0, -1, 1) * smooth(4, 16, sp) : 0, 3.2, dt) : 0; const yw = this.yaw + this.fy + this.az - this.ab * 0.17 + (I.down('back') ? Math.PI : 0), pt = this.pitch * 0.72 - F[0] - (r.sport === 'board' ? 0.58 : 0.4) * (this.baja = damp(this.baja || 0, air && r.grab ? 1 : 0, air ? 5 : 9, dt)) - Math.min(this.el, 0.42) * 0.8 + mu.y * 0.16 * this.shakeK; // la mirada se adelanta a la salida de la curva, cabecea con los baches y baja a ver el agarre
       d.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt));
       if (h.distanceToSquared(r.p) > 16) { this.pos.copy(r.p).addScaledVector(d, 0.1); this.pos.y += 1.5; } // recién llegado a otro sitio: el cuerpo aún no se ha movido
-      else { t.set(0, 1, 0).applyQuaternion(P.q[3]); this.pos.copy(h).addScaledVector(t, 0.12 + F[2]).addScaledVector(d, 0.1); this.pos.x -= Math.sin(r.yaw) * F[1]; this.pos.z -= Math.cos(r.yaw) * F[1]; if (slot.at) this.pos.add(r.p).sub(slot.at); } // más lo avanzado desde que se movió el cuerpo
+      else { t.set(0, 1, 0).applyQuaternion(P.q[3]); this.pos.copy(h).addScaledVector(t, 0.12 + F[2]).addScaledVector(d, fly ? 0.1 - F[1] : 0.1); if (!fly) { this.pos.x -= Math.sin(r.yaw) * F[1]; this.pos.z -= Math.cos(r.yaw) * F[1]; } if (slot.at) this.pos.add(r.p).sub(slot.at); } // más lo avanzado desde que se movió el cuerpo
       if (air && Math.abs(r.flip) > 0.5) { q.copy(r.q); d.applyQuaternion(q.multiply(qr.copy(r.B).invert())); }
-      this.roll = damp(this.roll, -r.lean * (fly ? 0.75 : 0.4), 8, dt);
+      this.roll = damp(this.roll, -r.lean * (fly ? 0.55 : 0.24), 8, dt); // en el suelo la cabeza se queda casi a nivel aunque el cuerpo vaya tumbado
       this.pos.y += mu.y * 0.45 * this.shakeK; const g = this.W.hf.base(this.pos.x, this.pos.z) + 0.25; if (this.pos.y < g) this.pos.y = g; this.shake = Math.max(this.shake, mu.z * 0.5);
-      this.ready = true; this.dist = 3; this._place(this.pos, t.copy(this.pos).add(d), clamp(fov + 16, 60, 104), this.roll, dt); return;
+      { const O = P.ojo, y = yw - this.az, p = pt + Math.min(this.el, 0.42) * 0.8, c = Math.cos(this.roll * 0.5), s = Math.sin(this.roll * 0.5); O.e.copy(this.pos); O.f.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)); a.set(Math.cos(y), 0, -Math.sin(y)); b.crossVectors(O.f, a); O.l.copy(a).multiplyScalar(c).addScaledVector(b, -s); O.u.copy(b).multiplyScalar(c).addScaledVector(a, s); O.on = !I.down('back') && !(air && Math.abs(r.flip) > 0.5); } // la vista de frente, sin lo que se mire alrededor: ahí van las manos
+      this.ready = true; this.dist = 3; this._place(this.pos, t.copy(this.pos).add(d), clamp(encuadra(fov + 10 + (F[3] || 0)), 50, 98), this.roll, dt, 0.6); return;
     }
 
     // Distancia y altura según lo que se esté haciendo
@@ -87,7 +93,7 @@ export class Camera {
       const big = r.S.engine ? 1 : r.S.wheels ? 0.4 : 0; const lj = this.mode === 1; this.em = this.ready ? damp(this.em || 0, smooth(0.14, 0.55, -v.y / Math.max(sp, 5)), 2.5, dt) : 0; /* en lo empinado se sube un poco: si no, taparía la bajada */ D = lj ? 4.5 + big + sp * 0.034 : 3.3 + big * 0.95 + sp * 0.010; H = lj ? 1.75 + big * 0.3 + sp * 0.012 : 0.95 + big * 0.28 + sp * 0.006 + 0.35 * this.em; aim = lj ? 1.05 : 1.3; ahead = 0.085;
       if (air) { const k = smooth(0.3, 1.6, r.airT + r.pred.T); D += k * (lj ? 1.5 : 1.25); H += k * (lj ? 0.9 : 0.55); }
     }
-    D *= far * this.zoomK * (o.portrait ? 1.25 : 1); H *= 0.55 + 0.45 * far * this.zoomK;
+    const ancha = clamp((VP.w / VP.h - 1.78) / 0.4); D *= far * this.zoomK * (o.portrait ? 1.25 : 1 + 0.06 * ancha); // en una pantalla muy ancha, un paso más atrás para que quepan las tablas H *= 0.55 + 0.45 * far * this.zoomK;
     this.dist = this.ready ? damp(this.dist, D, 3.2, dt) : D; this.up = this.ready ? damp(this.up, H, 3.2, dt) : H;
     // En vuelo la cámara sigue también el picado.
     const pit = fly ? clamp(Math.atan2(v.y, hs || 1), -1.1, 0.8) * (r.S.canopy ? 0.3 : 0.62) : air ? clamp(Math.atan2(v.y, hs || 1), -0.7, 0.5) * 0.35 : 0;
@@ -101,7 +107,7 @@ export class Camera {
     t.copy(r.p); t.y += aim + this.va; if (P && (air || M === 'crash') && P.p[0].distanceToSquared(r.p) < 16) { t.lerp(P.p[0], 0.7); t.y += air ? 0.2 : 0; }
     const lead = Math.min(ahead * sp, 3.2) * (back ? -0.4 : Math.cos(this.az)); const sq = Math.max(sp, hs, 1); u.set(hs > 1 ? v.x / sq * lead : 0, sp > 1 ? (v.y / sq) * lead * 0.75 : 0, hs > 1 ? v.z / sq * lead : 0);
     if (!this.ready || back !== this.wasBack) { this.lag.copy(u); if (!this.ready) this.accel = 0; this.wasBack = back; } else this.lag.lerp(u, 1 - Math.exp(-4 * dt));
-    b.copy(t).add(this.lag); if (this.mode !== 1 && !fly && !foot && M !== 'crash') b.y += 0.28 * (1 - (this.em || 0)); // el horizonte, arriba del todo del cuadro
+    b.copy(t).add(this.lag); if (this.mode !== 1 && !fly && !foot && M !== 'crash') b.y += (0.28 - 0.15 * ancha) * (1 - (this.em || 0)); // el horizonte, arriba del todo del cuadro
     // En los virajes la cámara se abre hacia fuera y mira a la salida de la curva.
     this.ab = this.ready ? damp(this.ab || 0, fly || foot || M === 'crash' || back ? 0 : clamp(r.lean || 0, -1, 1) * smooth(4, 16, sp), 3.2, dt) : 0; const Rx = -Math.cos(yw), Rz = Math.sin(yw); b.x += Rx * this.ab * 0.75; b.z += Rz * this.ab * 0.75;
     if (air && !back && r.pred.T > 0.5) { a.copy(r.pred.p).sub(b).multiplyScalar(0.1 * smooth(0.5, 1.6, r.pred.T)); a.y = Math.max(a.y, -2.5); b.add(a); } // hacia la recepción; con tope, que sobre un precipicio dejaría al jugador fuera de cuadro
@@ -120,7 +126,7 @@ export class Camera {
     // Traqueteo: más cuanto más deprisa y más dura la nieve
     if (fly && sp > 24) this.shake = Math.max(this.shake, (sp - 24) * 0.0036); else this.shake = Math.max(this.shake, mu.z);
     if (r.boosting) this.shake = Math.max(this.shake, 0.16);
-    this._place(this.pos, this.look, clamp(fov, 40, 98), this.roll, dt);
+    this._place(this.pos, this.look, clamp(encuadra(fov), 40, 98), this.roll, dt, 0.55);
   }
 
   /** Órbita de presentación: { at, dist, el, az, spin, fov, up, side }. */

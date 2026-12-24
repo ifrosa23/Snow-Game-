@@ -1,23 +1,27 @@
 // Material deportivo: esquís, bastones, tabla, trineo, bici, moto, mochila cohete y velas.
 import { THREE } from '../gfx/shared.js';
 import { GeoB, rgb } from '../gfx/geo.js';
-import { smooth, lerp, clamp, TAU } from '../core/util.js';
+import { smooth, lerp, clamp, PI, TAU } from '../core/util.js';
 import { cone, ell, box, shape, nets } from './sdf.js';
 
 const DARK = rgb(0x1a1c20), STEEL = rgb(0xaeb6bd), GREY = rgb(0x4d545c), RUB = rgb(0x141517), WOOD = rgb(0xa9713e), WHITE = rgb(0xf0f2f4), RED = rgb(0xd8232a);
 const T1 = [-1, 0, 0], T2 = [0, -1, 0], T2D = [0, -0.45, 0]; // marcadores de tinte por copia
 
+/** Dónde van las secciones de una tabla: apretadas en las puntas (a y c, con m y k tramos), que se cierran en curva, y n iguales en medio. */
+const reparto = (a, m, n, c, k) => [...Array.from({ length: m }, (_, i) => a * (1 - Math.cos((i / m) * PI * 0.5))), ...Array.from({ length: n }, (_, i) => lerp(a, 1 - c, i / n)), ...Array.from({ length: k + 1 }, (_, i) => 1 - c * (1 - Math.sin((i / k) * PI * 0.5)))];
 /**
  * Tabla alargada (esquí o snowboard) por secciones: ancho y altura según la longitud.
  * top(t, u) da el color de cada trozo; us reparte el ancho en tiras y zig adelanta cada una (m) para que el dibujo salga en picos.
  */
-function plank(b, z0, z1, n, wid, rise, th, top, bot, us = [-1, 1], zig = [0, 0]) {
-  const L = z1 - z0, P = (t, u, k, up) => { const q = clamp(t + (k * smooth(0, 0.14, t) * smooth(1, 0.86, t)) / L); return [(wid(q) / 2) * u, rise(q) + up, lerp(z0, z1, q)]; };
+function plank(b, z0, z1, T, wid, rise, th, top, bot, us = [-1, 1], zig = [0, 0]) {
+  const n = T.length - 1, L = z1 - z0, D = (f, q) => { const a = Math.max(0, q - 2e-3), e = Math.min(1, q + 2e-3); return (f(e) - f(a)) / ((e - a) * L); }; // pendiente
+  const N = (f) => { const o = b.p.length - 12; for (let i = 0; i < 4; i++) { const v = f(clamp((b.p[o + i * 3 + 2] - z0) / L)), l = Math.hypot(...v); for (let e = 0; e < 3; e++) b.n[o + i * 3 + e] = v[e] / l; } }, nt = (q) => [0, 1, -D(rise, q)], nb = (q) => [0, -1, D(rise, q)], ns = (s) => (q) => [s, 0, -D(wid, q) / 2]; // normales de la curva, no de cada trozo
+  const P = (t, u, k, up) => { const q = clamp(t + (k * smooth(0, 0.14, t) * smooth(1, 0.86, t)) / L); return [(wid(q) / 2) * u, rise(q) + up, lerp(z0, z1, q)]; };
   for (let i = 0; i < n; i++) {
-    const a = i / n, e = (i + 1) / n;
-    for (let j = 0; j + 1 < us.length; j++) { const u = us[j], w = us[j + 1], k = zig[j], m = zig[j + 1]; b.quad(P(a, w, m, th), P(a, u, k, th), P(e, u, k, th), P(e, w, m, th), top((a + e) / 2, (u + w) / 2)); }
-    b.quad(P(a, -1, 0, 0), P(a, 1, 0, 0), P(e, 1, 0, 0), P(e, -1, 0, 0), bot);
-    b.quad(P(a, 1, 0, 0), P(a, 1, 0, th), P(e, 1, 0, th), P(e, 1, 0, 0), STEEL); b.quad(P(a, -1, 0, th), P(a, -1, 0, 0), P(e, -1, 0, 0), P(e, -1, 0, th), STEEL);
+    const a = T[i], e = T[i + 1];
+    for (let j = 0; j + 1 < us.length; j++) { const u = us[j], w = us[j + 1], k = zig[j], m = zig[j + 1]; b.quad(P(a, w, m, th), P(a, u, k, th), P(e, u, k, th), P(e, w, m, th), top((a + e) / 2, (u + w) / 2)); N(nt); }
+    b.quad(P(a, -1, 0, 0), P(a, 1, 0, 0), P(e, 1, 0, 0), P(e, -1, 0, 0), bot); N(nb);
+    b.quad(P(a, 1, 0, 0), P(a, 1, 0, th), P(e, 1, 0, th), P(e, 1, 0, 0), STEEL); N(ns(1)); b.quad(P(a, -1, 0, th), P(a, -1, 0, 0), P(e, -1, 0, 0), P(e, -1, 0, th), STEEL); N(ns(-1));
   }
   b.quad(P(0, -1, 0, 0), P(0, -1, 0, th), P(0, 1, 0, th), P(0, 1, 0, 0), STEEL); b.quad(P(1, 1, 0, 0), P(1, 1, 0, th), P(1, -1, 0, th), P(1, -1, 0, 0), STEEL);
 }
@@ -34,7 +38,7 @@ function ski(far) { // origen: suela de la bota; far: versión sencilla para los
   const b = new GeoB();
   // Dibujo: cresta de picos hacia la espátula, filete central y cola de color.
   const top = (t, u) => (t < 0.10 ? T2 : t < 0.125 ? DARK : t < 0.60 ? (Math.abs(u) < 0.5 && t > 0.15 && t < 0.31 ? T2D : T1) : t < 0.635 ? DARK : t < 0.72 ? T2 : t < 0.745 ? T1 : t < 0.80 ? T2D : t < 0.93 ? T1 : T2);
-  plank(b, -0.8, 0.98, 44, (t) => (t < 0.04 ? 0.062 + t * 1.2 : t > 0.93 ? lerp(0.124, 0.03, smooth(0.93, 1, t)) : 0.088 + 0.033 * Math.pow(Math.abs(t - 0.44) / 0.5, 2)), (t) => -0.055 + 0.13 * Math.pow(smooth(0.8, 1.0, t), 1.4) + 0.025 * smooth(0.05, 0, t), 0.013, top, DARK, [-1, -0.5, 0, 0.5, 1], [0, 0.05, 0.012, 0.065, 0]);
+  plank(b, -0.8, 0.98, far ? reparto(0.04, 2, 18, 0.09, 5) : reparto(0.04, 3, 37, 0.09, 12), (t) => (t < 0.04 ? 0.062 + t * 1.2 : t > 0.93 ? 0.1197 * Math.pow(Math.max(0.004, 1 - Math.pow((t - 0.93) / 0.07, 2.4)), 0.6) : 0.088 + 0.033 * Math.pow(Math.abs(t - 0.44) / 0.5, 2)), (t) => -0.055 + 0.13 * Math.pow(smooth(0.8, 1.0, t), 1.4) + 0.025 * smooth(0.05, 0, t), 0.013, top, DARK, [-1, -0.5, 0, 0.5, 1], [0, 0.05, 0.012, 0.065, 0]);
   if (far) { b.box(0.075, 0.03, 0.13, 0, -0.028, 0.17, DARK); b.box(0.06, 0.045, 0.06, 0, -0.012, 0.19, T2D); b.box(0.075, 0.03, 0.14, 0, -0.028, -0.13, DARK); b.box(0.058, 0.065, 0.055, 0, 0.0, -0.165, T2D); return b.build(); }
   // Fijación: alzas, puntera con sus alas, talonera con palanca y frenos
   bloque(b, 0.064, 0.011, 0.150, 0, -0.0365, 0.155, DARK, { r: 0.0025, tx: 0.94 }); bloque(b, 0.050, 0.010, 0.060, 0, -0.0265, 0.128, GREY, { r: 0.002 }); // carril y placa bajo la puntera
@@ -52,9 +56,9 @@ function pole() { // origen: empuñadura; apunta a −y
   return b.build();
 }
 function board(far) { // origen: centro de la tabla, a la altura de las suelas
-  const b = new GeoB(), wid = (t) => { const u = Math.abs(t - 0.5) * 2; return u > 0.8 ? 0.298 * Math.sqrt(Math.max(0.02, 1 - Math.pow((u - 0.8) / 0.2, 2))) : 0.252 + 0.046 * Math.pow(u / 0.8, 2); };
+  const b = new GeoB(), wid = (t) => { const u = Math.abs(t - 0.5) * 2; return u > 0.8 ? 0.298 * Math.sqrt(Math.max(0.0004, 1 - Math.pow((u - 0.8) / 0.2, 2))) : 0.252 + 0.046 * Math.pow(u / 0.8, 2); };
   const top = (t, u) => (t < 0.13 ? T2 : t < 0.155 ? DARK : t < 0.20 ? T2D : t < 0.55 ? T1 : t < 0.575 ? DARK : t < 0.66 ? T2 : t < 0.70 ? T1 : t < 0.75 ? T2D : t < 0.90 ? T1 : T2);
-  plank(b, -0.78, 0.78, 50, wid, (t) => -0.045 + 0.085 * Math.pow(smooth(0.76, 1, Math.abs(t - 0.5) * 2), 1.5), 0.012, top, DARK, [-1, -0.72, -0.4, -0.12, 0.2, 0.5, 0.76, 1], [0, 0.07, 0.02, 0.13, 0.05, 0.10, 0.015, 0]);
+  plank(b, -0.78, 0.78, far ? reparto(0.1, 5, 20, 0.1, 5) : reparto(0.1, 10, 40, 0.1, 10), wid, (t) => -0.045 + 0.085 * Math.pow(smooth(0.76, 1, Math.abs(t - 0.5) * 2), 1.5), 0.012, top, DARK, [-1, -0.72, -0.4, -0.12, 0.2, 0.5, 0.76, 1], [0, 0.07, 0.02, 0.13, 0.05, 0.10, 0.015, 0]);
   if (far) { for (const s of [1, -1]) { b.push(0, 0, s * 0.255, s * 0.2); b.box(0.27, 0.02, 0.13, 0, -0.022, 0, DARK); b.box(0.02, 0.17, 0.14, 0.13, 0.07, 0, T2D, { rz: -0.22 }); b.pop(); } return b.build(); }
   for (const s of [1, -1]) { b.push(0, 0, s * 0.255, s * 0.2); 
     const arc = (P, r) => P.slice(1).map((q, i) => cone(P[i], q, r));
@@ -212,7 +216,7 @@ function moto() { // origen: suelo bajo el centro
 function motoBar() { const b = new GeoB(); b.bar([-0.36, 0.02, -0.04], [-0.14, 0, 0], 0.014, DARK, 7); b.bar([0.36, 0.02, -0.04], [0.14, 0, 0], 0.014, DARK, 7); b.bar([-0.15, 0, 0], [0.15, 0, 0], 0.02, GREY, 7); b.box(0.12, 0.05, 0.08, 0, 0.02, 0.02, DARK); return b.build(); }
 function motoSki() { // origen: eje de dirección
   const b = new GeoB();
-  plank(b, -0.42, 0.56, 18, (t) => (t > 0.88 ? lerp(0.15, 0.07, (t - 0.88) / 0.12) : 0.15), (t) => -0.3 + 0.2 * Math.pow(smooth(0.68, 1, t), 1.5) + 0.03 * smooth(0.1, 0, t), 0.022, (t) => (t > 0.55 && t < 0.62 ? DARK : t > 0.8 ? T1 : T2), DARK);
+  plank(b, -0.42, 0.56, reparto(0.02, 1, 14, 0.12, 6), (t) => (t > 0.88 ? lerp(0.15, 0.07, (t - 0.88) / 0.12) : 0.15), (t) => -0.3 + 0.2 * Math.pow(smooth(0.68, 1, t), 1.5) + 0.03 * smooth(0.1, 0, t), 0.022, (t) => (t > 0.55 && t < 0.62 ? DARK : t > 0.8 ? T1 : T2), DARK);
   b.box(0.05, 0.045, 0.62, 0, -0.262, -0.02, T2, { taper: 0.55 }); b.tube([[0.045, -0.11, 0.52], [0.04, 0.0, 0.50], [0.03, 0.03, 0.42], [0.02, -0.06, 0.26], [0, -0.23, 0.18]], 0.0095, 5, GREY); b.tube([[-0.045, -0.11, 0.52], [-0.04, 0.0, 0.50], [-0.03, 0.03, 0.42], [-0.02, -0.06, 0.26], [0, -0.23, 0.18]], 0.0095, 5, GREY);
   b.bar([0, 0.12, -0.02], [0, -0.25, 0.02], 0.021, STEEL, 8); b.box(0.055, 0.09, 0.09, 0, -0.22, 0.02, DARK); b.box(0.05, 0.06, 0.05, 0, 0.0, 0, DARK);
   return b.build();

@@ -56,7 +56,7 @@ export class Repeticion {
     this.t += dt; this.acc += dt; if (this.acc < PASO) return; this.acc = Math.min(this.acc - PASO, PASO * 0.5);
     const who = [null]; for (const x of G.bots) if (!x.static && x.r.p.distanceToSquared(P.p) < LEJOS) who.push(x);
     const A = new Float32Array(who.length * N); let rag = null; who.forEach((x, i) => { const r = x ? x.r : P; guarda(r, A, i * N); if (r.mode === 'crash' && r.rag) (rag ||= []).push([i, trapo(r)]); });
-    const L = G.run?.av, F = this.F, U0 = F[F.length - 1]?.A; if (U0 && Math.hypot(A[0] - U0[0], A[1] - U0[1], A[2] - U0[2]) > (Math.hypot(A[3], A[4], A[5]) + Math.hypot(U0[3], U0[4], U0[5])) * PASO + 3) this.corte = true; F.push({ t: this.t, A, who, rag, gr: P.mode === 'grind' ? P.gr : null, av: L ? [L.s, L.v, L.t, L.roll, L.F, L.rise, L.gap, L.on ? 1 : 0, G.run.s, G.run.d] : null, h: G.light.hour, tr: G.trails.t, cut: this.corte }); this.corte = false;
+    const L = G.run?.av, F = this.F, U0 = F[F.length - 1]?.A; if (U0 && Math.hypot(A[0] - U0[0], A[1] - U0[1], A[2] - U0[2]) > (Math.hypot(A[3], A[4], A[5]) + Math.hypot(U0[3], U0[4], U0[5])) * PASO + 3) this.corte = true; F.push({ t: this.t, A, who, rag, gr: P.mode === 'grind' ? P.gr : null, av: L ? [L.s, L.v, L.t, L.roll, L.F, L.rise, L.gap, L.on ? 1 : 0, G.run.s, G.run.d, L.cen] : null, h: G.light.hour, tr: G.trails.t, cut: this.corte }); this.corte = false;
     const lim = this.t - (G.run ? PRUEBA : LIBRE); let n = 0; while (n < F.length - 2 && F[n].t < lim) n++; if (n) { F.splice(0, n); if (!G.run) { const M = this.M; for (n = 0; n < M.length && M[n].t < F[0].t; ) n++; if (n) M.splice(0, n); } }
   }
   get ready() { return this.F.length > 40; }
@@ -122,7 +122,7 @@ export class Repeticion {
     for (const x of G.bots) if (!x.static && !seen.has(x.slot)) x.slot.hide = true;
     G.trails.t = lerp(A.tr, B.cut ? A.tr : B.tr, k); { const h = B.h - A.h; G.light.hour = (A.h + (h - Math.round(h / 24) * 24) * k + 24) % 24; } if (dt > 0) for (const s of G.riders.slots) if (!s.hide && !s.r.static) G.fx.rider(s, dt, s === G.player.slot);
     if (G.run?.men) G.run.men.update(dt); G.run?.c?.update(dt, -1, G.riders.slots);
-    const L = G.run?.av; if (L && A.av) { const f = (n) => A.av[n] + ((B.av || A.av)[n] - A.av[n]) * k; L.s = f(0); L.v = f(1); L.t = f(2); L.roll = f(3); L.F = f(4); L.rise = f(5); L.gap = f(6); L.on = A.av[7] > 0; if (L.on && dt > 0) L._emit(dt, f(8), false); L.nube.update(); L._balls(dt); L.pt.update(dt); const g = L.on ? clamp(1 - Math.max(0, f(8) - L.s - L.flank(f(9))) / 110) : 0; G.audio.rumble(this.play ? g : 0); }
+    const L = G.run?.av; if (L && A.av) { const f = (n) => A.av[n] + ((B.av || A.av)[n] - A.av[n]) * k; L.s = f(0); L.v = f(1); L.t = f(2); L.roll = f(3); L.F = f(4); L.rise = f(5); L.gap = f(6); L.cen = f(10); L.on = A.av[7] > 0; if (L.on && dt > 0) L._emit(dt, f(8), false); L.nube.update(); L._balls(dt); L.pt.update(dt); const g = L.on ? clamp(1 - Math.max(0, f(8) - L.s - L.flank(f(9))) / 110) : 0; G.audio.rumble(this.play ? g : 0); }
   }
 
   // ---------------------------------------------------------------- Realización
@@ -132,7 +132,7 @@ export class Repeticion {
   _alto(x, z) { return this.G.hf.at(x, z); }
   _libre(x, y, z, rad) { return !this.G.world.hit(x, y, z, rad, hit); }
   /** ¿Estará ese punto dentro de la nube del alud en ese momento? */
-  _nube(p, t) { const L = this.G.run?.av, f = this.F[this._idx(t)]?.av; if (!L || !f || !f[7]) return false; L.track.nearest(p.x, p.z, f[8], 60, hit); const z = Object.create(L); z.t = f[2]; z.F = f[4]; return f[0] + z.flank(hit.d) > hit.s - 4 && hit.s > f[0] - 90; }
+  _nube(p, t) { const L = this.G.run?.av, f = this.F[this._idx(t)]?.av; if (!L || !f || !f[7]) return false; L.track.nearest(p.x, p.z, f[8], 60, hit); const z = Object.create(L); z.t = f[2]; z.F = f[4]; z.cen = f[10]; return f[0] + z.flank(hit.d) > hit.s - 4 && hit.s > f[0] - 90; }
   _rumbo(t, out) { this._en(t, c, out); const h = Math.hypot(out.x, out.z); if (h < 0.8) { const y = this.G.player.r.yaw; out.set(Math.sin(y), 0, Math.cos(y)); } else out.set(out.x / h, out.y / h, out.z / h); return out; }
   _sig() {
     const t = this.now, r = this.G.player.r, m = r.mode, A = this.aires.find((x) => x.T > 0.8 && x.b > t + 0.3 && x.a < t + 2.4), can = r.S.canopy; let L;

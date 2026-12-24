@@ -16,7 +16,7 @@ import { PELO, Vaiven } from './pelo.js';
 import { suelta } from './suelta.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
-const M = new THREE.Matrix4(), dir = V(), P1 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
+const M = new THREE.Matrix4(), dir = V(), P1 = V(), P2 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
 const AXIS = V(0, 0.27, -0.1).normalize(), HEAD = V(...BIKE.head), FA = V(...BIKE.front).sub(HEAD), RA = V(...BIKE.rear), BB = V(0, 0.34, 0.02);
 const SOLE = V(0, -0.085, 0.02), TABLA = { ski: 0.045, speed: 0.045, board: 0.128 };
 
@@ -155,7 +155,7 @@ export class Riders {
   _baston(s, i, B, m, crash) {
     const { r, av } = s, h = av.q[i]; p.copy(m.g).applyQuaternion(h).add(av.p[i]); a.copy(m.e).applyQuaternion(h).negate();
     if (!crash) {
-      c.copy(B.b).normalize().applyQuaternion(av.RU); const k = c.dot(a), l = (1 - B.pm) * (1 - B.dr); if (k < 0.92) { a.lerp(b.copy(c).addScaledVector(a, -k).normalize(), 0.39).normalize(); a.lerp(c, 1 - l); } else a.copy(c);
+      av.baston(i, B, c); const k = c.dot(a), l = (1 - B.pm) * (1 - B.dr); if (k < 0.92) { a.lerp(b.copy(c).addScaledVector(a, -k).normalize(), 0.39).normalize(); a.lerp(c, 1 - l); } else a.copy(c);
       if (B.pm > 0.01) p.lerp(b.copy(m.p).applyQuaternion(h).add(av.p[i]).addScaledVector(a, 0.085), B.pm); if (B.dr > 0.01) { p.lerp(b.copy(av.p[i]).addScaledVector(DN, 0.13), B.dr); a.lerp(DN, B.dr); }
       a.normalize(); const g = r.W.h(p.x + a.x * 1.1, p.z + a.z * 1.1), y = clamp((g - 0.03 - p.y) / 1.13, -1, 0.4), n = a.y < y - 0.02 ? y - 0.02 : lerp(a.y, y, B.cl), w = Math.hypot(a.x, a.z); if (n !== a.y && w > 1e-4) { a.x *= Math.sqrt(1 - n * n) / w; a.z *= Math.sqrt(1 - n * n) / w; a.y = n; } // la punta ni se entierra ni, clavada, se queda en el aire
     }
@@ -212,11 +212,17 @@ export class Riders {
     if (S.canopy && !crash) {
       const k = s.can = lerp(s.can ?? 0, r.canopy * (1 - (r.perdida || 0) * (0.3 + 0.12 * Math.sin(t * 27))), 1 - Math.exp(-9 * dt)), up = smooth(0.15, 0.85, k);
       p.copy(av.p[0]).addScaledVector(a.set(0, 0.1, 0.08).applyQuaternion(R), 1); q.copy(av.p[0].y > -1e9 ? r.q : r.q);
-      if (sp === 'para') this._put('harness', p, av.q[0], s);
+      if (sp === 'para') this._put('harness', p, av.q[0], s); const fp = s.fp && av.ojo.on; if (fp) p.copy(av.ojo.e).add(a.set(0, -0.50, 0.50).applyQuaternion(r.q)); // con las gafas puestas, las bandas quedan delante: es donde se verían levantando un poco la cabeza
       if (k > 0.05) {
         // Vela: se infla desde atrás y se adelanta o retrasa con el frenado.
         q.multiply(q2.setFromAxisAngle(Xv, -(1 - up) * 1.25 + clamp(r.accel * 0.02, -0.18, 0.2)));
-        this._put(sp === 'para' ? 'para' : 'speed', p, q, s, sc.set(lerp(0.35, 1, up), lerp(0.75, 1, up), lerp(0.5, 1, up)));
+        this._put(sp === 'para' ? 'para' : 'speed', p, q, s, sc.set(lerp(0.35, 1, up) * (fp ? 1.4 : 1), lerp(0.75, 1, up) * (fp ? 1.6 : 1), lerp(0.5, 1, up)));
+        if (s.dist < 60) { // mandos: el asa dentro del puño y el cabo del freno hasta la polea de la banda
+          c.set(0.27 * (fp ? 1.4 : 1), 0.46 * (fp ? 1.6 : 1), -0.1); for (const [i, m] of [[6, MANO.L], [9, MANO.R]]) {
+            b.copy(m.g).applyQuaternion(av.q[i]).add(av.p[i]); a.copy(m.e).applyQuaternion(av.q[i]); q2.setFromUnitVectors(DN, a); this._put('rienda', P2.copy(b).addScaledVector(a, -0.065), q2, s, sc.set(1.4, 0.13, 1.4));
+            a.set(c.x * m.s, c.y, c.z).applyQuaternion(q).add(p).sub(b); const l = a.length(); this._put('rienda', b, q2.setFromUnitVectors(DN, a.multiplyScalar(1 / Math.max(l, 1e-3))), s, sc.set(0.45, l, 0.45));
+          }
+        }
       }
     } else s.can = 0;
   }

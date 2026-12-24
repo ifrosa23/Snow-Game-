@@ -306,7 +306,7 @@ export class AludRun extends Run {
     const go = this.state === 'go'; this.gap = Math.max(0, this.s - this.av.s - this.av.flank(this.d));
     // En la presentación la placa se rompe a la espalda y empieza a hincharse.
     if (this.hold && (this.t > 0.25 || this.state === 'count')) { if (!this.broke) { this.broke = true; this.av.on = true; this.av.v = 6; this.G.audio.boom(1); this.G.cam.bump(0.8); } this.av.update(dt, this.s, 0, true); if (this.state === 'count' || this.t < 2.7) this.av.s += dt * 1.5; }
-    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; } else this.G.frost = damp(this.G.frost, 0, 1.5, dt);
+    if (go || this.state === 'end') this.av.update(dt, this.s, clamp(this.ev.push + this.time * 0.004), this.state === 'end' && this.res && !this.res.ended, this.d); const g = this.av.on ? clamp(1 - this.gap / 110) : 0; this.near = damp(this.near || 0, g, 4, dt); this.G.audio.rumble(this.near * (this.state === 'end' ? Math.max(0, 1 - this.endT * 0.3) : 1)); if (go) { this.G.cam.shake = Math.max(this.G.cam.shake, this.near * this.near * 0.75); this.G.frost = Math.max(0, this.near - 0.72) * 2.2; } else this.G.frost = damp(this.G.frost, 0, 1.5, dt);
   }
   tick(dt) {
     const r = this.r; this.track.nearest(r.p.x, r.p.z, this.hint, 24, q); this.hint = q.s; this.s = q.s; this.d = q.d; this.track.at(this.s, q3);
@@ -317,7 +317,7 @@ export class AludRun extends Run {
       this.G.fx.burst(r.p.x, r.p.y + 1, r.p.z, r.v.x, r.v.z, 2.2, 1, 3); this.G.cam.bump(1.2); this.finish({ ended: false, run: this.s - this.s0, fail: c < 1.5 ? 'El alud te ha alcanzado. Agáchate más y arriesga en las palas.' : 'Te ha tragado un brazo del alud. Quédate por el centro del valle.' }); if (r.mode !== 'crash') r.crash('alud');
     } else if (e < 2 && r.mode !== 'crash') {
       // Roce con un brazo: zarandea y empuja hacia dentro, pero deja escapar.
-      const k = 1 - Math.max(0, e) / 2, s = this.d > 0 ? 1 : -1, f = 17 * k * dt; r.v.x += q3.dz * s * f; r.v.z -= q3.dx * s * f; r.stab -= 26 * k * dt; r.v.multiplyScalar(1 - 0.12 * k * dt); this.G.cam.shake = Math.max(this.G.cam.shake, 0.7 * k); if (Math.random() < dt * 9) this.G.fx.burst(r.p.x, r.p.y + 0.5, r.p.z, r.v.x, r.v.z, 0.5);
+      const k = 1 - Math.max(0, e) / 2, s = this.d > this.av.cen ? 1 : -1, f = 17 * k * dt; r.v.x += q3.dz * s * f; r.v.z -= q3.dx * s * f; r.stab -= 26 * k * dt; r.v.multiplyScalar(1 - 0.12 * k * dt); this.G.cam.shake = Math.max(this.G.cam.shake, 0.7 * k); if (Math.random() < dt * 9) this.G.fx.burst(r.p.x, r.p.y + 0.5, r.p.z, r.v.x, r.v.z, 0.5);
     }
   }
   hud() { return { kind: 'alud', gap: this.gap, left: this.s1 - this.s, run: this.s - this.s0, prog: (this.s - this.s0) / (this.s1 - this.s0), near: this.near }; }
