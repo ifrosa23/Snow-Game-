@@ -160,6 +160,12 @@ export function sowTrees(hf) {
 }
 
 const DITHER = /* glsl */ `float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
+// Trama para lo que es más fino que un píxel, pegada a la rama y no a la pantalla: al moverse la cámara viaja con el árbol y no hierve. p, en texeles; el grano mide siempre un píxel.
+const TRAMA = /* glsl */ `
+float trama(vec2 p){
+  vec2 dx = dFdx(p), dy = dFdy(p); float l = 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 1e-6)), f = fract(l), e = exp2(-floor(l)), x = mix(hash12(floor(p * e) + 0.5), hash12(floor(p * e * 0.5) + 7.5), f), m = max(min(f, 1.0 - f), 1e-3);
+  return x < m ? x * x / (2.0 * m * (1.0 - m)) : x < 1.0 - m ? (x - 0.5 * m) / (1.0 - m) : 1.0 - (1.0 - x) * (1.0 - x) / (2.0 * m * (1.0 - m)); // la mezcla de dos azares no sale pareja: se endereza
+}`;
 const ALPHA = /* glsl */ `
 float alphaFix(sampler2D t, vec2 uv, float a, float size){
   vec2 dx = dFdx(uv) * size, dy = dFdy(uv) * size;
@@ -233,7 +239,7 @@ export class Forest {
         vD = distance(aP.xyz, uCam); vK = relevo(vD, aR.x, uLod);
         gl_Position = vK >= 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(vW, 1.0);
       }`,
-      fs: LIT + DITHER + ALPHA + /* glsl */ `
+      fs: LIT + DITHER + TRAMA + ALPHA + /* glsl */ `
       uniform sampler2D uBr, uBn; uniform vec4 uLod; uniform vec3 uBajo; uniform float uFina;
       in vec2 vUv; in float vA, vD, vH, vT, vK; in vec3 vN, vW; flat in float vC, vG;
       void main(){
@@ -246,7 +252,7 @@ export class Forest {
 #if !HQ
         if (g > fd) discard;
 #endif
-        vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA;
+        vec3 alb, n = normalize(vN), px = dFdx(vW), py = dFdy(vW); vec2 ux = dFdx(vUv), uy = dFdy(vUv); float al = 1.0, ao = vA, em = 1.0 + 0.25 * smoothstep(8.0, 30.0, vD); ux *= em; uy *= em; // a partir de unos metros, un pelo más suave: sin grano que chispee
         if (vUv.x < -0.5) { // corteza a tiras, con nieve pegada al pie y por el lado del viento
           alb = vec3(0.105, 0.086, 0.070);
 #if HQ
@@ -260,11 +266,11 @@ export class Forest {
           float tam = float(textureSize(uBr, 0).x), lod = 0.5 * log2(max(dot(ux, ux), dot(uy, uy)) * tam * tam + 1e-8);
           al = alphaFix(uBr, vUv, t.a, tam); float af = clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
           if (uFina > 0.5) { // ramillas más finas que un píxel: tapan lo que tapan, ni desaparecen ni se empastan
-            af = mix(af, sat(t.a * 1.25), smoothstep(-0.6, 0.8, lod));
+            af = mix(af, sat(t.a * 1.25), smoothstep(-0.6, 0.8, lod)); float tr = trama(vUv * tam);
 #if HQ
-            if (af < 0.05) discard; af = sat(af + (g - 0.5) * 0.4 * step(af, 0.95));
+            if (af < 0.05) discard; af = sat(af + (tr - 0.5) * 0.4 * step(af, 0.95));
 #else
-            if (af < 0.08 + 0.84 * fract(g + 0.37)) discard; af = 1.0;
+            if (af < 0.08 + 0.84 * tr) discard; af = 1.0;
 #endif
           } else if (al < 0.25) discard;
           al = af;
@@ -340,17 +346,17 @@ export class Forest {
     this.farMat = mat({
       uniforms: { uAt: { value: this.atlas }, uLod: this.uLod, uDen: (this.uDen = { value: 1 }) }, alphaToCoverage: true,
       vs: vs(false),
-      fs: LIT + DITHER + ALPHA + /* glsl */ `
+      fs: LIT + DITHER + TRAMA + ALPHA + /* glsl */ `
       uniform sampler2D uAt; uniform vec4 uLod;
       in vec2 vUv, vB; in float vD, vH, vT, vK, vE, vR; in vec3 vN, vW, vF; flat in float vL;
       void main(){
         float q = ign(gl_FragCoord.xy);
         if (q >= vK) discard;
-        vec4 t = texture(uAt, vUv);
-        float al = (vL > 0.5 ? sat(t.a * 1.2) : alphaFix(uAt, vUv, t.a, 700.0)) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
-        if (al < mix(0.28, 0.05, vL)) discard;
+        float le = 0.7 * smoothstep(120.0, 700.0, vD); vec4 t = texture(uAt, vUv, le); // los del fondo, de pocos píxeles, se leen de una copia más pequeña del retrato: pierden grano, no silueta, y no chispean al moverse
+        float al = (vL > 0.5 ? sat(t.a * 1.2) : alphaFix(uAt, vUv, t.a, 700.0) * (1.0 + 0.28 * le)) * smoothstep(-0.012, 0.012, vB.y - 0.13 * vB.x * vB.x - 0.016 * sin(vB.x * 17.0 + vT * 31.0) + 0.020); // la falda acaba en redondo, no en línea recta
+        if (al < mix(0.28, 0.05, vL)) discard; float tr = vL > 0.5 ? trama(vUv * vec2(textureSize(uAt, 0))) : 0.5;
 #if !HQ
-        if (vL > 0.5 && al < 0.08 + 0.84 * fract(q + 0.37)) discard;
+        if (vL > 0.5 && al < 0.08 + 0.84 * tr) discard;
 #endif
         vec3 alb = pow(t.rgb / max(t.a, mix(0.2, 0.05, vL)), vec3(2.2)) * mix(0.82, 1.12, vT);
         // La nieve de las ramas mira al cielo, las agujas al frente; desde arriba se ve más nieve.
@@ -363,7 +369,7 @@ export class Forest {
         vec3 c = alb * (uSunCol * sat((ndl + 0.45) / 1.45) * sun + ambient(n, ao) + headlamp(vW, n));
         c += alb * uSunCol * pow(max(dot(-V, uSunDir), 0.0), 4.0) * 0.45 * sun;
 #if HQ
-        al = vL > 0.5 ? sat(al + (fract(q + 0.37) - 0.5) * 0.4 * step(al, 0.95)) : clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
+        al = vL > 0.5 ? sat(al + (tr - 0.5) * 0.4 * step(al, 0.95)) : clamp((al - 0.5) / max(fwidth(al), 1e-3) + 0.5, 0.0, 1.0);
 #else
         al = 1.0;
 #endif

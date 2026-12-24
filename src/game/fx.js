@@ -7,6 +7,7 @@ import { JETS } from '../rider/gear.js';
 import { THREE } from '../gfx/shared.js';
 
 const R = Math.random, S = () => R() - 0.5, q3 = new THREE.Vector3(), BLANCO = humo([1, 1, 1], 0.4);
+const CABOS = [2, 5, 8, 11, 14]; // cabeza, manos y pies del muñeco de trapo
 const REST = { ski: [1.6, 0.098, 0.08], speed: [1.6, 0.098, 0.08], board: [1.25, 0.265, 0], sled: [1.0, 0.045, 0] }; // largo, ancho y adelanto de la marca en reposo
 
 export class Fx {
@@ -45,18 +46,22 @@ export class Fx {
     } else {
       T.lift(o.a); T.lift(o.b); T.lift(o.c);
       if (m === 'crash' && r.rag) {
-        const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
-        { const a = Math.abs(Math.sin(g.t * 6.1)), b = Math.abs(Math.sin(g.t * 9.7 + 1)); T.line(o.d, p.x, p.z, 0.40 + 0.42 * a, snow * lerp(0.035, 0.12, sf.pow) * (0.65 + 0.6 * b), snow * (0.03 + 0.03 * b), 0.3, ring, M.GOLPE, 0, 0.8); } // atravesado abre surco ancho; de punta, estrecho y más hondo
+        const p = r.p, g = r.rag; if (g.golpe > 2.6 && g.t - (o.tg || 0) > 0.12 && near && snow > 0.1) { o.tg = g.t; this.burst(p.x, p.y, p.z, r.v.x, r.v.z, clamp(g.golpe * 0.11, 0.3, 1.5) * d, sf.pow); if (g.golpe > 4 && snow > 0.4) for (let i = 0; i < 3 + g.golpe * 0.6 * d; i++) pt.emit(P.TERRON, p.x + S() * 0.8, p.y + 0.15, p.z + S() * 0.8, r.v.x * (0.3 + 0.5 * R()) + S() * 4, 1.4 + R() * g.golpe * 0.35, r.v.z * (0.3 + 0.5 * R()) + S() * 4, 0.015 + 0.055 * R() * R(), 0.6 + R() * 0.5); } g.golpe = 0; if (g.t < 0.1) o.tg = 0;
+        { let a = 0.28; const nx = -r.v.z / (sp + 0.01), nz = r.v.x / (sp + 0.01), b = Math.abs(Math.sin((g.t || r.dist * 0.1 || 0) * 9.7 + 1)); for (const i of CABOS) { const q = g.x[i]; a = Math.max(a, Math.abs((q.x - p.x) * nx + (q.z - p.z) * nz)); } T.line(o.d, p.x, p.z, Math.min(0.9, a + 0.08), snow * lerp(0.035, 0.12, sf.pow) * (0.65 + 0.6 * b), snow * (0.03 + 0.03 * b), 0.3, ring, M.GOLPE, 0, 0.8); } // atravesado abre surco ancho; de punta, estrecho y más hondo
         if (r.p.y - r.W.h(p.x, p.z) > 0.7) T.lift(o.d);
         else if (sp > 2) { o.acc += dt * (14 + sp * 3) * d * pt.k; while (o.acc > 1) { o.acc--; const k = sp * 0.35; pt.emit(P.POLVO, p.x + S() * 0.9, p.y + 0.15 + R() * 0.3, p.z + S() * 0.9, r.v.x * 0.35 + S() * k, 1 + R() * 0.22 * sp, r.v.z * 0.35 + S() * k, 0.24 + R() * 0.25, 0.8 + R() * 0.9, 0.9); if (R() < 0.7) pt.emit(P.GRANO, p.x + S() * 0.6, p.y + 0.2, p.z + S() * 0.6, r.v.x * 0.5 + S() * sp * 0.6, 1.5 + R() * 0.3 * sp, r.v.z * 0.5 + S() * sp * 0.6, 0.016 + R() * 0.024, 0.8); } }
+        this._sueltos(s, o, snow, sf.pow, ring);
       } else T.lift(o.d);
       if (m === 'grind') this._sparks(s, o, dt, d);
       if (m === 'fly') this._fly(s, o, dt, d, me);
     }
+    if (s.av.alz > 0.25 && near && snow > 0.1 && dt > 1e-4) for (o.ac2 += dt * 34 * pt.k; o.ac2 > 1; o.ac2--) { const q = s.av.p[(R() * 10) | 0]; pt.emit(R() < 0.3 ? P.POLVO : P.GRANO, q.x + S() * 0.2, q.y, q.z + S() * 0.2, r.v.x * 0.7 + S(), 0.2, r.v.z * 0.7 + S(), R() < 0.3 ? 0.06 : 0.008 + R() * 0.012, 0.5 + R() * 0.4, 0.6); } // al levantarse se le cae la nieve de encima
     // Vaho
     if (me && ground && sp < 5 && !this.sinVaho) { o.bre -= dt; if (o.bre < 0) { o.bre = 2.6 + R(); const h = s.av.p[3], f = [Math.sin(r.yaw), Math.cos(r.yaw)]; for (let i = 0; i < 4; i++) pt.emit(P.VAHO, h.x + f[0] * 0.16, h.y + 0.1, h.z + f[1] * 0.16, f[0] * (0.5 + R() * 0.4) + r.v.x, 0.05 + R() * 0.1, f[1] * (0.5 + R() * 0.4) + r.v.z, 0.05, 1.3 + R() * 0.5); } }
   }
 
+  /** Lo que salió despedido también raya la nieve. */
+  _sueltos(s, o, snow, pow, ring) { if (s.sue) for (const k in s.sue) { const e = s.sue[k], q = e.S; if (!q) continue; const h = (e.hu ||= {}); if (q.toca && q.v.lengthSq() > 1.5) this.tr.line(h, q.p.x, q.p.z, k === 'v' ? 0.3 : 0.09, snow * lerp(0.02, 0.07, pow), snow * 0.02, 0.25, ring, M.SURCO); else this.tr.lift(h); } }
   /** Agujero y plato de la roseta donde pica cada bastón. */
   _picos(s, o, snow, pw, ring) { const c = s.pica; if (!c) return; for (let i = 0; i < 2; i++) { const p = c[i], y = p.w, a = o['p' + i]; if (y < 0.02 && a > 0.05) { this.tr.stamp(p.x, p.z, 0, 1, 0, 0.09, snow * lerp(0.035, 0.11, pw), 0, ring, M.BASTON); o['p' + i] = 0; } else if (y > 0.05) o['p' + i] = y; } }
   /** Parado: el equipo asienta la nieve que tiene debajo. */
@@ -67,7 +72,7 @@ export class Fx {
 
   _spray(s, o, dt, d, snow, pow, me) {
     const { r } = s, sp = r.speed, pt = this.pt; if (sp < 2.5 || snow < 0.05) return;
-    const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
+    const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : sk > 0.2 ? -Math.sign(r.skid) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
     const carve = smooth(0.12, 0.7, al) * smooth(5, 16, sp), eng = r.S.engine ? 0.8 * Math.max(0, r.in.fwd) * (1 + 1.6 * r.pat) : 0;
     const k = snow * (carve * 0.8 + sk * 1.3 + pow * smooth(6, 22, sp) * 0.75 + eng + smooth(18, 38, sp) * 0.18);
     const C = s.trail, n = r.n;
@@ -75,8 +80,15 @@ export class Fx {
     o.acc += dt * k * (26 + sp * 2.6) * d * pt.k;
     while (o.acc > 1) {
       o.acc--;
-      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : -0.2 - R() * 0.4, side = out * (carve * 0.32 + sk * 0.1) * sp, fw = sp * (sk > 0.3 ? 0.62 : 0.3 + R() * 0.2), q = sp * 0.05;
-      pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.8 + sp * (0.07 + sk * 0.1 + carve * 0.07 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.13 + R() * 0.16 + pow * 0.12 + sk * 0.1, 0.55 + R() * (0.6 + pow * 0.8), 0.35 + 0.5 * Math.min(1, k));
+      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : -0.2 - R() * 0.4, side = out * (carve * 0.32 + sk * (0.06 + 0.40 * R())) * sp, fw = sp * (sk > 0.3 ? 0.66 + 0.34 * R() : 0.3 + R() * 0.2), q = sp * 0.05; // en una frenada el abanico sale por delante, ladera abajo
+      pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.9 + sp * (0.08 + sk * 0.15 + carve * 0.09 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.16 + R() * 0.20 + pow * 0.14 + sk * 0.12, 0.6 + R() * (0.7 + pow * 0.9), 0.45 + 0.5 * Math.min(1, k));
+    }
+    // Cola: unas pocas bocanadas grandes que se quedan flotando detrás y dan cuerpo a la nube
+    o.ac5 = (o.ac5 || 0) + dt * snow * (carve * 0.7 + sk * 1.1 + pow * smooth(8, 22, sp) * 0.9 + eng * 0.5) * 9 * d * pt.k * smooth(5, 14, sp);
+    while (o.ac5 > 1) {
+      o.ac5--;
+      const p = C[R() < 0.5 ? 0 : 1], b = -0.7 - R() * 0.6, side = out * (carve * 0.22 + sk * 0.12) * sp, fw = sp * (0.25 + R() * 0.25);
+      pt.emit(P.POLVO, p.x + sx * b + S() * 0.3, p.y + 0.15 + R() * 0.2, p.z + cx * b + S() * 0.3, sx * fw + cx * side + S() * 1.2, 0.9 + R() * (0.8 + sp * 0.05), cx * fw - sx * side + S() * 1.2, 0.30 + R() * 0.16 + pow * 0.10, 1.3 + R() * (0.7 + pow * 0.6), 0.55 + 0.3 * pow);
     }
     // Granos y terrones
     o.ac2 += dt * snow * (carve * 1.2 + sk * 2.4 + eng * 1.6 + pow * smooth(10, 25, sp) * 0.5) * (34 + sp * 6) * d * pt.k * (me ? 1 : 0.4);
@@ -90,8 +102,8 @@ export class Fx {
     const vx = r.v.x / sp, vz = r.v.z / sp;
     while (o.ac3 > 1) {
       o.ac3--;
-      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve), fw = sp * (0.88 - 0.4 * u);
-      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.10 + sk * 0.10) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.055 + R() * 0.065 + pow * 0.03, 0.3 + R() * 0.42, 0.95);
+      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve + 0.7 * sk), fw = sp * (0.88 - (0.4 - 0.25 * Math.min(1, sk)) * u);
+      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.12 + sk * 0.17) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.065 + R() * 0.085 + pow * 0.03, 0.34 + R() * 0.48, 0.95);
     }
     // Terrones que el canto arranca de una ladera empinada y se van rodando
     if (this.bolas && n.y < 0.93) {

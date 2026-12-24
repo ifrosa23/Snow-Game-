@@ -13,6 +13,7 @@ import { Avatar, MANO } from './pose.js';
 import { OUTFITS } from './outfits.js';
 import { CARAS, Gesto } from './cara.js';
 import { PELO, Vaiven } from './pelo.js';
+import { suelta } from './suelta.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const M = new THREE.Matrix4(), dir = V(), P1 = V(), S1 = V(), p = V(), a = V(), b = V(), c = V(), one = V(1, 1, 1), sc = V(), q = Q(), q2 = Q(), r0 = Q(), Zv = V(0, 0, 1), Xv = V(1, 0, 0), Yv = V(0, 1, 0), DN = V(0, -1, 0);
@@ -159,32 +160,28 @@ export class Riders {
       a.normalize(); const g = r.W.h(p.x + a.x * 1.1, p.z + a.z * 1.1), y = clamp((g - 0.03 - p.y) / 1.13, -1, 0.4), n = a.y < y - 0.02 ? y - 0.02 : lerp(a.y, y, B.cl), w = Math.hypot(a.x, a.z); if (n !== a.y && w > 1e-4) { a.x *= Math.sqrt(1 - n * n) / w; a.z *= Math.sqrt(1 - n * n) / w; a.y = n; } // la punta ni se entierra ni, clavada, se queda en el aire
     }
     a.normalize(); { const k = i === 6 ? 0 : 1, t = ((s.pica ||= [new THREE.Vector4(), new THREE.Vector4()])[k]), x = p.x + a.x * 1.12, z = p.z + a.z * 1.12; t.set(x, p.y + a.y * 1.12, z, s.dist < 40 ? p.y + a.y * 1.12 - r.W.h(x, z) : 9); } // dónde está la punta y a qué altura de la nieve
-    this._put('pole', p, q.setFromUnitVectors(DN, a), s);
+    q.setFromUnitVectors(DN, a); if (s.sue || crash) suelta(s, 'b' + i, 'pole', p, q, this.dt, crash); this._put('pole', p, q, s);
   }
   _gear(s, t, dt) {
+    this.dt = dt; if (s.sueDe !== s.r.sport) { s.sueDe = s.r.sport; s.sue = null; } // con otro equipo, lo que quedó tirado del anterior ya no cuenta
     const { r, av } = s, sp = r.sport, crash = r.mode === 'crash', o = av.O, R = av.R; s.agl = Math.max(0, o.y - r.W.h(o.x, o.z));
     const foot = (i, out) => out.copy(SOLE).applyQuaternion(av.q[i]).add(av.p[i]);
     if (sp === 'ski' || sp === 'speed') {
       for (const [k, i] of [[0, 12], [1, 15]]) {
         q.copy(av.q[i]);
         if (r.sw && !crash) q.multiply(q2.setFromAxisAngle(Yv, 0)); // el cuerpo ya va girado
-        foot(i, p); s.trail[k].copy(p); this._put('ski', p, q, s); this._asienta(s, k, dt, 0.055, 0.045);
+        foot(i, p); s.trail[k].copy(p); if (s.sue || crash) suelta(s, k, 'ski', p, q, dt, crash); this._put('ski', p, q, s); if (!s.sue) this._asienta(s, k, dt, 0.055, 0.045);
       }
       if (sp === 'ski' && s.lo < 3) { this._baston(s, 6, av.P.L, MANO.L, crash); this._baston(s, 9, av.P.R, MANO.R, crash); }
     } else if (sp === 'board') {
       foot(12, a); foot(15, b); p.copy(a).add(b).multiplyScalar(0.5);
-      if (crash) { a.sub(b).normalize(); q.setFromUnitVectors(Zv, a); } else {
-        a.sub(b).normalize(); c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
+      {
+        a.sub(b).normalize(); if (crash) c.copy(av.p[11]).sub(av.p[12]).add(av.p[14]).sub(av.p[15]); else c.copy(Yv).applyQuaternion(av.q[12]); b.crossVectors(c, a).normalize(); c.crossVectors(a, b); q.setFromRotationMatrix(M.makeBasis(b, c, a));
       }
       s.trail[0].copy(p); s.trail[1].copy(p); this._put('board', p, q, s); this._asienta(s, 1, dt, 0.045, 0.128, 1);
     } else if (sp === 'sled' || sp === 'bike' || sp === 'moto') {
       // El vehículo cuelga del marco raíz; tras una caída sigue su propio camino pegado al suelo.
-      if (crash) {
-        if (!s.loose) { s.loose = { p: av.O.clone(), v: r.v.clone(), q: r.q.clone(), w: 3 + Math.random() * 3 }; s.loose.p.copy(r.p); }
-        const L = s.loose; L.v.y -= 9.8 * dt; L.p.addScaledVector(L.v, dt); const h = r.W.h(L.p.x, L.p.z);
-        if (L.p.y < h) { L.p.y = h; L.v.y = Math.max(0, -L.v.y * 0.25); L.v.multiplyScalar(Math.exp(-1.2 * dt)); L.w *= Math.exp(-2 * dt); }
-        L.q.multiply(q2.setFromAxisAngle(a.set(0.6, 0.5, 0.6).normalize(), L.w * dt)); p.copy(L.p).addScaledVector(Yv, 0.1); r0.copy(L.q);
-      } else { s.loose = null; p.copy(o); r0.copy(R); }
+      if (crash) { p.copy(r.p); r0.copy(r.q); } else { p.copy(o); r0.copy(R); } if (s.sue || crash) suelta(s, 'v', sp, p, r0, dt, crash);
       const base = b.copy(p);
       if (sp === 'sled') {
         this._put('sled', base, r0, s); for (const k of [0, 1]) s.trail[k].set(k ? -0.21 : 0.21, 0, 0).applyQuaternion(r0).add(base);
