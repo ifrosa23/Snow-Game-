@@ -58,7 +58,7 @@ export function carteles(P, spots, libre = () => true) {
     for (let i = 0; i < FN; i++) for (let j = 0; j < FM; j++) { const a = b0 + i * (FM + 1) + j, c = a + FM + 1; F.i.push(a, a + 1, c, c, a + 1, c + 1); }
   };
 
-  const vara = (x, y, z, fal) => (P.varas ||= { L: [], at: [] }).L.push({ x, y, z, ra: 1.0, fal }); // lo que se dobla al rozarlo (varas.js)
+  const vara = (x, y, z, fal, ex = 0, ez = 0) => (P.varas ||= { L: [], at: [] }).L.push({ x, y, z, ra: 1.0, fal, ex, ez }); // lo que se dobla al rozarlo (varas.js)
   for (const id in QUE) { const s = spots[id]; if (s) list.push({ id, name: s.name, que: QUE[id], x: s.x, z: s.z, yaw: s.yaw, y: at(s.x, s.z) }); }
   list.forEach((s, i) => {
     const f = [Math.sin(s.yaw), Math.cos(s.yaw)], r = [-f[1], f[0]], put = (a, l) => [s.x + f[0] * a + r[0] * l, s.z + f[1] * a + r[1] * l], off = typeof s.que === 'number'; if (s.id === 'bruja') return;
@@ -75,7 +75,7 @@ export function carteles(P, spots, libre = () => true) {
     // Portillo: cuerda con gallardetes a los dos lados del paso
     for (const sd of [1, -1]) {
       let prev = null; for (const l of [6.6, 10.4, 14.2]) {
-        const [px, pz] = put(9.5 + (l - 6.6) * 0.12, l * sd), py = at(px, pz); if (hf.mask(px, pz, 0) > 0.8) { prev = null; continue; } b.cyl(0.04, 0.032, 1.75, 6, px, py - 0.35, pz, YEL); b.cyl(0.042, 0.04, 0.22, 6, px, py + 0.95, pz, DARK); vara(px, py, pz, 3.6);
+        const [px, pz] = put(9.5 + (l - 6.6) * 0.12, l * sd), py = at(px, pz); if (hf.mask(px, pz, 0) > 0.8) { prev = null; continue; } b.cyl(0.04, 0.032, 1.75, 6, px, py - 0.35, pz, YEL); b.cyl(0.042, 0.04, 0.22, 6, px, py + 0.95, pz, DARK); vara(px, py, pz, 3.6, (r[0] * sd + f[0] * 0.12) / 1.0072, (r[1] * sd + f[1] * 0.12) / 1.0072);
         const top = [px, py + 1.28, pz]; if (prev) { let o = prev; const N = 9; for (let k = 1; k <= N; k++) { const t = k / N, p = [lerp(prev[0], top[0], t), lerp(prev[1], top[1], t) - Math.sin(t * Math.PI) * 0.16, lerp(prev[2], top[2], t)]; b.bar(o, p, 0.011, DARK, 4, { cap: false }); if (k < N) { const e = 0.13, dx = r[0], dz = r[1], col = k & 1 ? YEL : DARK, A = [p[0] - dx * e, p[1], p[2] - dz * e], B = [p[0] + dx * e, p[1], p[2] + dz * e], G = [p[0], p[1] - 0.32, p[2]], n0 = F.p.length / 3; for (const [q, u] of [[A, 0], [G, 1], [B, 0]]) { F.p.push(...q); F.n.push(f[0], 0, f[1]); F.u.push(col === YEL ? 0.1 : 0.5, 0.95); F.f.push(u, -0.1 - (i * 1.7 + k * 0.37) % 6); } F.i.push(n0, n0 + 1, n0 + 2); } o = p; } } prev = top;
       }
     }
