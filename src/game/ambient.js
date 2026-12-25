@@ -1,4 +1,5 @@
 // Vida en la montaña: gente bajando por las pistas, público en las metas y cencerros escondidos.
+import { P } from '../motor/polvo.js';
 import { Matrix4, Quaternion, Vector3 } from '../motor/mates.js';
 import { Track, rng, clamp, damp } from '../core/util.js';
 import { Driver } from './driver.js';
@@ -64,6 +65,7 @@ export class Ambient {
     const G = this.G, p = G.player.r.p, dp = Math.hypot(p.x + 112, p.z - 2104), free = G.state === 'free' || G.state === 'photo' || G.state === 'pause'; if (!this.folk.length && dp < 110 && free && !G.run) this._plaza(true); else if (this.folk.length && (dp > 160 || G.run)) this._plaza(false);
     for (const b of this.folk) { const c = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z) < 7; b.slot.av.wave = c ? 1 : 0; b.r.ojo = c && b.slot.av.sc < 4 ? p : b.par; } // saludan y vuelven a lo suyo
     for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); b.r.animo = damp(b.r.animo || 0, d < 60 ? 1 : 0, 2.5, dt); }
+    if (dt > 0 && dp < 420) for (const h of G.props.humos) { if ((h.t = (h.t ?? h[3] * 0.4) - dt) > 0) continue; h.t = 0.42 + Math.random() * 0.3; const L = G.light; G.parts.emit(P.HUMO, h[0], h[1], h[2], L.windX * 0.10 + (Math.random() - 0.5) * 0.3, 0.9 + Math.random() * 0.5, L.windZ * 0.10 + (Math.random() - 0.5) * 0.3, 0.34 + Math.random() * 0.16, 5 + Math.random() * 2.5, 1.5); } // las chimeneas
     for (const b of this.bells) {
       if (b.on && Math.hypot(b.x - p.x, b.z - p.z) < 3 && Math.abs(p.y + 0.8 - b.y) < 3.2 && G.state !== 'map') { b.on = false; G.gotBell(b); }
     }

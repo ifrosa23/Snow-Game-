@@ -3,12 +3,12 @@ import { M, tamano } from '../motor/gl.js';
 import { clamp } from '../core/util.js';
 import { VP } from '../core/pantalla.js';
 
-// dpr y min: densidad de píxeles, de más a menos; bosque: hasta dónde llega cada forma de los árboles, en metros, y sus sombras; parts y copos: cuánto polvo y cuánta nieve cayendo; crowd y amb: público y paseantes.
+// dpr y min: densidad de píxeles, de más a menos; suelo: finura de la montaña de lejos; bosque: hasta dónde llega cada forma de los árboles, en metros, y sus sombras; parts y copos: cuánto polvo y cuánta nieve cayendo; crowd y amb: público y paseantes.
 export const TIERS = {
-  baja: { name: 'Baja', dpr: 1, min: 0.6, bosque: [30, 130, 420, 1250], som: 120, matas: false, parts: 0.4, copos: 600, hq: 0, crowd: 0.4, amb: 5 },
-  media: { name: 'Media', dpr: 1.35, min: 0.7, bosque: [46, 180, 520, 1500], som: 170, matas: true, parts: 0.7, copos: 1000, hq: 1, crowd: 0.7, amb: 8 },
-  alta: { name: 'Alta', dpr: 1.75, min: 0.8, bosque: [58, 230, 620, 1700], som: 230, matas: true, parts: 1, copos: 1500, hq: 2, crowd: 1, amb: 11 },
-  ultra: { name: 'Ultra', dpr: 2.25, min: 0.9, bosque: [90, 340, 900, 2400], som: 320, matas: true, parts: 1.3, copos: 2200, hq: 2, crowd: 1, amb: 14 },
+  baja: { name: 'Baja', dpr: 1, min: 0.6, suelo: 52, bosque: [30, 130, 420, 1250], som: 120, matas: false, parts: 0.4, copos: 600, hq: 0, crowd: 0.4, amb: 5 },
+  media: { name: 'Media', dpr: 1.35, min: 0.7, suelo: 62, bosque: [46, 180, 520, 1500], som: 170, matas: true, parts: 0.7, copos: 1000, hq: 1, crowd: 0.7, amb: 8 },
+  alta: { name: 'Alta', dpr: 1.75, min: 0.8, suelo: 72, bosque: [58, 230, 620, 1700], som: 230, matas: true, parts: 1, copos: 1500, hq: 2, crowd: 1, amb: 11 },
+  ultra: { name: 'Ultra', dpr: 2.25, min: 0.9, suelo: 86, bosque: [90, 340, 900, 2400], som: 320, matas: true, parts: 1.3, copos: 2200, hq: 2, crowd: 1, amb: 14 },
 };
 const ORDER = ['baja', 'media', 'alta', 'ultra'];
 
@@ -70,7 +70,7 @@ export class Quality {
   /** mode: 'auto' o un nivel concreto. */
   set(mode) { this.auto = !TIERS[mode]; const e = this._de(mode); this.cap = ORDER.indexOf(e.id) + (this.auto ? 1 : 0); this._limpia(); this.apply(e.id, e.escala); }
   apply(id, escala = 1) {
-    const q = (this.q = TIERS[id]), G = this.G; this.id = id; this.scale = escala; this._calma(1.5); G.bosque.r = q.bosque; G.bosque.sombra = q.som; G.matas.on = q.matas; G.parts.k = q.parts; G.snow.max = q.copos; this.resize();
+    const q = (this.q = TIERS[id]), G = this.G; this.id = id; this.scale = escala; this._calma(1.5); G.bosque.r = q.bosque; G.bosque.sombra = q.som; G.matas.on = q.matas; G.suelo.K = q.suelo; G.parts.k = q.parts; G.snow.max = q.copos; this.resize();
   }
   _cambia(id, escala, luego) { this.apply(id, escala); luego?.(); }
   resize() {

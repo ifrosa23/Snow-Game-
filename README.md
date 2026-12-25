@@ -2,7 +2,7 @@
 
 Juego 3D de deportes de nieve en mundo abierto, para jugar en el navegador. Una montaña entera de 8 × 8 km, nueve deportes que se cambian al vuelo, carreras masivas, trucos, saltos BASE y un alud detrás de ti.
 
-La montaña, el bosque, las casas, la ropa, el equipo, las nubes, la nieve, los sonidos y la música se generan con código propio. Las cabezas, la piel y el pelo de las personas parten de los moldes de [MakeHuman](http://www.makehumancommunity.org), que son de dominio público (CC0); las diez personas que salen de ahí son inventadas. Incluye además la librería [three.js](https://threejs.org) y la tipografía Barlow, ambas de licencia libre.
+Todo está dibujado con un estilo propio, a pinceladas: sombras de color, nieve a brochazos, bosques de otoño y un pueblo de madera. La montaña, las casas, las personas, la ropa, el equipo, el cielo, los sonidos y la música se generan con código propio, y también lo es el motor gráfico, hecho a medida para que vaya suelto en un móvil. Lo único de fuera es la tipografía Barlow, de licencia libre.
 
 ## Jugar
 
@@ -24,20 +24,16 @@ La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería m
 
 - **Deportes:** esquí, snowboard, trineo, bici, moto de nieve, traje aéreo, traje cohete, parapente y speed riding. También puedes ir a pie.
 - **29 pruebas** con tres estrellas cada una: carreras contra rivales, estampidas de 32 corredores, carreras que mezclan deportes, snowpark, half-pipe, Gran Salto, vuelo rasante, diana, térmicas, guerra de muñecos, kilómetro lanzado y escapadas del alud.
-- **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, chovas en las cumbres, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche (al anochecer se encienden ventanas, farolas y guirnaldas) y cinco tipos de tiempo, de la ventisca que no deja ver al mar de nubes que deja solo las cumbres fuera.
-- **Huellas de verdad:** cada canto, rueda, oruga, bota y bastón deja su marca, con su ancho y su hondura en metros, el cordón de nieve a los lados y sombra dentro del surco. Las pistas amanecen con la pana de la máquina, el pueblo está pisoteado y con roderas, y siempre hay eses de quien pasó antes.
-- **Nieve viva:** polvo que salta de los cantos, coladas de nieve suelta que echan a correr cuando giras en una pala muy empinada, bolas que se sueltan de las laderas empinadas y ruedan dejando su rastro, penachos en las crestas cuando sopla el viento, pistas pisadas por la máquina y aludes con una nube de polvo con volumen de verdad, que hierve, avanza y te deja a la sombra.
-- **Un monte que responde:** el bosque mezcla abetos cargados de nieve con rodales de alerces desnudos; el viento va a rachas que se ven venir por las copas, levantan velos de nieve y se oyen al llegar; los abetos se cimbrean y, si los rozas, sueltan la nieve de las ramas y se quedan verdes un buen rato. En el pueblo, los tejados descargan de vez en cuando por el alero y dejan el montón debajo (y si te estampas contra una pared, te cae encima).
-- **Sombras de verdad:** nítidas donde algo toca la nieve y más borrosas cuanto más lejos cae la sombra, con el oscurecido justo debajo de tablas, botas, ruedas y patas. El revelado va por zonas, como en una buena foto: desde la umbría, la ladera de sol conserva todo su relieve, y la vista se acostumbra poco a poco a la sombra, tanto en claridad como en color.
+- **Mundo libre:** 25 sitios por descubrir, 22 cencerros escondidos, remontes en marcha, gente esquiando, pisanieves, un helicóptero de rescate, sarrios, chovas y pingüinos, el pueblo de Valdenieve con sus calles y su plaza, un ibón helado, una pasarela de salto colgada sobre 330 metros de pared, ciclo de día y noche y cinco tipos de tiempo, de la ventisca al mar de nubes que deja solo las cumbres fuera.
+- **Nieve viva:** cada canto, rueda, oruga y bota deja su marca y levanta su polvo; en las palas muy empinadas echan a correr coladas de nieve suelta, las bolas ruedan ladera abajo, los tejados descargan por el alero y el alud viene detrás con su nube de polvo.
+- **Un monte que responde:** el viento va a rachas que se ven venir por las copas; los abetos se cimbrean y, si los rozas, sueltan la nieve. Los jalones, las puertas y las banderolas se doblan, y los muñecos de nieve se rompen por piezas, con la chistera por los aires.
+- **Noche:** luna, estrellas y auroras; focos en las pistas iluminadas, farolas y ventanas encendidas en el pueblo y el frontal en la cabeza.
 - **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio.
-- **Personas:** ocho para elegir, con mirada, parpadeo, gestos y pelo dibujado mechón a mechón; 16 conjuntos, de la equipación de la escuela al yeti de pelaje largo, que tiembla con la velocidad; tela con pliegues sacados de una simulación de tela que cambian al doblar brazos y piernas; y posturas propias para cada deporte y para cuando se espera de pie.
-- **Dentro del juego:** se empieza sentado en la primera silla de la mañana, con las tablas colgando y el valle bajo las nubes; después, una cámara baja y pegada a ti que pesa, se comprime en los valles, vibra en la nieve dura y mira a la salida de la curva; otra lejana, y la de primera persona, con las gafas puestas y las manos en lo suyo: los bastones, el equilibrio de la tabla, el manillar, los frenos del parapente o los brazos abiertos del traje aéreo. El objetivo es natural, sin ojo de pez, y mantiene derechos los árboles y los postes. La nieve que levantas, la ventisca y la que echa quien va delante se pegan al cristal, se derriten y el viento se lleva las gotas; se oye tu respiración, y los árboles, las balizas y los rivales pasan zumbando por su lado. Cuando bajas por libre los rótulos se apartan solos.
-- **Subir también es viajar:** en los telesillas vas sentado, con los esquís colgando, las manos en la barra y alguien al lado; en el teleférico, de pie entre la gente, con escarcha en los cristales, los asideros balanceándose y el sol paseándose por el suelo. Mira alrededor, cambia de vista, salta de la silla en marcha o pulsa «Llegar ya».
-- **Noche de verdad:** la Vía Láctea y miles de estrellas sobre la sierra, la luna alumbrando la nieve, auroras algunas noches y alguna estrella fugaz. Abajo, focos en las pistas iluminadas y en el parque, farolas en el pueblo y el frontal en la cabeza, cada uno con su charco de luz, su haz en el aire y sombras que giran a tu alrededor al pasar por debajo. En Valdenieve hay escaparates encendidos, braseros, y ventanas que se van apagando según avanza la noche.
-- **Físicas con peso:** los cantos muerden en la pana, resbalan en el hielo y flotan en el polvo; en los valles te comprimes y en los cambios de rasante te quedas ligero. La moto levanta el morro al dar gas, la bici y el trineo cabecean, los trajes y las velas entran en pérdida si vas demasiado despacio, y las rachas de viento se notan en el aire. Los choques entre corredores empujan de verdad, y caer en nieve blanda duele menos.
-- **Caídas y cosas que ceden:** al caer ruedas y patinas según la pendiente y la nieve, dejas surco, te rebozas, y los esquís y los bastones saltan por su cuenta y vuelven cuando te levantas. Los jalones, las puertas y las banderolas se doblan y vuelven a su sitio, las vallas de red ceden y las de madera no, y los muñecos de nieve se rompen por piezas, con la chistera por los aires.
-- **Aire que se ve:** cristales de hielo que brillan al sol o bajo los focos, cintas de nieve a ras de suelo que siguen el viento, la rociada que se enciende a contraluz y rincones oscurecidos bajo aleros, ramas y deportistas.
-- **Modo foto:** gira alrededor de tu deportista, cambia la hora y el tiempo y desenfoca el fondo como con una cámara de verdad. En la app de Android, la foto va a la galería.
+- **Personas:** ocho para elegir y 16 conjuntos, de la equipación de la escuela al yeti, con posturas propias para cada deporte y para cuando se espera de pie.
+- **Dentro del juego:** se empieza sentado en la primera silla de la mañana, con las tablas colgando. Hay cámara cercana, lejana y en primera persona, con las manos en lo suyo: los bastones, el manillar, los frenos del parapente o los brazos abiertos del traje aéreo. La nieve salpica el cristal y los árboles pasan zumbando por su lado.
+- **Subir también es viajar:** en los telesillas vas sentado con alguien al lado; en el teleférico, de pie entre la gente. Mira alrededor, cambia de vista, salta de la silla en marcha o pulsa «Llegar ya».
+- **Físicas con peso:** los cantos muerden en la nieve pisada, resbalan en el hielo y flotan en el polvo; en los valles te comprimes y en los cambios de rasante te quedas ligero. La moto levanta el morro al dar gas, los trajes y las velas entran en pérdida si vas demasiado despacio y los choques entre corredores empujan. Al caer ruedas y patinas según la pendiente, y los esquís saltan por su cuenta.
+- **Modo foto:** gira alrededor de tu deportista y cambia la hora, el tiempo y el zum. En la app de Android, la foto va a la galería.
 - **Repetición:** al acabar (o desde la pausa) ves tu bajada como en la tele, con cámara fija, dron, casco, lado y órbita, y a cámara lenta en los saltos.
 - **Fantasma:** tu mejor bajada de cada prueba corre a tu lado como una silueta de luz azul y te dice en cada puerta cuánto le sacas.
 - **Rebobinado:** si te caes, vuelves atrás unos segundos.
@@ -66,17 +62,17 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 
 | Carpeta | Contenido |
 | --- | --- |
-| `src/world` | Terreno con detalle continuo y paredes de roca con volumen, bosque de más de 300.000 árboles, con rodales, claros y canales de alud, nubes y mar de nubes con volumen, cielo, luz, pueblo, remontes, pasarela, señales y aves |
-| `src/rider` | Personajes, ropa, manos, botas, equipo y animación procedural |
-| `src/game` | Físicas a 120 Hz, trucos, eventos, rivales, alud, cámara y partida guardada |
-| `src/gfx` | Texturas generadas, huellas en la nieve (cuatro mapas, de 20 a 720 metros), partículas, sombras, oclusión de rincones, nieve en el cristal y postproceso |
+| `src/motor` | El motor gráfico, sobre WebGL 2 y sin librerías: luz, suelo, bosque, cielo, piezas repetidas, huellas, polvo, letras y sus cuentas |
+| `src/world` | Lo que hay en la montaña: casas, remontes, rocas, vallas, señales, animales, máquinas y gente |
+| `src/rider` | Personajes, ropa, equipo y animación procedural |
+| `src/game` | Físicas a 120 Hz, trucos, eventos, rivales, alud, cámara, calidad y partida guardada |
 | `src/audio` | Viento, cantos, golpes y música, sintetizados en directo |
 | `src/ui` | Portada, marcador, mapa, menús y controles táctiles |
 | `src/core` | Lo común: carga repartida entre varios núcleos (`taller.js`), lectura de los mapas, cuentas, mandos y pantalla |
-| `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node); dibujo de las nubes altas siguiendo el viento (`tools/gen-cirros.py`); horno de la ropa con simulación de tela (`tools/gen-ropa.mjs`) y preparación de cabezas, piel y pelo (`tools/gente`) |
+| `tools` | Generador de la montaña, con erosión del agua (`tools/world.sh` lo rehace todo con Node), de las pinceladas (`tools/pincel.py`), simulador de bajadas sin gráficos (`tools/sim.mjs`) y servidor de pruebas |
 | `android` | La app de Android: una ventana que saca el juego del propio paquete. Se fabrica con `tools/apk.sh` (Java 17; el kit de Android lo baja solo) |
-| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña, nubes altas, caras, pelo y ropa |
-| `dev` | Páginas de prueba para mirar el paisaje y los personajes por separado |
+| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña y la textura de pinceladas; y la tipografía |
+| `dev` | Página de prueba para mirar el paisaje y los personajes por separado |
 
 La partida se guarda en el propio navegador; en la app de Android, en el móvil.
 

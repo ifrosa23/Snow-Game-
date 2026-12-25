@@ -23,7 +23,7 @@ baja() { # fichero de Google, su suma y dónde va
 B=$KIT/build-tools/$BT; JAR=$KIT/platforms/android-$API/android.jar
 
 # El juego va entero dentro, en assets/juego
-mkdir -p "$T/assets/juego" "$T/clases" "$T/gen"; cp -r index.html style.css src assets vendor "$T/assets/juego/"
+mkdir -p "$T/assets/juego" "$T/clases" "$T/gen"; cp -r index.html style.css src assets "$T/assets/juego/"
 N=$(git rev-list --count HEAD 2>/dev/null || echo 1)
 "$B/aapt2" compile --dir android/res -o "$T/res.zip"
 "$B/aapt2" link -o "$T/base.apk" -I "$JAR" --manifest android/AndroidManifest.xml -A "$T/assets" --java "$T/gen" -0 .woff2 \
