@@ -1,6 +1,7 @@
 // Todo lo construido: pueblo de Valdenieve, remontes, snowpark, raíles, rocas, globos, farolas y balizas de pista.
 import { THREE, U, mat, poda, LIT } from '../gfx/shared.js';
-import { GeoB, PIEZA, LAZO_U, propMaterial, rgb, rockGeometry, calca, ACABADO as K } from '../gfx/geo.js';
+import { PIEZA, LAZO_U } from '../gfx/obra.js';
+import { GeoB, propMaterial, rgb, rockGeometry, calca, ACABADO as K } from '../gfx/geo.js';
 import { castShadow, SHADOW_LAYER, SHADOW_NEAR, SHADOW_FAR, depthInst } from '../gfx/shadows.js';
 import { vista, enSombra, quieto } from '../gfx/vista.js';
 import { Lote } from '../gfx/lote.js';

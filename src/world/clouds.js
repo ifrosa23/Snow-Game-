@@ -1,25 +1,13 @@
 // Nubes con volumen: se calculan por trozos en una cúpula (marcha de rayos con luz propia) y el cielo solo las consulta.
 import { THREE, U, mat } from '../gfx/shared.js';
-import { rng, lerp } from '../core/util.js';
+import { luego } from '../core/taller.js';
+import { billows } from '../gfx/cuentas.js';
+import { lerp } from '../core/util.js';
 
-/** Ruido celular periódico en 3D: da el aspecto de coliflor. */
-function billows(N = 64) {
-  const d = new Uint8Array(N * N * N), oct = [[4, 0.62], [8, 0.27], [16, 0.11]].map(([c, w], i) => { const r = rng(31 + i), P = new Float32Array(c * c * c * 3); for (let k = 0; k < P.length; k++) P[k] = r(); return { c, w, P }; });
-  const V = [0, -1, 1], sum = new Float64Array(N * N * N); // primero la casilla propia: con un punto ya cerca, las vecinas que no pueden mejorarlo se saltan enteras
-  for (const { c, w, P } of oct) for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o++) {
-    const px = (x / N) * c, py = (y / N) * c, pz = (z / N) * c, ix = px | 0, iy = py | 0, iz = pz | 0, fx = px - ix, fy = py - iy, fz = pz - iz; let m = 9;
-    for (let a = 0; a < 3; a++) {
-      const k = V[a], gz = k < 0 ? fz : k > 0 ? 1 - fz : 0, z2 = gz * gz; if (z2 >= m) continue; const qz = ((iz + k + c) % c) * c * c;
-      for (let b = 0; b < 3; b++) {
-        const j = V[b], gy = j < 0 ? fy : j > 0 ? 1 - fy : 0, y2 = z2 + gy * gy; if (y2 >= m) continue; const qy = qz + ((iy + j + c) % c) * c;
-        for (let e = 0; e < 3; e++) { const i = V[e], gx = i < 0 ? fx : i > 0 ? 1 - fx : 0; if (y2 + gx * gx >= m) continue; const q = (qy + ((ix + i + c) % c)) * 3, dx = ix + i + P[q] - px, dy = iy + j + P[q + 1] - py, dz = iz + k + P[q + 2] - pz, l = dx * dx + dy * dy + dz * dz; if (l < m) m = l; }
-      }
-    }
-    sum[o] += w * Math.max(0, 1 - Math.sqrt(m) * 0.92);
-  }
-  for (let o = 0; o < d.length; o++) d[o] = Math.min(255, sum[o] * 300);
-  const t = new THREE.Data3DTexture(d, N, N, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1; t.needsUpdate = true;
-  return t;
+/** Volumen de algodón, 64³. Los datos llegan cuando estén. */
+function volumen(N = 64) {
+  const t = new THREE.Data3DTexture(null, N, N, N); t.format = THREE.RedFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.unpackAlignment = 1;
+  luego((d) => { t.image.data = d; t.needsUpdate = true; }, 'nubes', billows, N); return t;
 }
 
 const TILES = 48;
@@ -33,7 +21,7 @@ export class Clouds {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.mat = mat({
       depthTest: false, depthWrite: false, defines: { SHADOWS: 0 },
-      uniforms: { uVol: { value: (this.vol = billows()) }, uCov: this.uCov, uDir: this.uDir, uOff: this.uOff, uSteps: this.uSteps, uTop: this.uTop, uJit: this.uJit },
+      uniforms: { uVol: { value: (this.vol = volumen()) }, uCov: this.uCov, uDir: this.uDir, uOff: this.uOff, uSteps: this.uSteps, uTop: this.uTop, uJit: this.uJit },
       vs: 'out vec2 vUv; void main(){ vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fs: /* glsl */ `
       precision highp sampler3D;

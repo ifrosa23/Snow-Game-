@@ -1,11 +1,9 @@
 // Cuerpo del personaje: cada prenda es un volumen esculpido que se malla y se ata al esqueleto.
-import { THREE } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
-import { cone, ell, box, shape, nets } from './sdf.js';
+import { cone, ell, box, shape, nets, crudo } from './sdf.js';
 import { casco, correa, lente, marco, banda, gorro, vuelta, lana } from './casco.js';
 import { bota, volBota, suela, volSuela, plastico, volPlast, cuello, volCuello, ganchos, volGanchos, normal, volNormal } from './pies.js';
 import { braga, bragaSubida, capucha, mochila } from './complementos.js';
-import { peinado } from './pelaje.js';
 
 // Huesos: 0 pelvis, 1 abdomen, 2 pecho, 3 cabeza, 4-6 brazo izq., 7-9 brazo der., 10-12 pierna izq., 13-15 pierna der.
 export const BONES = 16;
@@ -101,9 +99,14 @@ const GROUPS = () => [
 
 /** Semiespacio que se resta: quita lo que queda por encima de y = a + b·z. */
 const above = (a, b) => ({ f: (x, y, z) => (a + b * z - y) / Math.hypot(1, b) });
-/** Disfraces y prendas sueltas: se dibujan además del cuerpo. */
+/** Sitio en el pelaje, igual que `PEINADO` (pelaje.js): aquí, para labrar los mechones en la malla de quien se ve de lejos. */
+function peinado(x, y, z) {
+  const s = x < 0 ? -1 : 1, ax = Math.abs(x), dx = ax - 0.2, dy = y - 1.42, v = dx * 0.756 - dy * 0.654;
+  return ax > 0.235 && y > 0.98 ? [Math.atan2(z - 0.22 * Math.max(0, v - 0.284), dx * 0.654 + dy * 0.756) * 0.095 * s, v] : [y < 0.84 ? Math.atan2(ax - 0.124, z - 0.015) * 0.112 * s : Math.atan2(x, z) * 0.205, -y];
+}
 /** Mechones: cada columna de pelo cae a capas, y la punta de cada una sale por encima de la siguiente. */
 const pelaje = (x, y, z) => { const [u0, v0] = peinado(x, y, z), u = u0 * 17, v = -v0, c = Math.floor(u), f = u - c, q = v * 8.5 + 0.37 * Math.sin(c * 12.9) * 3; return 0.0125 * (1 - (q - Math.floor(q))) * Math.sin(Math.PI * f) ** 0.7 - 0.005; };
+/** Disfraces y prendas sueltas: se dibujan además del cuerpo. */
 const COSTUMES = {
   // Bota de esquí: casco rígido, caña, ganchos y suela normalizada. Sustituye a la bota blanda al esquiar.
   botas: () => [
@@ -180,11 +183,7 @@ function build(groups, h, around = []) {
     }
     for (const q of m.I) I.push(q + o);
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(T, 4));
-  g.setIndex(I);
-  return g;
+  const F32 = Float32Array; return crudo(I, { position: [new F32(P), 3], normal: [new F32(N), 3], aK: [new Uint8Array(K), 4], aW: [new F32(W), 4], aZ: [new F32(Z), 3], aT: [new F32(T), 4] });
 }
 /** Cuerpo entero o, con `tela`, sin chaqueta ni pantalón (llegan aparte, ya simulados), que aun así dan sombra a lo demás. */
 export const bodyGeometry = (h, tela = false) => { const G = GROUPS(); return tela ? build(G.filter((g) => g.zone > 1), h, G.filter((g) => g.zone <= 1)) : build(G, h); };
@@ -224,9 +223,5 @@ export function wingGeometry() {
   // Cola entre las piernas
   const lx = (u) => lerp3([0.06, 0.82, -0.02], [0.13, 0.16, -0.01], u), rx = (u) => lerp3([-0.06, 0.82, -0.02], [-0.13, 0.16, -0.01], u);
   sheet(lx, rx, (u) => [[10, Math.max(0.001, 1 - u * 1.9)], [11, Math.max(0, u * 2 - 0.9)]], (u) => [[13, Math.max(0.001, 1 - u * 1.9)], [14, Math.max(0, u * 2 - 0.9)]], 1, 0.04);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-  g.setAttribute('aK', new THREE.Uint8BufferAttribute(K, 4)); g.setAttribute('aW', new THREE.Float32BufferAttribute(W, 4)); g.setAttribute('aZ', new THREE.Float32BufferAttribute(Z, 2));
-  g.setIndex(I);
-  return g;
+  const F32 = Float32Array; return crudo(I, { position: [new F32(P), 3], normal: [new F32(N), 3], aK: [new Uint8Array(K), 4], aW: [new F32(W), 4], aZ: [new F32(Z), 2] });
 }

@@ -1,7 +1,6 @@
 // Guantes con dedos. Se esculpen con la mano abierta y los dedos separados; doblando cada falange salen dos posturas de la misma malla
 // (puño cerrado sobre una barra y mano suelta), y el juego mezcla entre ellas según lo que cada uno lleve en la mano.
-import { BufferGeometry, BufferAttribute } from '../../vendor/three/three.module.min.js';
-import { cone, ell, shape, nets } from './sdf.js';
+import { cone, ell, shape, nets, crudo } from './sdf.js';
 
 const norma = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); }, cruz = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const sua = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -87,7 +86,7 @@ export function manos(h) {
 
 /** Geometría de los guantes, con los mismos atributos que el resto de la ropa: aD paso del puño cerrado a la mano suelta (y su normal en aF), aB punto en los ejes de la mano, aT dibujo, lado y 2 = guante. */
 export function guantes(h) {
-  const m = manos(h), n = m.nv, g = new BufferGeometry(), pon = (k, a, w) => g.setAttribute(k, new BufferAttribute(a, w)), K = new Uint8Array(n * 4), W = new Float32Array(n * 4), Z = new Float32Array(n * 3), F = new Float32Array(n * 4);
+  const m = manos(h), n = m.nv, K = new Uint8Array(n * 4), W = new Float32Array(n * 4), Z = new Float32Array(n * 3), F = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) { K.set(m.hueso.subarray(i * 4, i * 4 + 4), i * 4); W.set(m.peso.subarray(i * 4, i * 4 + 4), i * 4); Z[i * 3] = 3; Z[i * 3 + 1] = Z[i * 3 + 2] = m.ao[i]; F.set(m.dn.subarray(i * 3, i * 3 + 3), i * 4); F[i * 4 + 3] = m.pul[i]; }
-  pon('position', m.pos, 3); pon('normal', m.nor, 3); pon('aK', K, 4); pon('aW', W, 4); pon('aZ', Z, 3); pon('aD', m.dp, 3); pon('aB', m.loc, 3); pon('aT', m.dato, 4); pon('aF', F, 4); g.setIndex(m.idx); return g;
+  return crudo(m.idx, { position: [m.pos, 3], normal: [m.nor, 3], aK: [K, 4], aW: [W, 4], aZ: [Z, 3], aD: [m.dp, 3], aB: [m.loc, 3], aT: [m.dato, 4], aF: [F, 4] });
 }

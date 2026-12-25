@@ -4,7 +4,8 @@ import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { Copias } from '../gfx/vista.js';
 import { rng, hash2, clamp, lerp, smooth, manchas } from '../core/util.js';
 import { HALF, SIZE } from './height.js';
-import { branchTextures, ALERCE } from './ramas.js';
+import { luego } from '../core/taller.js';
+import { ramas } from './ramas.js';
 import { VIENTO_GLSL } from './viento.js';
 
 const CH = 256, NC = SIZE / CH, STEP = 7.6;
@@ -179,7 +180,7 @@ float alphaFix(sampler2D t, vec2 uv, float a, float size){
 }`;
 
 export class Forest {
-  constructor(hf, renderer) {
+  constructor(hf) {
     this.hf = hf;
     this.near = 95; this.far = 2300; this.moved = new THREE.Vector3(1e9, 0, 0);
     this.group = new THREE.Group();
@@ -191,19 +192,19 @@ export class Forest {
       { h: 12.5, geo: alerceGeometry(41) },
     ];
     this.bush = bushGeometry(9);
-    const T = (q, fina, bajo) => { const [tex, nor] = branchTextures(q); return { tex, nor, fina, bajo: new THREE.Vector3(...bajo) }; }, ab = T(undefined, 0, [0.046, 0.067, 0.043]), al = T(ALERCE, 1, [0.150, 0.120, 0.088]); this.kinds.forEach((k, i) => { k.rama = i === LARCH ? al : ab; }); // fina: entre sus ramillas se ve lo de detrás; bajo: lo más clara que se ve una rama por debajo
+    const T = (arbol, fina, bajo) => { const [tex, nor] = [0, 1].map(() => { const t = new THREE.DataTexture(null, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; return t; }); luego((r) => { for (const [t, data] of [[tex, r.col], [nor, r.nor]]) { t.image = { data, width: r.W, height: r.H }; t.needsUpdate = true; } }, 'ramas', ramas, arbol); return { tex, nor, fina, bajo: new THREE.Vector3(...bajo) }; }, ab = T('abeto', 0, [0.046, 0.067, 0.043]), al = T('alerce', 1, [0.150, 0.120, 0.088]); this.kinds.forEach((k, i) => { k.rama = i === LARCH ? al : ab; }); // fina: entre sus ramillas se ve lo de detrás; bajo: lo más clara que se ve una rama por debajo
     const V4 = () => ({ value: Array.from({ length: HUECOS }, () => new THREE.Vector4()) }); this.uSA = V4(); this.uSB = V4(); this.huecos = new Map(); // árbol (por su x en coma flotante corta) → hueco
     const sown = sowTrees(hf);
     this.cells = sown.cells; this.count = sown.count;
-    this._impostors(renderer);
+    this._impostors();
     this._near();
     this._far();
   }
 
-  /** Retrata cada tipo de árbol en un atlas para las siluetas lejanas. */
-  _impostors(renderer) {
+  /** Prepara el atlas con el retrato de cada tipo de árbol, para las siluetas lejanas. Lo hace `retrata`, una sola vez y ya con las ramas pintadas. */
+  _impostors() {
     const W = 256, H = 512, K = this.kinds, rt = new THREE.WebGLRenderTarget(W * K.length, H, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, samples: 4 });
-    rt.texture.anisotropy = 4;
+    rt.texture.anisotropy = 4; this.atlas = rt.texture;
     const m = mat({
       uniforms: { uBr: { value: null }, uBn: { value: null }, uCorte: { value: 0 }, uBajo: { value: null } }, side: THREE.DoubleSide, defines: { TONEMAP_INLINE: 0, SHADOWS: 0 },
       vs: 'in float aAo; out vec2 vUv; out float vA; out vec3 vN; void main(){ vUv = uv; vA = aAo; vN = position; gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0); }',
@@ -217,13 +218,13 @@ export class Forest {
       }`,
     });
     const s = new THREE.Scene(), cam = new THREE.OrthographicCamera(-0.27, 0.27, 1.04, -0.04, -2, 2), mesh = new THREE.Mesh(this.kinds[0].geo, m);
-    s.add(mesh);
+    s.add(mesh); this.retrata = (renderer) => {
     const old = renderer.getClearColor(new THREE.Color()), oa = renderer.getClearAlpha();
     renderer.setRenderTarget(rt); renderer.setClearColor(0x3c4a48, 0); renderer.clear();
     const ac = renderer.autoClear; renderer.autoClear = false;
     K.forEach((k, i) => { mesh.geometry = k.geo; const u = m.uniforms, al = i === LARCH; u.uBr.value = k.rama.tex; u.uBn.value = k.rama.nor; u.uCorte.value = al ? 0 : 0.45; u.uBajo.value = al ? new THREE.Vector3(0.40, 0.35, 0.29) : new THREE.Vector3(0.16, 0.20, 0.165); m.uniformsNeedUpdate = true; rt.viewport.set(i * W, 0, W, H); rt.scissor.set(i * W, 0, W, H); rt.scissorTest = true; renderer.setRenderTarget(rt); renderer.render(s, cam); });
-    renderer.autoClear = ac; renderer.setRenderTarget(null); renderer.setClearColor(old, oa);
-    this.atlas = rt.texture;
+    renderer.autoClear = ac; renderer.setRenderTarget(null); renderer.setClearColor(old, oa); m.dispose(); this.retrata = null;
+    };
   }
 
   /** Material de rama y su sombra; uLod decide a qué distancia se retira y `rama` son sus texturas. */

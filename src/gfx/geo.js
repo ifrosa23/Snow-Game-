@@ -1,8 +1,9 @@
 // Constructor de mallas low-poly con color por vértice: cajas, cilindros, tejados, tubos, revoluciones.
 import { THREE, mat, LIT, CERCA } from './shared.js';
 import { rng } from '../core/util.js';
+import { PIEZA, LAZO_U, LAZO_V } from './obra.js';
 
-const v = new THREE.Vector3(), nm = new THREE.Matrix3(), e = new THREE.Euler();
+const e = new THREE.Euler();
 export const rgb = (hex) => { const c = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255]; return c.map((q) => Math.pow(q / 255, 2.2)); };
 
 /** Bloque irregular: esfera recortada por planos, con aristas gastadas y relieve menudo. Vale para piedras y para terrones de nieve. */
@@ -19,6 +20,8 @@ export function rockGeometry(seed, detail = 5, { cuts = 10, hard = 0.94, flat = 
   g.computeVertexNormals(); return g;
 }
 
+/** Monta en geometría una malla en crudo (`crudo`, rider/sdf.js). */
+export const geometria = ({ i, a }) => { const g = new THREE.BufferGeometry(); for (const k in a) g.setAttribute(k, new THREE.BufferAttribute(...a[k])); g.setIndex(new THREE.BufferAttribute(i, 1)); return g; };
 /** Versión de lejos de una malla: junta en uno los vértices que caen en la misma casilla (y la misma zona) y tira los triángulos que se quedan en nada. Con `caras`, además, no mezcla vértices de distinta orientación ni color; `mota`: los triángulos que no llegan a medir eso también sobran. */
 export function mengua(g, celda, caras = false, mota = 0) {
   const P = g.attributes.position.array, Z = g.attributes.aZ, N = caras && g.attributes.normal.array, C = caras && g.attributes.aCol.array, I = g.index.array, n = P.length / 3, casa = new Map(), de = new Int32Array(n), S = [], lo = [1e9, 1e9, 1e9];
@@ -46,8 +49,6 @@ export function funde(...L) {
 }
 /** La misma pieza con ficha propia: los vértices se comparten. Mallas con distintas copias de una misma geometría la necesitan, o en cada dibujo hay que volver a describirle todo a la tarjeta. */
 export function calca(g) { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); g.boundingSphere || g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere; return o; }
-/** Tipos de pieza que apunta GeoB: triángulos sueltos, caja, rejilla y abanico. LAZO: la rejilla se cierra sobre sí misma a lo largo o a lo ancho. */
-export const PIEZA = { SUELTA: 0, CAJA: 1, MALLA: 2, TAPA: 3 }, LAZO_U = 4, LAZO_V = 8;
 export class GeoB {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.q = []; this.i = []; this.f = []; this.M = new THREE.Matrix4(); this.stack = []; this.k = 0; this.any = false; }
   /** Apunta de qué va la pieza que se acaba de poner, para que lote.js sepa sacar de ella versiones más simples: tipo, primer vértice, vueltas y tramos (o cuántos vértices), dibujo de los triángulos y dónde empiezan. */
@@ -62,30 +63,20 @@ export class GeoB {
   pop() { this.M = this.stack.pop(); return this; }
   /** Material por vértice: col lineal [r,g,b]; em emisión; sn cuánta nieve admite encima. */
   vert(x, y, z, nx, ny, nz, col, em = 0, sn = 0, u = 0, w = 0) {
-    this.q.push(u, w, this.k);
-    v.set(x, y, z).applyMatrix4(this.M); this.p.push(v.x, v.y, v.z);
-    nm.setFromMatrix4(this.M); v.set(nx, ny, nz).applyMatrix3(nm).normalize(); this.n.push(v.x, v.y, v.z);
-    this.c.push(col[0], col[1], col[2]); this.m.push(em, sn);
+    const M = this.M.elements, a = M[0], b = M[1], c = M[2], d = M[4], e = M[5], f = M[6], g = M[8], h = M[9], i = M[10], X = a * nx + d * ny + g * nz, Y = b * nx + e * ny + h * nz, Z = c * nx + f * ny + i * nz, l = 1 / (Math.sqrt(X * X + Y * Y + Z * Z) || 1);
+    this.p.push(a * x + d * y + g * z + M[12], b * x + e * y + h * z + M[13], c * x + f * y + i * z + M[14]); this.n.push(X * l, Y * l, Z * l);
+    this.q.push(u, w, this.k); this.c.push(col[0], col[1], col[2]); this.m.push(em, sn);
     return this.p.length / 3 - 1;
   }
-  /** Coordenadas en metros sobre la cara: u a lo largo de a→b, v perpendicular. */
-  _uv(a, b, n) {
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, U = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l], m = Math.hypot(...n) || 1, V = [(n[1] * U[2] - n[2] * U[1]) / m, (n[2] * U[0] - n[0] * U[2]) / m, (n[0] * U[1] - n[1] * U[0]) / m];
-    return (q) => { const x = q[0] - a[0], y = q[1] - a[1], z = q[2] - a[2]; return [x * U[0] + y * U[1] + z * U[2], x * V[0] + y * V[1] + z * V[2]]; };
+  /** Cara plana, antihoraria vista desde fuera. Coordenadas en metros sobre ella: u a lo largo de a→b, v perpendicular. Devuelve el primero de sus vértices. */
+  _cara(L, col, em, sn) {
+    const [ax, ay, az] = L[0], b = L[1], d = L[L.length - 1], ux = b[0] - ax, uy = b[1] - ay, uz = b[2] - az, wx = d[0] - ax, wy = d[1] - ay, wz = d[2] - az, nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx;
+    const l = Math.hypot(ux, uy, uz) || 1, X = ux / l, Y = uy / l, Z = uz / l, m = Math.hypot(nx, ny, nz) || 1, U = (ny * Z - nz * Y) / m, V = (nz * X - nx * Z) / m, W = (nx * Y - ny * X) / m, o = this.p.length / 3;
+    for (const q of L) { const x = q[0] - ax, y = q[1] - ay, z = q[2] - az; this.vert(q[0], q[1], q[2], nx, ny, nz, col, em, sn, x * X + y * Y + z * Z, x * U + y * V + z * W); } return o;
   }
-  quad(a, b, c, d, col, em, sn) { const v = this.p.length / 3, i = this.i.length; return this._quad(a, b, c, d, col, em, sn)._f(PIEZA.SUELTA, v, 4, 0, 0, i); }
-  _quad(a, b, c, d, col, em, sn) { // antihorario visto desde fuera
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
-    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], uv = this._uv(a, b, n), k = [a, b, c, d].map((q) => this.vert(...q, ...n, col, em, sn, ...uv(q)));
-    this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]);
-    return this;
-  }
-  tri(a, b, c, col, em, sn) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
-    const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], uv = this._uv(a, b, n), k = [a, b, c].map((q) => this.vert(...q, ...n, col, em, sn, ...uv(q)));
-    this.i.push(...k);
-    return this._f(PIEZA.SUELTA, k[0], 3, 0, 0, this.i.length - 3);
-  }
+  _quad(a, b, c, d, col, em, sn) { const k = this._cara([a, b, c, d], col, em, sn); this.i.push(k, k + 1, k + 2, k, k + 2, k + 3); return k; }
+  quad(a, b, c, d, col, em, sn) { return this._f(PIEZA.SUELTA, this._quad(a, b, c, d, col, em, sn), 4, 0, 0, this.i.length - 6); }
+  tri(a, b, c, col, em, sn) { const k = this._cara([a, b, c], col, em, sn); this.i.push(k, k + 1, k + 2); return this._f(PIEZA.SUELTA, k, 3, 0, 0, this.i.length - 3); }
   box(w, h, d, x, y, z, col, { em = 0, sn = 0, ry = 0, rx = 0, rz = 0, taper = 1 } = {}) {
     this.push(x, y, z, ry, rx, rz); const v0 = this.p.length / 3, i0 = this.i.length;
     const a = w / 2, b = h / 2, c = d / 2, t = taper;

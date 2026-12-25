@@ -48,7 +48,7 @@ export class Light {
     t.generateMipmaps = false;
     U.uShadT.value = t;
     this.can = 0; this.fila = G; this.dir = new THREE.Vector3(); // canal del mapa que se va; filas ya cambiadas en el que viene; y hacia dónde estaba el sol en este
-    this.setHour(this.hour);
+    Light.lightDir(this.hour, this.dir); this.setHour(this.hour); // sin barrer aún las sombras: la primera imagen tiene su hora
   }
 
   static sunAt(hour, out) {

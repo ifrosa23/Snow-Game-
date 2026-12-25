@@ -1,12 +1,11 @@
 // Ramas de árbol: agujas o ramillas y nieve posada se dibujan punto a punto en memoria, con su relieve, y salen en dos texturas.
 // Fila de arriba: rama cargada de nieve. Fila de abajo: rama casi limpia.
-import { THREE } from '../gfx/shared.js';
 import { rng, clamp, lerp } from '../core/util.js';
 
 const sm = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /** Cómo es cada rama. filas: semilla y carga de nieve de cada una; nieve: grosor del cordón según el orden del brote; corto: los brotes de menos van limpios; tinte: color según el tono que apunta `brota`. */
-export const ABETO = {
+const ABETO = {
   W: 1024, H: 512, filas: [[8, 0.63], [21, 0.36]], nieve: [27, 16.5, 9], corto: 46, cubre: 1.15, fondo: [[112, 128, 130], [30, 54, 42]], tinte: (k) => (k < 0 ? [50, 38, 28] : [k * 1.02 + 11, k * 1.20 + 24, k * 0.80 + 18]),
   brota({ r, splat, shoots, W, H }) {
     const needle = (x, y, a, L, k, z) => { const m = Math.ceil(L / 0.75), cx = Math.cos(a) * 0.75, cy = Math.sin(a) * 0.75; for (let i = 0; i < m; i++) splat(x + cx * i, y + cy * i, 1.75 - 0.9 * (i / m), k + 10 * (i / m), z * (0.6 + 0.4 * (i / m))); };
@@ -26,7 +25,7 @@ export const ABETO = {
   },
 };
 /** Alerce en invierno: ramillas finas que se arquean hacia la punta, con un nudo cada pocos dedos y ni una aguja; entre ellas se ve el otro lado. */
-export const ALERCE = {
+const ALERCE = {
   W: 512, H: 256, filas: [[5, 0.52], [13, 0.16]], nieve: [5.0, 3.0, 2.0], corto: 20, cubre: 1.45, fondo: [[128, 119, 108], [104, 91, 76]], tinte: (k) => [lerp(56, 150, k), lerp(48, 133, k), lerp(43, 111, k)],
   brota({ r, splat, shoots, W, H }) {
     const brote = (x, y, a, L, lvl, sd0) => {
@@ -72,8 +71,8 @@ function row(seed, load, { W, H, brota, nieve, corto }) {
 }
 
 /** col: color y recorte. nor: pendientes (rg), nieve (b) y hueco (a). */
-export function branchTextures(q0 = ABETO) {
-  const { W, H, filas, tinte, fondo, cubre } = q0, e = W / 1024, col = new Uint8Array(W * H * 2 * 4), nor = new Uint8Array(W * H * 2 * 4);
+export function ramas(arbol) {
+  const q0 = arbol === 'alerce' ? ALERCE : ABETO, { W, H, filas, tinte, fondo, cubre } = q0, e = W / 1024, col = new Uint8Array(W * H * 2 * 4), nor = new Uint8Array(W * H * 2 * 4);
   filas.forEach(([seed, load], R) => {
     const { A, K, Z, S, r, soft } = row(seed, load, q0), wide = soft(S, 7), hh = new Float32Array(W * H), sn = new Float32Array(W * H);
     for (let q = 0; q < W * H; q++) { sn[q] = sm(1.6 * e, 3.6 * e, S[q]); hh[q] = S[q] + (1 - sn[q]) * Z[q] * 2.6 * A[q]; }
@@ -86,5 +85,5 @@ export function branchTextures(q0 = ABETO) {
   });
   // Color bajo lo transparente: sin él los mipmaps ensucian los bordes.
   for (let q = 0; q < W * H * 2; q++) if (col[q * 4 + 3] < 10) { const f = fondo[q < W * H ? 0 : 1]; col[q * 4] = f[0]; col[q * 4 + 1] = f[1]; col[q * 4 + 2] = f[2]; nor[q * 4] = nor[q * 4 + 1] = 128; nor[q * 4 + 3] = 220; }
-  return [col, nor].map((d) => { const t = new THREE.DataTexture(d, W, H * 2, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; });
+  return { W, H: H * 2, col, nor };
 }

@@ -1,9 +1,11 @@
 // Reparto de personajes en pantalla: jugador, rivales y paseantes comparten piel, prendas y material.
 import { THREE, U } from '../gfx/shared.js';
-import { mengua, funde } from '../gfx/geo.js';
+import { mengua, funde, geometria } from '../gfx/geo.js';
 import { vista } from '../gfx/vista.js';
 import { cuerpo, apoyo, pega } from '../gfx/contacto.js';
 import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
+import { hecho } from '../core/taller.js';
+import { FINO, LEJOS } from './finura.js';
 import { bodyGeometry, costumeGeometry, pelajeGeometry, wingGeometry } from './body.js';
 import { Skins, Rigids } from './skin.js';
 import { ROPA, viste } from './ropa.js';
@@ -57,13 +59,15 @@ function headless(g) {
 /** Varios trozos de una misma malla, seguidos. */
 const junta = (...L) => { const o = new THREE.BufferGeometry(), I = []; for (const k in L[0].attributes) o.setAttribute(k, L[0].attributes[k]); for (const g of L) if (g) I.push(...g.index.array); o.setIndex(I); return o; };
 const PELUCHE = ['', 'jirafa', 'pinguino', 'platano', 'dino', 'muneco'], TAPA = { platano: 32, pinguino: 32, muneco: 32, yeti: 96 }; // disfraces que ocupan el sitio de la ropa
+/** Lo que ha esculpido el taller, montado. */
+const malla = (nombre, f, ...a) => geometria(hecho(nombre, f, ...a));
 export class Riders {
   constructor(max = 52, { hq = true } = {}) {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
     // Las manos van sueltas solo con el cuerpo de cerca; en los demás niveles son parte de él.
-    const S = this.skins, c1 = bodyGeometry(0.046, ROPA.ok), g0 = viste(bodyGeometry(hq ? 0.0215 : 0.027, ROPA.ok), 0), m1 = guantes(0.0105), b2 = funde(viste(mengua(c1, 0.055), 2), mengua(m1, 0.028)), b3 = funde(viste(mengua(c1, 0.17), 3), mengua(m1, 0.055));
-    S.add('b0', g0).add('b1', funde(viste(c1, 1), mengua(m1, 0.018))).add('b2', b2).add('b3', b3).add('fp', headless(g0)).add('w', wingGeometry(), { membrane: true }).add('mano0', guantes(hq ? 0.0058 : 0.0072)).add('mano1', m1);
+    const S = this.skins, c1 = malla('cuerpo', bodyGeometry, LEJOS.cuerpo, ROPA.ok), g0 = viste(malla('cuerpo', bodyGeometry, FINO.cuerpo[+hq], ROPA.ok), 0), m1 = malla('manos', guantes, LEJOS.manos), b2 = funde(viste(mengua(c1, 0.055), 2), mengua(m1, 0.028)), b3 = funde(viste(mengua(c1, 0.17), 3), mengua(m1, 0.055));
+    S.add('b0', g0).add('b1', funde(viste(c1, 1), mengua(m1, 0.018))).add('b2', b2).add('b3', b3).add('fp', headless(g0)).add('w', geometria(wingGeometry()), { membrane: true }).add('mano0', malla('manos', guantes, FINO.manos[+hq])).add('mano1', m1);
     const c = CARAS.geo; if (CARAS.ok) for (let n = 0; n < 4; n++) { const L = [c['cara' + n], c['sien' + n]], o = { cara: true }; S.add('cara' + n, L[0], o).add('ojos' + n, c['ojos' + n], o).add('gorra' + n, junta(...L), o).add('cabeza' + n, junta(...L, c['craneo' + n]), o); } // con casco, con gorro y sin nada
     PELO.geo.forEach((L, p) => L && L.forEach((g, n) => this.skins.add(`pelo${p}_${n}`, g, { pelo: true }).add(`bajo${p}_${n}`, PELO.bajo[p][n], { pelo: true })));
     registerGear(this.rig); const bo = this._costume('botas'); [b2, b3].forEach((b, i) => { const L = [b]; if (CARAS.ok) { L.push(junta(c['cara' + (i + 2)])); L[1].deleteAttribute('aU'); } S.add('so' + (i + 2), funde(...L)).add('sb' + (i + 2), funde(...L, bo[i + 2])); }); // lo que da sombra de una persona, con botas blandas o de esquí, en una sola malla
@@ -88,7 +92,7 @@ export class Riders {
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
     if (this.skins.has(id + '0')) return;
-    const piel = TAPA[id] & 64, g0 = costumeGeometry(id, this.hq ? 0.024 : 0.03, piel), g = id === 'botas' ? mengua(g0, 0.022) : costumeGeometry(id, 0.05), L = [g0, g, mengua(g, 0.055), mengua(g, 0.17)]; L.forEach((q, n) => this.skins.add(id + n, q)); if (piel) { const f = pelajeGeometry(id, this.hq ? 0.034 : 0.045); this.skins.add(id + 'fp', headless(g0)).add(id + 'pelo', f, { pelaje: true }).add(id + 'pelol', mengua(f, 0.07), { pelaje: true }).add(id + 'pelofp', headless(f), { pelaje: true }); } return L; // el que lo tapa todo también hace de mangas en primera persona
+    const piel = TAPA[id] & 64, g0 = malla('traje', costumeGeometry, id, FINO.traje[+this.hq], piel), g = id === 'botas' ? mengua(g0, 0.022) : geometria(costumeGeometry(id, 0.05)), L = [g0, g, mengua(g, 0.055), mengua(g, 0.17)]; L.forEach((q, n) => this.skins.add(id + n, q)); if (piel) { const f = geometria(pelajeGeometry(id, this.hq ? 0.034 : 0.045)); this.skins.add(id + 'fp', headless(g0)).add(id + 'pelo', f, { pelaje: true }).add(id + 'pelol', mengua(f, 0.07), { pelaje: true }).add(id + 'pelofp', headless(f), { pelaje: true }); } return L; // el que lo tapa todo también hace de mangas en primera persona
   }
   remove(s) { const i = this.slots.indexOf(s); if (i >= 0) { this.slots.splice(i, 1); this.free.push(s.id); s.r.joints = null; } }
 

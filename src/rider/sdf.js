@@ -74,3 +74,6 @@ export function nets(S, h) {
   }
   return { P, N, I };
 }
+
+/** Una malla en crudo, sin nada del motor gráfico: índices (I, lista) y datos de los vértices por su nombre, cada uno con cuántos lleva. La monta `geometria` (gfx/geo.js). */
+export function crudo(I, a) { let m = 0; for (const v of I) if (v > m) m = v; return { i: new (m < 65535 ? Uint16Array : Uint32Array)(I), a }; }

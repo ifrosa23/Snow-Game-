@@ -4,7 +4,9 @@ import { FAR_H } from '../gfx/textures.js';
 import { SUELO_GLSL } from '../gfx/shadows.js';
 import { vista } from '../gfx/vista.js';
 import { HONDO, CORDON } from '../gfx/trails.js';
-import { N, SIZE, HALF, CELL, CRAG, SAL, slopeTexels } from './height.js';
+import { encarga } from '../core/taller.js';
+import { N, SIZE, HALF, CELL, CRAG, SAL } from './height.js';
+import { suelo } from './suelo.js';
 import { VIENTO_GLSL } from './viento.js';
 
 export const HEIGHT_GLSL = /* glsl */ `
@@ -463,41 +465,20 @@ export class Terrain {
   constructor(hf, textures, maxAniso) {
     this.hf = vista.suelo = hf;
     const F = THREE;
-    const hs = new Float32Array(N * N); for (let i = 0; i < hs.length; i++) hs[i] = hf.min + hf.q[i] * hf.esc;
-    const ht = suelta(new F.DataTexture(hs, N, N, F.RedFormat, F.FloatType));
-    ht.minFilter = ht.magFilter = F.NearestFilter; ht.needsUpdate = true;
-    U.uHeightT.value = ht;
-
-    // Pendientes en media precisión con mipmaps calculados a mano.
-    let s = slopeTexels(hf), n = N;
-    const half = F.DataUtils.toHalfFloat, mips = [];
-    while (n >= 1) {
-      const u = new Uint16Array(n * n * 2);
-      for (let i = 0; i < u.length; i++) u[i] = half(s[i]);
-      mips.push({ data: u, width: n, height: n });
-      if (n === 1) break;
-      const m = n >> 1, d = new Float32Array(m * m * 2);
-      for (let y = 0; y < m; y++) for (let x = 0; x < m; x++) for (let c = 0; c < 2; c++)
-        d[(y * m + x) * 2 + c] = (s[(y * 2 * n + x * 2) * 2 + c] + s[(y * 2 * n + x * 2 + 1) * 2 + c] + s[((y * 2 + 1) * n + x * 2) * 2 + c] + s[((y * 2 + 1) * n + x * 2 + 1) * 2 + c]) * 0.25;
-      s = d; n = m;
-    }
-    const st = suelta(new F.DataTexture(mips[0].data, N, N, F.RGFormat, F.HalfFloatType));
-    st.mipmaps = mips; st.generateMipmaps = false;
-    st.minFilter = F.LinearMipmapLinearFilter; st.magFilter = F.LinearFilter;
-    st.wrapS = st.wrapT = F.MirroredRepeatWrapping; st.anisotropy = Math.min(8, maxAniso); st.needsUpdate = true;
-    U.uSlopeT.value = st;
+    // Alturas, pendientes con sus reducciones y mapa de pisada: los números (suelo.js) llegan de otro núcleo mientras sigue la carga.
+    const T = (formato, tipo) => { const t = suelta(new F.DataTexture(null, N, N, formato, tipo)); t.minFilter = t.magFilter = F.NearestFilter; return t; }, manda = (t, data) => { t.image = { data, width: N, height: N }; t.needsUpdate = true; };
+    const ht = (U.uHeightT.value = T(F.RedFormat, F.FloatType)), st = (U.uSlopeT.value = T(F.RGFormat, F.HalfFloatType)), pt = (U.uPisteT.value = T(F.RGFormat, F.FloatType));
+    st.generateMipmaps = false; st.minFilter = F.LinearMipmapLinearFilter; st.magFilter = F.LinearFilter; st.wrapS = st.wrapT = F.MirroredRepeatWrapping; st.anisotropy = Math.min(8, maxAniso);
+    encarga(80, ({ alto, pend, pisada, mm }) => { this.mm = mm; manda(ht, alto); st.mipmaps = pend; manda(st, pend[0].data); manda(pt, pisada); }, 'suelo', suelo, { q: hf.q, min: hf.min, esc: hf.esc, world: { park: hf.world.park, pistes: hf.world.pistes }, zonas: hf.zonas, ejes: hf.ejes });
     const mt = new F.DataTexture(hf.masks, N, N, F.RGBAFormat, F.UnsignedByteType);
     mt.generateMipmaps = true; mt.minFilter = F.LinearMipmapLinearFilter; mt.magFilter = F.LinearFilter;
     mt.wrapS = mt.wrapT = F.MirroredRepeatWrapping; mt.anisotropy = 4; mt.needsUpdate = true;
     U.uMaskT.value = mt;
-    const pt = suelta(new F.DataTexture(hf.pisteMap(), N, N, F.RGFormat, F.FloatType));
-    pt.minFilter = pt.magFilter = F.NearestFilter; pt.needsUpdate = true; U.uPisteT.value = pt;
     U.uDetailT.value = textures.detail; U.uDetSlopeT.value = textures.detSlope;
     U.uSnowT.value = textures.snow; U.uRockT.value = textures.rock; U.uNoiseT.value = textures.noise; U.uFarT.value = textures.sierra;
     const L = hf.world.lake;
     U.uLakeY.value = L.y; U.uLakeC.value.set(L.x, L.z, 400);
 
-    this._minmax();
     // Malla: cuadrante de 16×16 celdas instanciado.
     const g = new F.InstancedBufferGeometry(), v = [], ix = [];
     for (let j = 0; j <= Q; j++) for (let i = 0; i <= Q; i++) v.push(i, 0, j);
@@ -584,23 +565,6 @@ export class Terrain {
   /** Filtrado de las texturas de detalle vistas de refilón: es lo que más cuesta del suelo en una gráfica modesta. */
   nitidez(n) { for (const k of ['uSnowT', 'uRockT', 'uDetSlopeT']) { const t = U[k].value; if (t.anisotropy !== n) { t.anisotropy = n; t.needsUpdate = true; } } }
 
-  _minmax() {
-    // Pirámide de mínimos/máximos: nivel 0 = bloques de 16 m más dos muestras alrededor (la superficie es una curva entre muestras: en una pared se sale del bloque por decenas de metros).
-    let n = N / 4, lo = new Float32Array(n * n).fill(1e9), hi = new Float32Array(n * n).fill(-1e9);
-    const { q: h, min, esc } = this.hf, A = new Float32Array(n), B = new Float32Array(n);
-    for (let j = 0; j < N; j++) {
-      for (let b = 0, o = j * N; b < n; b++) { let l = 1e9, m = -1e9; for (let i = Math.max(0, b * 4 - 2), e = Math.min(N, b * 4 + 6); i < e; i++) { const v = h[o + i]; if (v < l) l = v; if (v > m) m = v; } A[b] = l; B[b] = m; }
-      for (let q = Math.max(0, (j - 2) >> 2), e = Math.min(n - 1, (j + 2) >> 2); q <= e; q++) for (let b = 0, k = q * n; b < n; b++, k++) { if (A[b] < lo[k]) lo[k] = A[b]; if (B[b] > hi[k]) hi[k] = B[b]; }
-    }
-    for (let k = 0; k < n * n; k++) { lo[k] = min + lo[k] * esc; hi[k] = min + hi[k] * esc; }
-    this.mm = [{ n, lo, hi }];
-    while (n > 1) {
-      const m = n >> 1, a = new Float32Array(m * m).fill(1e9), b = new Float32Array(m * m).fill(-1e9);
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const k = (j >> 1) * m + (i >> 1), q = j * n + i; if (lo[q] < a[k]) a[k] = lo[q]; if (hi[q] > b[k]) b[k] = hi[q]; }
-      lo = a; hi = b; n = m;
-      this.mm.push({ n, lo, hi });
-    }
-  }
   _bounds(x, z, size, box) {
     const lv = Math.max(0, Math.round(Math.log2(size / 16))), { n, lo, hi } = this.mm[Math.min(lv, this.mm.length - 1)];
     const bs = Math.max(16, size); let i = Math.floor((x + HALF) / bs), j = Math.floor((z + HALF) / bs);

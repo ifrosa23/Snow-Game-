@@ -9,11 +9,6 @@ vec2 peinado(vec3 b){
   return vec2(b.y < 0.84 ? atan(ax - 0.124, b.z - 0.015) * 0.112 * s : atan(b.x, b.z) * 0.205, -b.y);
 }
 `;
-/** Lo mismo, para labrar los mechones en la malla de quien se ve de lejos. */
-export function peinado(x, y, z) {
-  const s = x < 0 ? -1 : 1, ax = Math.abs(x), dx = ax - 0.2, dy = y - 1.42, v = dx * 0.756 - dy * 0.654;
-  return ax > 0.235 && y > 0.98 ? [Math.atan2(z - 0.22 * Math.max(0, v - 0.284), dx * 0.654 + dy * 0.756) * 0.095 * s, v] : [y < 0.84 ? Math.atan2(ax - 0.124, z - 0.015) * 0.112 * s : Math.atan2(x, z) * 0.205, -y];
-}
 
 /** Cada copia lleva en `aId` quién es y, por encima de 128, la altura de su capa (de 0, la piel, a 63, las puntas). `lejos`: a qué distancia deja paso a la malla de siempre. */
 export function materialPelaje(SKIN_VS, SILUETA, CERCA, uniforms, dat, lejos) {
