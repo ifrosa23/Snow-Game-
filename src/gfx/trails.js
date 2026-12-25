@@ -179,11 +179,13 @@ export class Trails {
       }
     }
   }
+  /** Ya no se siembra más: las celdas pasan a listas compactas. */
+  guarda() { const C = this.old.cells; for (const [k, a] of C) C.set(k, Float32Array.from(a)); }
   _old(cx, cz) {
     const i0 = Math.floor((cx - 350) / 128), i1 = Math.floor((cx + 350) / 128), j0 = Math.floor((cz - 350) / 128), j1 = Math.floor((cz + 350) / 128), id = `${i0},${j0},${i1},${j1}`, O = this.old;
     if (id === this.oc) return; this.oc = id;
     const a = O.a, m = O.n; let n = 0;
-    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = O.cells.get(i * 4096 + j); if (!c) continue; const k = Math.min(c.length, (m - n) * E); for (let q = 0, o = n * E; q < k; q++) a[o + q] = c[q]; n += k / E; }
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = O.cells.get(i * 4096 + j); if (!c) continue; const k = Math.min(c.length, (m - n) * E); a.set(k < c.length ? c.subarray(0, k) : c, n * E); n += k / E; }
     this.meshes[2].geometry.instanceCount = n; this.meshes[2].visible = n > 0; O.lo = 0; O.hi = Math.max(1, n); O.flush();
   }
 

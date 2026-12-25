@@ -1,13 +1,14 @@
 // Niveles de calidad y resolución adaptable: el juego se ajusta solo hasta ir fluido.
 import { setDefines, compila } from '../gfx/shared.js';
 import { clamp } from '../core/util.js';
+import { vista } from '../gfx/vista.js';
 import { VP } from '../core/pantalla.js';
 
 export const TIERS = {
-  baja: { name: 'Baja', dpr: 1, min: 0.55, msaa: 0, r0: 70, fine: 0, near: 42, far: 1250, matas: [26, 0.6], trees: 0.55, shadow: 1024, casc: 1, parts: 0.4, snow: 2200, trail: 768, hq: 0, aniso: 2, crowd: 0.4, amb: 5, rays: false, cloud: [1024, 256, 40] },
-  media: { name: 'Media', dpr: 1.25, min: 0.6, msaa: 2, r0: 84, fine: 1, near: 60, far: 1750, matas: [38, 0.85], trees: 0.8, shadow: 1536, casc: 2, parts: 0.7, snow: 6000, trail: 1024, hq: 1, aniso: 4, crowd: 0.7, amb: 8, rays: true, cloud: [1792, 448, 60] },
-  alta: { name: 'Alta', dpr: 1.5, min: 0.7, msaa: 4, r0: 112, fine: 2, near: 85, far: 2300, matas: [48, 1], trees: 1, shadow: 2048, casc: 2, parts: 1, snow: 11000, trail: 1536, hq: 2, aniso: 8, crowd: 1, amb: 11, rays: true, cloud: [2560, 640, 80] },
-  ultra: { name: 'Ultra', dpr: 2, min: 0.8, msaa: 4, r0: 150, fine: 3, near: 120, far: 3000, matas: [62, 1], trees: 1, shadow: 3072, casc: 2, parts: 1.35, snow: 15000, trail: 2048, hq: 2, aniso: 8, crowd: 1, amb: 14, rays: true, cloud: [3584, 896, 100] },
+  baja: { name: 'Baja', dpr: 1, min: 0.55, msaa: 0, tol: 1.4, r0: 70, cerca: 36, fine: 0, near: 42, far: 1250, matas: [26, 0.6], trees: 0.55, gente: [6, 12, 45, 12, 2], shadow: 1024, casc: 1, parts: 0.4, snow: 2200, trail: 768, hq: 0, aniso: 2, crowd: 0.4, amb: 5, rays: false, cloud: [1024, 256, 40] },
+  media: { name: 'Media', dpr: 1.25, min: 0.6, msaa: 2, tol: 1.1, r0: 84, cerca: 24, fine: 1, near: 60, far: 1750, matas: [38, 0.85], trees: 0.8, gente: [9, 18, 60, 16, 3], shadow: 1536, casc: 2, parts: 0.7, snow: 6000, trail: 1024, hq: 1, aniso: 4, crowd: 0.7, amb: 8, rays: true, cloud: [1792, 448, 60] },
+  alta: { name: 'Alta', dpr: 1.5, min: 0.7, msaa: 4, tol: 0.8, r0: 112, fine: 2, near: 85, far: 2300, matas: [48, 1], trees: 1, gente: [21, 53, 140, 21, 8], shadow: 2048, casc: 2, parts: 1, snow: 11000, trail: 1536, hq: 2, aniso: 8, crowd: 1, amb: 11, rays: true, cloud: [2560, 640, 80] },
+  ultra: { name: 'Ultra', dpr: 2, min: 0.8, msaa: 4, tol: 0.6, r0: 150, fine: 3, near: 120, far: 3000, matas: [62, 1], trees: 1, gente: [21, 53, 140, 21, 8], shadow: 3072, casc: 2, parts: 1.35, snow: 15000, trail: 2048, hq: 2, aniso: 8, crowd: 1, amb: 14, rays: true, cloud: [3584, 896, 100] },
 };
 const ORDER = ['baja', 'media', 'alta', 'ultra'];
 
@@ -30,6 +31,8 @@ export function elige({ gpu = '', w, h, dpr = 1, movil = false, nucleos = 8 }) {
 }
 const movil = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
 export function tarjeta(renderer) { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } }
+/** Su nombre a secas, sin lo que añaden el controlador y el navegador. */
+export const apodo = (s) => (s.replace(/\((tm|r)\)/gi, ' ').match(/(adreno|mali|immortalis|xclipse|powervr|apple|geforce|radeon|iris|intel|swiftshader)[^,()]*/gi) || ['']).sort((a, b) => b.length - a.length)[0].replace(/direct3d.*|device/i, '').replace(/\s+/g, ' ').trim();
 export const guess = (renderer) => elige({ gpu: tarjeta(renderer), w: VP.w, h: VP.h, dpr: devicePixelRatio, movil: movil(), nucleos: navigator.hardwareConcurrency || 4 });
 
 /** Regulador. Decide dos cosas: cuántos refrescos de la pantalla dura cada imagen (`cada`) y con cuánto detalle se dibuja. Primero, que todas duren lo mismo: 40 por segundo iguales se ven mejor que 50 a saltos.
@@ -37,7 +40,7 @@ export const guess = (renderer) => elige({ gpu: tarjeta(renderer), w: VP.w, h: V
 export class Quality {
   constructor(G) {
     this.G = G; this.auto = true; this.id = 'media'; this.scale = this.min = this.D = 1; this.cap = 0; this.turno = 0; this.quieta = this.parado = false; this.v = []; this.dur = this.visto = 0;
-    this.js = this.jsP = this.gpu = this.lat = this.fps = 0; this.nM = 0; this.marca = null; this.tr = this.td = -1e9; this.nR = this.sR = 0; this.dm = 1e9; this.nL = 0; this._refresco(1000 / 60, true); this._limpia(); this._calma(4);
+    this.js = this.jsP = this.gpu = this.lat = this.fps = 0; this.dato = null; this.nM = 0; this.marca = null; this.tr = this.td = -1e9; this.nR = this.sR = 0; this.dm = 1e9; this.nL = 0; this._refresco(1000 / 60, true); this._limpia(); this._calma(4);
   }
   _limpia() { this.mal = this.bien = this.tir = this.holg = this.sobra = 0; this.caida = this.prueba = null; this.subio = -1e9; this.techo = 9; this.antes = 1; this.hasta = 0; this.pausa = 20e3; this.tope = this.topes = this.rap = 0; this.vuelve = 0; this.vuelta = -1e9; this.pausaR = 30e3; this.cada = this.base; }
   /** Segundos sin medir: tras una carga, un cambio de tamaño o de nivel, los primeros fotogramas no dicen nada. */
@@ -68,8 +71,8 @@ export class Quality {
   set(mode, suave = false) { this.auto = !TIERS[mode]; const e = this._de(mode); this.turno++; this.cap = ORDER.indexOf(e.id) + (this.auto ? 1 : 0); this._limpia(); if (suave && e.id !== this.id) this._cambia(e.id, e.escala); else this.apply(e.id, e.escala); }
   apply(id, escala = 1) {
     const q = (this.q = TIERS[id]), G = this.G; this.id = id; this.scale = escala; this._calma(3);
-    G.post.samples = q.msaa; G.post.w = 0; G.post.rays2 = q.rays; G.terrain.setDetail(q.r0, q.fine); G.terrain.nitidez(q.aniso); G.forest.setRange(q.near, q.far, q.trees); G.matas.setRange(...q.matas); G.props.rockNear = q.hq ? 420 : 0; G.shadows.enabled = q.casc; if (G.shadows.size !== q.shadow) G.shadows.setSize(q.shadow); G.parts.k = q.parts; G.snow.k = q.snow / G.snow.n; if (G.trails.size !== q.trail) G.trails.setSize(q.trail);
-    G.clouds.setSize(...q.cloud); G.trails.dirty = 2; setDefines({ HQ: q.hq, SHADOWS: q.casc }); G.riders.near = q.hq ? 16 : 9; this.resize();
+    vista.tol = q.tol; G.post.samples = q.msaa; G.post.w = 0; G.post.rays2 = q.rays; G.terrain.setDetail(q.r0, q.fine, q.cerca); G.terrain.nitidez(q.aniso); G.forest.setRange(q.near, q.far, q.trees); G.matas.setRange(...q.matas); G.props.rockNear = q.hq ? 420 : 0; G.shadows.enabled = q.casc; if (G.shadows.size !== q.shadow) G.shadows.setSize(q.shadow); G.parts.k = q.parts; G.snow.k = q.snow / G.snow.n; if (G.trails.size !== q.trail) G.trails.setSize(q.trail);
+    G.clouds.setSize(...q.cloud); G.trails.dirty = 2; setDefines({ HQ: q.hq, SHADOWS: q.casc }); G.riders.near = q.hq ? 16 : 9; G.riders.fino = q.gente; this.resize();
   }
   /** Cambio de nivel en marcha: se preparan sus programas sin dejar de jugar y, cuando están, se salta. */
   async _cambia(id, escala, luego) {
@@ -77,7 +80,7 @@ export class Quality {
   }
   resize() {
     const G = this.G, w = VP.w, h = VP.h, D = (this.D = densidad(this.q, w, h, devicePixelRatio)); this.min = Math.min(1, (this.q.min * Math.min(devicePixelRatio || 1, this.q.dpr)) / D); this.scale = clamp(this.scale, this.min, 1);
-    const d = Math.max(0.4, D * this.scale); G.renderer.setPixelRatio(d); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.pw = Math.max(2, Math.floor(w * d)); G.ph = Math.max(2, Math.floor(h * d)); this.gpu = this.lat = 0; this._calma(0.3);
+    const d = Math.max(0.4, D * this.scale); G.renderer.setPixelRatio(d); G.renderer.setSize(w, h); G.camera.aspect = w / h; G.camera.updateProjectionMatrix(); G.pw = Math.max(2, Math.floor(w * d)); G.ph = vista.alto = Math.max(2, Math.floor(h * d)); this.gpu = this.lat = 0; this._calma(0.3);
   }
   _escala(s) { this.scale = clamp(s, this.min, 1); this.resize(); }
   /** Lo que tardaría la tarjeta con otra resolución: una parte no depende de los píxeles. */
@@ -91,7 +94,7 @@ export class Quality {
     this.v.push(ms); this.dur += ms; if (this.dur < 500 || this.v.length < 8) return;
     if (this.cada > 1 && this.dm > this.R * 1.5 && this.dm < 17.5 && this.lat && this.lat < this.dm * 0.9) { if (++this.nL > 3) { this.nL = 0; this._refresco(this.dm); } } else this.nL = 0; this.dm = 1e9; // la pantalla ha bajado de ritmo
     const v = this.v.sort((a, b) => a - b), n = v.length, dur = this.dur, m = v[n >> 1], p20 = v[Math.floor(n * 0.2)], p85 = v[Math.floor(n * 0.85)], P = this.cada * this.R; let suma = 0, salta = 0;
-    for (const x of v) suma += Math.min(x, Math.max(P, m) * 3); const media = suma / n; this.dur = 0; this.v = []; this.fps = 1000 / media;
+    for (const x of v) suma += Math.min(x, Math.max(P, m) * 3); const media = suma / n; this.dur = 0; this.v = []; this.fps = 1000 / media; if (this.G.state === 'free' || this.G.state === 'event') this.dato = { fps: this.fps, js: this.js, gpu: this.gpu }; // lo último que se midió jugando: se enseña en los ajustes
     if (this.tope && media < this.tope * 0.85) { if (++this.rap > this.topes * 12) this.tope = this.rap = 0; } else this.rap = 0; // ya no hay tope
     const meta = Math.max(P, this.tope); for (const x of v) if (x > meta * 1.45) salta++; this.tir += (salta / n - this.tir) * 0.12;
     if (m > meta * 1.2 || salta > n * 0.14 || this.tir > 0.07) {

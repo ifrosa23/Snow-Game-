@@ -1,8 +1,9 @@
 // Todo lo construido: pueblo de Valdenieve, remontes, snowpark, raíles, rocas, globos, farolas y balizas de pista.
-import { THREE, U, mat, LIT } from '../gfx/shared.js';
-import { GeoB, propMaterial, rgb, rockGeometry, mengua, trocea, ACABADO as K } from '../gfx/geo.js';
-import { castShadow, SHADOW_LAYER, SHADOW_NEAR, SHADOW_FAR, depthMaterial, depthInst } from '../gfx/shadows.js';
-import { vista, Cercanas, enSombra, quieto } from '../gfx/vista.js';
+import { THREE, U, mat, poda, LIT } from '../gfx/shared.js';
+import { GeoB, PIEZA, LAZO_U, propMaterial, rgb, rockGeometry, calca, ACABADO as K } from '../gfx/geo.js';
+import { castShadow, SHADOW_LAYER, SHADOW_NEAR, SHADOW_FAR, depthInst } from '../gfx/shadows.js';
+import { vista, enSombra, quieto } from '../gfx/vista.js';
+import { Lote } from '../gfx/lote.js';
 import { GROUND_GLSL } from './terrain.js';
 import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
 import { label, signMat } from './course.js';
@@ -32,19 +33,20 @@ function portaesqui(b, x, y, z, i, s) {
 }
 const DOM = typeof document !== 'undefined'; // las herramientas de Node cargan el mundo sin rótulos
 
+/** Añade a una malla de copias la matriz que hay en M desde i. */
+const pega = (m, M, i) => { const A = m.instanceMatrix.array, o = m.count++ * 16; for (let q = 0; q < 16; q++) A[o + q] = M[i + q]; };
 const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), UNO = new THREE.Vector3(1, 1, 1), EU = new THREE.Euler(), ESI = new THREE.Euler(0, 0, 0, 'YXZ');
 
 /** Discos de baliza: el color de la pista, su nombre y un número que baja hasta el 1 según te acercas al final. */
 function discos() {
-  const N = 13, C = 104, R = 0.3, S = 22, p = [], n = [], u = [], c = [], ix = [], cells = new Map(), corto = { directa: 'DIRECTA', ibice: 'ÍBICE', bosque: 'UROGALLO', tobogan: 'TOBOGÁN', loma: 'LOMA', umbria: 'UMBRÍA' }, v = new THREE.Vector3();
+  const N = 13, C = 104, R = 0.3, S = 22, p = [], n = [], u = [], c = [], ix = [], f = [], cells = new Map(), corto = { directa: 'DIRECTA', ibice: 'ÍBICE', bosque: 'UROGALLO', tobogan: 'TOBOGÁN', loma: 'LOMA', umbria: 'UMBRÍA' }, v = new THREE.Vector3();
   return {
     put(b, col, piste, num, h) {
       const key = piste.id + num; if (!cells.has(key)) cells.set(key, [cells.size, corto[piste.id] || '', num]); const id = cells.get(key)[0], cx = id % N, cy = (id / N) | 0, z = -0.075, y = 1.85, back = 0.03;
       b.push(0, y, 0, 0, 0, (h - 0.5) * 0.10); // ninguna queda clavada del todo recta
       const o = p.length / 3, put = (x, yy, U, V) => { v.set(x, yy, z).applyMatrix4(b.M); p.push(v.x, v.y, v.z); v.set(0, 0, -1).transformDirection(b.M); n.push(v.x, v.y, v.z); u.push((cx + U) / N, (cy + V) / N); c.push(...col); };
-      put(0, 0, 0.5, 0.5); for (let k = 0; k <= S; k++) { const a = (k / S) * TAU, x = Math.cos(a), yy = Math.sin(a); put(x * R, yy * R, 0.5 - x * 0.48, 0.5 - yy * 0.48); } for (let k = 0; k < S; k++) ix.push(o, o + 2 + k, o + 1 + k);
-      const g = COL.steelD, k0 = b.p.length / 3; for (let k = 0; k <= S; k++) { const a = (k / S) * TAU, x = Math.cos(a), yy = Math.sin(a); b.vert(x * R, yy * R, z, x, yy, 0, col); b.vert(x * R, yy * R, z + back, x, yy, 0, col); b.vert(x * R, yy * R, z + back, 0, 0, 1, g); } const m = b.vert(0, 0, z + back, 0, 0, 1, g);
-      for (let k = 0; k < S; k++) { const a = k0 + k * 3; b.i.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, m, a + 2, a + 5); }
+      put(0, 0, 0.5, 0.5); for (let k = 0; k <= S; k++) { const a = (k / S) * TAU, x = Math.cos(a), yy = Math.sin(a); put(x * R, yy * R, 0.5 - x * 0.48, 0.5 - yy * 0.48); } for (let k = 0; k < S; k++) ix.push(o, o + 2 + k, o + 1 + k); f.push(PIEZA.TAPA, o, S, 0, 1, ix.length - S * 3, S * 3);
+      b.cyl(R, R, back, S, 0, 0, z, col, { rx: Math.PI / 2, cap: false }); const g = COL.steelD, m = b.vert(0, 0, z + back, 0, 0, 1, g); for (let k = 0; k <= S; k++) { const a = (k / S) * TAU; b.vert(Math.cos(a) * R, Math.sin(a) * R, z + back, 0, 0, 1, g); } for (let k = 0; k < S; k++) b.i.push(m, m + 1 + k, m + 2 + k); b._f(PIEZA.TAPA, m, S, 0, 0, b.i.length - S * 3);
       const w = 0.45 + 0.5 * h, P = Array.from({ length: 7 }, (_, k) => { const a = Math.PI / 2 + (k / 6 - 0.5) * 2 * w; return [Math.cos(a) * (R + 0.012), Math.sin(a) * (R + 0.012), z + back / 2]; }); b.tube(P, (t) => 0.006 + 0.034 * Math.sin(Math.PI * t) * (0.7 + 0.6 * h), 6, COL.snow); // la nieve que se queda arriba
       b.pop();
     },
@@ -52,12 +54,12 @@ function discos() {
       const W = N * C, cv = document.createElement('canvas'); cv.width = cv.height = W; const g = cv.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#000'; g.fillRect(0, 0, W, W); g.fillStyle = g.strokeStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = C * 0.05;
       for (const [id, txt, num] of cells.values()) { const x = ((id % N) + 0.5) * C, y = (((id / N) | 0) + 0.5) * C; g.beginPath(); g.arc(x, y, C * 0.435, 0, TAU); g.stroke(); g.font = `700 ${(C * 0.165) | 0}px "Barlow Condensed", sans-serif`; g.fillText(txt, x, y - C * 0.225, C * 0.62); g.font = `italic 800 ${(C * 0.54) | 0}px "Barlow Condensed", sans-serif`; g.fillText(num, x - C * 0.01, y + C * 0.12); }
       const d = g.getImageData(0, 0, W, W).data, r = new Uint8Array(W * W); for (let k = 0; k < r.length; k++) r[k] = d[k * 4]; const t = new THREE.DataTexture(r, W, W, THREE.RedFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.unpackAlignment = 1; t.needsUpdate = true;
-      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); q.setAttribute('aC', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(ix);
+      const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); q.setAttribute('aC', new THREE.Float32BufferAttribute(c, 3)); q.setIndex(ix); q.userData.f = f;
       // Color de esmalte, más el rebote de la nieve soleada de delante.
-      props._fija(q, mat({
+      props.jalones.push(props._fija(q, mat({
         uniforms: { uTex: { value: t } }, vs: 'in vec3 aC; out vec2 vUv; out vec3 vW, vN, vC; void main(){ vUv = uv; vC = aC; vN = normal; vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
         fs: LIT + 'uniform sampler2D uTex; in vec2 vUv; in vec3 vW, vN, vC; void main(){ vec3 a = mix(vC, vec3(0.86, 0.88, 0.90), texture(uTex, vUv).r); vec3 c = lit(a, normalize(vN), vW, 1.8, 1.0, 0.45, 0.25, 0.15) + a * (uSunCol * mountainSun(vW.xz, 1.8) * 0.15 + uNight * 0.05); outColor = finish(applyFog(c, vW), 1.0); }',
-      }), { lado: 480, lejos: 1400, sombra: false });
+      }), { lejos: 1400, sombra: false }));
     },
   };
 }
@@ -65,7 +67,7 @@ function discos() {
 export class Props {
   constructor(hf, trees, late = false) {
     this.hf = hf; this.trees = trees; this.rockNear = 420;
-    this.group = new THREE.Group(); this.sombras = new Cercanas(); this.group.add(this.sombras.grupo); this.cortos = []; this.visto = new THREE.Vector3(1e9, 0, 0); // cortos: lo que a partir de cierta distancia ya no llega a un píxel
+    this.group = new THREE.Group(); this.lotes = new Map(); this.jalones = []; this.visto = new THREE.Vector3(1e9, 0, 0); this.turno = 0;
     this.solid = propMaterial({ rough: 0.8, spec: 0.12, surf: true });
     this.shiny = propMaterial({ rough: 0.35, spec: 0.5 });
     this.boxes = []; // colisiones orientadas {x,z,a,w,d,y0,y1}
@@ -73,22 +75,18 @@ export class Props {
     this.puertas = []; this.terrones = [];
     this.rails = []; this.cables = new Cables();
     pueblo(this); this._lifts(); this._features(); this._rails(); this._rocks(); this._balloons(); this._markers();
-    for (const k in this.piezasV) this.piezasV[k].monta(this);
+    this.clases = Object.values(this.piezasV || {}); for (const c of this.clases) c.monta(this);
     if (!late) this._bakeLamps();
   }
   _add(g, m, shadow = true) { const o = new THREE.Mesh(g, m); if (shadow) castShadow(o); this.group.add(o); return o; }
-  /** Obra quieta con los vértices ya en su sitio. lado: se parte en casillas de esos metros; lejos: hasta dónde se ve. La sombra nítida va en trozos pequeños y la amplia con menos detalle: cada pasada recibe solo lo suyo. */
-  _fija(g, m, { lado = 0, lejos = 0, sombra = true } = {}) {
-    g.boundingSphere || g.computeBoundingSphere(); const M = (lado ? trocea(g, lado) : [g]).map((t) => this._add(t, m, false)); if (lejos) for (const o of M) this.cortos.push([o, lejos + o.geometry.boundingSphere.radius]);
-    if (sombra) { for (const t of trocea(g, 32)) this.sombras.pon(t, depthMaterial(), SHADOW_NEAR); const s = mengua(g, 0.35); for (const t of lado ? trocea(s, lado) : [s]) { const o = this._add(t, depthMaterial(), false); o.layers.set(SHADOW_FAR); if (!lado) M[0].add(o); } }
-    return M[0];
-  }
+  /** Obra quieta con los vértices ya en su sitio: se junta con lo demás del mismo material (lote.js). */
+  _fija(g, m, opt) { let L = this.lotes.get(m); if (!L) { this.lotes.set(m, (L = new Lote(m, opt))); this.group.add(...L.mallas); } return L.pon(g, opt); }
   _block(x, z, a, w, d, y0, y1) { this.boxes.push({ x, z, s: Math.sin(a), c: Math.cos(a), w: w / 2, d: d / 2, y0, y1, r: Math.hypot(w, d) / 2 }); }
 
   _lifts() {
     const { hf } = this, b = new GeoB(), tramos = new Map(), tramo = (x, z) => { const k = `${Math.floor(x / 220)},${Math.floor(z / 220)}`; if (!tramos.has(k)) tramos.set(k, { g: new GeoB(), x: (Math.floor(x / 220) + 0.5) * 220, z: (Math.floor(z / 220) + 0.5) * 220 }); return tramos.get(k).g; };
     // Las piezas menudas van aparte, por estación o por tramo de línea, y solo se dibujan de cerca.
-    const add = this._add.bind(this), menudo = (g, x, z, lejos, baja) => { const o = add(g.build(), this.solid); Object.assign(o.userData, { x, z, lejos, baja }); this.pueblo.push(o); };
+    const menudo = (g, lejos, baja) => this._fija(g.build(), this.solid, { lejos, baja });
     this.lifts = []; const V = this.piezasV;
     // Estación moderna: carcasa redondeada sobre pilares, polea a la vista, caseta, vallas, esquíes apoyados y plano de pistas.
     const station = (x, z, a, big, name, r) => {
@@ -109,11 +107,11 @@ export class Props {
       for (let i = 0; i < 4; i++) { const px = (i - 1.5) * 1.9, zz = d * 0.5, q = i & 1 ? COL.blue : COL.orange; for (let k = 0; k < 4; k++) { b.cyl(0.035, 0.035, 1.18, 6, px, 0, zz + 0.4 + k * 1.7, COL.steel, { cap: false }); f.box(0.24, 0.05, 0.24, px, 0.06, zz + 0.4 + k * 1.7, COL.steelD); gorro(f, 0.075, 0.08, px, 1.18, zz + 0.4 + k * 1.7, 6); } b.bar([px, 1.12, zz + 0.35], [px, 1.12, zz + 5.55], 0.03, COL.steel, 6); b.mat(K.MALLA).quad([px + 0.012, 0.36, zz + 5.5], [px + 0.012, 0.36, zz + 0.4], [px + 0.012, 0.98, zz + 0.4], [px + 0.012, 0.98, zz + 5.5], q).quad([px - 0.012, 0.36, zz + 0.4], [px - 0.012, 0.36, zz + 5.5], [px - 0.012, 0.98, zz + 5.5], [px - 0.012, 0.98, zz + 0.4], q).mat(0); }
       // Esquíes y tablas apoyados en su barra.
       const rx = w * 0.5 + 1.7, rz = -d * 0.05; b.bar([rx, 0.92, rz - 2.4], [rx, 0.92, rz + 2.4], 0.04, COL.steel, 7); for (const q of [-2.3, 2.3]) for (const e of [-0.42, 0.42]) b.bar([rx + e, -0.1, rz + q], [rx, 0.94, rz + q], 0.032, COL.steel, 6); for (let i = 0; i < 9; i++) { const zz = rz - 2 + i * 0.5, sd = i & 1 ? 1 : -1; f.push(rx + sd * 0.22, 0, zz, (sd * Math.PI) / 2); esquis(f, r, 0, 0, 0.02); f.pop(); }
-      b.pop(); f.pop(); menudo(f, x, z, 230, 140);
+      b.pop(); f.pop(); menudo(f, 230, 140);
       const S = Math.sin(a), C = Math.cos(a), put = (g, m, lx, ly, lz, ry) => { const o = this._add(g, m); o.position.set(x + lx * C + lz * S, y + ly, z - lx * S + lz * C); o.rotation.y = a + ry; return o; };
       if (name && DOM) { const t = signMat(label(name.toUpperCase(), { w: 1024, h: 96, bg: '#0d1420', fg: '#ffffff', k: 0.72 })), g = new THREE.PlaneGeometry(d * 0.62, d * 0.058); for (const s of [1, -1]) put(g, t, s * (w / 2 + 0.16), yc + h * 0.3, 0, s * Math.PI / 2); }
       // Plano de pistas
-      const bx = w * 0.5 + 4.4, bz = d * 0.36; if (DOM) { this.planoMat ||= signMat(this._plano()); put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); } const fr = new GeoB(); fr.mat(K.TABLA).box(4.9, 3.3, 0.10, 0, 0, -0.1, COL.wood).mat(0); for (const s of [-1, 1]) { fr.box(5.0, 0.13, 0.17, 0, s * 1.58, -0.06, COL.dark); fr.box(0.13, 3.2, 0.17, s * 2.38, 0, -0.06, COL.dark); fr.box(0.22, 4.4, 0.22, s * 2.12, -0.9, -0.24, COL.dark); fr.bar([s * 2.56, 0.95, -0.2], [s * 2.56, 1.70, 0.44], 0.05, COL.dark, 5); fr.box(0.62, 0.12, 0.12, s * 2.38, 1.0, -0.22, COL.dark); fr.push(0, 1.93, s * 0.24 + 0.02, 0, s * 0.42).mat(K.LAJA).box(5.5, 0.07, 0.86, 0, 0, 0, COL.slate).mat(0).pop(); gorro(fr, 0.5, 0.32, s * 2.12, -2.38, -0.2, 9); } fr.push(0, 1.98, 0.02); cojin(fr, 5.5, 0.34, 1.5, 0, -0.10, 0, 0, 9); fr.pop(); put(fr.build(), this.solid, bx, 2.35, bz, 0.5);
+      const bx = w * 0.5 + 4.4, bz = d * 0.36; if (DOM) { this.planoMat ||= signMat(this._plano()); put(new THREE.PlaneGeometry(4.6, 3), this.planoMat, bx, 2.35, bz, 0.5); } const fr = new GeoB(); fr.push(x + bx * C + bz * S, y + 2.35, z - bx * S + bz * C, a + 0.5).mat(K.TABLA).box(4.9, 3.3, 0.10, 0, 0, -0.1, COL.wood).mat(0); for (const s of [-1, 1]) { fr.box(5.0, 0.13, 0.17, 0, s * 1.58, -0.06, COL.dark); fr.box(0.13, 3.2, 0.17, s * 2.38, 0, -0.06, COL.dark); fr.box(0.22, 4.4, 0.22, s * 2.12, -0.9, -0.24, COL.dark); fr.bar([s * 2.56, 0.95, -0.2], [s * 2.56, 1.70, 0.44], 0.05, COL.dark, 5); fr.box(0.62, 0.12, 0.12, s * 2.38, 1.0, -0.22, COL.dark); fr.push(0, 1.93, s * 0.24 + 0.02, 0, s * 0.42).mat(K.LAJA).box(5.5, 0.07, 0.86, 0, 0, 0, COL.slate).mat(0).pop(); gorro(fr, 0.5, 0.32, s * 2.12, -2.38, -0.2, 9); } fr.push(0, 1.98, 0.02); cojin(fr, 5.5, 0.34, 1.5, 0, -0.10, 0, 0, 9); fr.pop(); this._fija(fr.build(), this.solid);
       this.lamps.push([x, z, 0.75, 15, { h: 3.4 }]); for (const s of [-1, 1]) this.lamps.push([x + S * s * (d * 0.5 + 5), z + C * s * (d * 0.5 + 5), 0.5, 15, { h: yc + h * 0.30, hx: x + S * s * d * 0.52, hz: z + C * s * d * 0.52, foco: true }]);
       this._block(x, z, a, w * 0.72, d * 0.86, y - 2, y + yc - h * 0.4); this._block(x + cx * C + cz * S, z - cx * S + cz * C, a, 3.2, 3.8, y - 2, y + 3.2); this._block(x + bx * C + bz * S, z - bx * S + bz * C, a + 0.5, 5, 0.5, y - 2, y + 4);
       return y;
@@ -143,7 +141,7 @@ export class Props {
       }
       this.lifts.push({ ...l, x0, z0, a, L, c: [x0 + (Math.sin(a) * L) / 2, (ya + yb) / 2, z0 + (Math.cos(a) * L) / 2, Math.hypot(L, yb - ya) / 2 + 60], cable, postes, off, cab, ya, yb, n: Math.round((L * 2) / (cab ? 420 : 24)) });
     }
-    this._fija(b.build(), this.solid, { lado: 480 }); for (const n of tramos.values()) menudo(n.g, n.x, n.z, 270, 170);
+    this._fija(b.build(), this.solid); for (const n of tramos.values()) menudo(n.g, 270, 170);
     this.group.add(this.cables.build());
     // Sillas y cabinas en movimiento: las sillas cercanas usan un modelo con cojines, barra y reposapiés.
     const c = new GeoB();
@@ -218,7 +216,7 @@ export class Props {
       for (const t of [0.12, 0.5, 0.88]) { const x = lerp(r.x0, r.x1, t), z = lerp(r.z0, r.z1, t), y = lerp(y0, y1, t); b.box(0.12, y - hf.at(x, z) + 1, 0.12, x, (y + hf.at(x, z) - 1) / 2 - 0.08, z, COL.steelD, { ry: a }); }
       this.rails.push({ a: new THREE.Vector3(...A), b: new THREE.Vector3(...B), len: L, k: r.k });
     }
-    this._fija(b.build(), this.shiny, { lado: 480 });
+    this._fija(b.build(), this.shiny);
   }
 
   _rocks() {
@@ -256,11 +254,10 @@ export class Props {
     for (let k = 0; k < kinds; k++) {
       const g = rockGeometry(k + 40), lo = rockGeometry(k + 40, 2), cerca = { m: new THREE.InstancedMesh(g, dm, 96), l: [] }; cerca.m.frustumCulled = false; cerca.m.layers.set(SHADOW_NEAR); this.rocas.push(cerca); this.group.add(cerca.m); // lo: la misma piedra con la cuarta parte de triángulos, para lejos
       for (const [c, l] of lists[k]) {
-        const m = new THREE.InstancedMesh(g, rm, l.length), s = new THREE.InstancedMesh(g, dm, l.length);
-        l.forEach((o, i) => { e.set((hash2(i, k) - 0.5) * 0.5, o[4], (hash2(k, i) - 0.5) * 0.5); q.setFromEuler(e); mm.compose(v.set(o[0], o[1] + o[3] * 0.25, o[2]), q, new THREE.Vector3(o[3], o[3] * 0.85, o[3])); m.setMatrixAt(i, mm); cerca.l.push([o[0], o[1], o[2], o[3], mm.toArray(new Float32Array(16))]); });
-        m.computeBoundingSphere(); s.instanceMatrix = m.instanceMatrix; s.boundingSphere = m.boundingSphere; s.layers.set(SHADOW_FAR);
-        m.userData.c = new THREE.Vector3((((c / 100) | 0) + 0.5) * 512 - HALF, 0, ((c % 100) + 0.5) * 512 - HALF);
-        this.group.add(m, s); this.rockMeshes.push([m, s, g, lo]);
+        const gc = calca(g), m = new THREE.InstancedMesh(gc, rm, l.length), s = new THREE.InstancedMesh(gc, dm, l.length);
+        const cl = []; l.forEach((o, i) => { e.set((hash2(i, k) - 0.5) * 0.5, o[4], (hash2(k, i) - 0.5) * 0.5); q.setFromEuler(e); mm.compose(v.set(o[0], o[1] + o[3] * 0.25, o[2]), q, new THREE.Vector3(o[3], o[3] * 0.85, o[3])); m.setMatrixAt(i, mm); cl.push([o[0], o[1], o[2], o[3], i * 16]); });
+        m.computeBoundingSphere(); cerca.l.push([m.boundingSphere, m.instanceMatrix.array, cl]); s.instanceMatrix = m.instanceMatrix; s.boundingSphere = m.boundingSphere; s.layers.set(SHADOW_FAR);
+        this.group.add(m, s); this.rockMeshes.push([m, s, gc, calca(lo), (((c / 100) | 0) + 0.5) * 512 - HALF, ((c % 100) + 0.5) * 512 - HALF]);
       }
     }
   }
@@ -333,12 +330,12 @@ export class Props {
       const x = P.from[0] + dx * s + dz * sd * 62, z = P.from[1] + dz * s - dx * sd * 62, y = hf.at(x, z);
       this._foco(lb, x, z, x - dz * sd * 27, z + dx * sd * 27, 15, 4, 0.70, 27); this.trees.add(x, y, z, 0.2, 12);
     }
-    this._fija(b.build(), this.solid, { lado: 480, lejos: 1400, sombra: false }); this._fija(lb.build(), this.shiny, { lado: 480 });
+    this.jalones.push(this._fija(b.build(), this.solid, { lejos: 1400, sombra: false })); this._fija(lb.build(), this.shiny);
     if (DOM) D.mesh(this);
   }
 
   /** Ya no se añade nada más: se congela lo que no se mueve. */
-  cierra() { quieto(this.group); }
+  cierra() { for (const l of this.lotes.values()) l.monta(); quieto(this.group); }
 
   /** Poste de iluminación: fuste cónico atornillado a su zapata, cruceta y `n` proyectores con visera que miran a (tx, tz), el centro del charco de luz que dejan en la nieve. */
   _foco(b, x, z, tx, tz, h, n, I, R) {
@@ -363,22 +360,33 @@ export class Props {
   /** Matriz de la silla en la que va alguien (game/silla.js). */
   silla(l, i, time, M) { return M.copy(this._cuelga(l, i, time, this._sitio(l, i, time))); }
 
+  /** Sillas de un remonte que se ven o dan sombra. Cada una guarda su sitio y su matriz, que se calculan más de tarde en tarde cuanto más lejos está: entre una vez y otra no llega a moverse medio píxel. Al subirse alguien o saltar el cable de un plano a otro, todas a la vez. */
+  _remonte(l, time, cam) {
+    const q = (l.q ||= { P: new Float32Array(l.n * 4), M: new Float32Array(l.n * 16), t: new Uint8Array(l.n), up: new Uint8Array(l.n), hay: new Uint8Array(l.n), v: 0, yo: -1, mas: 0 }), { P, M, t, up, hay } = q, mas = l.mas || 0, k = l.cab ? 0.0043 : 0.0094, [lejos, cerca, cabinas] = this.sillas, hq = cam && this.rockNear > 0, todo = !cam || q.v !== this.pasada - 1 || q.yo !== l.yo || Math.abs(mas - q.mas) > 2; q.v = this.pasada; q.yo = l.yo; q.mas = mas;
+    for (let i = 0; i < l.n; i++) {
+      const o = i * 4; if (todo || t[i] < 2) { up[i] = this._sitio(l, i, time) ? 1 : 0; P[o] = V3.x; P[o + 1] = V3.y; P[o + 2] = V3.z; const d = (P[o + 3] = cam ? Math.hypot(V3.x - cam.x, V3.y - cam.y, V3.z - cam.z) : 0), n = l.yo === i ? 1 : clamp(Math.floor(d * k), 1, 6); t[i] = todo ? 1 + (i % n) : n; hay[i] = 0; } else t[i]--;
+      const x = P[o], y = P[o + 1] - 2.5, z = P[o + 2], ve = !cam || vista.ve(x, y, z, 4), so = vista.sombrea(0, x, y, z, 4) || vista.sombrea(1, x, y, z, 4); if (!ve && !so) continue;
+      const m = i * 16; if (!hay[i]) { hay[i] = 1; V3.set(x, P[o + 1], z); this._cuelga(l, i, time, up[i]).toArray(M, m); }
+      const s = l.cab ? cabinas : l.yo === i || (hq && P[o + 3] < 85 && cerca[0].count < 48 && cerca[1].count < 48) ? cerca : lejos; if (ve) pega(s[0], M, m); if (so && !(l.dentro && l.yo === i)) pega(s[1], M, m); if (up[i] && !l.cab && l.yo !== i && this.viaja) this.viaja(M4.fromArray(M, m), l, i); // quien sube sentado: gente.js
+    }
+  }
   update(time, cam) {
-    for (const s of this.sillas) s[0].count = s[1].count = 0;
-    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (cam && !vista.ve(cx, cy, cz, cr) && !vista.sombrea(0, cx, cy, cz, cr) && !vista.sombrea(1, cx, cy, cz, cr)) continue; for (let i = 0; i < l.n; i++) {
-      const up = this._sitio(l, i, time), { x, y, z } = V3, ve = !cam || vista.ve(x, y - 2.5, z, 4), so = vista.sombrea(0, x, y - 2.5, z, 4) || vista.sombrea(1, x, y - 2.5, z, 4); if (!ve && !so) continue;
-      this._cuelga(l, i, time, up); const s = this.sillas[l.cab ? 2 : l.yo === i ? 1 : cam && this.sillas[1][0].count < 48 && this.sillas[1][1].count < 48 && this.rockNear > 0 && Math.hypot(x - cam.x, y - cam.y, z - cam.z) < 85 ? 1 : 0]; if (ve) s[0].setMatrixAt(s[0].count++, M4); if (so && !(l.dentro && l.yo === i)) s[1].setMatrixAt(s[1].count++, M4); if (up && !l.cab && l.yo !== i && this.viaja) this.viaja(M4, l, i); // quien sube sentado: gente.js
-    } }
-    for (const s of this.sillas) for (const m of s) { m.visible = m.count > 0; if (m.count) { const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 16); a.needsUpdate = true; } }
+    this.pasada = (this.pasada || 0) + 1; for (const s of this.sillas) s[0].count = s[1].count = 0; let cambia = false;
+    for (const l of this.lifts) { const [cx, cy, cz, cr] = l.c; if (!cam || vista.ve(cx, cy, cz, cr) || vista.sombrea(0, cx, cy, cz, cr) || vista.sombrea(1, cx, cy, cz, cr)) this._remonte(l, time, cam); }
+    for (const s of this.sillas) for (const m of s) { const v = m.count > 0; if (m.visible !== v) { m.visible = v; cambia = true; } if (v) { const a = m.instanceMatrix; a.clearUpdateRanges(); a.addUpdateRange(0, m.count * 16); a.needsUpdate = true; } }
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.mesh.position.y = b.y + Math.sin(w) * 1.6; b.mesh.rotation.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015); }
-    if (!cam) return; this.sombras.corta();
-    if (this.rocaRev !== vista.cerca.rev) { this.rocaRev = vista.cerca.rev; for (const r of this.rocas) { let k = 0; for (const o of r.l) if (k < 96 && enSombra(o[0], o[1], o[2], o[3] * 1.4)) r.m.instanceMatrix.array.set(o[4], k++ * 16); r.m.count = k; r.m.visible = k > 0; r.m.instanceMatrix.needsUpdate = true; } }
-    if (this.visto.distanceToSquared(cam) < 4 && this.visto.n === this.rockNear) return; this.visto.copy(cam).n = this.rockNear; // lo que depende de la distancia se mira cada par de metros
-    for (const [m, R] of this.cortos) { const c = m.geometry.boundingSphere.center; m.visible = Math.hypot(c.x - cam.x, c.z - cam.z) < R; }
-    for (const s of this.saltos) { const d = Math.hypot(s.c.x - cam.x, s.c.y - cam.y, s.c.z - cam.z) - s.r, g = s.g[d < 120 ? 0 : d < 420 ? 1 : 2]; if (s.m.geometry !== g) s.m.geometry = g; }
-    for (const m of this.pueblo) { const u = m.userData; const d = Math.hypot(cam.x - u.x, cam.z - u.z); m.visible = d < (this.rockNear > 0 ? u.lejos : u.baja); if (u.g) m.geometry = u.g[d < 700 ? 0 : 1]; }
-    for (const k in this.piezasV) this.piezasV[k].update(cam, this.rockNear > 0);
-    for (const [a, b, hi, lo] of this.rockMeshes) { const d = Math.hypot(a.userData.c.x - cam.x, a.userData.c.z - cam.z), g = d < this.rockNear ? hi : lo; a.visible = d < 1150; b.visible = d < 620; if (a.geometry !== g) a.geometry = b.geometry = g; }
+    if (!cam) return;
+    if (this.rocaRev !== vista.cerca.rev) { this.rocaRev = vista.cerca.rev; cambia = true; for (const r of this.rocas) { const a = r.m.instanceMatrix; r.m.count = 0; for (const [e, M, l] of r.l) if (enSombra(e.center.x, e.center.y, e.center.z, e.radius)) for (const [x, y, z, s, i] of l) if (r.m.count < 96 && enSombra(x, y, z, s * 1.4)) pega(r.m, M, i); if ((r.m.visible = r.m.count > 0)) { a.clearUpdateRanges(); a.addUpdateRange(0, r.m.count * 16); a.needsUpdate = true; } } }
+    // Lo que depende de la distancia se mira cada par de metros; las piezas de ventana, de una clase en una para que no caigan todas en el mismo fotograma.
+    const hq = this.rockNear > 0, V = this.visto, salto = V.distanceToSquared(cam), quieta = salto < 4 && V.n === this.rockNear && Math.abs(V.k - vista.k) < 0.04 * V.k, W = this.clases;
+    for (const l of this.lotes.values()) { if (!quieta) l.mira(cam, !hq); if (l.corta()) cambia = true; }
+    for (let i = 0; i < W.length; i++) { this.turno = (this.turno + 1) % W.length; if (W[this.turno].update(cam, hq)) { cambia = true; if (salto < 900) break; } }
+    if (!quieta) {
+      V.copy(cam).n = this.rockNear; V.k = vista.k; cambia = true;
+      for (const s of this.saltos) { const d = Math.hypot(s.c.x - cam.x, s.c.y - cam.y, s.c.z - cam.z) - s.r, g = s.g[d < 120 ? 0 : d < 420 ? 1 : 2]; if (s.m.geometry !== g) s.m.geometry = g; }
+      for (const [a, b, hi, lo, x, z] of this.rockMeshes) { const d = Math.hypot(x - cam.x, z - cam.z), g = d < this.rockNear ? hi : lo; a.visible = d < 1150; b.visible = d < 620; if (a.geometry !== g) a.geometry = b.geometry = g; }
+    }
+    if (cambia) poda(this.group);
   }
 
   /** Colisión con casas y estaciones: empuja hacia fuera y devuelve la normal. */

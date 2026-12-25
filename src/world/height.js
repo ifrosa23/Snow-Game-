@@ -41,12 +41,11 @@ export class HeightField {
   constructor(world, planes, masks) {
     this.world = world;
     this.masks = masks; this._pisado();
-    const M = N * N, q = new Uint16Array(M), h = (this.h = new Float32Array(M));
+    const M = N * N, q = (this.q = new Uint16Array(M)); this.min = world.min; this.esc = world.scale; // altura en metros = min + q · esc
     for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
       const z = planes[k] | (planes[M + k] << 8), d = z & 1 ? -((z + 1) >> 1) : z >> 1;
       const p = i && j ? q[k - 1] + q[k - N] - q[k - N - 1] : i ? q[k - 1] : j ? q[k - N] : 0;
       q[k] = p + d;
-      h[k] = world.min + q[k] * world.scale;
     }
     this._claros(); this._detail();
     this.roca = null; // altura de la textura de roca (512²), la misma que dobla la malla en las paredes; sin ella las paredes son lisas
@@ -58,9 +57,9 @@ export class HeightField {
 
   /** El bosque no es una alfombra: rodales más y menos espesos, claros, y canales que abren los aludes por donde cae la nieve. Va a la máscara, así árboles, sombra y vista lejana coinciden. */
   _claros() {
-    const m = this.masks, h = this.h, r = rng(4177), red = (n) => Float32Array.from({ length: n * n }, r), A = red(38), B = red(118), C = red(356), T = new Float32Array(N * N >> 2).fill(1), M = N >> 1;
+    const { masks: m, q: h, min, esc } = this, r = rng(4177), red = (n) => Float32Array.from({ length: n * n }, r), A = red(38), B = red(118), C = red(356), T = new Float32Array(N * N >> 2).fill(1), M = N >> 1;
     const ru = (R, n, i, j) => { const x = (i / M) * (n - 1.01), y = (j / M) * (n - 1.01), a = x | 0, b = y | 0; let u = x - a, v = y - b; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const k = b * n + a; return (R[k] * (1 - u) + R[k + 1] * u) * (1 - v) + (R[k + n] * (1 - u) + R[k + n + 1] * u) * v; };
-    const alt = (x, z) => { const i = Math.max(1, Math.min(N - 2, ((x + HALF) / CELL) | 0)), j = Math.max(1, Math.min(N - 2, ((z + HALF) / CELL) | 0)); return h[j * N + i]; }, arb = (x, z) => m[(Math.min(N - 1, Math.max(0, ((z + HALF) / CELL) | 0)) * N + Math.min(N - 1, Math.max(0, ((x + HALF) / CELL) | 0))) * 4 + 2];
+    const alt = (x, z) => { const i = Math.max(1, Math.min(N - 2, ((x + HALF) / CELL) | 0)), j = Math.max(1, Math.min(N - 2, ((z + HALF) / CELL) | 0)); return Math.fround(min + h[j * N + i] * esc); }, arb = (x, z) => m[(Math.min(N - 1, Math.max(0, ((z + HALF) / CELL) | 0)) * N + Math.min(N - 1, Math.max(0, ((x + HALF) / CELL) | 0))) * 4 + 2];
     // Canales: desde lo alto del bosque, por la línea de máxima pendiente y con algo de inercia; se juntan solos en las vaguadas y abajo se abren en abanico.
     for (let n = 0, q = 0; n < 150 && q < 9000; q++) {
       let x = (r() - 0.5) * SIZE * 0.98, z = (r() - 0.5) * SIZE * 0.98; if (arb(x, z) < 90) continue; const E = 14, g = (a, b) => [(alt(a + E, b) - alt(a - E, b)) / (2 * E), (alt(a, b + E) - alt(a, b - E)) / (2 * E)]; let [gx, gz] = g(x, z), l = Math.hypot(gx, gz); if (l < 0.52) continue;
@@ -98,7 +97,7 @@ export class HeightField {
   /** Altura base (B-spline cúbica), sin detalle. */
   base(x, z) {
     const fx = (x + HALF) / CELL - 0.5, fz = (z + HALF) / CELL - 0.5;
-    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = this.h;
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = this.q;
     const u2 = u * u, u3 = u2 * u, v2 = v * v, v3 = v2 * v;
     const a0 = (1 - 3 * u + 3 * u2 - u3) / 6, a1 = (4 - 6 * u2 + 3 * u3) / 6, a2 = (1 + 3 * u + 3 * u2 - 3 * u3) / 6, a3 = u3 / 6;
     const b0 = (1 - 3 * v + 3 * v2 - v3) / 6, b1 = (4 - 6 * v2 + 3 * v3) / 6, b2 = (1 + 3 * v + 3 * v2 - 3 * v3) / 6, b3 = v3 / 6;
@@ -110,10 +109,10 @@ export class HeightField {
       c0 = mir(i - 1); c1 = mir(i); c2 = mir(i + 1); c3 = mir(i + 2);
       r0 = mir(j - 1) * N; r1 = mir(j) * N; r2 = mir(j + 1) * N; r3 = mir(j + 2) * N;
     }
-    return b0 * (a0 * h[r0 + c0] + a1 * h[r0 + c1] + a2 * h[r0 + c2] + a3 * h[r0 + c3])
+    return this.min + this.esc * (b0 * (a0 * h[r0 + c0] + a1 * h[r0 + c1] + a2 * h[r0 + c2] + a3 * h[r0 + c3])
       + b1 * (a0 * h[r1 + c0] + a1 * h[r1 + c1] + a2 * h[r1 + c2] + a3 * h[r1 + c3])
       + b2 * (a0 * h[r2 + c0] + a1 * h[r2 + c1] + a2 * h[r2 + c2] + a3 * h[r2 + c3])
-      + b3 * (a0 * h[r3 + c0] + a1 * h[r3 + c1] + a2 * h[r3 + c2] + a3 * h[r3 + c3]);
+      + b3 * (a0 * h[r3 + c0] + a1 * h[r3 + c1] + a2 * h[r3 + c2] + a3 * h[r3 + c3]));
   }
 
   /** Canal de máscara interpolado (0 roca, 1 pisada, 2 árboles, 3 oclusión) en 0..1. */
@@ -155,8 +154,8 @@ export class HeightField {
   muro(x, z, roca) {
     if (!this.roca || roca <= 0.25) return 0;
     const fx = (x + HALF) / CELL - 0.5, fz = (z + HALF) / CELL - 0.5, i = Math.floor(fx), j = Math.floor(fz); if (i < 1 || j < 1 || i > N - 4 || j > N - 4) return 0;
-    const u = fx - i, v = fz - j, h = this.h, k = j * N + i, a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v, q = k + N;
-    const gx = (this.gx = (a * (h[k + 1] - h[k - 1]) + b * (h[k + 2] - h[k]) + c * (h[q + 1] - h[q - 1]) + d * (h[q + 2] - h[q])) / (2 * CELL)), gz = (this.gz = (a * (h[q] - h[k - N]) + b * (h[q + 1] - h[k - N + 1]) + c * (h[q + N] - h[k]) + d * (h[q + N + 1] - h[k + 1])) / (2 * CELL));
+    const u = fx - i, v = fz - j, h = this.q, e = this.esc / (2 * CELL), k = j * N + i, a = (1 - u) * (1 - v), b = u * (1 - v), c = (1 - u) * v, d = u * v, q = k + N;
+    const gx = (this.gx = (a * (h[k + 1] - h[k - 1]) + b * (h[k + 2] - h[k]) + c * (h[q + 1] - h[q - 1]) + d * (h[q + 2] - h[q])) * e), gz = (this.gz = (a * (h[q] - h[k - N]) + b * (h[q + 1] - h[k - N + 1]) + c * (h[q + N] - h[k]) + d * (h[q + N + 1] - h[k + 1])) * e);
     return smooth(SAL.s0, SAL.s1, Math.hypot(gx, gz)) * smooth(0.25, 0.70, roca);
   }
   /** Altura de una pared con sus bloques: lo más alto de lo que sobresale justo sobre (x, z). y = pared lisa. */
@@ -328,14 +327,14 @@ export function facets(N, octaves, seed, warp = 0.35) {
 }
 
 /** Pendientes (dh/dx, dh/dz) en los centros de texel con la misma B-spline. */
-export function slopeTexels(h) {
-  const out = new Float32Array(N * N * 2);
+export function slopeTexels({ q: h, esc }) {
+  const out = new Float32Array(N * N * 2), e = esc / (12 * CELL);
   for (let j = 0; j < N; j++) {
     const ja = Math.max(0, j - 1) * N, jb = j * N, jc = Math.min(N - 1, j + 1) * N;
     for (let i = 0; i < N; i++) {
       const a = Math.max(0, i - 1), c = Math.min(N - 1, i + 1), k = (jb + i) * 2;
-      out[k] = ((h[ja + c] - h[ja + a]) + 4 * (h[jb + c] - h[jb + a]) + (h[jc + c] - h[jc + a])) / (12 * CELL);
-      out[k + 1] = ((h[jc + a] - h[ja + a]) + 4 * (h[jc + i] - h[ja + i]) + (h[jc + c] - h[ja + c])) / (12 * CELL);
+      out[k] = ((h[ja + c] - h[ja + a]) + 4 * (h[jb + c] - h[jb + a]) + (h[jc + c] - h[jc + a])) * e;
+      out[k + 1] = ((h[jc + a] - h[ja + a]) + 4 * (h[jc + i] - h[ja + i]) + (h[jc + c] - h[ja + c])) * e;
     }
   }
   return out;

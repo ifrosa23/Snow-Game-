@@ -44,11 +44,14 @@ export class Enjambre {
   monta(P) {
     const g = this.g.build(), n = this.M.length / 16, m = (this.mesh = new THREE.InstancedMesh(g, (P.piezas ||= conLumbre(propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 }))), Math.max(1, n))); this.g = null; this.M = new Float32Array(this.M); this.T = new Float32Array(this.T); this.L = new Float32Array(this.L);
     const at = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n) * 3), 3); g.setAttribute(k, a); return a; }; this.tint = at('aTint'); this.luz = at('aLuz'); m.frustumCulled = false; m.count = 0; m.visible = false; P.group.add(m);
+    const b = new THREE.Box3(), v = new THREE.Vector3(); for (let i = 12; i < this.M.length; i += 16) b.expandByPoint(v.fromArray(this.M, i)); b.getCenter(v); this.cen = new THREE.Vector4(v.x, v.y, v.z, b.isEmpty() ? 0 : b.max.distanceTo(v)); // la bola que las contiene a todas
   }
+  /** Devuelve si ha tenido que rehacer la lista. */
   update(cam, hq) {
-    const R = hq ? this.lejos : this.baja, a = this.at; if (a && a[3] === R && Math.hypot(cam.x - a[0], cam.y - a[1], cam.z - a[2]) < 5) return; this.at = [cam.x, cam.y, cam.z, R];
-    const M = this.M, T = this.T, L = this.L, A = this.mesh.instanceMatrix.array, B = this.tint.array, C = this.luz.array; let k = 0; if (R) for (let i = 0, n = M.length / 16; i < n; i++) { const o = i * 16; if (Math.hypot(M[o + 12] - cam.x, M[o + 13] - cam.y, M[o + 14] - cam.z) > R) continue; for (let j = 0; j < 16; j++) A[k * 16 + j] = M[o + j]; for (let j = 0; j < 3; j++) { B[k * 3 + j] = T[i * 3 + j]; C[k * 3 + j] = L[i * 3 + j]; } k++; }
-    this.mesh.count = k; this.mesh.visible = k > 0; this.mesh.instanceMatrix.needsUpdate = this.tint.needsUpdate = this.luz.needsUpdate = true;
+    const R = hq ? this.lejos : this.baja, a = this.at; if (a && a[3] === R && Math.hypot(cam.x - a[0], cam.y - a[1], cam.z - a[2]) < 5) return false; this.at = [cam.x, cam.y, cam.z, R];
+    const c = this.cen, fuera = !R || Math.hypot(cam.x - c.x, cam.y - c.y, cam.z - c.z) > c.w + R; if (fuera && !this.mesh.count) return false;
+    const M = this.M, T = this.T, L = this.L, A = this.mesh.instanceMatrix.array, B = this.tint.array, C = this.luz.array; let k = 0; if (!fuera) for (let i = 0, n = M.length / 16; i < n; i++) { const o = i * 16; if (Math.hypot(M[o + 12] - cam.x, M[o + 13] - cam.y, M[o + 14] - cam.z) > R) continue; for (let j = 0; j < 16; j++) A[k * 16 + j] = M[o + j]; for (let j = 0; j < 3; j++) { B[k * 3 + j] = T[i * 3 + j]; C[k * 3 + j] = L[i * 3 + j]; } k++; }
+    if (!k && !this.mesh.count) return false; this.mesh.count = k; this.mesh.visible = k > 0; if (k) for (const [q, w] of [[this.mesh.instanceMatrix, 16], [this.tint, 3], [this.luz, 3]]) { q.clearUpdateRanges(); q.addUpdateRange(0, k * w); q.needsUpdate = true; } return true;
   }
 }
 /** Juego de piezas de ventana. TI = color que pone cada copia. */

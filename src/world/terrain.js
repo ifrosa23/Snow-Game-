@@ -1,7 +1,8 @@
 // Terreno: LOD continuo por cuadrantes (CDLOD) con la altura leída en la GPU y sombreado de nieve, roca y hielo.
-import { THREE, U, mat, ALUD_GLSL } from '../gfx/shared.js';
+import { THREE, U, mat, suelta, ALUD_GLSL } from '../gfx/shared.js';
 import { FAR_H } from '../gfx/textures.js';
 import { SUELO_GLSL } from '../gfx/shadows.js';
+import { vista } from '../gfx/vista.js';
 import { HONDO, CORDON } from '../gfx/trails.js';
 import { N, SIZE, HALF, CELL, CRAG, SAL, slopeTexels } from './height.js';
 import { VIENTO_GLSL } from './viento.js';
@@ -460,14 +461,15 @@ const FINE = 3, LEVELS = 10 + FINE, ROOT = 8192, Q = 16; // FINE = niveles por d
 
 export class Terrain {
   constructor(hf, textures, maxAniso) {
-    this.hf = hf;
+    this.hf = vista.suelo = hf;
     const F = THREE;
-    const ht = new F.DataTexture(hf.h, N, N, F.RedFormat, F.FloatType);
+    const hs = new Float32Array(N * N); for (let i = 0; i < hs.length; i++) hs[i] = hf.min + hf.q[i] * hf.esc;
+    const ht = suelta(new F.DataTexture(hs, N, N, F.RedFormat, F.FloatType));
     ht.minFilter = ht.magFilter = F.NearestFilter; ht.needsUpdate = true;
     U.uHeightT.value = ht;
 
     // Pendientes en media precisión con mipmaps calculados a mano.
-    let s = slopeTexels(hf.h), n = N;
+    let s = slopeTexels(hf), n = N;
     const half = F.DataUtils.toHalfFloat, mips = [];
     while (n >= 1) {
       const u = new Uint16Array(n * n * 2);
@@ -479,7 +481,7 @@ export class Terrain {
         d[(y * m + x) * 2 + c] = (s[(y * 2 * n + x * 2) * 2 + c] + s[(y * 2 * n + x * 2 + 1) * 2 + c] + s[((y * 2 + 1) * n + x * 2) * 2 + c] + s[((y * 2 + 1) * n + x * 2 + 1) * 2 + c]) * 0.25;
       s = d; n = m;
     }
-    const st = new F.DataTexture(mips[0].data, N, N, F.RGFormat, F.HalfFloatType);
+    const st = suelta(new F.DataTexture(mips[0].data, N, N, F.RGFormat, F.HalfFloatType));
     st.mipmaps = mips; st.generateMipmaps = false;
     st.minFilter = F.LinearMipmapLinearFilter; st.magFilter = F.LinearFilter;
     st.wrapS = st.wrapT = F.MirroredRepeatWrapping; st.anisotropy = Math.min(8, maxAniso); st.needsUpdate = true;
@@ -488,7 +490,7 @@ export class Terrain {
     mt.generateMipmaps = true; mt.minFilter = F.LinearMipmapLinearFilter; mt.magFilter = F.LinearFilter;
     mt.wrapS = mt.wrapT = F.MirroredRepeatWrapping; mt.anisotropy = 4; mt.needsUpdate = true;
     U.uMaskT.value = mt;
-    const pt = new F.DataTexture(hf.pisteMap(), N, N, F.RGFormat, F.FloatType);
+    const pt = suelta(new F.DataTexture(hf.pisteMap(), N, N, F.RGFormat, F.FloatType));
     pt.minFilter = pt.magFilter = F.NearestFilter; pt.needsUpdate = true; U.uPisteT.value = pt;
     U.uDetailT.value = textures.detail; U.uDetSlopeT.value = textures.detSlope;
     U.uSnowT.value = textures.snow; U.uRockT.value = textures.rock; U.uNoiseT.value = textures.noise; U.uFarT.value = textures.sierra;
@@ -510,25 +512,25 @@ export class Terrain {
     this.inst.setUsage(F.DynamicDrawUsage);
     g.setAttribute('aI', this.inst);
     g.instanceCount = 0;
-    this.uRange = { value: new Float32Array(LEVELS) };
+    this.uRange = { value: new Float32Array(LEVELS) }; this.uR0 = { value: 1 };
     this.setDetail(120);
     this.material = mat({
-      uniforms: { uTrailC: U.uTrailC, uRange: this.uRange, uLodY: (this.uLodY = { value: 0 }), uFino: (this.uFino = { value: 1 }), uBlob: U.uBlob },
+      uniforms: { uTrailC: U.uTrailC, uRange: this.uRange, uR0: this.uR0, uLodY: (this.uLodY = { value: 0 }), uFino: (this.uFino = { value: 1 }), uBlob: U.uBlob },
       vs: HEIGHT_GLSL + TRAIL_H + PARED_GLSL + ALUD_GLSL + /* glsl */ `
       in vec4 aI; // x, z, tamaño de celda, nivel
-      uniform float uRange[${LEVELS}], uLodY, uFino;
+      uniform float uRange[${LEVELS}], uR0, uLodY, uFino;
       out vec3 vW, vP; out float vA;
       void main(){
         vec2 g = position.xz, p = aI.xy + g * aI.z, o = p - uCam.xz;
         // El nivel depende solo de la distancia en planta (más la altura a la que se vuela): en una pared de cientos de metros la malla no se abre y sale más fina.
         float r = uRange[int(aI.w + 0.5)], k = sat((sqrt(dot(o, o) + uLodY) - r * 0.84) / (r * 0.14));
         p -= fract(g * 0.5) * 2.0 * aI.z * k;
-        float hc = baseH(p), dc = distance(p, uCam.xz), y = hc + farH(p, max(0.0, log2(dc / uRange[3] * 1.4 / 26.0))).x; // aquí también: sin saltos entre cuadrantes
+        float hc = baseH(p), dc = distance(p, uCam.xz), y = hc + farH(p, max(0.0, log2(dc / uR0 * 1.4 / 26.0))).x; // aquí también: sin saltos entre cuadrantes
         vP = vec3(p.x, y, p.y); vec3 sal = vec3(0.0); float dw = distance(vP, uCam);
         if (dw < 900.0) {
           vec2 uvp = p / 8192.0 + 0.5, S = textureLod(uSlopeT, uvp, 0.0).rg; vec4 m = textureLod(uMaskT, uvp, 0.0); float sl = length(S), st = max(abs(p.x), abs(p.y)) < 4090.0 ? muroK(sl, m.r) : 0.0;
           if (st > 0.0) { // e = metros entre vértices a lo largo de la pared: lo que la malla no puede dibujar se queda en el sombreado
-            vec3 n = normalize(vec3(-S.x, 1.0, -S.y)); float e = max(dw / uRange[3], uFino) * sqrt(1.0 + sl * sl) * 0.6;
+            vec3 n = normalize(vec3(-S.x, 1.0, -S.y)); float e = max(max(dw / uR0, aI.z * (0.5 + 0.5 * k)), uFino) * sqrt(1.0 + sl * sl) * 0.6;
             sal = n * st * saliente(estrato(vP), caraW(n), vec2(1.0 - smoothstep(6.0, 16.0, e), 1.0 - smoothstep(1.4, 4.0, e)), log2(max(vec2(1.0), e / vec2(${(1 / SAL.e3 / 512).toFixed(3)}, ${(1 / SAL.e2 / 512).toFixed(3)}))));
           }
           float ice = step(abs(hc - uLakeY), 0.35) * step(distance(p, uLakeC.xy), uLakeC.z);
@@ -573,10 +575,10 @@ export class Terrain {
     this.L = new Float32Array(this.max * 5); this.ord = []; this.n = 0; // cuadrantes: x, z, celda, nivel y distancia
   }
 
-  /** r0 = radio (m) del nivel más fino; más grande = más detalle. */
-  setDetail(r0, fine = FINE) {
-    this.r0 = r0; this.first = FINE - fine; if (this.uFino) this.uFino.value = 2 ** -fine; this.fino = 2 ** -fine;
-    for (let l = 0; l < LEVELS; l++) this.uRange.value[l] = r0 * 2 ** (l - FINE);
+  /** r0 = radio (m) al que llega la malla de un metro; más grande = más detalle. cerca = radio de la más fina: junto a la cámara la nieve es lisa y sobra malla, así que los niveles finos se quedan en lo justo para que cada uno acabe de fundirse dentro de sus cuadrantes. */
+  setDetail(r0, fine = FINE, cerca = 0) {
+    const R = this.uRange.value; this.uR0.value = r0; this.first = FINE - fine; if (this.uFino) this.uFino.value = 2 ** -fine; this.fino = 2 ** -fine;
+    for (let l = 0; l < LEVELS; l++) R[l] = r0 * 2 ** (l - FINE); if (cerca) for (let l = this.first, r = cerca; r < 0.88 * R[l]; l++) { R[l] = r; r = (r + 45.3 * 2 ** (l - FINE)) / 0.84; }
   }
 
   /** Filtrado de las texturas de detalle vistas de refilón: es lo que más cuesta del suelo en una gráfica modesta. */
@@ -585,11 +587,12 @@ export class Terrain {
   _minmax() {
     // Pirámide de mínimos/máximos: nivel 0 = bloques de 16 m más dos muestras alrededor (la superficie es una curva entre muestras: en una pared se sale del bloque por decenas de metros).
     let n = N / 4, lo = new Float32Array(n * n).fill(1e9), hi = new Float32Array(n * n).fill(-1e9);
-    const h = this.hf.h, A = new Float32Array(n), B = new Float32Array(n);
+    const { q: h, min, esc } = this.hf, A = new Float32Array(n), B = new Float32Array(n);
     for (let j = 0; j < N; j++) {
       for (let b = 0, o = j * N; b < n; b++) { let l = 1e9, m = -1e9; for (let i = Math.max(0, b * 4 - 2), e = Math.min(N, b * 4 + 6); i < e; i++) { const v = h[o + i]; if (v < l) l = v; if (v > m) m = v; } A[b] = l; B[b] = m; }
       for (let q = Math.max(0, (j - 2) >> 2), e = Math.min(n - 1, (j + 2) >> 2); q <= e; q++) for (let b = 0, k = q * n; b < n; b++, k++) { if (A[b] < lo[k]) lo[k] = A[b]; if (B[b] > hi[k]) hi[k] = B[b]; }
     }
+    for (let k = 0; k < n * n; k++) { lo[k] = min + lo[k] * esc; hi[k] = min + hi[k] * esc; }
     this.mm = [{ n, lo, hi }];
     while (n > 1) {
       const m = n >> 1, a = new Float32Array(m * m).fill(1e9), b = new Float32Array(m * m).fill(-1e9);
@@ -621,7 +624,7 @@ export class Terrain {
     const dx = Math.max(x - cam.x, 0, cam.x - x - size), dz = Math.max(z - cam.z, 0, cam.z - z - size), d = Math.sqrt(dx * dx + dz * dz + this.uLodY.value);
     if (d > this.uRange.value[lv] && lv < LEVELS - 1) return false;
     if (!this.frustum.intersectsBox(b)) return true;
-    const h = size / 2;
+    const h = size / 2; if (size < 2100 && vista.tapa(x + h, z + h, size * 0.708, b.max.y)) return true; // detrás del monte
     if (lv === this.first || d > this.uRange.value[lv - 1]) {
       for (let q = 0; q < 4; q++) this._emit(x + (q & 1) * h, z + (q >> 1) * h, h, lv, d);
       return true;
@@ -633,7 +636,7 @@ export class Terrain {
     return true;
   }
   _emit(x, z, half, lv, d) {
-    if (half >= 16) { this._bounds(x, z, half, this.box); if (!this.frustum.intersectsBox(this.box)) return; }
+    if (half >= 16) { this._bounds(x, z, half, this.box); if (!this.frustum.intersectsBox(this.box) || vista.tapa(x + half / 2, z + half / 2, half * 0.708, this.box.max.y)) return; }
     if (this.n >= this.max) return; const L = this.L, o = this.n++ * 5; L[o] = x; L[o + 1] = z; L[o + 2] = half / Q; L[o + 3] = lv; L[o + 4] = d;
   }
 

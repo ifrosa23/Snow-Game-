@@ -3,6 +3,7 @@
 import { THREE, mat, LIT } from '../gfx/shared.js';
 import { GeoB, ACABADO as K } from '../gfx/geo.js';
 import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
+import { porTramos } from '../gfx/lote.js';
 import { COL } from './props.js';
 import { label, signMat } from './course.js';
 
@@ -55,7 +56,7 @@ export class Cabina {
     b.box(2.04, 0.03, 2.64, 0, S + 2.175, 0, [0.42, 0.43, 0.45], { em: 0.03 }).box(0.60, 0.012, 0.60, 0, S + 2.156, 0.30, O).box(0.54, 0.014, 0.54, 0, S + 2.153, 0.30, [0.36, 0.37, 0.39]).mat(K.ESMALTE).box(0.14, 0.014, 0.024, 0, S + 2.135, 0.10, COL.red).mat(0);
     // Puerta: dos hojas en el costado izquierdo, con su goma, su aviso amarillo y negro y el pulsador
     for (const z of [-0.40, 0, 0.40]) b.box(0.046, 0.80, 0.022, 1.168, S + 0.40, z, O); for (let i = 0; i < 10; i++) b.box(0.052, 0.045, 0.079, 1.166, S + 0.155, -0.36 + i * 0.08, i % 2 ? O : COL.yellow); b.box(0.05, 0.15, 0.09, 1.10, S + 1.30, 0.40, COL.steelD).box(0.02, 0.035, 0.035, 1.072, S + 1.33, 0.40, COL.green, { em: 0.5 }).box(0.02, 0.035, 0.035, 1.072, S + 1.27, 0.40, COL.red, { em: 0.5 });
-    for (const [o, t] of [[b, props.solid], [m, props.shiny]]) g.add(castShadow(new THREE.Mesh(o.build(), t)));
+    for (const [o, t] of [[b, props.solid], [m, props.shiny]]) g.add(castShadow(porTramos(new THREE.Mesh(o.build(), t))));
     const v = new THREE.Mesh(lunas(), vidrio()); v.renderOrder = 907; g.add(v);
     const cartel = (w, h, tx, x, y, z, ry) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), tx); o.position.set(x, S + y, z); o.rotation.y = ry; g.add(o); }, letra = (t) => signMat(label(t, { w: 512, h: 62, bg: '#0d1420', fg: '#ffcc00', k: 0.72 }));
     cartel(0.62, 0.075, letra('MÁXIMO 15 PERSONAS'), 0, 2.12, 1.20, Math.PI); cartel(0.62, 0.075, letra('NO ABRIR EN MARCHA'), 0, 2.12, -1.20, 0); if (props.planoMat) cartel(0.80, 0.52, props.planoMat, 0.36, 0.42, -1.428, 0);

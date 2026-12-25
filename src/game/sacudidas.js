@@ -35,7 +35,7 @@ export class Sacudidas {
       if (v > 4) { if (M.touch(r, 0.42).length) { M.left0 = true; if (s.dist < 60) G.audio.pop(1); if (s === G.player.slot && !G.rep.on) { r.v.multiplyScalar(0.94); G.cam.bump(0.35); G.input.buzz(0.5, 80); } } }
       else if (!G.rep.on) for (const o of M.list) if (o.on) { const dx = r.p.x - o.x, dz = r.p.z - o.z, d = Math.hypot(dx, dz) || 1, m = 0.82 * o.s + 0.02 - d; if (m > 0 && m < 0.8) { r.p.x += (dx / d) * m; r.p.z += (dz / d) * m; } }
     }
-    M.update(dt); if (M.left0) { let q = false; for (const o of M.list) if (!o.on) { if ((o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 32400) { o.on = true; M._set(o); M.m.instanceMatrix.needsUpdate = true; } else q = true; } M.left0 = q; }
+    M.update(dt); if (M.left0) { let q = false; for (const o of M.list) if (!o.on) { if ((o.x - c.x) ** 2 + (o.z - c.z) ** 2 > 32400) o.on = true; else q = true; } M.left0 = q; }
   }
   limpia() { this.men?.reset(); for (const s of this.S) if (s.on) this._suelta(s); this.hoyos.length = 0; }
 

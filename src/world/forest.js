@@ -1,5 +1,5 @@
 // Bosque nevado de abetos y alerces: malla de ramas cerca del jugador, siluetas orientadas a media distancia.
-import { THREE, U, mat, LIT } from '../gfx/shared.js';
+import { THREE, U, mat, poda, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { Copias } from '../gfx/vista.js';
 import { rng, hash2, clamp, lerp, smooth, manchas } from '../core/util.js';
@@ -137,7 +137,7 @@ function alerceGeometry(seed) {
 }
 
 const HEIGHTS = [12.5, 10.5, 14.5], LARCH = 3; // el alerce es el cuarto tipo
-/** Siembra el bosque según la máscara: por celda de 256 m, [x, y, z, altura, tipo, azar]. No necesita GPU. */
+/** Siembra el bosque según la máscara. Por celda de 256 m, o null: P = x, y, z y altura de cada árbol, R = azar y tipo, y `de` = por dónde empieza cada cuadro de 16 m, que van seguidos. No necesita GPU. */
 export function sowTrees(hf) {
   const cells = Array.from({ length: NC * NC }, () => []), M = (SIZE / STEP) | 0;
   let count = 0;
@@ -156,7 +156,12 @@ export function sowTrees(hf) {
     count++;
   }
   { const [x, z, h] = ABETO_PLAZA; cells[(((z + HALF) / CH) | 0) * NC + (((x + HALF) / CH) | 0)].unshift(x, hf.at(x, z) - 0.1, z, h, 1, 0.31); count++; }
-  return { cells, count };
+  return { count, cells: cells.map((l) => {
+    const n = l.length / 6; if (!n) return null; const P = new Float32Array(n * 4), R = new Float32Array(n * 2), de = new Uint16Array(257), q = (o) => (((l[o + 2] + HALF) >> 4) & 15) * 16 + (((l[o] + HALF) >> 4) & 15);
+    for (let o = 0; o < l.length; o += 6) de[q(o) + 1]++; for (let k = 0; k < 256; k++) de[k + 1] += de[k]; const va = de.slice();
+    for (let o = 0; o < l.length; o += 6) { const k = va[q(o)]++; P[k * 4] = l[o]; P[k * 4 + 1] = l[o + 1]; P[k * 4 + 2] = l[o + 2]; P[k * 4 + 3] = l[o + 3]; R[k * 2] = l[o + 5]; R[k * 2 + 1] = l[o + 4]; }
+    return { P, R, de };
+  }) };
 }
 
 const DITHER = /* glsl */ `float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
@@ -380,17 +385,12 @@ export class Forest {
       uniforms: { uAt: { value: this.atlas }, uLod: this.uLod, uDen: this.uDen }, colorWrite: false, side: THREE.DoubleSide, defines: { SHADOWS: 0 },
       vs: vs(true), fs: DITHER + 'uniform sampler2D uAt; in vec2 vUv, vB; flat in float vL; void main(){ if (texture(uAt, vUv).a < mix(0.4, 0.06 + 0.8 * ign(gl_FragCoord.xy), vL) || vB.y < 0.15 * vB.x * vB.x - 0.02) discard; outColor = vec4(1.0); }',
     });
-    this.chunks = [];
+    this.chunks = []; this.lejos = new THREE.Group(); this.group.add(this.lejos);
     this.cells.forEach((l, c) => {
-      const n = l.length / 6;
-      if (!n) return;
-      const P = new Float32Array(n * 4), R = new Float32Array(n * 2), g = new THREE.InstancedBufferGeometry();
+      if (!l) return;
+      const { P, R } = l, n = P.length / 4, g = new THREE.InstancedBufferGeometry();
       let lo = 1e9, hi = -1e9;
-      for (let i = 0, o = 0; i < n; i++, o++) {
-        P[i * 4] = l[o * 6]; P[i * 4 + 1] = l[o * 6 + 1]; P[i * 4 + 2] = l[o * 6 + 2]; P[i * 4 + 3] = l[o * 6 + 3];
-        R[i * 2] = l[o * 6 + 5]; R[i * 2 + 1] = l[o * 6 + 4];
-        lo = Math.min(lo, l[o * 6 + 1]); hi = Math.max(hi, l[o * 6 + 1] + l[o * 6 + 3]);
-      }
+      for (let o = 0; o < P.length; o += 4) { lo = Math.min(lo, P[o + 1]); hi = Math.max(hi, P[o + 1] + P[o + 3]); }
       g.setAttribute('position', base.attributes.position); g.setIndex(base.index);
       g.setAttribute('aP', new THREE.InstancedBufferAttribute(P, 4)); g.setAttribute('aR', new THREE.InstancedBufferAttribute(R, 2));
       g.instanceCount = n;
@@ -398,7 +398,7 @@ export class Forest {
       g.boundingSphere = new THREE.Sphere(new THREE.Vector3(x, (lo + hi) / 2, z), Math.hypot(CH * 0.72, (hi - lo) / 2));
       const m = new THREE.Mesh(g, this.farMat), s = new THREE.Mesh(g, this.farShadow);
       m.renderOrder = 3; s.layers.set(SHADOW_FAR);
-      this.group.add(m, s);
+      this.lejos.add(m, s);
       this.chunks.push({ m, s, x, z, n });
     });
   }
@@ -413,15 +413,12 @@ export class Forest {
 
   update(cam) {
     if (Math.hypot(this.moved.x - cam.x, this.moved.z - cam.z) < 5 && Math.abs(this.moved.y - cam.y) < 12) { for (const c of this.cerca) c.corta(); return; }
-    this.moved.copy(cam); for (const c of this.chunks) { const d = Math.hypot(c.x - cam.x, c.z - cam.z); c.m.visible = d < this.far + 190; c.s.visible = d < 480; }
-    // De delante a atrás: lo tapado se descarta antes de sombrearlo.
-    const R = this.near + 7, V = this.vis || (this.vis = []); let q = 0;
-    this._cells(cam.x, cam.z, R, (l) => {
-      for (let i = 0; i < l.length; i += 6) { const dx = l[i] - cam.x, dy = l[i + 1] - cam.y, dz = l[i + 2] - cam.z, d = dx * dx + dy * dy + dz * dz; if (d > R * R) continue; const o = V[q] || (V[q] = { d: 0, l: null, i: 0 }); o.d = d; o.l = l; o.i = i; q++; }
-    });
-    V.length = q; V.sort((a, b) => a.d - b.d);
+    this.moved.copy(cam); for (const c of this.chunks) { const d = Math.hypot(c.x - cam.x, c.z - cam.z); c.m.visible = d < this.far + 190; c.s.visible = d < 480; } poda(this.lejos);
+    // De delante a atrás, por anillos de un par de metros: lo tapado se descarta antes de sombrearlo.
+    const R = this.near + 7, V = (this.anillos ||= Array.from({ length: 48 }, () => [])), k = 48 / R; for (const A of V) A.length = 0;
+    this._cells(cam.x, cam.z, R, (c) => { const l = c.P; for (let i = 0; i < l.length; i += 4) { const dx = l[i] - cam.x, dy = l[i + 1] - cam.y, dz = l[i + 2] - cam.z, d = dx * dx + dy * dy + dz * dz; if (d < R * R) V[Math.min(47, (Math.sqrt(d) * k) | 0)].push(c, i); } });
     for (const c of this.cerca) c.vacia();
-    for (const { l, i } of V) this.cerca[l[i + 4]].pon(l[i], l[i + 1], l[i + 2], l[i + 3], l[i + 5], l[i + 5] * 0.999 + (this.huecos.size ? this.huecos.get(Math.fround(l[i])) || 0 : 0));
+    for (const A of V) for (let j = 0; j < A.length; j += 2) { const { P, R } = A[j], i = A[j + 1], a = R[i / 2]; this.cerca[R[i / 2 + 1]].pon(P[i], P[i + 1], P[i + 2], P[i + 3], a, a * 0.999 + (this.huecos.size ? this.huecos.get(P[i]) || 0 : 0)); }
     for (const c of this.cerca) c.corta();
   }
   /** Da o quita (k = 0) hueco de sacudida al árbol plantado en (x, z). Devuelve su tipo, o -1 si no está entre los de cerca. */
@@ -433,34 +430,39 @@ export class Forest {
   _cells(x, z, R, fn) {
     const i0 = clamp(Math.floor((x - R + HALF) / CH), 0, NC - 1), i1 = clamp(Math.floor((x + R + HALF) / CH), 0, NC - 1);
     const j0 = clamp(Math.floor((z - R + HALF) / CH), 0, NC - 1), j1 = clamp(Math.floor((z + R + HALF) / CH), 0, NC - 1);
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) fn(this.cells[j * NC + i]);
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = this.cells[j * NC + i]; if (c) fn(c); }
   }
 }
 
-/** Índice de colisión: devuelve el tronco más cercano a menos de r metros. */
+/** Índice de colisión: lo que hay en cada cuadro de 16 m, { x, y, z, r, h, kind }. Los troncos se leen de la siembra, que ya va por cuadros, y solo se montan como objetos donde alguien los pide: son trescientos mil. */
 export class TreeIndex {
-  constructor(forest) {
-    this.g = new Map();
-    for (const l of forest.cells) for (let i = 0; i < l.length; i += 6) this.add(l[i], l[i + 1], l[i + 2], 0.13 + l[i + 3] * 0.018, l[i + 3]);
-  }
+  constructor({ cells }) { this.cells = cells; this.otros = new Map(); this.vistos = new Map(); this.g = { get: (k) => this.cuadro(k) }; this.gordo = 0.13 + 21 * 0.018; } // gordo: el radio mayor que hay
   add(x, y, z, r, h, kind = 0) {
     const k = Math.floor(x / 16) * 65536 + Math.floor(z / 16);
-    let c = this.g.get(k);
-    if (!c) this.g.set(k, (c = []));
-    c.push({ x, y, z, r, h, kind });
+    let c = this.otros.get(k);
+    if (!c) this.otros.set(k, (c = []));
+    c.push({ x, y, z, r, h, kind }); this.vistos.delete(k); if (r > this.gordo) this.gordo = r;
+  }
+  /** Llama f(P, primero, último) con los troncos sembrados en el cuadro (i, j). */
+  _troncos(i, j, f) { const a = i + 256, b = j + 256; if (a < 0 || b < 0 || a > 511 || b > 511) return; const c = this.cells[(b >> 4) * NC + (a >> 4)]; if (!c) return; const q = (b & 15) * 16 + (a & 15), n = c.de[q], m = c.de[q + 1]; if (m > n) f(c.P, n * 4, m * 4); }
+  /** Lista del cuadro k = i · 65536 + j, o null. */
+  cuadro(k) {
+    let c = this.vistos.get(k); if (c !== undefined) return c; if (this.vistos.size > 2000) this.vistos.clear();
+    const i = Math.round(k / 65536), L = []; this._troncos(i, k - i * 65536, (P, n, m) => { for (let o = n; o < m; o += 4) L.push({ x: P[o], y: P[o + 1], z: P[o + 2], r: 0.13 + P[o + 3] * 0.018, h: P[o + 3], kind: 0 }); });
+    const o = this.otros.get(k); if (o) L.push(...o); this.vistos.set(k, (c = L.length ? L : null)); return c;
   }
   /** Recorre lo que hay a menos de R metros (lo usa la oclusión del suelo). */
   around(x, z, R, put) {
     const i0 = Math.floor((x - R) / 16), i1 = Math.floor((x + R) / 16), j0 = Math.floor((z - R) / 16), j1 = Math.floor((z + R) / 16);
     // De cerca a lejos para que, si no caben todos, falten los del borde.
-    const L = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const c = this.g.get(i * 65536 + j); if (c) L.push([(i * 16 + 8 - x) ** 2 + (j * 16 + 8 - z) ** 2, c]); }
-    L.sort((a, b) => a[0] - b[0]);
-    for (const [, c] of L) for (const t of c) put(t.x, t.z, t.kind === 1 ? t.r * 2.6 + 0.35 : 1.1 + t.h * 0.17, t.kind === 1 ? 1 : 0);
+    const L = []; for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) L.push([(i * 16 + 8 - x) ** 2 + (j * 16 + 8 - z) ** 2, i, j]);
+    L.sort((a, b) => a[0] - b[0]); const pon = (P, n, m) => { for (let o = n; o < m; o += 4) put(P[o], P[o + 2], 1.1 + P[o + 3] * 0.17, 0); };
+    for (const [, i, j] of L) { this._troncos(i, j, pon); const c = this.otros.get(i * 65536 + j); if (c) for (const t of c) put(t.x, t.z, t.kind === 1 ? t.r * 2.6 + 0.35 : 1.1 + t.h * 0.17, t.kind === 1 ? 1 : 0); }
   }
   hit(x, y, z, rad) {
-    const cx = Math.floor(x / 16), cz = Math.floor(z / 16);
-    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
-      const c = this.g.get(i * 65536 + j);
+    const q = this.gordo + rad, i0 = Math.floor((x - q) / 16), i1 = Math.floor((x + q) / 16), j0 = Math.floor((z - q) / 16), j1 = Math.floor((z + q) / 16);
+    for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+      const c = this.cuadro(i * 65536 + j);
       if (!c) continue;
       for (const t of c) { const dx = x - t.x, dz = z - t.z, R = t.r + rad; if (dx * dx + dz * dz < R * R && y < t.y + t.h && y > t.y - 1.5) return t; }
     }

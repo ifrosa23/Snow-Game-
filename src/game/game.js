@@ -1,5 +1,5 @@
 // El juego: carga el mundo, mueve a todos, decide qué se ve y une eventos, mundo libre, mapa e interfaz.
-import { THREE, U, adelanta, compila } from '../gfx/shared.js';
+import { THREE, U, adelanta, compila, ahorra } from '../gfx/shared.js';
 import { clamp, lerp, smooth, damp, wrapPi, Track, rng } from '../core/util.js';
 import { HeightField } from '../world/height.js';
 import { pasos } from '../world/pasos.js';
@@ -66,13 +66,13 @@ export class Game {
 
   async load(step, base = 'assets/world/') {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }));
-    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h);
+    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h); ahorra(r);
     this.camera = new THREE.PerspectiveCamera(60, VP.w / VP.h, 0.3, 30000); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // las matrices se calculan una vez por fotograma, no en cada pasada
     this.quality = new Quality(this); this.quality.previo(this.save.d.cfg.q); // los programas se compilan ya con el nivel que toca
     const raiz = base.replace(/assets\/world\/$/, ''), justo = (navigator.deviceMemory || 8) <= 4, gente = Promise.all([cargaCaras(raiz, justo), cargaPelo(raiz, justo), cargaRopa(raiz)]); gente.catch(() => {}); // se bajan mientras se levanta la montaña
     await step(0.05, 'Abriendo pistas'); const hf = (this.hf = await HeightField.load(base));
     await step(0.32, 'Pisando la nieve'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra); hf.roca = tx.relieve;
-    await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); const cirros = this.sky.carga(raiz, justo).catch(() => {}); this.shadows = new Shadows(1024); this.post = new Post(r); this.scene.add(this.terrain.mesh, this.sky.mesh); adelanta(this, this.scene);
+    await step(0.48, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf, r); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); const cirros = this.sky.carga(raiz, justo).catch(() => {}); this.shadows = new Shadows(1024); this.post = new Post(r); this.post.scene.fija = true; this.scene.add(this.terrain.mesh, this.sky.mesh); adelanta(this, this.scene);
     await step(0.6, 'Plantando 310.000 abetos'); this.forest = new Forest(hf, r); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest); adelanta(this, this.forest.group);
     await step(0.74, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.light.focos = this.shadows.focos = this.props.focos; this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props); adelanta(this, this.props.group, this.props.vivos, this.lines.mesh, this.matas.group);
     await step(0.84, 'Encerando las tablas'); await gente; await cirros; this.riders = new Riders(52, { hq: VP.w > 700 }); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh); adelanta(this, this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh, (this.muestras = muestras(this)));
@@ -91,7 +91,7 @@ export class Game {
   _oldTracks() {
     const w = this.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.021 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 0.085 });
     const P = w.park; for (const o of [30, -36, 0]) { const l = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / l, dz = (P.to[1] - P.from[1]) / l; L.push({ track: new Track([[P.from[0] - dz * o, P.from[1] + dx * o], [P.to[0] - dz * o, P.to[1] + dx * o]]), w: 14, n: 12, deep: 0.02 }); }
-    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19), this.props.terrones);
+    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19), this.props.terrones); this.trails.guarda();
   }
   applyCfg() { const c = this.save.d.cfg; this.cam.shakeK = c.shake; this.input.vib = c.vib; this.player.r.assist = c.assist; this.audio.volume(c.music, c.sfx); }
   /** Cámara de juego: 0 cercana, 1 lejana, 2 primera persona. Se recuerda de una vez para otra. */

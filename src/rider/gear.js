@@ -49,8 +49,8 @@ function ski(far) { // origen: suela de la bota; far: versión sencilla para los
   for (const s of [1, -1]) { b.bar([s * 0.034, -0.030, -0.085], [s * 0.058, -0.047, -0.196], 0.0028, STEEL, 5); bloque(b, 0.010, 0.013, 0.040, s * 0.0585, -0.0475, -0.206, DARK, { r: 0.003, rx: 0.12 }); }
   return b.build();
 }
-function pole() { // origen: empuñadura; apunta a −y
-  const b = new GeoB();
+function pole(far = 0) { // origen: empuñadura; apunta a −y
+  const b = new GeoB(); if (far) { const n = far > 1 ? 3 : 5; b.cyl(0.0055, 0.0085, 1.2, n, 0, -1.13, 0, T1, { cap: false }); if (far < 2) b.cyl(0.015, 0.016, 0.13, 5, 0, -0.072, 0, DARK, { cap: false }).cyl(0.0205, 0.015, 0.026, 5, 0, 0.056, 0, T2D); b.cyl(0.020, 0.041, 0.018, n + 2, 0, -1.024, 0, T2); return b.build(); }
   b.cyl(0.0055, 0.0085, 1.12, 6, 0, -1.1, 0, T1); b.lathe([[0.0105, -0.078], [0.0165, -0.072], [0.0170, -0.064], [0.0145, -0.054], [0.0158, -0.038], [0.0142, -0.024], [0.0156, -0.008], [0.0142, 0.008], [0.0155, 0.024], [0.0145, 0.040], [0.0165, 0.052], [0.0215, 0.062], [0.0225, 0.070], [0.0190, 0.078], [0.0001, 0.082]], 12, (j, i) => (i > 10 ? T2D : DARK)); // puño con sus dedos y el pomo de color
   b.lathe([[0.0085, -1.030], [0.016, -1.024], [0.0400, -1.012], [0.0415, -1.006], [0.0380, -1.004], [0.015, -1.012], [0.0075, -0.996]], 14, (j, i) => (i > 1 && i < 5 ? T2 : DARK)); b.cyl(0.001, 0.0055, 0.03, 5, 0, -1.13, 0, STEEL);
   return b.build();
@@ -271,10 +271,10 @@ function canopy(span, chord, up, arc, cells) {
 function harness() { const b = new GeoB(); sculpt(b, shape([box([0, -0.13, -0.02], [0.18, 0.045, 0.2], 0.04), box([0, 0.12, -0.2], [0.17, 0.22, 0.05], 0.045, [-0.15, 0, 0])], 0.06), 0.03, T2); return b.build(); }
 
 export function registerGear(R) {
-  R.add('ski', ski(), { max: 120 }).add('ski1', ski(true), { max: 120 }).add('board1', board(true)).add('pole', pole(), { max: 120 }).add('board', board()).add('sled', sled()).add('rienda', rienda()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
+  R.add('ski', ski(), { max: 120 }).add('ski1', ski(true), { max: 120 }).add('board1', board(true)).add('pole', pole(), { max: 120 }).add('pole1', pole(1), { max: 120 }).add('pole2', pole(2), { max: 120 }).add('board', board()).add('sled', sled()).add('rienda', rienda()).add('bike', bike()).add('fork', fork()).add('wheel', wheel(), { max: 120 }).add('crank', crank())
     .add('moto', moto()).add('motoBar', motoBar()).add('motoSki', motoSki(), { max: 120 }).add('jet', jet()).add('flame', flame(), { kind: 'glow', max: 120 })
     .add('para', canopy(8.6, 2.05, 5.6, 0.86, 34), { kind: 'cloth' }).add('speed', canopy(5.6, 1.75, 4.1, 0.72, 22), { kind: 'cloth' }).add('harness', harness());
   // Versiones para media distancia y para lejos (y para las sombras). Las velas van siempre enteras: son grandes y sus costuras dependen de cada vértice.
-  R.niveles('ski', 'ski1', 0.09); R.niveles('board', 'board1', 0.10); R.niveles('sled', 0.03, 0.09); R.niveles('bike', 0.03, 0.09); R.niveles('fork', 0.03, 0.09); R.niveles('wheel', 0.04, 0.12); R.niveles('moto', 0.045, 0.11); R.niveles('motoSki', 'motoSki', 0.10); R.niveles('jet', 0.03, 0.09); R.niveles('harness', 0.04, 0.10);
+  R.niveles('ski', 'ski1', 0.09); R.niveles('board', 'board1', 0.10); R.niveles('pole', 'pole1', 'pole2'); R.niveles('sled', 0.03, 0.09); R.niveles('bike', 0.03, 0.09); R.niveles('fork', 0.03, 0.09); R.niveles('wheel', 0.04, 0.12); R.niveles('moto', 0.045, 0.11); R.niveles('motoSki', 'motoSki', 0.10); R.niveles('jet', 0.03, 0.09); R.niveles('harness', 0.04, 0.10);
 }
 void THREE;

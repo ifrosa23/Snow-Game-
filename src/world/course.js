@@ -1,7 +1,8 @@
 // Lo que se monta para cada evento: arcos, puertas, aros, dianas, vallas con patrocinadores del valle y muñecos de nieve.
 import { THREE, U, mat, LIT } from '../gfx/shared.js';
-import { GeoB, propMaterial, rgb } from '../gfx/geo.js';
+import { GeoB, propMaterial, rgb, mengua } from '../gfx/geo.js';
 import { castShadow, depthInst, SHADOW_LAYER } from '../gfx/shadows.js';
+import { vista } from '../gfx/vista.js';
 import { rng, clamp, smooth, TAU } from '../core/util.js';
 import { VIENTO_GLSL } from './viento.js';
 import { muneco, falda, chistera, zanahoria, TROZOS } from './muneco.js';
@@ -88,7 +89,7 @@ export function label(text, { w = 1024, h = 128, bg = '#d8232a', fg = '#fff', fo
 }
 export const SPONSORS = [['QUESOS ROYA', '#f0b429', '#22180a'], ['HOTEL IBÓN HELADO', '#12497a', '#eaf6ff'], ['CHOCOLATES UMBRÍA', '#4a2413', '#ffe2b8'], ['ESQUÍS LOBATO', '#f2f4f5', '#c3162b'], ['RADIO VALDENIEVE 97.3', '#c3162b', '#fff'], ['CALDO DE LA ABUELA', '#2f7d4c', '#fff4cf'], ['GUANTES MARMOTA', '#e8590c', '#fff'], ['SOCORRO ALUD 112', '#14233c', '#ffd23a']];
 
-const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), q5 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0), CERCA = 16;
+const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), q5 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), HIDE = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** shadow: con sombra; o el material de sombra, si la pieza se deforma. */
 function inst(geo, material, n, shadow = true) {
@@ -183,7 +184,8 @@ function kit() {
     K.monton = new GeoB().lathe([[0.8, -0.035], [0.56, 0], [0.4, 0.028], [0.27, 0.068], [0.16, 0.118], [0.08, 0.15], [0.03, 0.157]], 18, C.snow).build(); K.mMonton = montonMat(); K.falda = new GeoB().grid(26, 8, (u, v) => falda(u, v), C.snow, { flat: (u, v) => smooth(0.45, 1, v) }).build();
     K.gate = b.build(); K.pano = new THREE.PlaneGeometry(1.24, 0.98, 12, 6).translate(0, 1.29, 0); }
   K.ring = aro();
-  for (const [k, f] of [['man', (b) => muneco(b, T_, false)], ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria], ...TROZOS.filter((q) => q[1]).map(([k, f]) => [k, (b) => f(b, T_)])]) { const b = new GeoB(); f(b); K[k] = b.build(); }
+  { const b = new GeoB(); muneco(b, T_, false); K.man = b.build(); K.manL = mengua(K.man, 0.16); }
+  for (const [k, f] of [ ['manF', (b) => muneco(b, T_)], ['hat', (b) => { b.push(0, -0.12, 0); chistera(b, C.red); b.pop(); }], ['carrot', zanahoria], ...TROZOS.filter((q) => q[1]).map(([k, f]) => [k, (b) => f(b, T_)])]) { const b = new GeoB(); f(b); K[k] = b.build(); }
   { const b = new GeoB(); // cencerro
     b.lathe([[0.02, 0.34], [0.1, 0.33], [0.15, 0.24], [0.17, 0.1], [0.23, 0], [0.2, 0.01], [0.14, 0.1]], 14, C.yellow, { em: 0.35 }).ball(0.05, 0, -0.01, 0, C.steel, { seg: 8 }); b.tube(Array.from({ length: 9 }, (_, i) => { const a = (i / 8) * Math.PI; return [Math.cos(a) * 0.1, 0.34 + Math.sin(a) * 0.1, 0]; }), 0.02, 5, C.steel); K.bell = b.build(); }
   K.ball = clod(3); K.mTerron = clodMat(); K.mPano = panoMat(); K.mGate = paloMat(); K.mPaloS = sombraPalo(); K.mRing = propMaterial({ instanced: true, tint: true, rough: 0.42, spec: 0.4, day: 0.2, above: 60 }); K.mPoste = posteMat(); K.mTubo = posteMat(false); K.mLonaS = sombraLona(); K.mBall = propMaterial({ instanced: true, tint: true, surf: true, rough: 0.8, spec: 0.12 });
@@ -332,29 +334,31 @@ export class Course {
   dispose() { this.group.removeFromParent(); if (this.W) this.W.vallas = this.W.vallas.filter((g) => g.c !== this); this.texs.forEach((t) => t.dispose()); this.own.forEach((o) => o.dispose()); }
 }
 
+const DEJA = [0.018, 0.07]; // metros que se le nota de menos a la versión siguiente de un muñeco de nieve
 const TOPE = { cabeza: 9, pecho: 16, base: 24, brazo: 14, bufanda: 8, hat: 10, carrot: 10 }, m4v = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0); // trozos de cada clase a la vez: los más viejos dejan su sitio
 /** Muñecos de nieve que se rompen, y los trozos que saltan. */
 export class Snowmen {
   constructor(world, list, fx) {
     this.W = world; this.fx = fx; this.k = kit(); this.list = list; this.fell = []; this.group = new THREE.Group(); this.left = list.length;
-    this.g = this.k.man.clone(); this.m = inst(this.g, this.k.mBall, list.length); this.group.add(this.m);
-    this.gf = this.k.manF.clone(); this.f = inst(this.gf, this.k.mBall, CERCA); this.sitio = Array(CERCA).fill(null); this.group.add(this.f); // los que se ven de cerca, con todo el detalle
-    this.gp = this.k.falda.clone(); this.p = inst(this.gp, this.k.mMonton, list.length, false); this.group.add(this.p); // montón del pie, tumbado como la ladera; al reventar crece y se queda
-    const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.n = new THREE.Vector3(); world.hf.normal(o.x, o.z, 1.2, o.n); o.on = true; o.i = i; o.f = -1; o.s ||= 1; o.col = cols[i % cols.length]; this.m.tint.setXYZ(i, ...o.col); this._set(o); }); this.m.instanceMatrix.needsUpdate = true;
+    const pon = (g, m, sombra) => { const o = inst(g.clone(), m, list.length, sombra); this.group.add(o); return o; };
+    this.niv = [pon(this.k.manF, this.k.mBall), pon(this.k.man, this.k.mBall), pon(this.k.manL, this.k.mBall)]; this.p = pon(this.k.falda, this.k.mMonton, false); // p: montón del pie, tumbado como la ladera; al reventar crece y se queda
+    const cols = Object.values(TINT); list.forEach((o, i) => { o.y = world.hf.at(o.x, o.z); o.n = new THREE.Vector3(); world.hf.normal(o.x, o.z, 1.2, o.n); o.on = true; o.i = i; o.l = 0; o.s ||= 1; o.col = cols[i % cols.length]; }); this._reparte();
     this.pools = [['ball', 90, null], ...TROZOS.map((q) => [q[0], TOPE[q[0]], q])].map(([n, c, q]) => { const g = this.k[n].clone(), m = inst(g, q ? this.k.mBall : this.k.mTerron, c); m.visible = false; this.group.add(m); return { m, g, n: c, i: 0, it: Array(c).fill(null), q, F: new Map() }; });
   }
-  _set(o) { const M = o.on ? m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s)) : HIDE; this.m.setMatrixAt(o.i, o.f < 0 ? M : HIDE); if (o.f >= 0) { this.f.setMatrixAt(o.f, M); this.f.instanceMatrix.needsUpdate = true; }
-    const k = o.on ? 1 : 1.12; this.p.setMatrixAt(o.i, m4.compose(v3.set(o.x, o.y - 0.03, o.z), q5.setFromUnitVectors(Y, o.n).multiply(q4.setFromAxisAngle(Y, (o.yaw || 0) + o.i * 1.7)), s3.set(o.s * k, o.s * (o.on ? 1 : 1.4), o.s * k))); this.p.instanceMatrix.needsUpdate = true; }
-  /** Cambia por el modelo fino a los que están a menos de 24 m de la cámara. */
-  _cerca() {
-    const c = U.uCam.value, S = this.sitio; let ch = false;
-    for (const o of this.list) { const d = (o.x - c.x) ** 2 + (o.z - c.z) ** 2; if (o.f >= 0 && d > 28 * 28) { const k = o.f; o.f = -1; S[k] = null; this.f.setMatrixAt(k, HIDE); this._set(o); this.f.instanceMatrix.needsUpdate = ch = true; } else if (o.f < 0 && d < 24 * 24) { const k = S.indexOf(null); if (k < 0) continue; S[k] = o; o.f = k; this.f.tint.setXYZ(k, ...o.col); this.f.tint.needsUpdate = true; this._set(o); ch = true; } }
-    if (ch) this.m.instanceMatrix.needsUpdate = true;
+  /** Van al dibujo los que se ven, o están tan cerca del borde que se les vería la sombra, y con el detalle que piden a esa distancia. */
+  _reparte() {
+    const c = U.uCam.value, L = this.niv, p = this.p, T = [...L, p]; for (const m of T) m.count = 0;
+    for (const o of this.list) {
+      const h = o.y + 1.2 * o.s, d = Math.hypot(o.x - c.x, h - c.y, o.z - c.z), R = 1.7 * o.s + 4; if (!vista.asoma(o.x, h, o.z, R)) continue;
+      if (o.on) { let n = 0; while (n < 2 && d * vista.k > DEJA[n] * o.s * (o.l > n ? 0.9 : 1)) n++; o.l = n; const m = L[n], i = m.count++; m.setMatrixAt(i, m4.compose(v3.set(o.x, o.y - 0.08, o.z), q4.setFromAxisAngle(Y, o.yaw || 0), s3.setScalar(o.s))); m.tint.setXYZ(i, ...o.col); }
+      const k = o.on ? 1 : 1.12; p.setMatrixAt(p.count++, m4.compose(v3.set(o.x, o.y - 0.03, o.z), q5.setFromUnitVectors(Y, o.n).multiply(q4.setFromAxisAngle(Y, (o.yaw || 0) + o.i * 1.7)), s3.set(o.s * k, o.s * (o.on ? 1 : 1.4), o.s * k)));
+    }
+    for (const m of T) { m.visible = m.count > 0; if (m.children[0]) m.children[0].count = m.count; for (const [a, w] of [[m.instanceMatrix, 16], [m.tint, 3]]) { a.clearUpdateRanges(); a.addUpdateRange(0, m.count * w); a.needsUpdate = true; } } s3.set(1, 1, 1);
   }
   _bit(x, y, z, vx, vy, vz, s) { const P = this.pools[0], i = P.i; P.i = (i + 1) % P.n; P.it[i] = { x, y, z, vx, vy, vz, s, t: 0, a: Math.random() * 6, w: (Math.random() - 0.5) * 14, ax: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize() }; }
   /** Se parte por donde se hizo: la cabeza rueda entera, el pecho se abre en dos y la bola de abajo en tres; ramas, bufanda, chistera y zanahoria salen cada una por su lado. Lo de abajo se lleva el golpe y lo de arriba cae detrás. */
   smash(o, v) {
-    o.on = false; this.left--; this._set(o); this.m.instanceMatrix.needsUpdate = true; const R = () => Math.random() - 0.5, s = o.s, sp = Math.hypot(v.x, v.z), ux = sp > 0.1 ? v.x / sp : 0, uz = sp > 0.1 ? v.z / sp : 1, a = o.yaw || 0, S = Math.sin(a), C = Math.cos(a), f = Math.min(1, sp / 16), baja = (x, z) => -Math.max(0, (o.n.x * x + o.n.z * z) / Math.max(0.4, o.n.y)); // el golpe va ladera abajo: lo que sale, también
+    o.on = false; this.left--; const R = () => Math.random() - 0.5, s = o.s, sp = Math.hypot(v.x, v.z), ux = sp > 0.1 ? v.x / sp : 0, uz = sp > 0.1 ? v.z / sp : 1, a = o.yaw || 0, S = Math.sin(a), C = Math.cos(a), f = Math.min(1, sp / 16), baja = (x, z) => -Math.max(0, (o.n.x * x + o.n.z * z) / Math.max(0.4, o.n.y)); // el golpe va ladera abajo: lo que sale, también
     for (const P of this.pools) if (P.q) for (const [x0, y0, z0, g] of P.q[2]) {
       const x = (x0 * C + z0 * S) * s, z = (z0 * C - x0 * S) * s, h = y0 / 2, d = P.q[0], leve = d === 'hat' || d === 'carrot' || d === 'brazo' || d === 'bufanda', k = (leve ? 0.5 : 0.58) * (0.8 + 0.4 * Math.random()), l = Math.hypot(x, z) || 1, r = (1 + 2.2 * f) * (0.5 + Math.random()), al = ((x * ux + z * uz) / l) * r * 0.4, la = (x * uz - z * ux) / l, lz = (la < 0 ? -1 : 1) * r * (0.6 + 0.8 * Math.abs(la)), sig = P.i; P.i = (sig + 1) % P.n; let F = P.F.get(s); if (!F) P.F.set(s, (F = forma(P.q[3].map((c) => c.map((e) => e * s)), ...P.q[4].map((e) => e * s), { roza: leve ? 1.7 : 1.25, bota: leve ? 0.25 : 0.05 })));
       v3.set(v.x * k + ux * al + uz * lz + R() * 1.2, (0.5 + 1.1 * h) * (1 + 1.9 * f) * (0.7 + 0.6 * Math.random()) + (leve ? 1.4 : 0) + baja(v.x, v.z) * k * 0.9, v.z * k + uz * al - ux * lz + R() * 1.2); // se abren hacia los lados: delante no estorban la vista
@@ -372,9 +376,9 @@ export class Snowmen {
   }
   /** El que revienta se lleva por delante a los que tiene pegados: bolos y muros caen en cadena. */
   _domino(o, v) { for (const b of this.list) if (b.on && !b.due) { const dx = b.x - o.x, dz = b.z - o.z, d = Math.hypot(dx, dz); if (d < 2.7 && dx * v.x + dz * v.z > -0.25 * d * Math.hypot(v.x, v.z)) { b.due = 0.05 + d * 0.035; b.dv = { x: v.x * 0.72 + (dx / d) * 5, z: v.z * 0.72 + (dz / d) * 5 }; } } }
-  reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) { o.on = true; this._set(o); } this.m.instanceMatrix.needsUpdate = true; for (const P of this.pools) { P.it.forEach((b, i) => b && P.m.setMatrixAt(i, HIDE)); P.it.fill(null); P.m.instanceMatrix.needsUpdate = true; } }
+  reset() { this.fell = []; this.list.forEach((o) => (o.due = 0)); this.left = this.list.length; for (const o of this.list) o.on = true; for (const P of this.pools) { P.it.forEach((b, i) => b && P.m.setMatrixAt(i, HIDE)); P.it.fill(null); P.m.instanceMatrix.needsUpdate = true; } }
   update(dt) {
-    this._cerca(); for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
+    this._reparte(); for (const o of this.list) if (o.due) { o.due -= dt; if (o.due <= 0) { o.due = 0; if (o.on) { this.smash(o, o.dv); this.fell.push(o); if (Math.hypot(o.dv.x, o.dv.z) > 4) this._domino(o, o.dv); } } }
     const hf = this.W.hf, h = (x, z) => hf.at(x, z);
     for (const P of this.pools) {
       let ch = false, hay = false;
@@ -393,5 +397,5 @@ export class Snowmen {
     }
     s3.set(1, 1, 1);
   }
-  dispose() { this.group.removeFromParent(); this.g.dispose(); this.gf.dispose(); this.gp.dispose(); this.pools.forEach((P) => P.g.dispose()); }
+  dispose() { this.group.removeFromParent(); for (const m of [...this.niv, this.p]) m.geometry.dispose(); this.pools.forEach((P) => P.g.dispose()); }
 }

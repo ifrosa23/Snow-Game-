@@ -6,7 +6,7 @@ const CASILLA = 16, R0 = 0.34, ALTO = 0.95; // medio cuerpo; a qué altura del c
 
 export class Varas {
   constructor(hf, P) {
-    this.g = new Map(); this.act = []; const at = [...new Set(P.cortos.map(([m]) => m.geometry.attributes.position))]; // jalones y discos: lo único que se deja de dibujar de lejos
+    this.g = new Map(); this.act = []; const at = P.jalones;
     for (const p of hf.world.pistes) { const t = new Track(p.pts); for (let s = 40; s < t.length - 30; s += 58) { const q = t.at(s), w = p.w / 2 + 1.5; for (const e of [-w, w]) { const x = q.x + q.dz * e, z = q.z - q.dx * e; this._pon({ x, y: hf.at(x, z), z, ra: 0.7, fal: 0, at }); } } } // los mismos sitios que Props._markers
     this.P = P;
   }

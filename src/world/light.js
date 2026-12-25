@@ -22,14 +22,15 @@ export const WEATHERS = {
   ventisca: { name: 'Ventisca', cloud: 1, fog: 0.0014, fogK: 0.0003, fogY: 1500, haze: 0.0009, white: 1, snow: 1, sun: 0.12, wind: 1, sea: 0 },
 };
 
-const G = 1024, GC = SIZE / G;
+const G = 1024, GC = SIZE / G, STEP = 0.09, d3 = new THREE.Vector3(); // STEP: horas entre un mapa de sombras y el siguiente
+const TI = Uint16Array.from({ length: G }, (_, i) => ((i >> 3) << 5) | (i & 7)), TJ = Uint32Array.from({ length: G }, (_, j) => ((j >> 2) << 12) | ((j & 3) << 3)); // alturas y sombras van por teselas de 8 × 4: se barren igual de deprisa por filas que por columnas
 
 /** Dirección de la luna: baja y de lado, para que cada loma tenga su cara clara y su sombra larga. */
 export const LUNA = [0.60, 0.47, 0.65];
 
 export class Light {
-  constructor(hf) {
-    this.hf = hf;
+  constructor(hf, renderer) {
+    this.hf = hf; this.R = renderer;
     this.hour = 9.4;
     this.rate = 0; // horas de juego por segundo
     this.sun = new THREE.Vector3(0, 1, 0);
@@ -39,16 +40,14 @@ export class Light {
     this.weather = 'despejado';
     this.under = 0; // bajo el mar de nubes
     this.eye = 1; this.eyeT = 1; // exposición adaptada a lo que se ve
-    const h = hf.h, e = (this.e = new Float32Array(G * G));
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = j * 2 * N + i * 2; e[j * G + i] = (h[k] + h[k + 1] + h[k + N] + h[k + N + 1]) * 0.25; }
-    this.A = new Float32Array(G * G); this.B = new Float32Array(G * G); this.C = new Float32Array(G * G);
-    this.half = new Uint16Array(G * G * 2); this.media = new Uint16Array(G * G);
+    this.half = new Uint16Array(G * G * 2); this.media = new Uint16Array(G * G); // dos mapas entre los que se funde, un canal para cada uno, y el que se está calculando
+    const e = (this.e = new Uint16Array(G * G)), h = hf.q; for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const k = (j * N + i) * 2; e[TJ[j] + TI[i]] = (h[k] + h[k + 1] + h[k + N] + h[k + N + 1]) >> 2; }
     const t = (this.tex = new THREE.DataTexture(this.half, G, G, THREE.RGFormat, THREE.HalfFloatType));
     t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping;
     t.minFilter = t.magFilter = THREE.LinearFilter;
     t.generateMipmaps = false;
     U.uShadT.value = t;
-    this.job = null;
+    this.can = 0; this.fila = G; this.dir = new THREE.Vector3(); // canal del mapa que se va; filas ya cambiadas en el que viene; y hacia dónde estaba el sol en este
     this.setHour(this.hour);
   }
 
@@ -69,30 +68,25 @@ export class Light {
   }
 
   // ----- Barrido de sombras de montaña
-  _begin(hour) {
-    const d = new THREE.Vector3();
-    Light.lightDir(hour, d);
-    return { hour, d, line: 0, prev: new Float32Array(G), cur: new Float32Array(G) };
-  }
-  /** Barre `count` líneas. En `H` las deja ya convertidas para la textura: así no hay que hacerlo con todas de golpe. */
-  _lines(job, out, count, H = null) {
-    const { d } = job, e = this.e, F = THREE.DataUtils.toHalfFloat, ax = Math.abs(d.x) >= Math.abs(d.z);
+  _begin(hour, d) { return { hour, d: d.clone(), line: 0, prev: new Float32Array(G), cur: new Float32Array(G) }; }
+  /** Barre `count` líneas y deja en `media`, en media precisión, los metros de sombra que hay sobre cada punto. */
+  _lines(job, count) {
+    const { d } = job, { media: out, e } = this, u = this.hf.esc, F = THREE.DataUtils.toHalfFloat, ax = Math.abs(d.x) >= Math.abs(d.z), T = ax ? TJ : TI;
     const major = ax ? d.x : d.z, minor = ax ? d.z : d.x;
-    const off = minor / Math.abs(major), len = GC * Math.sqrt(1 + off * off), hl = Math.hypot(d.x, d.z), drop = (d.y / hl) * len;
+    const off = minor / Math.abs(major), len = GC * Math.sqrt(1 + off * off), hl = Math.hypot(d.x, d.z), drop = ((d.y / hl) * len) / u;
     const oi = Math.floor(off), of = off - oi;
     let { prev, cur } = job;
     const end = Math.min(G, job.line + count);
     for (let l = job.line; l < end; l++) {
-      const m = major > 0 ? G - 1 - l : l;
+      const m = major > 0 ? G - 1 - l : l, o = ax ? TI[m] : TJ[m];
       for (let q = 0; q < G; q++) {
-        const k = ax ? q * G + m : m * G + q;
-        let s = -1e5;
+        const k = o + T[q], h = e[k];
+        let s = -1e7;
         if (l > 0) {
           const a = q + oi, a0 = a < 0 ? 0 : a >= G ? G - 1 : a, a1 = a + 1 < 0 ? 0 : a + 1 >= G ? G - 1 : a + 1;
           s = prev[a0] * (1 - of) + prev[a1] * of - drop;
         }
-        const h = e[k];
-        out[k] = Math.max(-60, Math.min(900, s - h)); if (H) H[k] = F(out[k]);
+        const v = (s - h) * u; out[k] = F(v < -60 ? -60 : v > 900 ? 900 : v);
         cur[q] = s > h ? s : h;
       }
       const t = prev; prev = cur; cur = t;
@@ -102,15 +96,30 @@ export class Light {
   }
   setHour(h) {
     this.jump = true; // avisa a las nubes de que el cambio es brusco
-    this.hour = ((h % 24) + 24) % 24;
-    this._lines(this._begin(this.hour), this.A, G);
-    this.B.set(this.A);
-    this.h0 = this.h1 = this.hour;
-    this.job = null;
-    this.ready = false;
-    for (let i = 0, F = THREE.DataUtils.toHalfFloat; i < G * G; i++) this.half[i * 2] = this.half[i * 2 + 1] = F(this.A[i]);
-    this.tex.needsUpdate = true; this.can = 0; this.k = U.uShadMix.value = 0; // can: canal de la textura donde está A; en el otro, B
-    this.apply();
+    this.hour = this.h0 = this.h1 = ((h % 24) + 24) % 24; this.job = this.next = null; Light.lightDir(this.hour, d3);
+    if (!d3.equals(this.dir) || this.fila < G) {
+      this._lines(this._begin(this.hour, d3), G); this.dir.copy(d3); this.fila = G; this.tex.needsUpdate = true;
+      for (let j = 0, q = 0, H = this.half, M = this.media; j < G; j++) for (let i = 0; i < G; i++, q += 2) H[q] = H[q + 1] = M[TJ[j] + TI[i]];
+    }
+    this._mezcla(); this.apply();
+  }
+  /** Las sombras de la etapa que viene se calculan y se mandan a la tarjeta poco a poco: de golpe, cada pocos segundos daría un tirón. */
+  _sombras(dt) {
+    const p = (this.rate * dt) / STEP; // parte de una etapa que pasa en este fotograma
+    if (this.fila < G) { // lo recién calculado entra por franjas en el canal que no se ve
+      const n = Math.min(G - this.fila, Math.ceil((G * p) / 0.12)), H = this.half, M = this.media; for (let j = this.fila, q = j * G * 2 + 1 - this.can; j < this.fila + n; j++) for (let i = 0, o = TJ[j]; i < G; i++, q += 2) H[q] = M[o + TI[i]];
+      this._sube(this.fila, n); this.fila += n; this.h0 = this.hour;
+    } else if (this.job) { if (this._lines(this.job, Math.ceil((G * p) / (this.hour < this.h1 ? 0.7 : 0.2)))) { this.next = this.job; this.job = null; } }
+    else if (!this.next) { const h = Math.max(this.h1, this.hour) + STEP; Light.lightDir(h, d3); if (!d3.equals(this.dir)) this.job = this._begin(h, d3); } // la luna no se mueve: de noche vale el que hay
+    if (this.next && this.hour >= this.h1) { this.can ^= 1; this.fila = 0; this.h1 = this.next.hour; this.dir.copy(this.next.d); this.next = null; }
+    this._mezcla();
+  }
+  _mezcla() { this.k = this.fila < G ? 0 : this.h1 > this.h0 ? clamp((this.hour - this.h0) / (this.h1 - this.h0)) : 1; U.uShadMix.value = this.can ? 1 - this.k : this.k; }
+  /** Manda a la tarjeta `n` filas de la textura desde la `j`. */
+  _sube(j, n) {
+    const R = this.R, p = R.properties.get(this.tex), gl = R.getContext(); if (p.__version !== this.tex.version) return; // aún no ha subido entera: irá con lo demás
+    R.state.bindTexture(gl.TEXTURE_2D, p.__webglTexture); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, j, G, n, gl.RG, gl.HALF_FLOAT, this.half, j * G * 2);
   }
   setWeather(id, instant = false) {
     this.weather = id;
@@ -119,8 +128,8 @@ export class Light {
   }
   /** Cuánto sol directo llega a un punto (0..1). */
   sunAtPoint(x, z, above = 0) {
-    const i = clamp(((x + HALF) / GC) | 0, 0, G - 1), j = clamp(((z + HALF) / GC) | 0, 0, G - 1), k = j * G + i;
-    return 1 - smooth(-5, 7, lerp(this.A[k], this.B[k], this.k) - above);
+    const i = clamp(((x + HALF) / GC) | 0, 0, G - 1), j = clamp(((z + HALF) / GC) | 0, 0, G - 1), q = (j * G + i) * 2, F = THREE.DataUtils.fromHalfFloat, H = this.half;
+    return 1 - smooth(-5, 7, lerp(F(H[q + this.can]), F(H[q + 1 - this.can]), this.k) - above);
   }
 
   /** Sol que deja pasar la sombra de las nubes en un punto: lo mismo que calcula `mountainSun` al dibujar. */
@@ -151,19 +160,10 @@ export class Light {
     this.dt = dt;
     const w = this.w, t = this.target;
     for (const k in t) if (typeof t[k] === 'number') w[k] = damp(w[k], t[k], 0.35, dt);
-    if (this.rate > 0) {
+    if (this.rate > 0 && dt > 0) {
       this.hour += this.rate * dt;
       if (this.hour >= 24) { this.setHour(this.hour); return; }
-      const STEP = 0.09;
-      if (!this.job && !this.ready) this.job = this._begin(this.h1 + STEP);
-      if (this.job && this._lines(this.job, this.C, 24, this.media)) { this.next = this.job.hour; this.job = null; this.ready = true; }
-      if (this.hour >= this.h1 && this.ready) {
-        const a = this.A; this.A = this.B; this.B = this.C; this.C = a;
-        this.h0 = this.h1; this.h1 = this.next; this.ready = false;
-        for (let i = 0, H = this.half, q = this.can; i < G * G; i++, q += 2) H[q] = this.media[i];
-        this.can ^= 1; this.tex.needsUpdate = true;
-      }
-      this.k = this.h1 > this.h0 ? clamp((this.hour - this.h0) / (this.h1 - this.h0)) : 0; U.uShadMix.value = this.can ? 1 - this.k : this.k;
+      this._sombras(dt);
     }
     this.apply();
   }

@@ -1,6 +1,6 @@
 // Valdenieve: casas de montaña, iglesia, mercadillo, calles despejadas, cordones de nieve y todo lo que hay por el suelo.
 import { THREE, mat, LIT } from '../gfx/shared.js';
-import { GeoB, rgb, mengua, ACABADO as K } from '../gfx/geo.js';
+import { GeoB, rgb, ACABADO as K } from '../gfx/geo.js';
 import { rng, lerp, TAU, Track } from '../core/util.js';
 import { CALLES, curva } from './height.js';
 import { label, signMat } from './course.js';
@@ -162,7 +162,7 @@ function muestras(P, L) {
 /** Levanta el pueblo entero dentro de Props. */
 export function pueblo(P) {
   // Por manzanas, para que solo se dibuje lo que se ve: cuerpo (siempre), luces, piezas finas y detalle menudo (al lado).
-  const capas = [[96, 1e9, 1e9, 1], [96, 660, 660, 1], [80, 250, 170, 1], [60, 120, 0, 0]].map(([lado, lejos, baja, sombra]) => { const m = new Map(), f = (x, z) => { const i = Math.floor(x / lado), j = Math.floor(z / lado), k = `${i},${j}`; if (!m.has(k)) m.set(k, { g: new GeoB(), x: (i + 0.5) * lado, z: (j + 0.5) * lado }); return m.get(k).g; }; return Object.assign(f, { m, lejos, baja, sombra }); }), [B, G, F, D] = capas;
+  const capas = [[96, 1e9, 1e9, 1], [96, 660, 660, 1], [80, 250, 170, 1], [60, 120, 0, 0]].map(([lado, lejos, baja, sombra]) => { const m = new Map(), f = (x, z) => { const k = `${Math.floor(x / lado)},${Math.floor(z / lado)}`; if (!m.has(k)) m.set(k, new GeoB()); return m.get(k); }; return Object.assign(f, { m, lejos, baja, sombra }); }), [B, G, F, D] = capas;
   luces.limpia(); P.luces = luces; const V = (P.piezasV = piezasVentana());
   const { hf } = P, r = rng(77), roads = CALLES.map((c) => new Track(curva(c))), evita = [[-117, 2112, 29]], rot = [], DOM = typeof document !== 'undefined', q = {};
   for (const [n, h] of hf.world.houses.entries()) {
@@ -215,5 +215,5 @@ export function pueblo(P) {
   if (DOM) muestras(P, rot);
   // Arco de bienvenida
   if (DOM) { const R = roads[0]; for (const [s, txt] of [[22, 'VALDENIEVE'], [R.length - 30, 'BUEN VIAJE']]) { R.at(s, q); const y = hf.at(q.x, q.z), a = Math.atan2(q.dx, q.dz) + (s < 100 ? Math.PI : 0), b = B(q.x, q.z); b.push(q.x, y, q.z, a); for (const sd of [-1, 1]) { b.mat(K.PIEDRA).box(0.9, 1.5, 0.9, sd * 5.2, 0.4, 0, C.piedra).mat(0); b.box(0.36, 5.4, 0.36, sd * 5.2, 2.7, 0, C.oscura); b.bar([sd * 5.2, 3.7, 0], [sd * 3.8, 5.1, 0], 0.11, C.oscura, 6); } b.box(11.6, 0.34, 0.4, 0, 5.3, 0, C.oscura); b.mat(K.TABLA).box(6.6, 1.05, 0.12, 0, 4.45, 0, C.roble).mat(0); cojin(b, 11.4, 0.3, 0.46, 0, 5.46, 0, 0, 8); b.pop(); const g = new THREE.PlaneGeometry(6.2, 0.86), m = signMat(label(txt, { w: 1024, h: 142, bg: '#4a2d1a', fg: '#ffe9c4', k: 0.74 })); for (const f of [0, Math.PI]) { const o = P._add(g, m, false); o.position.set(q.x + Math.sin(a + f) * 0.08, y + 4.45, q.z + Math.cos(a + f) * 0.08); o.rotation.y = a + f; } } }
-  P.pueblo = capas.flatMap((c) => [...c.m.values()].map((n) => { const g = n.g.build(), o = P._fija(g, P.solid, { sombra: !!c.sombra }); Object.assign(o.userData, { x: n.x, z: n.z, lejos: c.lejos, baja: c.baja }); if (c.lejos > 1e6) o.userData.g = [g, mengua(g, 0.5, true)]; return o; }));
+  for (const c of capas) for (const g of c.m.values()) P._fija(g.build(), P.solid, { lejos: c.lejos, baja: c.baja, sombra: !!c.sombra });
 }

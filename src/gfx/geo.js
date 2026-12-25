@@ -19,8 +19,8 @@ export function rockGeometry(seed, detail = 5, { cuts = 10, hard = 0.94, flat = 
   g.computeVertexNormals(); return g;
 }
 
-/** Versión de lejos de una malla: junta en uno los vértices que caen en la misma casilla (y la misma zona) y tira los triángulos que se quedan en nada. Con `caras`, además, no mezcla vértices de distinta orientación ni color. */
-export function mengua(g, celda, caras = false) {
+/** Versión de lejos de una malla: junta en uno los vértices que caen en la misma casilla (y la misma zona) y tira los triángulos que se quedan en nada. Con `caras`, además, no mezcla vértices de distinta orientación ni color; `mota`: los triángulos que no llegan a medir eso también sobran. */
+export function mengua(g, celda, caras = false, mota = 0) {
   const P = g.attributes.position.array, Z = g.attributes.aZ, N = caras && g.attributes.normal.array, C = caras && g.attributes.aCol.array, I = g.index.array, n = P.length / 3, casa = new Map(), de = new Int32Array(n), S = [], lo = [1e9, 1e9, 1e9];
   for (let i = 0; i < P.length; i++) if (P[i] < lo[i % 3]) lo[i % 3] = P[i];
   const tono = (c) => Math.min(3, Math.floor(Math.sqrt(Math.abs(c)) * 4)), lado = (v) => Math.round(v * 1.2) + 1;
@@ -30,22 +30,28 @@ export function mengua(g, celda, caras = false) {
     de[i] = j; const s = S[j]; s[0] += P[o]; s[1] += P[o + 1]; s[2] += P[o + 2]; s[3]++;
   }
   for (let i = 0; i < n; i++) { const s = S[de[i]], x = P[i * 3] - s[0] / s[3], y = P[i * 3 + 1] - s[1] / s[3], z = P[i * 3 + 2] - s[2] / s[3], d = x * x + y * y + z * z; if (d < s[5]) { s[5] = d; s[4] = i; } } // se queda el más céntrico de cada casilla
-  const ix = [], ya = new Set(), M = S.length; for (let i = 0; i < I.length; i += 3) { let a = de[I[i]], b = de[I[i + 1]], c = de[I[i + 2]]; if (a === b || b === c || a === c) continue; while (a > b || a > c) [a, b, c] = [b, c, a]; const k = (a * M + b) * M + c; if (!ya.has(k)) { ya.add(k); ix.push(a, b, c); } }
+  const lejos = (a, b) => { a = S[a][4] * 3; b = S[b][4] * 3; return (P[a] - P[b]) ** 2 + (P[a + 1] - P[b + 1]) ** 2 + (P[a + 2] - P[b + 2]) ** 2 > mota * mota; };
+  const ix = [], ya = new Set(), M = S.length; for (let i = 0; i < I.length; i += 3) { let a = de[I[i]], b = de[I[i + 1]], c = de[I[i + 2]]; if (a === b || b === c || a === c || (mota && !lejos(a, b) && !lejos(b, c) && !lejos(c, a))) continue; while (a > b || a > c) [a, b, c] = [b, c, a]; const k = (a * M + b) * M + c; if (!ya.has(k)) { ya.add(k); ix.push(a, b, c); } }
   const o = new THREE.BufferGeometry(); for (const k in g.attributes) { const q = g.attributes[k], w = q.itemSize, A = new q.array.constructor(S.length * w); for (let j = 0; j < S.length; j++) for (let e = 0; e < w; e++) A[j * w + e] = q.array[S[j][4] * w + e]; o.setAttribute(k, new THREE.BufferAttribute(A, w, q.normalized)); }
   o.setIndex(ix); return o;
 }
-/** Parte una malla que abarca medio mapa en trozos por casillas; comparten los vértices y cada cámara dibuja solo los que ve. */
-export function trocea(g, lado) {
-  const P = g.attributes.position.array, I = g.index.array, m = new Map(), v = new THREE.Vector3();
-  for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, k = Math.floor((P[a] + P[b] + P[c]) / 3 / lado) * 65536 + Math.floor((P[a + 2] + P[b + 2] + P[c + 2]) / 3 / lado); let l = m.get(k); if (!l) m.set(k, (l = [])); l.push(I[i], I[i + 1], I[i + 2]); }
-  return [...m.values()].map((l) => {
-    const o = new THREE.BufferGeometry(), b = new THREE.Box3(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(l);
-    for (const i of l) b.expandByPoint(v.fromArray(P, i * 3)); o.boundingSphere = b.getBoundingSphere(new THREE.Sphere()); return o;
-  });
+/** Varias mallas del mismo material en una, solo con los vértices que usan. El atributo que a alguna le falta queda como lo leería la tarjeta: (0, 0, 0, 1). */
+export function funde(...L) {
+  const U = L.map((g) => { const m = new Map(); for (const i of g.index.array) if (!m.has(i)) m.set(i, m.size); return m; }), n = U.reduce((s, m) => s + m.size, 0), o = new THREE.BufferGeometry(), I = []; let b = 0;
+  for (const k of new Set(L.flatMap((g) => Object.keys(g.attributes)))) {
+    const w = L.find((g) => g.attributes[k]).attributes[k].itemSize, A = new Float32Array(n * w); let c = 0;
+    L.forEach((g, q) => { const a = g.attributes[k]; for (const [i, j] of U[q]) for (let e = 0; e < w; e++) A[(c + j) * w + e] = a ? a.getComponent(i, e) : e === 3 ? 1 : 0; c += U[q].size; }); o.setAttribute(k, new THREE.BufferAttribute(A, w));
+  }
+  L.forEach((g, q) => { for (const i of g.index.array) I.push(b + U[q].get(i)); b += U[q].size; }); o.setIndex(I); return o;
 }
-
+/** La misma pieza con ficha propia: los vértices se comparten. Mallas con distintas copias de una misma geometría la necesitan, o en cada dibujo hay que volver a describirle todo a la tarjeta. */
+export function calca(g) { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(g.index); g.boundingSphere || g.computeBoundingSphere(); o.boundingSphere = g.boundingSphere; return o; }
+/** Tipos de pieza que apunta GeoB: triángulos sueltos, caja, rejilla y abanico. LAZO: la rejilla se cierra sobre sí misma a lo largo o a lo ancho. */
+export const PIEZA = { SUELTA: 0, CAJA: 1, MALLA: 2, TAPA: 3 }, LAZO_U = 4, LAZO_V = 8;
 export class GeoB {
-  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.q = []; this.i = []; this.M = new THREE.Matrix4(); this.stack = []; this.k = 0; this.any = false; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.q = []; this.i = []; this.f = []; this.M = new THREE.Matrix4(); this.stack = []; this.k = 0; this.any = false; }
+  /** Apunta de qué va la pieza que se acaba de poner, para que lote.js sepa sacar de ella versiones más simples: tipo, primer vértice, vueltas y tramos (o cuántos vértices), dibujo de los triángulos y dónde empiezan. */
+  _f(t, v, nu, nv = 0, pat = 0, i = this.i.length) { this.f.push(t, v, nu, nv, pat, i, this.i.length - i); return this; }
   /** Acabado de lo que se añada a partir de ahora (ver ACABADO). */
   mat(k) { this.k = k; if (k) this.any = true; return this; }
   push(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0, s = 1) {
@@ -67,7 +73,8 @@ export class GeoB {
     const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) || 1, U = [(b[0] - a[0]) / l, (b[1] - a[1]) / l, (b[2] - a[2]) / l], m = Math.hypot(...n) || 1, V = [(n[1] * U[2] - n[2] * U[1]) / m, (n[2] * U[0] - n[0] * U[2]) / m, (n[0] * U[1] - n[1] * U[0]) / m];
     return (q) => { const x = q[0] - a[0], y = q[1] - a[1], z = q[2] - a[2]; return [x * U[0] + y * U[1] + z * U[2], x * V[0] + y * V[1] + z * V[2]]; };
   }
-  quad(a, b, c, d, col, em, sn) { // antihorario visto desde fuera
+  quad(a, b, c, d, col, em, sn) { const v = this.p.length / 3, i = this.i.length; return this._quad(a, b, c, d, col, em, sn)._f(PIEZA.SUELTA, v, 4, 0, 0, i); }
+  _quad(a, b, c, d, col, em, sn) { // antihorario visto desde fuera
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2];
     const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], uv = this._uv(a, b, n), k = [a, b, c, d].map((q) => this.vert(...q, ...n, col, em, sn, ...uv(q)));
     this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]);
@@ -77,25 +84,25 @@ export class GeoB {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
     const n = [uy * wz - uz * wy, uz * wx - ux * wz, ux * wy - uy * wx], uv = this._uv(a, b, n), k = [a, b, c].map((q) => this.vert(...q, ...n, col, em, sn, ...uv(q)));
     this.i.push(...k);
-    return this;
+    return this._f(PIEZA.SUELTA, k[0], 3, 0, 0, this.i.length - 3);
   }
   box(w, h, d, x, y, z, col, { em = 0, sn = 0, ry = 0, rx = 0, rz = 0, taper = 1 } = {}) {
-    this.push(x, y, z, ry, rx, rz);
+    this.push(x, y, z, ry, rx, rz); const v0 = this.p.length / 3, i0 = this.i.length;
     const a = w / 2, b = h / 2, c = d / 2, t = taper;
     const P = [[-a, -b, c], [a, -b, c], [a * t, b, c * t], [-a * t, b, c * t], [-a, -b, -c], [a, -b, -c], [a * t, b, -c * t], [-a * t, b, -c * t]];
-    for (const f of [[0, 1, 2, 3], [5, 4, 7, 6], [1, 5, 6, 2], [4, 0, 3, 7], [3, 2, 6, 7], [4, 5, 1, 0]]) this.quad(P[f[0]], P[f[1]], P[f[2]], P[f[3]], col, em, sn);
-    return this.pop();
+    for (const f of [[0, 1, 2, 3], [5, 4, 7, 6], [1, 5, 6, 2], [4, 0, 3, 7], [3, 2, 6, 7], [4, 5, 1, 0]]) this._quad(P[f[0]], P[f[1]], P[f[2]], P[f[3]], col, em, sn);
+    return this.pop()._f(PIEZA.CAJA, v0, 24, 0, 0, i0);
   }
   cyl(r0, r1, h, seg, x, y, z, col, { em = 0, sn = 0, ry = 0, rx = 0, rz = 0, cap = true } = {}) { // eje Y, base en y
     this.push(x, y, z, ry, rx, rz);
     const k = this.p.length / 3, sl = (r0 - r1) / h;
     for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(c * r0, 0, s * r0, c, sl, s, col, em, sn, a * r0, 0); this.vert(c * r1, h, s * r1, c, sl, s, col, em, sn, a * r0, h); }
-    for (let j = 0; j < seg; j++) { const a = k + j * 2; this.i.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    for (let j = 0; j < seg; j++) { const a = k + j * 2; this.i.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } this._f(PIEZA.MALLA, k, seg, 1, LAZO_U, this.i.length - seg * 6);
     if (cap) for (const [yy, r, ny] of [[0, r0, -1], [h, r1, 1]]) {
       if (r < 1e-3) continue;
       const o = this.vert(0, yy, 0, 0, ny, 0, col, em, sn), q = o + 1;
       for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2; this.vert(Math.cos(a) * r, yy, Math.sin(a) * r, 0, ny, 0, col, em, sn); }
-      for (let j = 0; j < seg; j++) ny > 0 ? this.i.push(o, q + j + 1, q + j) : this.i.push(o, q + j, q + j + 1);
+      for (let j = 0; j < seg; j++) ny > 0 ? this.i.push(o, q + j + 1, q + j) : this.i.push(o, q + j, q + j + 1); this._f(PIEZA.TAPA, o, seg, 0, ny > 0 ? 1 : 0, this.i.length - seg * 3);
     }
     return this.pop();
   }
@@ -116,13 +123,13 @@ export class GeoB {
       const t = i / (n - 1), R = typeof r === 'function' ? r(t) : r, c = typeof col === 'function' ? col(t, i) : col;
       for (let j = 0; j <= seg; j++) { const g = (j / seg) * Math.PI * 2, x = Math.cos(g), y = Math.sin(g), nx = U.x * x + W.x * y, ny = U.y * x + W.y * y, nz = U.z * x + W.z * y; this.vert(P[i].x + nx * R, P[i].y + ny * R, P[i].z + nz * R, nx, ny, nz, c, em, sn); }
     }
-    const S = seg + 1, m = closed ? n : n - 1;
+    const S = seg + 1, m = closed ? n : n - 1, i0 = this.i.length;
     for (let i = 0; i < m; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = k + ((i + 1) % n) * S + j; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this;
+    return closed ? this._f(PIEZA.SUELTA, k, n * S, 0, 0, i0) : this._f(PIEZA.MALLA, k, m, seg, LAZO_V, i0);
   }
   /** Superficie de revolución; prof = [[r, y], ...]; col puede ser función(j, i). */
   lathe(prof, seg, col, { em = 0, sn = 0 } = {}) {
-    const k = this.p.length / 3, R = prof.length, RM = Math.max(...prof.map((q) => q[0]));
+    const k = this.p.length / 3, i0 = this.i.length, R = prof.length, RM = Math.max(...prof.map((q) => q[0]));
     for (let j = 0; j <= seg; j++) {
       const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
       for (let i = 0; i < R; i++) {
@@ -131,23 +138,23 @@ export class GeoB {
       }
     }
     for (let j = 0; j < seg; j++) for (let i = 0; i + 1 < R; i++) { const a = k + j * R + i, b = a + R; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this;
+    return this._f(PIEZA.MALLA, k, seg, R - 1, LAZO_U, i0);
   }
   ball(r, x, y, z, col, { em = 0, sn = 0, sx = 1, sy = 1, sz = 1, seg = 10 } = {}) {
-    const k = this.p.length / 3, R = Math.max(4, seg >> 1);
+    const k = this.p.length / 3, i0 = this.i.length, R = Math.max(4, seg >> 1);
     for (let j = 0; j <= seg; j++) for (let i = 0; i <= R; i++) {
       const a = (j / seg) * Math.PI * 2, b = (i / R) * Math.PI - Math.PI / 2, c = Math.cos(b), n = [Math.cos(a) * c, Math.sin(b), Math.sin(a) * c];
       this.vert(x + n[0] * r * sx, y + n[1] * r * sy, z + n[2] * r * sz, n[0] / sx, n[1] / sy, n[2] / sz, col, em, sn);
     }
     for (let j = 0; j < seg; j++) for (let i = 0; i < R; i++) { const a = k + j * (R + 1) + i, b = a + R + 1; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this;
+    return this._f(PIEZA.MALLA, k, seg, R, LAZO_U, i0);
   }
   /** Bombilla o gota: casquillo arriba y punta redonda abajo, con pocas caras y normales suaves. */
   gota(r, h, x, y, z, col, { em = 0, seg = 5 } = {}) {
-    const k = this.p.length / 3, R = [[0.42, 0, 0.25], [1, -0.55, 0.15], [0.62, -0.88, -0.75]], S = seg + 1;
+    const k = this.p.length / 3, i0 = this.i.length, R = [[0.42, 0, 0.25], [1, -0.55, 0.15], [0.62, -0.88, -0.75]], S = seg + 1;
     for (const [q, dy, ny] of R) for (let j = 0; j <= seg; j++) { const a = (j / seg) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); this.vert(x + c * q * r, y + dy * h, z + s * q * r, c, ny, s, col, em, 0); } const f = this.vert(x, y - h, z, 0, -1, 0, col, em, 0);
     for (let i = 0; i < 2; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); } for (let j = 0; j < seg; j++) this.i.push(k + 2 * S + j, k + 2 * S + j + 1, f);
-    return this;
+    return this._f(PIEZA.SUELTA, k, f - k + 1, 0, 0, i0);
   }
   /** Carcasa redondeada (superelipse) alargada en Z; col puede ser función(ny, u) con ny = −1..1 de abajo arriba. */
   hull(w, h, d, x, y, z, col, { em = 0, sn = 0, e = 0.45, rows = 12, seg = 24, nose = 4 } = {}) {
@@ -156,8 +163,8 @@ export class GeoB {
       const p = P(i, j), a = P(i, j + 0.35), b = P(i, j - 0.35), c = P(Math.min(rows, i + 0.35), j), q = P(Math.max(0, i - 0.35), j), ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - q[0], vy = c[1] - q[1], vz = c[2] - q[2]; let n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx]; if (Math.hypot(...n) < 1e-9) n = [0, 0, i ? 1 : -1];
       const f = typeof col === 'function' ? col((p[1] - y) / (h / 2), (p[2] - z) / (d / 2)) : col, o = Array.isArray(f[0]) ? f : [f, em, sn]; this.vert(...p, ...n, o[0], o[1] ?? em, o[2] ?? sn, (p[1] - y) / (h / 2), (p[2] - z) / (d / 2));
     }
-    const S = seg + 1; for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this;
+    const S = seg + 1, i0 = this.i.length; for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this._f(PIEZA.MALLA, k, rows, seg, LAZO_V, i0);
   }
   /** Manto de nieve sobre un casco: lámina gruesa de borde irregular que sigue su curvatura. */
   hullSnow(w, h, d, x, y, z, col, { e = 0.45, nose = 4, half = 1.0, thick = 0.3, seed = 1, rows = 40, seg = 14 } = {}) {
@@ -168,15 +175,15 @@ export class GeoB {
     }
     const S = seg + 1, k0 = this.p.length / 3, at = (i, j) => G[Math.min(rows, Math.max(0, i)) * S + Math.min(seg, Math.max(0, j))];
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= seg; j++) { const p = at(i, j), a = at(i, j + 1), b = at(i, j - 1), c = at(i + 1, j), q = at(i - 1, j), ux = a[0] - b[0], uy = a[1] - b[1], uz = a[2] - b[2], vx = c[0] - q[0], vy = c[1] - q[1], vz = c[2] - q[2]; this.vert(...p, uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, col); }
-    for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k0 + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this;
+    const i0 = this.i.length; for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) { const a = k0 + i * S + j, b = a + S; this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this._f(PIEZA.MALLA, k0, rows, seg, 0, i0);
   }
   /** Paño de pared mirando a +z con color por vértice: som(x, y) oscurece zócalos, aleros y rincones. ys = alturas de corte. */
   pared(x0, x1, ys, z, col, som, nx = 4) {
-    const k = this.p.length / 3, m = ys.length, S = nx + 1, X = (i) => { const u = i / nx; return x0 + (x1 - x0) * (nx > 2 ? u + 0.11 * Math.sin(u * Math.PI * 2) * -1 : u); };
+    const k = this.p.length / 3, i0 = this.i.length, m = ys.length, S = nx + 1, X = (i) => { const u = i / nx; return x0 + (x1 - x0) * (nx > 2 ? u + 0.11 * Math.sin(u * Math.PI * 2) * -1 : u); };
     for (let j = 0; j < m; j++) for (let i = 0; i <= nx; i++) { const x = X(i), q = som(x, ys[j]), c = Array.isArray(q) ? q : [q, q, q]; this.vert(x, ys[j], z, 0, 0, 1, [col[0] * c[0], col[1] * c[1], col[2] * c[2]], 0, 0, x - x0, ys[j] - ys[0]); }
     for (let j = 0; j + 1 < m; j++) for (let i = 0; i < nx; i++) { const a = k + j * S + i; this.i.push(a, a + 1, a + S + 1, a, a + S + 1, a + S); }
-    return this;
+    return this._f(PIEZA.MALLA, k, m - 1, nx, 2, i0);
   }
   /** Arco de dovelas mirando a +z: corona circular entre r0 y r1, de ángulo a0 a a1, con grosor d hacia atrás. */
   arco(r0, r1, d, x, y, z, col, { a0 = 0, a1 = Math.PI, seg = 12, em = 0, sn = 0, alt = 0 } = {}) {
@@ -190,8 +197,8 @@ export class GeoB {
     const N = (u, v) => { const i = Math.round(u * nu), j = Math.round(v * nv), [a, b, c, d] = red ? [P(i + 1, j), P(i - 1, j), P(i, j + 1), P(i, j - 1)] : [fn(Math.min(1, u + e), v), fn(Math.max(0, u - e), v), fn(u, Math.min(1, v + e)), fn(u, Math.max(0, v - e))], x = [a[0] - b[0], a[1] - b[1], a[2] - b[2]], y = [c[0] - d[0], c[1] - d[1], c[2] - d[2]]; return [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]]; };
     const m = N(0.5, 0.5), s = m[0] * up[0] + m[1] * up[1] + m[2] * up[2] < 0 ? -1 : 1;
     for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const u = i / nu, v = j / nv, p = red ? P(i, j) : fn(u, v), n = N(u, v), l = Math.hypot(...n) < 1e-12 ? [0, s, 0] : n; if (flat) { const q = Math.hypot(...l) || 1, w = flat(u, v, p); for (let c = 0; c < 3; c++) l[c] = (l[c] / q) * (1 - w) + (c === 1 ? s * w : 0); } const w = uv ? uv(p, u, v) : [0, 0]; this.vert(p[0], p[1], p[2], l[0] * s, l[1] * s, l[2] * s, typeof col === 'function' ? col(u, v, p) : col, em, sn, w[0], w[1]); }
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = k + i * (nv + 1) + j, b = a + nv + 1; if (s > 0) this.i.push(a, b, a + 1, a + 1, b, b + 1); else this.i.push(a, a + 1, b, b, a + 1, b + 1); }
-    return this;
+    const i0 = this.i.length; for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const a = k + i * (nv + 1) + j, b = a + nv + 1; if (s > 0) this.i.push(a, b, a + 1, a + 1, b, b + 1); else this.i.push(a, a + 1, b, b, a + 1, b + 1); }
+    return this._f(PIEZA.MALLA, k, nu, nv, s > 0 ? 1 : 0, i0);
   }
   build() {
     const g = new THREE.BufferGeometry();
@@ -200,7 +207,7 @@ export class GeoB {
     g.setAttribute('aCol', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('aMat', new THREE.Float32BufferAttribute(this.m, 2));
     if (this.any) g.setAttribute('aUV', new THREE.Float32BufferAttribute(this.q, 3));
-    g.setIndex(this.i);
+    g.setIndex(this.i); g.userData.f = this.f;
     g.computeBoundingSphere();
     return g;
   }

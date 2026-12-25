@@ -1,6 +1,6 @@
 // Reparto de personajes en pantalla: jugador, rivales y paseantes comparten piel, prendas y material.
 import { THREE, U } from '../gfx/shared.js';
-import { mengua } from '../gfx/geo.js';
+import { mengua, funde } from '../gfx/geo.js';
 import { vista } from '../gfx/vista.js';
 import { cuerpo, apoyo, pega } from '../gfx/contacto.js';
 import { clamp, smooth, lerp, damp, PI, TAU } from '../core/util.js';
@@ -54,20 +54,22 @@ function headless(g) {
   return o;
 }
 
+/** Varios trozos de una misma malla, seguidos. */
+const junta = (...L) => { const o = new THREE.BufferGeometry(), I = []; for (const k in L[0].attributes) o.setAttribute(k, L[0].attributes[k]); for (const g of L) if (g) I.push(...g.index.array); o.setIndex(I); return o; };
 const PELUCHE = ['', 'jirafa', 'pinguino', 'platano', 'dino', 'muneco'], TAPA = { platano: 32, pinguino: 32, muneco: 32, yeti: 96 }; // disfraces que ocupan el sitio de la ropa
 export class Riders {
   constructor(max = 52, { hq = true } = {}) {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
     this.skins = new Skins(max); this.rig = new Rigids(max + 8);
-    const c1 = bodyGeometry(0.046, ROPA.ok), g0 = viste(bodyGeometry(hq ? 0.0215 : 0.027, ROPA.ok), 0), gw = wingGeometry();
-    this.skins.add('b0', g0).add('b1', viste(c1, 1)).add('b2', viste(mengua(c1, 0.085), 2)).add('b3', viste(mengua(c1, 0.17), 3)).add('fp', headless(g0)).add('w', gw, { membrane: true });
-    const m1 = guantes(0.0105); this.skins.add('mano0', guantes(hq ? 0.0058 : 0.0072)).add('mano1', m1).add('mano2', mengua(m1, 0.028)).add('mano3', mengua(m1, 0.055));
-    for (const k in CARAS.geo) this.skins.add(k, CARAS.geo[k], { cara: true });
+    // Las manos van sueltas solo con el cuerpo de cerca; en los demás niveles son parte de él.
+    const S = this.skins, c1 = bodyGeometry(0.046, ROPA.ok), g0 = viste(bodyGeometry(hq ? 0.0215 : 0.027, ROPA.ok), 0), m1 = guantes(0.0105), b2 = funde(viste(mengua(c1, 0.055), 2), mengua(m1, 0.028)), b3 = funde(viste(mengua(c1, 0.17), 3), mengua(m1, 0.055));
+    S.add('b0', g0).add('b1', funde(viste(c1, 1), mengua(m1, 0.018))).add('b2', b2).add('b3', b3).add('fp', headless(g0)).add('w', wingGeometry(), { membrane: true }).add('mano0', guantes(hq ? 0.0058 : 0.0072)).add('mano1', m1);
+    const c = CARAS.geo; if (CARAS.ok) for (let n = 0; n < 4; n++) { const L = [c['cara' + n], c['sien' + n]], o = { cara: true }; S.add('cara' + n, L[0], o).add('ojos' + n, c['ojos' + n], o).add('gorra' + n, junta(...L), o).add('cabeza' + n, junta(...L, c['craneo' + n]), o); } // con casco, con gorro y sin nada
     PELO.geo.forEach((L, p) => L && L.forEach((g, n) => this.skins.add(`pelo${p}_${n}`, g, { pelo: true }).add(`bajo${p}_${n}`, PELO.bajo[p][n], { pelo: true })));
-    registerGear(this.rig); this._costume('botas');
+    registerGear(this.rig); const bo = this._costume('botas'); [b2, b3].forEach((b, i) => { const L = [b]; if (CARAS.ok) { L.push(junta(c['cara' + (i + 2)])); L[1].deleteAttribute('aU'); } S.add('so' + (i + 2), funde(...L)).add('sb' + (i + 2), funde(...L, bo[i + 2])); }); // lo que da sombra de una persona, con botas blandas o de esquí, en una sola malla
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
-    this.near = 15; this.finos = 8; this.tope = 1e9; this.cerca = []; this.tick = 0;
+    this.near = 15; this.fino = [21, 53, 140, 21, 8]; this.tope = [1e9, 1e9]; this.cerca = []; this.tick = 0;
   }
   add(rider, outfit = OUTFITS.valle) {
     if (!this.free.length) return null;
@@ -86,13 +88,13 @@ export class Riders {
   number(s, n = 0) { if (s && s.num !== n) { s.num = n; this._pal(s); } }
   _costume(id) {
     if (this.skins.has(id + '0')) return;
-    const g = costumeGeometry(id, 0.05), piel = TAPA[id] & 64, g0 = costumeGeometry(id, this.hq ? 0.024 : 0.03, piel); this.skins.add(id + '0', g0).add(id + '1', g).add(id + '2', mengua(g, 0.085)).add(id + '3', mengua(g, 0.17)); if (piel) { const f = pelajeGeometry(id, this.hq ? 0.034 : 0.045); this.skins.add(id + 'fp', headless(g0)).add(id + 'pelo', f, { pelaje: true }).add(id + 'pelofp', headless(f), { pelaje: true }); } // el que lo tapa todo también hace de mangas en primera persona
+    const piel = TAPA[id] & 64, g0 = costumeGeometry(id, this.hq ? 0.024 : 0.03, piel), g = id === 'botas' ? mengua(g0, 0.022) : costumeGeometry(id, 0.05), L = [g0, g, mengua(g, 0.055), mengua(g, 0.17)]; L.forEach((q, n) => this.skins.add(id + n, q)); if (piel) { const f = pelajeGeometry(id, this.hq ? 0.034 : 0.045); this.skins.add(id + 'fp', headless(g0)).add(id + 'pelo', f, { pelaje: true }).add(id + 'pelol', mengua(f, 0.07), { pelaje: true }).add(id + 'pelofp', headless(f), { pelaje: true }); } return L; // el que lo tapa todo también hace de mangas en primera persona
   }
   remove(s) { const i = this.slots.indexOf(s); if (i >= 0) { this.slots.splice(i, 1); this.free.push(s.id); s.r.joints = null; } }
 
   /** ph: alto de la imagen en píxeles; decide a partir de qué distancia se nota menos detalle. */
   update(dt, t, cam, ph) {
-    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), C = this.cerca, corte = (this.ojo ||= V()).distanceToSquared(cam.position) > 16; this.ojo.copy(cam.position); S.peludo.value = this.near / zoom; S.begin(); R.begin(); this.tick++; C.length = 0; this.dm = damp(this.dm || 1 / 60, clamp(dt, 0.004, 0.05), 2, dt);
+    const S = this.skins, R = this.rig, sol = U.uSunDir.value, largo = Math.min(40, 2 / Math.max(0.05, sol.y)), zoom = Math.tan((cam.fov * PI) / 360) / 0.577, esc = clamp(ph / 900, 0.5, 2), mm = (1154 * zoom) / ph, F = this.fino, T = this.tope, C = this.cerca, corte = (this.ojo ||= V()).distanceToSquared(cam.position) > 16; this.ojo.copy(cam.position); S.peludo.value = this.near / zoom; S.begin(); R.begin(); this.tick++; C.length = 0; this.dm = damp(this.dm || 1 / 60, clamp(dt, 0.004, 0.05), 2, dt);
     cam.getWorldDirection(dir);
     for (const s of this.slots) {
       if (s.hide) continue;
@@ -115,21 +117,21 @@ export class Riders {
       S.data(s.id, Math.max(0, r.p.y - r.W.h(r.p.x, r.p.z)), Math.max(av.snow, s.dust || 0), clamp((r.v.length() - 7) / 30) * (s.fp ? 0.6 : 1), s.fade);
       s.quieto = r.speed < 0.5 && r.mode !== 'crash' ? (s.quieto || 0) + dt : 0; s.ge.arriba = r.mode === 'silla' || (r.mode === 'foot' ? s.ge.sem > 0.15 : s.quieto > 2.2); // parado, las gafas van arriba
       if (d < 40 && !s.fp) s.ge.mueve(r, dt, r.speed < 0.6); s.ge.escribe(S.bones, S.gesto(s.id), s.cara); if (d < 60 && PELO.largo[s.cara] > 0.03) s.va.mueve(av.p[3], r.v, dt, t, s.id); s.va.escribe(S.bones, S.gesto(s.id) + 16, (s.gorro ? 2 : s.o.helmet === false ? 0 : 1) + (Math.round(clamp(av.ci[0]) * 63) << 2) + (Math.round(clamp(av.ci[1]) * 63) << 8));
-      // Nivel de detalle por tamaño en pantalla, con un margen para que no baile en la frontera.
-      const D = d * zoom, cerca = Math.min(this.near, this.tope), hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && D < this.near) C.push(D);
-      let lo = 0; while (lo < 3 && D > (lo === 0 ? cerca : lo === 1 ? 34 * esc : 90 * esc) * (s.lo > lo ? 0.93 : 1)) lo++; s.lo = lo;
+      // Nivel de detalle por los milímetros que abarca un píxel a esa distancia, con un margen para que no baile en la frontera: uno para el cuerpo y otro para el equipo.
+      const D = d * zoom, e = d * mm, hard = r.sport === 'ski' || r.sport === 'speed'; if (s.ve && e < F[1]) C.push(e);
+      let l = 0, lo = 0; while (l < 3 && e > Math.min(F[l], T[l] ?? 1e9) * (s.lp > l ? 0.93 : 1)) l++; s.lp = l; while (lo < 3 && e > (lo === 0 ? Math.min(F[3], T[1]) : lo === 1 ? 53 : 140) * (s.lo > lo ? 0.93 : 1)) lo++; s.lo = lo;
       if (hard !== !!s.hard) { s.hard = hard; this._pal(s); }
       const ala = (r.sport === 'wing' || r.sport === 'rocket') && r.mode !== 'crash';
       for (let q = 0; q < 3; q++) {
-        if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? lo : q === 1 ? (lo ? 2 : 1) : 3, w = q || (s.mez ? 3 : 0); // a las sombras les basta con menos detalle
-        S.push(q === 0 && s.fp ? 'fp' : 'b' + n, s.id, w); S.push('mano' + n, s.id, w); if (hard) S.push('botas' + n, s.id, w); if (ala) S.push('w', s.id, w);
-        const pe = q === 0 && TAPA[s.o.costume] & 64; if (q === 0 && s.fp) { if (pe) { S.push(s.o.costume + 'fp', s.id, w); S.capas(s.o.costume + 'pelofp', s.id, this.near > 12 ? 26 : 14); } continue; } if (pe && !n && !w) S.capas(s.o.costume + 'pelo', s.id, Math.round((this.near > 12 ? 14 : 9) * (1 - 0.55 * clamp((D - 4) / 9)))); if (CARAS.ok) { S.push('cara' + n, s.id, w); if (s.o.helmet === false) { S.push('sien' + n, s.id, w); if (!s.gorro) S.push('craneo' + n, s.id, w); } if (PELO.geo[s.cara] && !s.o.calva) { const lib = s.o.helmet === false && !s.gorro, G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, w); } if (q === 0 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, w); }
+        if (!(q === 0 ? s.ve : q === 1 ? s.s1 : s.s2)) continue; const n = q === 0 ? l : q === 1 && l < 2 ? 2 : 3, w = q || (s.mez ? 3 : 0); // a las sombras les basta con menos detalle
+        if (q) S.push((hard ? 'sb' : 'so') + n, s.id, w); else { S.push(s.fp ? 'fp' : 'b' + n, s.id, w); if (s.fp || !n) S.push(e < 3 ? 'mano0' : 'mano1', s.id, w); if (hard) S.push('botas' + n, s.id, w); } if (ala) S.push('w', s.id, w);
+        const pe = q === 0 && TAPA[s.o.costume] & 64; if (q === 0 && s.fp) { if (pe) { S.push(s.o.costume + 'fp', s.id, w); S.capas(s.o.costume + 'pelofp', s.id, this.near > 12 ? 26 : 14); } continue; } if (pe && !w && D < this.near) S.capas(s.o.costume + (e < 5 ? 'pelo' : 'pelol'), s.id, Math.round((this.near > 12 ? 14 : 9) * (1 - 0.55 * clamp((D - 4) / 9)))); if (CARAS.ok) { const casco = s.o.helmet !== false, lib = !casco && !s.gorro; if (!q || !casco) S.push((casco ? 'cara' : lib ? 'cabeza' : 'gorra') + n, s.id, w); if (PELO.geo[s.cara] && !s.o.calva && (lib || (q ? !l : l < 3))) { const G = lib ? PELO.geo : PELO.bajo; if (G[s.cara][n].index.count) S.push((lib ? 'pelo' : 'bajo') + s.cara + '_' + n, s.id, w); } if (q === 0 && n < 3 && (s.ge.gaf > 0.3 || s.o.gafas === false)) S.push('ojos' + n, s.id, w); }
         if (s.o.costume) S.push(s.o.costume + n, s.id, w); if (s.o.add) for (const k of s.o.add) S.push(k + n, s.id, w);
       }
       this._gear(s, t, dt); if (av.esc !== 1) for (const e of s.trail) e.sub(av.O).multiplyScalar(av.esc).add(av.O); r.p.y = y0; r.comp = c0; // esc: talla infantil
       if (so && d < 80 && s.ghost === undefined) cuerpo(d, r.p.x, r.p.y, r.p.z, pisa, s);
     }
-    if (C.length > this.finos) { C.sort((a, b) => a - b); this.tope = C[this.finos - 1] + 0.01; } else this.tope = 1e9; // en un pelotón solo los primeros llevan todo el detalle
+    C.sort((a, b) => a - b); for (const i of [0, 1]) { const k = F[4] * (i + 1); T[i] = C.length > k ? C[k - 1] + 0.02 : 1e9; } // en un pelotón solo los primeros llevan todo el detalle
     pega(); S.end(); R.end();
   }
   /** Quien se pega a la cámara (c: a qué distancia pasa) se quita de en medio de una vez, en un par de décimas: a medias parecería de cristal. Al cambiar de plano (dt = 0), al momento. De 0, entero, a 1, nada; su sombra se queda. */

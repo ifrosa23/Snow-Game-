@@ -45,7 +45,8 @@ export class Hud {
     this.e = { comp: q('h-comp'), ev: $('.h-ev', this.root), libre: $('.h-libre', this.root), disc: q('h-disc'), name: q('h-name'), body: q('h-body'), sitio: q('h-sitio'), hora: q('h-hora'), tiempo: q('h-tiempo'), est: q('h-est'), niv: q('h-niv'), xp: q('h-xp'), rank: q('h-rank'), ruta: q('h-ruta'), dep: q('h-dep'), v: q('h-v'), alt: q('h-alt'), vz: q('h-vz'), imp: q('h-imp'), impt: q('h-impt'), fuel: q('h-fuel'), stab: q('h-stab'), salto: q('h-salto'), truco: q('h-truco'), n: q('tk-n'), p: q('tk-p'), c: q('tk-c'), cal: q('h-cal'), usar: q('h-usar'), mk: q('h-mk'), rew: q('h-rew'), spy: q('h-spy'), tip: q('h-tip') };
     this.cx = this.e.comp.getContext('2d'); this.mkT = $('b', this.e.mk); this.mkS = $('svg', this.e.mk);
     this.e.usar.addEventListener('click', () => { if (this.G.input.device !== 'kb') this.G._use(); else this.G._use(); });
-    this.kind = null; this.trT = 0; this.calT = 0; this.tip = null;
+    this.kind = null; this.trT = 0; this.calT = 0; this.tip = null; this.dt = 0; this.sinB = 0; this.cw = 0; this.yB = NaN;
+    new ResizeObserver(([x]) => { this.cw = x.contentRect.width; this.ch = x.contentRect.height; this.yB = NaN; this._compass(); }).observe(this.e.comp); // preguntar la medida en cada fotograma obliga a maquetar a destiempo
   }
   get dev() { return this.G.input.device; }
 
@@ -100,7 +101,10 @@ export class Hud {
 
   update(dt) {
     const { G, e: E } = this, S = G.state, on = (S === 'free' || S === 'event') && G.save.d.cfg.hud && !G.binoc, r = G.player.r; show(this.root, on || (G.binoc && S === 'free')); cls(this.root, 'bino', G.binoc && !G.run); if (this.root.hidden) return;
-    this.t += dt; this.slow -= dt; const R = G.run, dev = this.dev, intro = R && R.state === 'intro';
+    // Lo escrito se repasa unas quince veces por segundo, todo en el mismo fotograma; la flecha, en todos; la brújula, en los que quedan libres.
+    const R = G.run, dev = this.dev, intro = R && R.state === 'intro', toca = (this.dt += dt) > 0.048 || S !== this.S0 || R !== this.R0 || intro !== this.I0;
+    this._marker(R && !intro ? R.marker() : this.ui.target ? this.ui.targetPos() : null, toca); this.sinB++; if (!toca) { if (this.sinB > 1) this._compass(); return; } if (this.sinB > 2) this._compass();
+    dt = this.dt; this.dt = 0; this.S0 = S; this.R0 = R; this.I0 = intro; this.t += dt; this.slow -= dt;
     cls(this.root, 'quieto', intro || (R && R.state === 'end'));
     show(E.ev, !!R && !intro); show(E.libre, !R); if (!R) { show(E.rank, false); show(E.ruta, false); } else if (!intro) this._event(R.hud());
     // Velocidad y altura
@@ -111,11 +115,10 @@ export class Hud {
     if (this.trT > 0) { this.trT -= dt; if (this.trT <= 0) E.truco.className = 'h-truco'; } if (this.calT > 0) { this.calT -= dt; if (this.calT <= 0) E.cal.className = 'h-cal'; }
     show(E.rew, G.rewOn);
     // En calma: bajando por libre, los rótulos se apartan a los pocos segundos y vuelven si cambia el sitio, si hay un objetivo o al pararse.
-    { const si = E.sitio.textContent; if (si !== this.siA || r.speed < 4 || this.ui.target || G.binoc || G.rewOn || R) { this.siA = si; this.cal = 0; } else this.cal = (this.cal || 0) + dt; cls(document.documentElement, 'calma', !R && this.cal > 6 && G.save.d.cfg.calma !== false); }
+    { const si = E.sitio._t; if (si !== this.siA || r.speed < 4 || this.ui.target || G.binoc || G.rewOn || R) { this.siA = si; this.cal = 0; } else this.cal = (this.cal || 0) + dt; cls(document.documentElement, 'calma', (this.calma = !R && this.cal > 6 && G.save.d.cfg.calma !== false)); }
     // Acción contextual
     const c = G.ctx, u = c && !(c.soft && dev !== 'touch' && this.seenSoft?.[c.k] > 6); if (c?.soft && u) { (this.seenSoft ||= {})[c.k] = (this.seenSoft[c.k] || 0) + dt; }
     show(E.usar, !!u && !G.binoc); if (u) { html(E.usar, c.k === 'lock' ? `${icon('lock')}<span>${esc(c.text)}</span>` : `${dev === 'touch' ? '' : key('use', dev)}<span>${esc(c.text)}</span>`); cls(E.usar, 'no', c.k === 'lock'); cls(E.usar, 'ev', c.k === 'ev'); E.usar.disabled = c.k === 'lock'; }
-    this._marker(R && !intro ? R.marker() : this.ui.target ? this.ui.targetPos() : null, dt); this._compass();
     if (G.binoc) { const s = G.spy; show(E.spy, true); txt(E.spy.firstElementChild, s ? `${s[1].name} · ${dist(s[2])}` : 'Busca sitios nuevos con el ratón'); cls(E.spy, 'on', !!s); } else show(E.spy, false);
     if (this.slow <= 0) {
       this.slow = 0.24; const s = G.save, L = Save.levelOf(s.d.xp); if (!R) {
@@ -124,19 +127,20 @@ export class Hud {
     }
   }
   /** Flecha hacia el siguiente objetivo; si queda fuera de cuadro se pega al borde. */
-  _marker(m, dt) {
+  _marker(m, toca) {
     const E = this.e.mk; if (!m || this.G.rewOn) { show(E, false); return; } const c = this.G.camera, W = VP.w, H = VP.h, p = this.G.player.r.p, d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); v.set(m.x, m.y, m.z).project(c); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -Math.abs(y) - 0.4; }
     const lx = 1 - 74 / W, ly = 1 - 150 / H, out = behind || Math.abs(x) > lx || Math.abs(y) > ly; let a = 0; if (out) { const k = Math.min(lx / Math.max(1e-3, Math.abs(x)), ly / Math.max(1e-3, Math.abs(y))); a = Math.atan2(-y * H, x * W) - Math.PI / 2; x *= k; y *= k; }
-    show(E, d > 7); const X = (x * 0.5 + 0.5) * W, Y = (0.5 - y * 0.5) * H; E.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; this.mkS.style.transform = out ? `rotate(${a.toFixed(2)}rad)` : ''; txt(this.mkT, m.label ? `${m.label} · ${dist(d)}` : dist(d)); cls(E, 'fin', m.fin); void dt;
+    show(E, d > 7); const X = (x * 0.5 + 0.5) * W, Y = (0.5 - y * 0.5) * H; E.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; this.mkS.style.transform = out ? `rotate(${a.toFixed(2)}rad)` : ''; if (toca) txt(this.mkT, m.label ? `${m.label} · ${dist(d)}` : dist(d)); cls(E, 'fin', m.fin);
   }
   /** Brújula con las pruebas y sitios cercanos. */
   _compass() {
-    const C = this.e.comp, g = this.cx, k = Math.min(2, devicePixelRatio || 1), w = C.clientWidth, h = C.clientHeight; if (!w) return; if (C.width !== Math.round(w * k)) { C.width = Math.round(w * k); C.height = Math.round(h * k); }
-    const y = this.G.binoc && this.G.bi ? this.G.bi.yaw : this.G.cam.yaw + this.G.cam.az, F = 2.1; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
+    const C = this.e.comp, g = this.cx, k = Math.min(2, devicePixelRatio || 1), w = this.cw, h = this.ch, F = 2.1; if (!w || (this.calma && this.cal > 7.5)) return; // en calma no se ve
+    const y = this.G.binoc && this.G.bi ? this.G.bi.yaw : this.G.cam.yaw + this.G.cam.az; if (this.sinB < 15 && Math.abs(wrapPi(y - this.yB)) * w < F * 0.35) return; this.yB = y; this.sinB = 0;
+    if (C.width !== Math.round(w * k)) { C.width = Math.round(w * k); C.height = Math.round(h * k); } g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
     // El rumbo crece hacia la izquierda: norte es −z.
     const X = (a) => w / 2 - (wrapPi(a - y) / F) * w, fade = (x) => clamp(Math.min(x, w - x) / (w * 0.16));
     g.lineWidth = 2; for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, x = X(a); if (x < 2 || x > w - 2 || i % 3 === 0) continue; g.globalAlpha = 0.7 * fade(x); g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(x, 6); g.lineTo(x, 12); g.stroke(); }
-    for (let i = 0; i < 8; i++) { const x = X(Math.PI + i * Math.PI / 4); if (x < 4 || x > w - 4) continue; g.globalAlpha = fade(x); g.font = `italic 800 ${i % 2 ? 14 : 19}px "Barlow Condensed", sans-serif`; g.fillStyle = i ? '#fff' : '#ffcc00'; g.fillText(CARD[i], x, 10); }
+    for (let q = 0; q < 2; q++) { g.font = `italic 800 ${q ? 14 : 19}px "Barlow Condensed", sans-serif`; for (let i = q; i < 8; i += 2) { const x = X(Math.PI + i * Math.PI / 4); if (x < 4 || x > w - 4) continue; g.globalAlpha = fade(x); g.fillStyle = i ? '#fff' : '#ffcc00'; g.fillText(CARD[i], x, 10); } }
     const p = this.G.player.r.p, dot = (x, z, col, s, tri) => { const q = X(Math.atan2(x - p.x, z - p.z)); if (q < 4 || q > w - 4) return; g.globalAlpha = fade(q); g.fillStyle = col; g.beginPath(); if (tri) { g.moveTo(q - 6, 21); g.lineTo(q + 6, 21); g.lineTo(q, 29); } else g.arc(q, 25, s, 0, 7); g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0d1420'; g.stroke(); };
     if (!this.G.run) { for (const e of EVENTS) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < 1500 && d > 20 && this.G.unlocked(e)) dot(e.x, e.z, { verde: '#1f9d4d', azul: '#1c6fd0', roja: '#d8232a', negra: '#14171c' }[e.dif], 4.5); } for (const b of this.G.amb.bells) if (b.on && Math.hypot(b.x - p.x, b.z - p.z) < 240) dot(b.x, b.z, '#ffcc00', 3.4); }
     const m = this.G.run ? this.G.run.marker() : this.ui.target ? this.ui.targetPos() : null; if (m) dot(m.x, m.z, '#ffcc00', 5, true); g.globalAlpha = 1;

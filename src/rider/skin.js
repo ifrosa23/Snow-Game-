@@ -1,5 +1,5 @@
 // Dibujo de personajes por lotes: huesos y paletas en texturas, una llamada por prenda y nivel de detalle.
-import { THREE, mat, gemelo, LIT, CERCA } from '../gfx/shared.js';
+import { THREE, mat, gemelo, poda, LIT, CERCA } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { tex } from '../gfx/textures.js';
 import { mengua } from '../gfx/geo.js';
@@ -487,7 +487,7 @@ export class Skins {
     const m = new THREE.Mesh(g, mt), p = { m, ids, n: 0, g }, pz = this.pz.get(o.m.material); m.frustumCulled = m.visible = false; m.renderOrder = ORDEN; if (pz) { const a = new THREE.Mesh(g, pz); a.frustumCulled = false; a.renderOrder = ORDEN - 1; m.add(a); } this.group.add(m); this.todas.push(p); return p;
   }
   end() {
-    for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i]; p.g.instanceCount = p.n; p.m.visible = p.n > 0; if (p.n) { p.ids.clearUpdateRanges(); p.ids.addUpdateRange(0, p.n); p.ids.needsUpdate = true; } }
+    let cambia = false; for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i], v = p.n > 0; if (p.m.visible !== v) { p.m.visible = v; cambia = true; } if (v) { p.g.instanceCount = p.n; p.ids.clearUpdateRanges(); p.ids.addUpdateRange(0, p.n); p.ids.needsUpdate = true; } } if (cambia) poda(this.group);
     this.tB.needsUpdate = true;
   }
   /** cols: color por zona. flags: 1 sin mochila, 2 sin casco. disfraz: cuál, si es de peluche (ver peluche). */
@@ -580,10 +580,10 @@ export class Rigids {
     })); this.todas.push(...this.parts.get(key));
     return this;
   }
-  /** Tres niveles de detalle de una pieza ya registrada: de cerca, a media distancia (otra pieza o el tamaño de casilla con que se simplifica) y de lejos. */
+  /** Tres niveles de detalle de una pieza ya registrada: de cerca, a media distancia y de lejos (otra pieza o el tamaño de casilla con que se simplifica la anterior). */
   niveles(key, media, lejos) {
     const g = this.parts.get(key)[0].m.geometry, max = this.parts.get(key)[0].max; if (typeof media === 'number') { this.add(key + '1', mengua(g, media), { max }); media = key + '1'; }
-    this.add(key + '2', mengua(this.parts.get(media)[0].m.geometry, lejos), { max }); this.niv.set(key, [key, media, key + '2']);
+    if (typeof lejos === 'number') { this.add(key + '2', mengua(this.parts.get(media)[0].m.geometry, lejos), { max }); lejos = key + '2'; } this.niv.set(key, [key, media, lejos]);
   }
   begin() { for (let i = 0; i < this.todas.length; i++) this.todas[i].n = 0; }
   /** La misma pieza para dibujarla mezclada con el fondo. */
@@ -598,9 +598,10 @@ export class Rigids {
     a[o] = c1[0]; a[o + 1] = c1[1]; a[o + 2] = c1[2]; a[o + 3] = agl; b[o] = c2[0]; b[o + 1] = c2[1]; b[o + 2] = c2[2]; b[o + 3] = fade;
   }
   end() {
-    for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i];
-      p.m.count = p.n; p.m.visible = p.n > 0; if (p.a) p.a.count = p.n; if (!p.n) continue; sube(p.m.instanceMatrix, p.n * 16); if (!p.i) { sube(p.t1, p.n * 4); sube(p.t2, p.n * 4); }
+    let cambia = false; for (let i = 0; i < this.todas.length; i++) { const p = this.todas[i], v = p.n > 0; if (p.m.visible !== v) { p.m.visible = v; cambia = true; }
+      if (!v) continue; p.m.count = p.n; if (p.a) p.a.count = p.n; sube(p.m.instanceMatrix, p.n * 16); if (!p.i) { sube(p.t1, p.n * 4); sube(p.t2, p.n * 4); }
     }
+    if (cambia) poda(this.group);
   }
 }
 const sube = (a, n) => { a.clearUpdateRanges(); a.addUpdateRange(0, n); a.needsUpdate = true; };

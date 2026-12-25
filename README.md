@@ -18,7 +18,7 @@ Descarga [`Alud.apk`](Alud.apk) en el móvil y ábrelo. Android avisará de que 
 
 El juego va entero dentro: funciona sin conexión, a pantalla completa y sin más permiso que el de vibrar. Las fotos del modo foto se guardan en la galería. Para seguir una partida empezada en el navegador, ve a **Ajustes › Partida** y pulsa **Copiar**; luego, en la app, pulsa **Pegar** en el mismo sitio.
 
-La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería mover y sube o baja según los fotogramas que salgan. Se puede fijar a mano en **Ajustes**.
+La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería mover y sube o baja según los fotogramas que salgan. Se puede fijar a mano en **Ajustes**, donde también se ve cuántas imágenes por segundo salen y cuánto tardan en hacerlas el procesador y la gráfica.
 
 ## Qué hay
 

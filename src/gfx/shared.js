@@ -62,6 +62,36 @@ export const U = {
   uFocoD: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 1, -99)) },
 };
 
+// Los uniformes globales son setenta para una cuarentena de programas, y casi todos llevan quietos mucho rato: cada programa recibe solo los que han cambiado desde la última vez que se usó.
+// TOL: lo que cambia sin parar pero tan despacio que de un fotograma a otro no se ve espera a que la diferencia pase de aquí ([de más, por uno]).
+const TOL = { uSunDir: [3e-4, 0], uSunCol: [0, 0.002], uZen: [0, 0.002], uHor: [0, 0.002], uGlow: [0, 0.002], uBounce: [0, 0.002], uCloudS: [2e-4, 0], uShadMix: [0.004, 0] }, COMUNES = [], T = new Float64Array(80);
+let ahora = 1, visto = 0, actual = null; // número del último cambio; hasta cuál está al día el programa en uso; y cuál es
+/** Por números que lleva un valor: copiarlo en T desde o, y si se ha movido de lo apuntado en a. */
+const vuelca = (v, t, o) => { if (t === 1) T[o] = v; else if (t === 16) for (let i = 0; i < 16; i++) T[o + i] = v.elements[i]; else { T[o] = v.x; T[o + 1] = v.y; if (t > 2) T[o + 2] = v.z; if (t > 3) T[o + 3] = v.w; } };
+const OTRO = { 1: (v, a) => v !== a[0], 2: (v, a) => v.x !== a[0] || v.y !== a[1], 3: (v, a) => v.x !== a[0] || v.y !== a[1] || v.z !== a[2], 4: (v, a, o) => v.x !== a[o] || v.y !== a[o + 1] || v.z !== a[o + 2] || v.w !== a[o + 3], 16: (v, a, o) => { const e = v.elements; for (let i = 0; i < 16; i++) if (e[i] !== a[o + i]) return true; return false; } };
+class Comun {
+  constructor(value, tol) {
+    const L = Array.isArray(value), v = L ? value[0] : value; this.value = value; this.v = 1; this.tol = tol; this.t = typeof v === 'number' ? 1 : v.isMatrix4 ? 16 : v.isVector4 ? 4 : v.isVector3 ? 3 : 2; this.l = L ? value.length : 0; this.otro = OTRO[this.t]; this.a = new Float64Array(this.t * (this.l || 1)).fill(NaN); COMUNES.push(this);
+  }
+  /** Lo pregunta three antes de mandar cada uniforme. */
+  get needsUpdate() { return this.v > visto; }
+  cambia() {
+    const { value, t, l, a, tol, otro } = this, n = a.length; let i = 0; if (!tol) { if (l) { while (i < l && !otro(value[i], a, i * t)) i++; if (i === l) return false; } else if (!otro(value, a, 0)) return false; }
+    if (l) for (i = 0; i < l; i++) vuelca(value[i], t, i * t); else vuelca(value, t, 0);
+    if (tol) { let m = 0; for (i = 0; i < n; i++) m = Math.max(m, Math.abs(T[i])); m = tol[0] + tol[1] * m; for (i = 0; i < n && Math.abs(T[i] - a[i]) <= m;) i++; } else for (i = 0; i < n && T[i] === a[i];) i++;
+    if (i === n) return false; for (i = 0; i < n; i++) a[i] = T[i]; return true;
+  }
+}
+for (const k in U) if (U[k].value !== null) U[k] = new Comun(U[k].value, TOL[k]);
+/** Pone a un renderizador a llevar esa cuenta. En una escena `fija` (las pasadas de la imagen) no cambia ninguno de una vez a la siguiente. */
+export function ahorra(R) {
+  const pinta = R.render, usa = R.state.useProgram; let previa = null; R.render = (e, c) => { let ya = false; if (e !== previa || !e.fija) for (const u of COMUNES) if (u.cambia()) { if (!ya) { ya = true; ahora++; actual = null; } u.v = ahora; } previa = e; pinta.call(R, e, c); };
+  R.state.useProgram = (p) => { if (p !== actual) { actual = p; if (p) { visto = p.visto || 0; p.visto = ahora; } } return usa(p); };
+}
+
+/** La imagen de una textura que nadie vuelve a leer ni a mandar se olvida en cuanto está en la tarjeta: tenerla dos veces es memoria tirada. */
+export function suelta(t) { t.onUpdate = () => { t.onUpdate = null; t.image = { width: t.image.width, height: t.image.height, data: null }; t.mipmaps = []; }; return t; }
+
 /** Definiciones de calidad que afectan a los shaders. */
 export const DEF = { TONEMAP_INLINE: 0, SHADOWS: 2, HQ: 1 };
 
@@ -251,9 +281,18 @@ export function setDefines(d) {
   }
 }
 
+const PODADOS = new Set();
+/** Deja colgando del grupo solo lo que está encendido: cada pasada recorre todo lo que cuelga, y hay miles de mallas apagadas. La lista completa queda en `todos`. Se llama cada vez que se enciende o se apaga algo. */
+export function poda(g) {
+  if (!g.todos) { g.todos = g.children; g.children = []; g.add = (...L) => { for (const o of L) { o.parent = g; g.todos.push(o); } poda(g); return g; }; PODADOS.add(g); }
+  const H = g.children; H.length = 0; for (const o of g.todos) if (o.visible) H.push(o);
+}
+/** Vuelve a colgarlo todo mientras dura f. */
+function entero(f) { const L = [...PODADOS].map((g) => [g, g.children]); for (const [g] of L) g.children = g.todos; try { f(); } finally { for (const [g, H] of L) g.children = H; } }
+
 /** Manda preparar los programas de estas cosas y de los materiales que se dibujan sin objeto propio (pasadas de imagen, huellas…). `S` recoge los que ya están pedidos. */
 function pide(R, camera, cosas, S) {
-  for (const o of cosas) for (const m of R.compile(o, camera)) S.add(m);
+  entero(() => { for (const o of cosas) for (const m of R.compile(o, camera)) S.add(m); });
   const g = new THREE.Group(), q = new THREE.BufferGeometry(); for (const m of materials) if (!S.has(m) && !m.vertexShader.includes(' instanceMatrix')) { g.add(new THREE.Mesh(q, m)); S.add(m); }
   R.compile(g, camera); return S;
 }

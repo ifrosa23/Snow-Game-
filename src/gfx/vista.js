@@ -1,7 +1,9 @@
 // Qué entra en cuadro: tronco de visión de la cámara y cajas de las dos sombras. Lo consultan bosque, matas, gente y remontes para no mandar a la tarjeta lo que no se va a ver.
 import { THREE } from './shared.js';
 
-const M = new THREE.Matrix4(), LEJOS = 100;
+const M = new THREE.Matrix4(), V = new THREE.Vector3(), LEJOS = 100, TAU = Math.PI * 2;
+// Perfil del monte: de la cámara salen RUMBOS rayos sobre el mapa de alturas y en cada uno se guarda, a cada distancia, la pendiente más alta que ya ha tapado el suelo.
+const RUMBOS = 96, PASOS = 60, CERCA = 26, RAZON = 1.092, LN = 1 / Math.log(RAZON), D = Float32Array.from({ length: PASOS }, (_, k) => CERCA * RAZON ** k), H = new Float32Array(RUMBOS * PASOS);
 
 export const vista = {
   P: new Float64Array(16), // planos de los cuatro lados de este fotograma: normal hacia dentro y distancia
@@ -9,6 +11,8 @@ export const vista = {
   x: 0, y: 0, z: 0, rev: 0, holgura: 6,
   sombra: [0, 1].map(() => ({ on: false, r: 0, X: new THREE.Vector3(), Y: new THREE.Vector3(), cx: 0, cy: 0 })), // ejes de cada caja, medio lado y centro
   cerca: { cx: 0, cy: 0, r: 0, rev: 0 }, // la nítida, congelada igual que Q
+  suelo: null, monte: { on: false, x: 1e9, y: 0, z: 0, a: 0, ancho: 0 }, // mapa de alturas y, del perfil del monte, desde dónde se sacó y qué rumbos abarca
+  alto: 720, tol: 1, k: 0.001, // alto de la imagen, píxeles de error que se le consienten a lo simplificado y lo que eso son metros por cada metro de distancia
 
   /** Toma el encuadre de la cámara. */
   mira(cam) {
@@ -19,7 +23,34 @@ export const vista = {
     }
     // A menos de LEJOS metros nada puede haberse movido respecto a los bordes más que esto.
     if (giro * LEJOS + Math.hypot(c.x - this.x, c.y - this.y, c.z - this.z) > this.holgura) { Q.set(P); this.x = c.x; this.y = c.y; this.z = c.z; this.rev++; }
+    this.k = this.tol * 2 * Math.tan((cam.fov * Math.PI) / 360) / this.alto; if (this.suelo) this._monte(cam);
   },
+  /** Rehace el perfil del monte si la cámara se ha movido o mira a donde no llegaba. */
+  _monte(cam) {
+    const m = this.monte, c = cam.position, { q: h, min: h0, esc: he } = this.suelo, N = 2048, ty = Math.tan((cam.fov * Math.PI) / 360) * 1.04, tx = ty * cam.aspect; let a0 = 9, a1 = -9, r0 = 0;
+    for (let k = 0; k < 5; k++) { // rumbos que caben en el cuadro: el del centro y los de las cuatro esquinas
+      V.set(k ? (k & 1 ? tx : -tx) : 0, k ? (k > 2 ? ty : -ty) : 0, -1).transformDirection(cam.matrixWorld); if (V.x * V.x + V.z * V.z < 0.05) { m.on = false; return; } // mirando a plomo no hay horizonte que valga
+      let a = Math.atan2(V.x, V.z); if (k) { a -= r0; a -= TAU * Math.round(a / TAU); } else { r0 = a; a = 0; } if (a < a0) a0 = a; if (a > a1) a1 = a;
+    }
+    if (a1 - a0 > 3.6) { m.on = false; return; } a0 += r0; const an = a1 + r0 - a0; let q = a0 - m.a; q -= TAU * Math.floor(q / TAU);
+    if (m.on && q + an <= m.ancho && Math.abs(c.x - m.x) + Math.abs(c.z - m.z) < 1.4 && Math.abs(c.y - m.y) < 0.5) return;
+    m.on = true; m.x = c.x; m.y = c.y; m.z = c.z; m.a = a0 - 0.12; m.ancho = an + 0.24; const ojo = c.y + 1.2;
+    for (let i = 0, o = 0; i < RUMBOS; i++, o += PASOS) {
+      const a = m.a + (i / (RUMBOS - 1)) * m.ancho, s = Math.sin(a) / 4, w = Math.cos(a) / 4, x0 = c.x / 4 + 1023.5, z0 = c.z / 4 + 1023.5; let t = -9;
+      for (let k = 0; k < PASOS; k++) {
+        const d = D[k], x = x0 + s * d, z = z0 + w * d; if (x >= 0 && z >= 0 && x < N - 1 && z < N - 1) { const u = x | 0, v = z | 0, e = v * N + u, f = x - u, g = z - v, y = h0 + he * ((h[e] * (1 - f) + h[e + 1] * f) * (1 - g) + (h[e + N] * (1 - f) + h[e + N + 1] * f) * g), p = (y - ojo) / d - 0.007; if (p > t) t = p; } // algo por debajo de lo que mide: la malla lejana recorta las crestas
+        H[o + k] = t;
+      }
+    }
+  },
+  /** ¿Queda entero detrás del monte algo que está en (x, z), abarca R metros a la redonda y llega hasta la altura `alto`? */
+  tapa(x, z, R, alto) {
+    const m = this.monte; if (!m.on) return false; const dx = x - m.x, dz = z - m.z, q = Math.sqrt(dx * dx + dz * dz), d = q - R; if (d < CERCA * 1.1) return false;
+    const y = alto - m.y, s = y > 0 ? y / d : y / (q + R), k = Math.min(PASOS - 1, (Math.log(d / CERCA) * LN) | 0), f = (RUMBOS - 1) / m.ancho, w = R / d; let a = Math.atan2(dx, dz) - m.a; a -= TAU * Math.floor(a / TAU); if (a > TAU - w) a -= TAU;
+    const i0 = Math.max(0, Math.floor((a - w) * f)), i1 = Math.min(RUMBOS - 1, Math.ceil((a + w) * f)); for (let i = i0, o = i0 * PASOS + k; i <= i1; i++, o += PASOS) if (H[o] < s) return false; return i0 <= i1; // lo que cae fuera de los rumbos mirados ya lo descarta el cuadro
+  },
+  /** ¿Se ve la esfera? Dentro del cuadro y sin un monte delante. */
+  asoma(x, y, z, R) { return this.ve(x, y, z, R) && !this.tapa(x, z, R, y + R); },
   /** Coloca la caja de una cascada: centro, ejes y medio lado. */
   caja(i, c, X, Y, r) {
     const s = this.sombra[i], n = this.cerca; s.on = true; s.r = r; s.X.copy(X); s.Y.copy(Y); s.cx = c.dot(X); s.cy = c.dot(Y);
@@ -60,16 +91,6 @@ export class Copias {
 }
 const enCuadro = (x, y, z, R) => vista.ve(x, y, z, R + vista.holgura, vista.Q);
 export const enSombra = (x, y, z, R) => { const s = vista.sombra[0], n = vista.cerca, X = s.X, Y = s.Y; return s.on && Math.abs(X.x * x + X.y * y + X.z * z - n.cx) < n.r + R + 3 && Math.abs(Y.x * x + Y.y * y + Y.z * z - n.cy) < n.r + R + 3; };
-
-/** Sombra nítida de lo que no se mueve: del grupo cuelgan, en cada momento, solo los trozos que caen en su caja. */
-export class Cercanas {
-  constructor() { this.grupo = new THREE.Group(); this.m = []; this.rev = -1; }
-  pon(geo, material, capa) { const m = new THREE.Mesh(geo, material); m.layers.set(capa); m.matrixAutoUpdate = m.matrixWorldAutoUpdate = m.frustumCulled = false; this.m.push(m); }
-  corta() {
-    if (this.rev === vista.cerca.rev) return; this.rev = vista.cerca.rev; const H = this.grupo.children; H.length = 0;
-    for (const m of this.m) { const s = m.geometry.boundingSphere, c = s.center; if (enSombra(c.x, c.y, c.z, s.radius)) H.push(m); }
-  }
-}
 
 /** Lo que no se mueve calcula sus matrices una vez y no se vuelve a recorrer en cada pasada. */
 export function quieto(o) { o.updateMatrixWorld(true); o.updateMatrixWorld = () => {}; return o; }

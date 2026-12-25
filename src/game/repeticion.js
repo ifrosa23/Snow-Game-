@@ -76,7 +76,7 @@ export class Repeticion {
     const G = this.G, L = this.vivo; if (!this.on) return; this.on = false; this.arr = null;
     for (const [x, r, av, hide, loose, dy] of L.who) { if (x !== G.player && !G.bots.includes(x)) continue; pega(x.r, r); pega(x.slot.av, av); Object.assign(x.slot, { hide, loose, dy, drawn: false }); }
     G.fx.st = L.st; G.trails.hold = false; G.trails.t = L.tr; G.trails.dirty = 2; G.light.hour = L.hora; G.light.rate = L.rate; G.frost = L.frost; for (const p of L.pt) if (p) { const q = p[0]; q.a.set(p[1]); q.i = p[2]; q.t = p[3]; q.lo = 0; q.hi = q.max; }
-    if (L.men) { const M = G.run.men; pega(M, L.men); for (const o of M.list) M._set(o); M.m.instanceMatrix.needsUpdate = true; for (const P of M.pools) { P.it.forEach((b, i) => b || P.m.setMatrixAt(i, HIDE)); P.m.instanceMatrix.needsUpdate = true; } M.update(0); }
+    if (L.men) { const M = G.run.men; pega(M, L.men); for (const P of M.pools) { P.it.forEach((b, i) => b || P.m.setMatrixAt(i, HIDE)); P.m.instanceMatrix.needsUpdate = true; } M.update(0); }
     if (L.av) { const v = G.run.av; pega(v, L.av[0]); pega(v.nube, L.av[1]); v.bl.forEach((b, i) => b || v.balls.setMatrixAt(i, HIDE)); v._balls(0); v.balls.instanceMatrix.needsUpdate = true; v.nube.update(); G.audio.rumble(0); }
     if (G.run?.gl) G.run._paint(true); pega(G.cam, L.cam); if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.player.slot.fp = false; G.eyeCut = true; this.vivo = null; this.shot = null; this.dof = 0;
   }
@@ -97,7 +97,7 @@ export class Repeticion {
     const G = this.G; this.now = clamp(t, this.T0 + 0.001, this.T1); this.fin = false; this.i = this._idx(this.now); this.mi = this.M.findIndex((x) => x.t > this.now); if (this.mi < 0) this.mi = this.M.length; this._corta(); G.parts.clear(); G.est.clear(); if (G.run?.av) { G.run.av.pt.clear(); G.run.av.nube.reset(); } if (this.vivo.men) this._menea(this.now); this._puertas(this.now); this._aplica(0);
   }
   /** Muñecos en pie o caídos según el momento. */
-  _menea(t) { const M = this.G.run.men; M.reset(); for (const x of this.M) if (x.k === 'muñeco' && x.t <= t) { x.o.on = false; M._set(x.o); } M.m.instanceMatrix.needsUpdate = true; }
+  _menea(t) { const M = this.G.run.men; M.reset(); for (const x of this.M) if (x.k === 'muñeco' && x.t <= t) x.o.on = false; }
   _puertas(t) { const R = this.G.run; if (!R?.gl) return; let n = 0; for (const x of this.M) if (x.k === 'puerta' && x.t <= t) n = x.o.n; R._paint(true, n); }
   _corta() { const G = this.G; for (const s of G.riders.slots) { s.av.first = true; s.dy = s.hy = 0; s.loose = s.sue = null; G.fx.st.delete(s); } if (this.arr && this.shot?.k === 'dron') this.shot.y = undefined; else this.shot = null; this.listo = false; G.trails.dirty = 2; G.eyeCut = true; G.cam.cut(); }
 
