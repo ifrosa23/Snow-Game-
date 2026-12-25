@@ -17,6 +17,10 @@ export class TreeIndex {
     const i = Math.round(k / 65536), L = []; this._troncos(i, k - i * 65536, (P, n, m) => { for (let o = n; o < m; o += 4) L.push({ x: P[o], y: P[o + 1], z: P[o + 2], r: 0.13 + P[o + 3] * 0.018, h: P[o + 3], kind: 0 }); });
     const o = this.otros.get(k); if (o) L.push(...o); this.vistos.set(k, (c = L.length ? L : null)); return c;
   }
+  /** Lo mismo, pero solo con las rocas grandes: para que la cámara no se meta dentro. */
+  roca(x, y, z, rad) {
+    const q = this.gordo + rad, i1 = Math.floor((x + q) / 16), j1 = Math.floor((z + q) / 16); for (let i = Math.floor((x - q) / 16); i <= i1; i++) for (let j = Math.floor((z - q) / 16); j <= j1; j++) { const c = this.otros.get(i * 65536 + j); if (c) for (const t of c) { if (t.kind !== 1 || t.r < 0.6) continue; const dx = x - t.x, dz = z - t.z, R = t.r + rad; if (dx * dx + dz * dz < R * R && y < t.y + t.h + 0.2) return true; } } return false;
+  }
   hit(x, y, z, rad) {
     const q = this.gordo + rad, i0 = Math.floor((x - q) / 16), i1 = Math.floor((x + q) / 16), j0 = Math.floor((z - q) / 16), j1 = Math.floor((z + q) / 16);
     for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {

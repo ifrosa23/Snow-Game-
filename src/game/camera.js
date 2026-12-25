@@ -44,7 +44,7 @@ export class Camera {
   /** Altura mínima en un punto: la separación se mide en perpendicular, para que una pala muy inclinada no corte el encuadre. */
   _floor(x, z, gap) { const hf = this.W.hf; return hf.base(x, z) + gap / Math.max(0.4, hf.normal(x, z, 1.5, nn).y); }
   /** Parte del camino del jugador a la cámara que queda libre de casas. */
-  _casa(p, d) { const P = this.W.props; if (P) for (let i = 1; i <= 10; i++) if (P.hitBox(p.x + (d.x * i) / 10, p.y + (d.y * i) / 10, p.z + (d.z * i) / 10, 0.3, hb)) return Math.max(0.15, (i - 1) / 10); return 1; }
+  _casa(p, d) { const { props: P, trees: T } = this.W; if (P) for (let i = 1; i <= 10; i++) { const x = p.x + (d.x * i) / 10, y = p.y + (d.y * i) / 10, z = p.z + (d.z * i) / 10; if (P.hitBox(x, y, z, 0.3, hb) || (i > 2 && T.roca(x, y, z, 0.35))) return Math.max(0.15, (i - 1) / 10); } return 1; }
   /** Impide que la cámara se meta en la nieve y que una loma tape al jugador. */
   _clear(pos, tgt, min = 0.8) {
     const W = this.W; let up = 0;
