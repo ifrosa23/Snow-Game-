@@ -36,7 +36,7 @@ void main(){
   vec4 h = vec4(q, 1.0); vec3 p = vec3(dot(r0, h), dot(r1, h), dot(r2, h)); vec4 e = dato(64), f = dato(67);
   #ifdef SOMBRA
   vec2 D = uSol.xz / uSol.y; float y = f.w; vec3 s = p; for (int k = 0; k < 3; k++) { s.xz = p.xz - D * max(0.0, p.y - y); y = alto(s.xz) + e.x + dot(e.yz, s.xz - f.xy); } s.xz = p.xz - D * clamp(p.y - y, 0.0, 60.0); float d = distance(s, uCam.xyz); s.y = (d < 70.0 ? liso(s.xz) : alto(s.xz)) + e.x + dot(e.yz, s.xz - f.xy) + 0.035 + d * 0.0012;
-  vC = mix(vec3(1.0), bruma(vec3(0.965, 0.975, 0.995) * uSom.rgb, s), smoothstep(0.3, 0.7, solar(s)) * uSol.w); gl_Position = uVP * vec4(s, 1.0);
+  vC = mix(vec3(1.0), bruma(vec3(0.930, 0.925, 0.970) * uSom.rgb, s), smoothstep(0.3, 0.7, solar(s)) * uSol.w); gl_Position = uVP * vec4(s, 1.0);
   #else
   vN = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n)); vP = p; vQ = aP; vec4 k = dato(68); int pa = int(dato(66).w + 0.5);
   vC = z < 16 ? dato(48 + z).rgb : z == 16 ? vec3(0.10, 0.10, 0.14) : z == 17 ? vec3(1.0) : vec3(0.15, 0.16, 0.20); vD = dato(58).rgb; vE = z == 0 ? dato(49).rgb : dato(56).rgb; vF = ivec4(z, z == 0 || (z == 1 && pa >= 2 && pa != 4 && pa != 5) ? pa : 9, int(f.z + 0.5), int(k.x + 0.5)); vS = vec2(solar(p + vec3(0.0, 1.0, 0.0)) * uSol.w, e.w);

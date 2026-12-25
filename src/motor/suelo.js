@@ -39,9 +39,9 @@ void main(){
   vec2 S = uSol.xz / max(0.2, length(uSol.xz)), q0 = vec2(p.x * 0.82 + p.y * 0.57, p.y * 0.82 - p.x * 0.57), w0 = vec2(S.x * 0.82 + S.y * 0.57, S.y * 0.82 - S.x * 0.57); { vec2 e = w0 * vec2(3.0) / vec2(150.0, 62.0), b = q0 / vec2(150.0, 62.0); n = normalize(n + vec3(S.x, 0.0, S.y) * ((texture(uRuido, b - e).r - texture(uRuido, b + e).r) * 1.7 * (1.0 - smoothstep(300.0, 1400.0, d))) * (1.0 - 0.55 * g) * step(tipo, 0.6)); }
   float k = diap(n, pin * (1.0 - 0.45 * g)), bos = max(0.0, -tipo); vec3 a = nieve(br);
   k *= 1.0 - smoothstep(0.25, 0.75, bos) * (0.35 + 0.4 * smoothstep(0.45, 0.60, r.b)) * smoothstep(uCal.z * 0.05, uCal.z * 0.22, d); // el bosque da sombra al suelo
-  // Pista pisada: el rayado de la máquina, gastado a trozos, con el costado de cada pasada. Y destellos en la nieve.
-  if (g > 0.02 && d < 150.0) { float f = fwidth(z.y), l = abs(fract(z.y * 1.6) - 0.5), pas = abs(fract(z.y / 5.5) - 0.5) * 5.5, gas = smoothstep(0.62, 0.34, br.x); a *= 1.0 - g * vec3(0.105, 0.095, 0.035) * ((smoothstep(0.30 + f * 1.6, 0.22 - f * 1.6, l)) * gas * (1.0 - smoothstep(0.08, 0.26, f)) + (1.0 - smoothstep(0.04 + 0.12 * br.y, 0.10 + 0.12 * br.y + f, pas)) * (1.0 - smoothstep(60.0, 150.0, d))); }
-  float bri = 0.0; if (d < 46.0 && tipo < 0.5) { vec2 c = p * 11.0, i = floor(c); float h = azar(i); vec2 o = fract(c) - 0.5 - (vec2(h * 57.0, h * 131.0) - floor(vec2(h * 57.0, h * 131.0)) - 0.5) * 0.6; bri = step(0.92, h) * smoothstep(0.80, 1.0, sin(h * 90.0 + dot(v / d, vec3(61.0, 47.0, 53.0)))) * smoothstep(0.20 + d * 0.004, 0.05, length(o)) * (1.0 - smoothstep(16.0, 46.0, d)); }
+  // Pista pisada: cepillada a lo largo, con el costado de cada pasada de la máquina apenas marcado. Y destellos en la nieve.
+  if (g > 0.02 && d < 170.0) { float f = fwidth(z.y), t = texture(uPincel, vec2(z.y / 5.0 + (br.x - 0.5) * 0.10, 0.37)).g, l = abs(fract(z.y * 1.6) - 0.5), pas = abs(fract(z.y / 5.5) - 0.5) * 5.5, gas = smoothstep(0.60, 0.36, br.x); a *= 1.0 - g * vec3(0.085, 0.075, 0.026) * ((smoothstep(0.62, 0.40, t + (br.y - 0.5) * 0.7) * 0.75) * (1.0 - smoothstep(0.10, 0.5, f)) + smoothstep(0.32 + f * 1.6, 0.18 - f * 1.6, l) * gas * 0.45 * (1.0 - smoothstep(0.03, 0.10, f)) + (1.0 - smoothstep(0.02 + 0.10 * br.y, 0.08 + 0.14 * br.y + f, pas)) * 0.45 * (1.0 - smoothstep(60.0, 170.0, d))); }
+  float bri = 0.0; if (d < 46.0 && tipo < 0.5) { vec2 c = p * 11.0, i = floor(c); float h = azar(i); vec2 o = fract(c) - 0.5 - (vec2(h * 57.0, h * 131.0) - floor(vec2(h * 57.0, h * 131.0)) - 0.5) * 0.6; bri = step(0.92, h) * smoothstep(0.80, 1.0, sin(h * 90.0 + dot(v / d, vec3(61.0, 47.0, 53.0)))) * smoothstep(0.09 + d * 0.007, 0.02 + d * 0.003, length(o)) * (1.0 - smoothstep(16.0, 46.0, d)); }
   // El lago helado: hielo azul con nieve a rodales, como lo pisa la física.
   { vec2 e = p - vec2(770.0, 2300.0); e = vec2(e.x * 0.99281 + e.y * 0.11971, e.y * 0.99281 - e.x * 0.11971) / vec2(250.0, 135.0); float hi = (1.0 - smoothstep(0.90, 0.96, length(e))) * step(abs(vP.y - 1046.0), 0.4); if (hi > 0.0) { float nv = smoothstep(0.46, 0.56, r.r + (r2.g - 0.5) * 0.5 + pin * 0.25); vec2 c = abs(fract(p / 26.0 + vec2(sin(p.y * 0.11), sin(p.x * 0.09)) * 0.35) - 0.5); float gr = 1.0 - smoothstep(0.004, 0.012 + uCam.w * d / 26.0, min(c.x, c.y)); a = mix(a, mix(mix(vec3(0.42, 0.60, 0.78), vec3(0.62, 0.80, 0.90), br.x) + 0.16 * gr, a, nv), hi); tipo = max(tipo, -0.05); g = max(g, hi); } }
   #ifdef PIEZA
@@ -49,21 +49,21 @@ void main(){
   #else
   // Tierra y hierba seca donde la nieve es poca: cuestas bajas, claros del bosque y alrededor de la roca.
   float ti = texture(uPincel, p / 31.0).b, tl = texture(uPincel, p / 210.0 + 0.4).b, ro = max(tipo, 0.0), rag = (ti - 0.5) * mix(0.5, 0.16, lejo) + (tl - 0.5) * 0.42, baja = 1.0 - smoothstep(1250.0, 1900.0, vP.y);
-  float cal = (pen - 0.62) * 0.62 + (ro - 0.10) * 0.55 * smoothstep(0.02, 0.2, ro) + bos * 0.10 + baja * 0.20 + rag - g * 1.2 - 0.40, fw = fwidth(cal) * 0.8 + 0.012;
+  float cal = (pen - 0.62) * 0.62 + (ro - 0.10) * 0.55 * smoothstep(0.02, 0.2, ro) + bos * 0.24 + baja * 0.17 + rag - g * 1.2 - 0.40, fw = fwidth(cal) * 0.8 + 0.012;
   float roq = ro * 0.62 + (pen - 0.80) * 0.62 + rag * 0.55 - g - 0.27;
   if (cal > -0.05 || roq > -0.05) {
-    float hz = abs(n.x) > abs(n.z) ? p.y : p.x, t1 = texture(uPincel, vec2(hz / 17.0, vP.y / 34.0)).g, t2 = mix(texture(uPincel, vec2(hz / 4.6, vP.y / 8.5)).g, 0.5, lejo);
     float co = smoothstep(0.42, 0.62, br.y * 0.55 + ti * 0.45), he = smoothstep(0.48, 0.60, tl * 0.5 + ti * 0.5) * baja; vec3 c = mix(mix(vec3(0.40, 0.31, 0.35), vec3(0.55, 0.45, 0.45), co), mix(vec3(0.60, 0.33, 0.22), vec3(0.78, 0.53, 0.30), co), he); float ma = smoothstep(-fw, fw, cal);
-    a = mix(a, c, ma); k = mix(k, k * (0.72 + 0.28 * co), ma); bri *= 1.0 - ma;
+    c = mix(c, c * vec3(0.62, 0.60, 0.70), smoothstep(0.2, 0.6, bos)); a = mix(a, c, ma); k = mix(k, k * (0.72 + 0.28 * co), ma); bri *= 1.0 - ma;
     if (roq > -0.05) {
-      vec4 A = faceta(p, 11.0, 1.0); float w = smoothstep(260.0, 620.0, d); if (w > 0.0) { vec4 B = faceta(p + 17.0, 42.0, 3.0); A = mix(A, B, w); } A.xy *= giro; // de lejos, facetas mayores
-      vec3 N = normalize(vec3(-A.x, 0.62, -A.y)); float tr = t1 * 0.58 + t2 * 0.42, K = diap(N, (tr - 0.5) * 0.8); vec3 e = mix(vec3(0.33, 0.25, 0.33), vec3(0.74, 0.60, 0.56), smoothstep(0.18, 0.80, tr + (A.w - 0.5) * 0.34)); e = mix(e, vec3(0.86, 0.74, 0.68), smoothstep(0.72, 0.80, t1) * 0.55);
-      float R = smoothstep(-fw, fw, roq), rep = smoothstep(0.80, 0.86, N.y + (ti - 0.5) * 0.24 + (t1 - 0.5) * 0.10); // repisas con nieve
+      bool le = d > 900.0; float we = le ? smoothstep(1000.0, 2400.0, d) : 0.30 + 0.70 * smoothstep(200.0, 620.0, d); vec4 A = le ? faceta(p + 17.0, 44.0, 3.0) : faceta(p, 13.0, 1.0), B = le ? faceta(p, 125.0, 4.5) : faceta(p + 17.0, 44.0, 3.0); A.xy = mix(A.xy, B.xy, we) * giro; float az1 = mix(A.w, B.w, we); A.xy += (vec2(az1, fract(az1 * 7.3)) - 0.5) * 1.3; // de lejos, facetas mayores; y cada una, un poco a su aire
+      vec3 N = normalize(vec3(-A.x, 0.62, -A.y)); vec2 cu = normalize(A.xy + 1e-4), q = vec2(dot(p, vec2(-cu.y, cu.x)) + az1 * 60.0, dot(p, cu) * 0.6 + vP.y); float lo = log2(max(1.0, uCam.w * d * 24.0)), t1 = textureLod(uPincel, q / vec2(19.0, 40.0), lo).g, t2 = mix(textureLod(uPincel, q / vec2(5.2, 10.0), lo + 2.0).g, 0.5, lejo); // los trazos bajan por cada faceta
+      float tr = t1 * 0.58 + t2 * 0.42, ds = dot(N, uSol.xyz), K = diap(N, (tr - 0.5) * 0.7); vec3 e = mix(vec3(0.36, 0.27, 0.36), vec3(0.76, 0.62, 0.58), smoothstep(0.10, 0.90, tr * 0.72 + az1 * 0.28)) * (0.66 + 0.42 * smoothstep(-0.2, 0.9, ds) + 0.22 * az1); e = mix(e, vec3(0.88, 0.75, 0.68), smoothstep(0.74, 0.82, t1) * 0.5);
+      float R = smoothstep(-fw, fw, roq), rep = smoothstep(0.76, 0.81, N.y + (ti - 0.5) * 0.30 + (t1 - 0.5) * 0.12); // repisas con nieve
       a = mix(a, mix(e, nieve(br), rep), R); k = mix(k, K, R); n = mix(n, N, R * 0.8); bri *= 1.0 - R;
     }
   }
   #endif
-  float lej = smoothstep(uCal.z * 0.55, uCal.z * 0.95, d) * smoothstep(0.18, 0.42, bos + (r.b - 0.5) * 0.5 + (r2.r - 0.5) * 0.35); if (lej > 0.0) { vec2 T = p / 15.0 + vec2(sin(p.y * 0.021), cos(p.x * 0.017)), I = floor(T), F = fract(T); float h = azar(I), fi = (1.0 - smoothstep(0.10, 0.5, uCam.w * d / 15.0)); a = mix(a, hoja(mix(0.5, h, fi), smoothstep(0.42, 0.62, r2.g + (h - 0.5) * 0.3 * fi), 0.30 + 0.35 * step(F.x + 0.6 * F.y, 0.8) * fi + 0.12), lej * 0.94); } // y donde ya no se dibujan árboles, su color
+  float lej = smoothstep(uCal.z * 0.55, uCal.z * 0.95, d) * smoothstep(0.18, 0.42, bos + (r.b - 0.5) * 0.5 + (r2.r - 0.5) * 0.35 + (texture(uPincel, p / 90.0).b - 0.5) * 0.30); if (lej > 0.0) { vec2 T = p / 15.0 + vec2(sin(p.y * 0.021), cos(p.x * 0.017)), I = floor(T), F = fract(T); float h = azar(I), fi = (1.0 - smoothstep(0.10, 0.5, uCam.w * d / 15.0)); a = mix(a, hoja(mix(0.5, h, fi), smoothstep(0.50, 0.70, r2.g + (h - 0.5) * 0.3 * fi), 0.30 + 0.35 * step(F.x + 0.6 * F.y, 0.8) * fi + 0.12), lej * 0.94); } // y donde ya no se dibujan árboles, su color
   sale = vec4(bruma(tinta(a, k * sol * uSol.w, n.y) + uLuz.rgb * bri * (0.18 + 0.6 * k * sol), vP), 1.0);
 }`;
 

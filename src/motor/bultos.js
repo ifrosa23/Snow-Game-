@@ -1,7 +1,7 @@
 // Sombras de lo grande (casas, iglesia, estaciones): el contorno de cada edificio echado sobre el terreno en tiras que siguen el relieve. Se rehace, uno por imagen, cuando el sol se mueve.
-import { M, programa, usa, malla, mezcla, pegado, LUZ, SUELO } from './gl.js';
+import { M, programa, usa, malla, mezcla, pegado, LUZ, NIEVE, SUELO } from './gl.js';
 const A = 10, B = 4, V = (A + 1) * (B + 1);
-const VS = LUZ + SUELO + 'layout(location=0) in vec3 aP; out mediump vec3 vC; void main(){ vec3 p = aP; float d = distance(p, uCam.xyz); p.y += 0.05 + d * 0.0014; float k = solar(p) * uSol.w * (1.0 - smoothstep(500.0, 700.0, d)); vC = mix(vec3(1.0), bruma(vec3(0.965, 0.975, 0.995) * uSom.rgb, p), smoothstep(0.3, 0.7, k)); gl_Position = k < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : uVP * vec4(p, 1.0); }';
+const VS = LUZ + SUELO + 'layout(location=0) in vec3 aP; out mediump vec4 vC; out highp vec2 vQ; void main(){ vec3 p = aP; float d = distance(p, uCam.xyz); p.y += 0.05 + d * 0.0014; float k = solar(p) * uSol.w * (1.0 - smoothstep(500.0, 700.0, d)); vC = vec4(bruma(uSom.rgb, p), 1.0 - smoothstep(0.3, 0.7, k)); vQ = p.xz; gl_Position = k < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : uVP * vec4(p, 1.0); }';
 export class Bultos {
   constructor(hf) { this.hf = hf; this.L = []; this.i = 0; this.s = [9, 9, 9]; this.pend = 0; }
   /** pts: esquinas del bulto [x, y, z]. */
@@ -9,7 +9,7 @@ export class Bultos {
   /** Un edificio de planta w × d girado a, con aleros a la altura e y cumbrera (a lo largo) a la altura c. */
   casa(x, y, z, a, w, d, e, c, y0 = 0) { const S = Math.sin(a), C = Math.cos(a), W = (u, h, v) => [x + u * C + v * S, y + h, z - u * S + v * C]; this.mete([[-w, e, -d], [w, e, -d], [w, e, d], [-w, e, d], [-w, y0, -d], [w, y0, -d], [w, y0, d], [-w, y0, d], [0, c, -d], [0, c, d]].map(([u, h, v]) => W(u / (h === c && u === 0 ? 1 : 2), h, v / 2))); }
   cierra() {
-    const { gl } = M, n = this.L.length, ix = []; this.D = new Float32Array(n * V * 3); for (let k = 0; k < n; k++) for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = k * V + i * (B + 1) + j, b = a + B + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } this.b = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferData(gl.ARRAY_BUFFER, this.D.byteLength, gl.DYNAMIC_DRAW); this.v = malla([[0, this.b, 3]], new Uint16Array(ix)); this.n = ix.length; this.P = programa('bulto', VS, 'in mediump vec3 vC; void main(){ sale = vec4(vC, 1.0); }');
+    const { gl } = M, n = this.L.length, ix = []; this.D = new Float32Array(n * V * 3); for (let k = 0; k < n; k++) for (let i = 0; i < A; i++) for (let j = 0; j < B; j++) { const a = k * V + i * (B + 1) + j, b = a + B + 1; ix.push(a, b, a + 1, a + 1, b, b + 1); } this.b = gl.createBuffer(); gl.bindVertexArray(null); gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferData(gl.ARRAY_BUFFER, this.D.byteLength, gl.DYNAMIC_DRAW); this.v = malla([[0, this.b, 3]], new Uint16Array(ix)); this.n = ix.length; this.P = programa('bulto', VS, NIEVE + 'in mediump vec4 vC; in highp vec2 vQ; void main(){ sale = vec4(mix(vC.rgb * nieve(brocha(vQ)), vec3(1.0), vC.a), 1.0); }');
   }
   _haz(k, s) {
     const { hf, D } = this, o = this.L[k], l = Math.hypot(s.x, s.z), dx = -s.x / l, dz = -s.z / l, t = l / Math.max(0.12, s.y), Q = []; // t: metros de sombra por metro de alto

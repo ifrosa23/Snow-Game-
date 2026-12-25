@@ -20,20 +20,20 @@ out mediump vec3 vA, vB; out mediump vec4 vT;
 void main(){
   const int K = FALDAS * LADOS * 3 + TRONCO; int n = gl_VertexID / K, i = gl_VertexID - n * K; Arbol t = arbol(n); vec3 q = t.p - uCam.xyz; float d = length(q);
   if (d < uR.x || d >= uR.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  float H = t.h * uR.z * (1.0 - smoothstep(0.86, 1.0, d / uCal.z)), ale = step(2.5, t.tipo), z = az(t.r * 7.0 + 1.0), z2 = az(t.r * 13.0 + 4.0), gordo = mix(0.175, 0.265, z2) * (uR.z > 1.0 ? 1.25 : 1.0), g0 = t.r * TAU, niv = smoothstep(1350.0, 2000.0, t.p.y), pie = mix(0.07, 0.20, az(t.r + 3.0)); vec3 v, N;
-  float oto = max(ale, smoothstep(0.42, 0.62, textureLod(uRuido, t.p.xz / 700.0 + 0.3, 0.0).g + (z2 - 0.5) * 0.34));
+  float H = t.h * 1.16 * uR.z * (1.0 - smoothstep(0.86, 1.0, d / uCal.z)), ale = step(2.5, t.tipo), z = az(t.r * 7.0 + 1.0), z2 = az(t.r * 13.0 + 4.0), gordo = mix(0.20, 0.30, z2) * (uR.z > 1.0 ? 1.30 : 1.0), g0 = t.r * TAU, niv = smoothstep(1350.0, 2000.0, t.p.y), pie = mix(0.07, 0.20, az(t.r + 3.0)); vec3 v, N;
+  float oto = max(ale, 0.9 * smoothstep(0.54, 0.76, textureLod(uRuido, t.p.xz / 700.0 + 0.3, 0.0).g + (z2 - 0.5) * 0.34));
   #if TRONCO
   if (i >= K - TRONCO) { int k = i - (K - TRONCO), c = k % 6, l = k / 6; float a = float(l + (c == 1 || c == 2 || c == 4 ? 1 : 0)) * TAU / 4.0 + g0, y = c == 2 || c == 4 || c == 5 ? pie + 0.08 : -0.06; if (c == 4) a = float(l + 1) * TAU / 4.0 + g0; vec2 e = vec2(cos(a), sin(a)); N = vec3(e.x, 0.1, e.y); v = vec3(e.x * 0.022, y, e.y * 0.022) * H; vT = vec4(0.0, a, y, 0.0); vec3 c0 = tinta(vec3(0.34, 0.21, 0.24), dia(N) * 0.6 * uSol.w, 0.0); vA = vB = bruma(c0, t.p); gl_Position = uVP * vec4(t.p + v, 1.0); return; }
   #endif
   int f = i / (LADOS * 3), r = i - f * LADOS * 3, l = r / 3, c = r - l * 3; float F = float(f), nF = float(FALDAS), pa = TAU / float(LADOS), gi = g0 + F * 1.9;
   float b = pie + (0.97 - pie) * F / nF * (1.0 - 0.08 * F / nF), top = f == FALDAS - 1 ? 1.0 : b + (0.97 - pie) / nF * 1.75, R = gordo * (1.0 - 0.82 * F / nF) * (0.94 + 0.16 * az(F * 3.1 + t.r)), am = (float(l) + 0.5) * pa + gi, pu = 0.0;
-  if (c == 0) { v = vec3((az(F + t.r * 5.0) - 0.5) * 0.02, top, (az(F + t.r * 9.0) - 0.5) * 0.02); } else { int e = (l + c - 1) % LADOS; float j = az(float(e) * 1.7 + F * 5.3 + t.r * 11.0), a = float(e) * pa + gi; pu = PUNTAS == 1 ? 1.0 - float(e & 1) : 0.6; float rr = R * mix(0.66, 1.16, pu) * (0.86 + 0.28 * j); v = vec3(cos(a) * rr, b + mix(0.055, -0.045, pu) * (0.7 + 0.6 * j) / (1.0 + 0.4 * F), sin(a) * rr); }
-  float sl = R / (top - b); N = normalize(vec3(cos(am), sl * 0.8, sin(am)));
+  if (c == 0) { v = vec3((az(F + t.r * 5.0) - 0.5) * 0.02, top, (az(F + t.r * 9.0) - 0.5) * 0.02); } else { int e = (l + c - 1) % LADOS; float j = az(float(e) * 1.7 + F * 5.3 + t.r * 11.0), a = float(e) * pa + gi; pu = PUNTAS == 1 ? 1.0 - float(e & 1) : 0.6; float rr = R * mix(0.70, 1.14, pu) * (0.80 + 0.40 * j); v = vec3(cos(a) * rr, b + mix(0.050, -0.050, pu) * (0.3 + 1.4 * j) / (1.0 + 0.3 * F), sin(a) * rr); }
+  float sl = R / (top - b), an = c == 0 ? am : float((l + c - 1) % LADOS) * pa + gi; N = normalize(vec3(cos(an), sl * 0.8, sin(an)));
   #ifdef VIENTO
   float so = length(uT.yz); v.xz += (uT.yz / max(so, 0.1)) * v.y * v.y * (0.0016 * so * (1.0 + 0.7 * sin(uT.x * 2.1 + t.p.x * 0.05 + t.r * 9.0)));
   #endif
-  vec3 P = t.p + v * H; float so2 = solar(t.p + vec3(0.0, H * 0.5, 0.0)), k = dia(N) * so2 * uSol.w, den = (c == 0 ? 0.62 : 0.80 + 0.32 * pu); // bajo la falda de arriba, más oscuro; en las puntas, más claro
-  vec3 ver = hoja(z, oto, v.y * 0.80 + 0.16 * pu - (c == 0 && f < FALDAS - 1 ? 0.10 : 0.0)) * (0.92 + 0.22 * az(float(l) + F * 7.0 + t.r * 3.0)) * den; vec3 lt = tinta(ver, k, N.y);
+  vec3 P = t.p + v * H; float so2 = solar(t.p + vec3(0.0, H * 0.5, 0.0)), k = dia(N) * so2 * uSol.w, den = (c == 0 ? 0.66 : 0.84 + 0.26 * pu); // bajo la falda de arriba, más oscuro; en las puntas, más claro
+  vec3 ver = hoja(z, oto, v.y * 0.80 + 0.16 * pu - (c == 0 && f < FALDAS - 1 ? 0.10 : 0.0)) * (0.97 + 0.09 * az(float(l) + F * 7.0 + t.r * 3.0)) * den; vec3 lt = tinta(ver, k, N.y);
   vA = bruma(mix(lt * vec3(1.12, 1.06, 1.10), lt * 1.10, k), P); vB = bruma(tinta(vec3(0.95, 0.955, 0.99), k, N.y), P);
   float ni = mix(-0.30, 0.52, niv) + 0.62 * (az(t.r * 3.0) - 0.5) - 0.7 * ale; vT = vec4(c == 0 ? 1.0 : 1.0 - 1.0 / max(ni + 0.34 * (az(float(l) + F * 3.0 + t.r) - 0.5), 0.02), (float(l) + float(c == 2 ? 1 : 0)) * 0.21 + t.r, v.y * H * 0.13, step(0.03, ni)); // cruza el cero donde empieza la nieve
   gl_Position = uVP * vec4(P, 1.0);
@@ -64,7 +64,12 @@ const SFS = /* glsl */ `in mediump vec4 vC; in highp vec2 vQ; void main(){ sale 
 
 /** Entrelaza dos números de 4 bits: así los cuadros vecinos quedan seguidos. */
 const Z = (x, y) => { let r = 0; for (let b = 0; b < 4; b++) r |= (((x >> b) & 1) << (2 * b)) | (((y >> b) & 1) << (2 * b + 1)); return r; };
-const NIVELES = [{ FALDAS: 5, LADOS: 12, PUNTAS: 1, TRONCO: 24, VIENTO: 1, TRAZO: 1 }, { FALDAS: 4, LADOS: 8, PUNTAS: 1, TRONCO: 0 }, { FALDAS: 3, LADOS: 4, PUNTAS: 0, TRONCO: 0 }, { FALDAS: 1, LADOS: 4, PUNTAS: 0, TRONCO: 0 }]; this.sombra = 230; const r = rng(5), T = []; let n = 0; for (const c of S.cells) if (c) n += c.R.length / 2; const cab = Math.ceil((n * (1 + RALO) + NC * NC) / W), D = new Uint16Array(cab * W * 4); let k = 0;
+const NIVELES = [{ FALDAS: 6, LADOS: 16, PUNTAS: 1, TRONCO: 24, VIENTO: 1, TRAZO: 1 }, { FALDAS: 4, LADOS: 10, PUNTAS: 1, TRONCO: 0 }, { FALDAS: 3, LADOS: 4, PUNTAS: 0, TRONCO: 0 }, { FALDAS: 1, LADOS: 4, PUNTAS: 0, TRONCO: 0 }], RALO = 0.42;
+
+export class Bosque {
+  /** S: lo que da `sowTrees`. */
+  constructor(hf, S) {
+    this.hf = hf; this.r = [58, 230, 620, 1700]; this.sombra = 230; const r = rng(5), T = []; let n = 0; for (const c of S.cells) if (c) n += c.R.length / 2; const cab = Math.ceil((n * (1 + RALO) + NC * NC) / W), D = new Uint16Array(cab * W * 4); let k = 0;
     const mete = (c, i) => { const o = k++ * 4, y = c.P[i * 4 + 1]; D[o] = (c.P[i * 4] + HALF) * 8 + 0.5; D[o + 1] = (c.P[i * 4 + 2] + HALF) * 8 + 0.5; D[o + 2] = (y - hf.min) / hf.esc + 0.5; D[o + 3] = (Math.min(255, Math.round(c.P[i * 4 + 3] * 10)) << 8) | ((c.R[i * 2 + 1] === LARCH ? 3 : c.R[i * 2 + 1]) << 6) | Math.floor(c.R[i * 2] * 63.99); };
     this.celdas = []; S.cells.forEach((c, q) => { if (!c) return; const m = c.R.length / 2, de = new Uint32Array(257), orden = []; for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) orden[Z(i, j)] = j * 16 + i; let lo = 1e9, hi = -1e9; for (let i = 0; i < m; i++) { lo = Math.min(lo, c.P[i * 4 + 1]); hi = Math.max(hi, c.P[i * 4 + 1] + c.P[i * 4 + 3]); }
       for (let z = 0; z < 256; z++) { de[z] = k; for (let i = c.de[orden[z]]; i < c.de[orden[z] + 1]; i++) mete(c, i); } de[256] = k; T.push([c, this.celdas.length]); this.celdas.push({ x: (q % NC) * CH - HALF, z: ((q / NC) | 0) * CH - HALF, lo, hi, de, ra: 0, rn: 0 }); });

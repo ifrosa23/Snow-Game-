@@ -8,7 +8,10 @@ import { Bultos } from '../motor/bultos.js';
 import { Vector3, Matrix4, Quaternion, Euler } from '../motor/mates.js';
 import { rng, hash2, clamp, lerp, TAU, Track, smooth } from '../core/util.js';
 import { HALF, CALLES, curva, canal, lomo, borde } from './height.js';
-import { pueblo, ventana, C, NIEVE } from './pueblo.js';
+import { pueblo } from './pueblo.js';
+import { rocas } from './rocas.js';
+import { vallas } from './vallas.js';
+import { ventana, C, NIEVE } from './casas.js';
 import { sopla, V as VI } from './viento.js';
 import { trazaCable } from './cable.js';
 import { kit } from './course.js';
@@ -19,8 +22,6 @@ export const tinte = (c) => (0xff000000 | ((c & 255) << 16) | (c & 0xff00) | ((c
 const V3 = new Vector3(), M4 = new Matrix4(), QT = new Quaternion(), ESI = new Euler(0, 0, 0, 'YXZ'), UNO = new Vector3(1, 1, 1);
 export const SUELO = -4.47, BARRA = 0.86, ANILLA = [0.52, 1.76, 0.75]; // de la cabina: de la pinza del cable al suelo; del suelo al pasamanos; el asidero de delante
 
-/** Una piedra de n lados con nieve en lo que mira arriba. */
-export function piedra(r, n = 7, m = 4, nieve = 0.55) { const f = new Forma(), R = Array.from({ length: m + 1 }, () => Array.from({ length: n }, () => 0.72 + 0.5 * r())), p = (j, i) => { i %= n; const a = -Math.PI / 2 + (j / m) * Math.PI, g = ((i + (j & 1) * 0.5) / n) * TAU, k = j === 0 || j === m ? 0.85 : R[j][i], c = Math.cos(a) * k; return [Math.sin(g) * c, Math.sin(a) * k * 0.8, Math.cos(g) * c]; }, col = (Q) => { const u = Q[1].map((v, i) => v - Q[0][i]), w = Q[2].map((v, i) => v - Q[0][i]), x = u[1] * w[2] - u[2] * w[1], y = u[2] * w[0] - u[0] * w[2], z = u[0] * w[1] - u[1] * w[0]; return y / Math.hypot(x, y, z) > nieve ? NIEVE : matiz(0x8d818c, 0.88 + 0.24 * r()); }; for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) for (const Q of j === 0 ? [[p(0, i), p(1, i + 1), p(1, i)]] : j === m - 1 ? [[p(j, i), p(j, i + 1), p(m, i)]] : [[p(j, i), p(j, i + 1), p(j + 1, i)], [p(j, i + 1), p(j + 1, i + 1), p(j + 1, i)]]) f.cara(Q, col(Q)); return f; }
 function silla(fina) { // cuatro plazas; el asiento, a la altura de siempre: ahí se sientan
   const f = new Forma(), n = fina ? 6 : 4; f.caja(0.22, 0.16, 0.42, 0.05, 0.06, 0, HIERRO).tubo([[0.1, 0.05, 0], [0.2, -0.45, 0], [0.12, -0.95, -0.04], [0, -1.64, -0.38]], 0.045, ACERO, n).tubo([[-1.02, -2.52, -0.2], [-1.0, -1.8, -0.37], [-0.88, -1.66, -0.4], [0.88, -1.66, -0.4], [1.0, -1.8, -0.37], [1.02, -2.52, -0.2]], 0.036, ACERO, 4).caja(2.06, 0.07, 0.5, 0, -2.56, 0.05, NEGRO);
   for (let i = 0; i < 4; i++) { const x = (i - 1.5) * 0.505; f.caja(0.47, 0.09, 0.5, x, -2.5, 0.06, 0x3a4350, { ax: 0.92, az: 0.92 }).caja(0.47, 0.62, 0.09, x, -2.14, -0.26, ROJO, { rx: -0.2, ax: 0.94 }); }
@@ -36,9 +37,9 @@ function globo(n = 16) { const f = new Forma(), pf = []; for (let i = 0; i <= 9;
 
 export class Props {
   constructor(hf, trees, letras = new Letras()) {
-    this.hf = hf; this.trees = trees; this.letras = letras; this.obra = new Obra(); this.rotulos = new Rotulos(); this.hilos = new Hilos(); this.focos = new Focos(hf); this.bultos = new Bultos(hf); this.cosas = new Piezas(1500); this.quietas = new Piezas(900);
+    this.hf = hf; this.trees = trees; this.letras = letras; this.obra = new Obra(); this.rotulos = new Rotulos(); this.hilos = new Hilos(); this.focos = new Focos(hf); this.bultos = new Bultos(hf); this.cosas = new Piezas(1500); this.quietas = new Piezas(1500);
     this.boxes = []; this.lamps = []; this.puertas = []; this.terrones = []; this.humos = []; this.rails = []; this.fijos = []; this.varas = []; this.p = new Vector3(1e9, 0, 0); // boxes: colisiones orientadas {x,z,a,w,d,y0,y1}
-    kit(this.cosas); pueblo(this); this._lifts(); this._features(); this._rails(); this._rocks(); this._balloons(); this._markers();
+    kit(this.cosas); pueblo(this); this._lifts(); this._features(); this._rails(); vallas(this); rocas(this); this._balloons(); this._markers();
   }
   _block(x, z, a, w, d, y0, y1) { this.boxes.push({ x, z, s: Math.sin(a), c: Math.cos(a), w: w / 2, d: d / 2, y0, y1, r: Math.hypot(w, d) / 2 }); }
   /** Algo quieto que se repite: pieza, matriz, colores, hasta dónde se ve y desde dónde va la forma sencilla. */
@@ -104,14 +105,6 @@ export class Props {
       for (const t of [0.12, 0.5, 0.88]) { const x = lerp(r.x0, r.x1, t), z = lerp(r.z0, r.z1, t), y = lerp(y0, y1, t); f.caja(0.13, y - hf.at(x, z) + 1, 0.13, x, (y + hf.at(x, z) - 1) / 2 - 0.08, z, HIERRO, { ry: a }); } this.obra.mete(f, { lejos: 700, sombra: 1 }); this.rails.push({ a: new Vector3(...A), b: new Vector3(...B), len: L, k: r.k });
     }
   }
-  _rocks() {
-    const { hf } = this, KD = 3, G = 1024, r = rng(5), e = new Euler(), q = new Quaternion(), s = new Vector3(); for (let k = 0; k < KD; k++) this.quietas.mete('roca' + k, piedra(r, 8, 5), piedra(r, 6, 4)); this.rockCount = 0;
-    for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
-      const h = hash2(i + 333, j - 91); if (h > 0.045) continue; const x = -HALF + (i + hash2(i, j + 5)) * 8, z = -HALF + (j + hash2(i + 5, j)) * 8, k = ((j * 2 + 1) * 2048 + i * 2 + 1) * 4, ro = hf.masks[k] / 255, gr = hf.masks[k + 1] / 255, tr = hf.masks[k + 2] / 255, p = (ro > 0.08 && ro < 0.85 ? 0.9 : 0) + tr * 0.10;
-      if (gr > 0.05 || h > 0.045 * p || this._nearRoute(x, z)) continue; const n = hf.normal(x, z, 3, {}); if (n.y < 0.62) continue; const t = 0.7 + Math.pow(hash2(i * 7, j * 3), 2.4) * 4.2, y = hf.at(x, z) - t * 0.22, g = hash2(i * 2, j) * TAU; this.trees.add(x, y, z, t * 0.62, t * 0.75, 1); this.rockCount++;
-      this.fija('roca' + ((hash2(i, j * 9) * KD) | 0), new Matrix4().compose(V3.set(x, y + t * 0.25, z), q.setFromEuler(e.set((hash2(i, j) - 0.5) * 0.5, g, (hash2(j, i) - 0.5) * 0.5)), s.set(t, t * 0.9, t)), -1, -1, 220 + t * 90, 40 + t * 16);
-    }
-  }
   _nearRoute(x, z) { if (!this._rg) { this._rg = new Set(); const { routes, pistes } = this.hf.world, all = [...Object.values(routes), ...pistes.map((p) => p.pts)]; for (const l of all) for (const [a, b] of l) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) this._rg.add((Math.floor(a / 8) + i) * 4096 + Math.floor(b / 8) + j); } return this._rg.has(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); }
   /** Donde no crece nada: casas, calles, estaciones, plaza y trazado de las rutas. */
   ocupado(x, z) {
@@ -124,7 +117,7 @@ export class Props {
     this.balloons = [{ id: 'g1', name: 'Globo del Eco', x: 1700, z: -650, up: 330, c: [0xe8332b, 0xffc21a] }, { id: 'g2', name: 'Globo del Circo', x: -1180, z: -120, up: 420, c: [0x2d7de0, 0xf2f4f5] }, { id: 'g3', name: 'Globo del Lago', x: -80, z: 1400, up: 330, c: [0xff7a2a, 0x7a3ad6] }, { id: 'g4', name: 'Globo del Lobo', x: -2300, z: 900, up: 360, c: [0x2fae62, 0xf2f4f5] }, { id: 'g5', name: 'Globo del Norte', x: 420, z: -2700, up: 560, c: [0xe02f86, 0xffc21a] }].map((s) => ({ ...s, y: this.hf.at(s.x, s.z) + s.up, deck: 1.05, M: new Matrix4(), dy: 0 }));
   }
   _markers() {
-    const { hf } = this, dif = { verde: VERDE, azul: AZUL, roja: ROJO, negra: 0x2a2e35 }, e = new Euler(), q = new Quaternion(), b = new Forma(); b.barra([0, -0.3, 0], [0, 2.0, 0], 0.045, T2, 5).pon(0, 1.72, 0.05, 0, Math.PI / 2).torno([[0.29, 0], [0.29, 0.05]], 10, 0xf7f9fc).torno([[0.24, 0.045], [0.24, 0.07]], 10, T1).quita().bola(0.08, 0, 2.04, 0, NIEVE, 5, 3); this.quietas.mete('baliza', b);
+    const { hf } = this, dif = { verde: VERDE, azul: AZUL, roja: ROJO, negra: 0x2a2e35 }, e = new Euler(), q = new Quaternion(), b = new Forma(); b.barra([0, -0.3, 0], [0, 2.5, 0], 0.05, 0x3d3444, 5).pon(0, 2.35, 0.05, 0, Math.PI / 2).torno([[0.46, 0], [0.46, 0.06]], 14, 0xf7f0f2).torno([[0.40, 0.055], [0.40, 0.08]], 14, T1).torno([[0.46, 0], [0.46, -0.02]], 14, T2).quita().bola(0.12, 0, 2.84, 0.02, NIEVE, 6, 4, { sx: 2.0, sy: 0.6 }); this.quietas.mete('baliza', b);
     for (const p of hf.world.pistes) {
       const t = new Track(p.pts), o = {}; let i = 0; for (let s = 40; s < t.length - 30; s += 58, i++) {
         t.at(s, o); const a = Math.atan2(o.dx, o.dz); for (const sd of [-1, 1]) { const x = o.x + o.dz * sd * (p.w / 2 + 1.5), z = o.z - o.dx * sd * (p.w / 2 + 1.5); this.fija('baliza', new Matrix4().compose(V3.set(x, hf.at(x, z), z), q.setFromEuler(e.set(0, a + Math.PI, 0)), UNO), tinte(dif[p.dif]), tinte(sd > 0 ? NARANJA : 0x2a2e35), 520); }
@@ -139,7 +132,7 @@ export class Props {
     this.lamps.push([tx, tz, I, R, { h: h + y - this.hf.at(x, z), hx: x, hz: z, col: [0.86, 0.90, 1], halo: 1.7 }]);
   }
   /** Ya no se añade nada más: todo a la tarjeta. */
-  cierra(suelo) { this.obra.cierra(); this.rotulos.cierra(); this.hilos.cierra(); this.cosas.cierra(); this.quietas.cierra(); this.bultos.cierra(); suelo.modulos(this.modulos); this.modulos = null; for (const [x, z, I, R, o] of this.lamps) this.focos.pon(x, z, I, R, o); this.focos.cierra(); this.letras.sube(); this.rejilla = new Map(); for (const f of this.fijos) { const k = Math.floor(f.x / 128) * 4096 + Math.floor(f.z / 128); if (!this.rejilla.has(k)) this.rejilla.set(k, []); this.rejilla.get(k).push(f); } }
+  cierra(suelo) { this.obra.cierra(); this.rotulos.cierra(); this.hilos.cierra(); this.cosas.cierra(); this.quietas.cierra(); this.bultos.cierra(); suelo.modulos(this.modulos); this.modulos = null; for (const [x, z, I, R, o] of this.lamps) this.focos.pon(x, z, I, R, o); this.focos.cierra(); this.letras.sube(); this.rejilla = new Map(); this.grandes = this.fijos.filter((f) => f.r > 520); for (const f of this.fijos) { if (f.r > 520) continue; const k = Math.floor(f.x / 128) * 4096 + Math.floor(f.z / 128); if (!this.rejilla.has(k)) this.rejilla.set(k, []); this.rejilla.get(k).push(f); } }
 
   /** Por dónde va la silla (o cabina) i de un remonte: deja el sitio en V3 y devuelve si sube. l.mas: metros que lleva de más el cable cuando viaja en él quien juega. */
   _sitio(l, i, time) { const S = Math.sin(l.a), C = Math.cos(l.a), T = l.L * 2, d = ((i / l.n) * T + time * (l.cab ? 7 : 3.2) + (l.mas || 0)) % T, up = d < l.L, sd = up ? l.off : -l.off, t = up ? d : T - d; V3.set(l.x0 + S * t + C * sd, l.cable(t), l.z0 + C * t - S * sd); return up; }
@@ -151,7 +144,7 @@ export class Props {
     const c = cam.position, K = this.cosas;
     for (const l of this.lifts) { if (!suelo.ve(...l.c)) continue; for (let i = 0; i < l.n; i++) { const up = this._sitio(l, i, time), d = Math.hypot(V3.x - c.x, V3.y - c.y, V3.z - c.z); if (l.yo !== i && (d > (l.cab ? 3500 : 1300) || !suelo.ve(V3.x - 2, V3.y - 5, V3.z - 2, V3.x + 2, V3.y + 1, V3.z + 2))) continue; this._cuelga(l, i, time, up); K.copia(l.cab ? (l.yo === i && l.dentro ? 'cabinaDentro' : 'cabina') : 'silla', M4, -1, -1, d > 60 && l.yo !== i, 1, d < 160); if (up && !l.cab && l.yo !== i && this.viaja) this.viaja(M4, l, i); } }
     for (const b of this.balloons) { const w = time * 0.21 + b.x; b.dy = Math.sin(w) * 1.6; b.M.compose(V3.set(b.x, b.y + b.dy, b.z), QT.setFromEuler(ESI.set(Math.sin(w * 1.3) * 0.015, w * 0.06, Math.cos(w * 1.1) * 0.015)), UNO); if (suelo.ve(b.x - 10, b.y - 3, b.z - 10, b.x + 10, b.y + 38, b.z + 10)) K.copia('globo', b.M, (b.t1 ||= tinte(b.c[0])), (b.t2 ||= tinte(b.c[1])), Math.hypot(b.x - c.x, b.y - c.y, b.z - c.z) > 400); }
-    if (this.p.distanceToSquared(c) > 196) { this.p.copy(c); const Q = this.quietas, L = []; Q.empieza(); const i0 = Math.floor((c.x - 520) / 128), i1 = Math.floor((c.x + 520) / 128), j0 = Math.floor((c.z - 520) / 128), j1 = Math.floor((c.z + 520) / 128); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const F = this.rejilla.get(i * 4096 + j); if (F) for (const f of F) { const d = Math.hypot(f.x - c.x, f.z - c.z); if (d < f.r) L.push([d, f]); } } if (L.length > 440) L.sort((a, b) => a[0] - b[0]).length = 440; for (const [d, f] of L) Q.copia(f.id, f.m, f.c1, f.c2, d > f.baja, 1, d < 130); Q.manda(); }
+    if (this.p.distanceToSquared(c) > 196) { this.p.copy(c); const Q = this.quietas, L = []; Q.empieza(); const i0 = Math.floor((c.x - 520) / 128), i1 = Math.floor((c.x + 520) / 128), j0 = Math.floor((c.z - 520) / 128), j1 = Math.floor((c.z + 520) / 128); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) { const F = this.rejilla.get(i * 4096 + j); if (F) for (const f of F) { const d = Math.hypot(f.x - c.x, f.z - c.z); if (d < f.r) L.push([d, f]); } } for (const f of this.grandes) { const d = Math.hypot(f.x - c.x, f.z - c.z); if (d < f.r) L.push([d, f]); } if (L.length > 700) L.sort((a, b) => a[0] - b[0]).length = 700; for (const [d, f] of L) Q.copia(f.id, f.m, f.c1, f.c2, d > f.baja, 1, d < 130); Q.manda(); }
   }
   pinta(cam, suelo) { this.obra.pinta(cam, suelo); this.quietas.pinta(); this.cosas.pinta(); this.rotulos.pinta(); suelo.pintaModulos(); }
   sombras(cam, suelo) { this.bultos.pinta(); this.obra.sombras(cam, suelo); this.quietas.sombras(); this.cosas.sombras(); }

@@ -1,7 +1,8 @@
 // Señales de montaña: cartel de cada lugar, portillo de fuera de pista con aviso de aludes, arco del snowpark y pasarela del Muro de la Bruja.
 import { Forma, luz, brilla } from '../motor/forma.js';
 import { lerp } from '../core/util.js';
-import { pisapistas, C, NIEVE } from './pueblo.js';
+import { pisapistas } from './pueblo.js';
+import { C, NIEVE } from './casas.js';
 
 const YEL = 0xffcc22, DARK = 0x23272e, STEEL = 0xa3b0bb, BLUE = 0x2d7de0, RED = 0xe23b30, WHITE = 0xf6f8fb, DIF = { verde: '#1f9d4d', azul: '#1c6fd0', roja: '#d8232a', negra: '#0b0d11' };
 // Qué se encuentra delante de cada salida: pista (color) o monte sin pisar (riesgo de aludes de 1 a 5).

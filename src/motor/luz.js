@@ -13,7 +13,7 @@ const TARDE = [NOCHE, T(-6.5, 0x9a6aae, 0x47336f, 0x2a0e2c, 0x33245f, 0xb0547c, 
 const GRIS = T(0, 0xe6e4f0, 0xa6a8cc, 0x000000, 0x9ea6c8, 0xd2d2e4, 0xb8bcd8, 0xd2d0e2), GRISN = T(0, 0x5c5f96, 0x33325f, 0x000000, 0x1c1b40, 0x363463, 0x2f2d5a, 0x363463), LLAVES = ['luz', 'som', 'med', 'cen', 'hor', 'bru', 'brs'];
 
 export const WEATHERS = {
-  despejado: { name: 'Despejado', cloud: 0.25, fog: 0.000125, fogK: 0.00035, fogY: 1080, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
+  despejado: { name: 'Despejado', cloud: 0.25, fog: 0.000165, fogK: 0.00042, fogY: 1080, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
   mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.00011, fogK: 0.006, fogY: 1380, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
   nubes: { name: 'Nubes y claros', cloud: 0.58, fog: 0.00016, fogK: 0.00045, fogY: 1080, white: 0.12, snow: 0, sun: 0.9, wind: 0.45, sea: 0 },
   nevada: { name: 'Nevando', cloud: 0.94, fog: 0.00055, fogK: 0.0005, fogY: 1200, white: 0.75, snow: 0.55, sun: 0.35, wind: 0.5, sea: 0 },

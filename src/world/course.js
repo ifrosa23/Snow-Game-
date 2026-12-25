@@ -8,7 +8,7 @@ import { M as HUELLA } from '../motor/surcos.js';
 import { rng, clamp, TAU } from '../core/util.js';
 import { Suelto, forma } from '../game/suelto.js';
 import { sopla } from './viento.js';
-import { NIEVE } from './pueblo.js';
+import { NIEVE } from './casas.js';
 
 const HEX = { red: 0xe23b30, blue: 0x2d7de0, green: 0x2fae62, orange: 0xff7a2a, black: 0x262a32, yellow: 0xffc52e }, BLANCO = 0xf6f8fb, NEGRO = 0x23272e, ACERO = 0xa3b0bb;
 export const TINT = { rojo: 0xf0402f, azul: 0x2f86f5, amarillo: 0xffcc22, verde: 0x35c46a, naranja: 0xff7a2a, gris: 0x97a3b2 };
