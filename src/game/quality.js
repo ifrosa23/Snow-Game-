@@ -37,7 +37,7 @@ function leeTarjeta() { try { const { gl } = M, e = gl.getExtension('WEBGL_debug
 export const apodo = (s) => (s.replace(/\((tm|r)\)/gi, ' ').match(/(adreno|mali|immortalis|xclipse|powervr|apple|geforce|radeon|iris|intel|swiftshader)[^,()]*/gi) || ['']).sort((a, b) => b.length - a.length)[0].replace(/direct3d.*|device/i, '').replace(/\s+/g, ' ').trim();
 export const guess = () => elige({ gpu: tarjeta(), w: VP.w, h: VP.h, dpr: devicePixelRatio, movil: movil(), nucleos: navigator.hardwareConcurrency || 4 });
 
-/** Regulador. Decide dos cosas: cuántos refrescos de la pantalla dura cada imagen (`cada`) y con cuánto detalle se dibuja. Primero, que todas duren lo mismo: 40 por segundo iguales se ven mejor que 50 a saltos.
+/** Regulador. Con un nivel fijado a mano no lo cambia, pero sí la nitidez: antes ceder píxeles que ir a tirones. Decide dos cosas: cuántos refrescos de la pantalla dura cada imagen (`cada`) y con cuánto detalle se dibuja. Primero, que todas duren lo mismo: 40 por segundo iguales se ven mejor que 50 a saltos.
  *  `R` es lo que tarda la pantalla en refrescarse; `tope`, el ritmo que impone el equipo (ahorro de batería). */
 export class Quality {
   constructor(G) {
@@ -94,22 +94,22 @@ export class Quality {
     const meta = Math.max(P, this.tope); for (const x of v) if (x > meta * 1.45) salta++; this.tir += (salta / n - this.tir) * 0.12;
     if (m > meta * 1.2 || salta > n * 0.14 || this.tir > 0.07) {
       this.bien = this.holg = this.sobra = 0; this.mal += m > meta * 1.45 ? 2 : 1; if (this.mal < 2) return; // un par de tirones sueltos no bastan: o va lento medio segundo entero o salta dos ventanas seguidas
-      this.mal = 0; this.tir = Math.min(this.tir, 0.03); const firme = p85 - p20 < m * 0.12; if (P < 11 || !this.auto) { if (!firme || t < this.vuelve || this.lat > P * 0.9) this._mas(t); } else this._baja(media, meta, t, firme);
+      this.mal = 0; this.tir = Math.min(this.tir, 0.03); const firme = p85 - p20 < m * 0.12; if (P < 11) { if (!firme || t < this.vuelve || this.lat > P * 0.9) this._mas(t); } else this._baja(media, meta, t, firme);
     } else {
-      this.mal = 0; this.caida = null; this.bien += dur; if (this.prueba && t > this.prueba.t) this.prueba = null; if (this._vuelta(dur, t) || !this.auto) return;
+      this.mal = 0; this.caida = null; this.bien += dur; if (this.prueba && t > this.prueba.t) this.prueba = null; if (this._vuelta(dur, t)) return;
       const sobra = this.gpu ? Math.max(this.gpu, this.jsP) < P * 0.6 : P < 14 && m < 11.5; // se ve cuánto margen queda
-      if (this.scale < 0.995) { const s = Math.min(1, this.scale * 1.09), cabe = !this.gpu || this._coste(s) + this.lat - this.gpu < P * (P > 24 ? 0.8 : 0.9) || this.bien > (P > 24 ? 90e3 : 40e3); if (cabe && this.bien > (sobra ? 2000 : 4000) && (s < this.techo - 0.005 || t > this.hasta)) { this.bien = 0; this.subio = t; this.antes = this.scale; this._escala(s); } } else this._sube(t, sobra);
+      if (this.scale < 0.995) { const s = Math.min(1, this.scale * 1.09), cabe = !this.gpu || this._coste(s) + this.lat - this.gpu < P * (P > 24 ? 0.8 : 0.9) || this.bien > (P > 24 ? 90e3 : 40e3); if (cabe && this.bien > (sobra ? 2000 : 4000) && (s < this.techo - 0.005 || t > this.hasta)) { this.bien = 0; this.subio = t; this.antes = this.scale; this._escala(s); } } else if (this.auto) this._sube(t, sobra);
     }
   }
   /** Un refresco más para cada imagen: menos por segundo, pero iguales y con más nitidez, que ahora hay tiempo. */
   _mas(t, s = 0) {
     const P = this.cada * this.R; if (P + this.R > 34.5) return false; this.pausaR = t - this.vuelta < 60e3 ? Math.min(this.pausaR * 2, 900e3) : 30e3; this.vuelve = 0; this.cada++; this.caida = null; this.mal = this.bien = this.tir = this.holg = 0; this.techo = 9;
-    if (this.auto && P >= 11) this._escala(s || Math.min(1, this.scale * Math.sqrt((0.8 * (P + this.R)) / P))); this._calma(0.4); return true;
+    if (P >= 11) this._escala(s || Math.min(1, this.scale * Math.sqrt((0.8 * (P + this.R)) / P))); this._calma(0.4); return true;
   }
   /** ¿Cabría cada imagen en un refresco menos? Lo dicen los tiempos del procesador y de la tarjeta, quizá con algo menos de nitidez. Como un móvil sobrado baja de velocidad y parece justo, de tarde en tarde se prueba sin más. */
   _vuelta(dur, t) {
     const P = (this.cada - 1) * this.R, g = this.gpu, G = this.G; if (this.cada <= this.base || this.jsP > P * 1.05) { this.holg = 0; return false; } this.holg += dur;
-    const suelo = this.auto && P >= 11 ? Math.min(this.scale, this._suelo(this.cada - 1) * 1.12) : this.scale, s = g ? Math.min(this.scale, this.scale * Math.sqrt(Math.max(0, ((P * 0.75) / g - 0.35) / 0.65))) : 0, cabe = s >= suelo && this.jsP < P * 0.7;
+    const suelo = P >= 11 ? Math.min(this.scale, this._suelo(this.cada - 1) * 1.12) : this.scale, s = g ? Math.min(this.scale, this.scale * Math.sqrt(Math.max(0, ((P * 0.75) / g - 0.35) / 0.65))) : 0, cabe = s >= suelo && this.jsP < P * 0.7;
     if (!cabe) this.sobra = 0; else this.sobra += dur; const calma = G.state !== 'event' && G.state !== 'replay' && !(G.state === 'free' && G.player.r.speed > 3);
     if (!(this.sobra > 12e3 && t - this.vuelta > this.pausaR) && !(this.holg > this.pausaR * (calma ? 1 : 3))) return false;
     this.holg = this.bien = this.sobra = 0; this.cada--; this.vuelta = t; this.vuelve = t + 12e3; const e = cabe ? s : suelo; if (e < this.scale) this._escala(e); this._calma(0.4); return true;
@@ -118,11 +118,11 @@ export class Quality {
     const i = ORDER.indexOf(this.id), P = this.prueba; if (P) { this.cap = i - 1; this.prueba = null; this._cambia(P.id, 1); return; } // el nivel de más no ha salido bien: vuelta al anterior y no se insiste
     if (t < this.vuelve && this._mas(t)) return; // el refresco que se le había quitado hacía falta
     if (t - this.subio < 9000) { this.techo = this.scale; this.hasta = t + this.pausa; this.pausa = Math.min(this.pausa * 2, 600e3); this.subio = -1e9; this._escala(this.antes); return; } // el último escalón era de más: se deshace y cada fallo retrasa el siguiente intento
-    const C = (this.caida ||= { media, escala: this.scale }), igual = C.escala > this.scale * 1.15 && media > C.media * 0.95, suelo = i ? this.min : this._suelo(); // igual: con bastantes menos píxeles no ha mejorado nada
+    const C = (this.caida ||= { media, escala: this.scale }), igual = C.escala > this.scale * 1.15 && media > C.media * 0.95, suelo = i && this.auto ? this.min : this._suelo(); // igual: con bastantes menos píxeles no ha mejorado nada
     if (this.scale > suelo + 0.01 && !(igual && this.js > media * 0.6)) { this._escala(Math.max(suelo, this.scale * clamp((meta / media) * 0.97, 0.7, 0.93))); return; }
     // Con muchos menos píxeles va exactamente igual y a ritmo fijo: no es lentitud, es un tope (ahorro de batería, pantalla más lenta). Si no es fijo y ya no hay nivel más bajo, es el procesador: menos imágenes, pero iguales. Y se devuelve la nitidez.
-    if (igual && (i === 0 || (firme && media < 42 && this.js < media * 0.6))) { const e = C.escala; if (!firme && this._mas(t, e)) return; this.tope = media; this.topes++; this.caida = null; this._escala(e); return; }
-    if (i > 0) { this.cap = i - 1; this.caida = null; this._cambia(ORDER[i - 1], 0.9); } else this._mas(t);
+    if (igual && (i === 0 || !this.auto || (firme && media < 42 && this.js < media * 0.6))) { const e = C.escala; if (!firme && this._mas(t, e)) return; this.tope = media; this.topes++; this.caida = null; this._escala(e); return; }
+    if (i > 0 && this.auto) { this.cap = i - 1; this.caida = null; this._cambia(ORDER[i - 1], 0.9); } else this._mas(t);
   }
   /** Prueba el nivel siguiente, solo en un momento tranquilo y tras un buen rato yendo sobrado. */
   _sube(t, sobra) {
