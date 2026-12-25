@@ -30,7 +30,9 @@ export function elige({ gpu = '', w, h, dpr = 1, movil = false, nucleos = 8 }) {
   return { id: 'baja', escala: clamp(Math.sqrt(Math.max(0.1, P - GASTO.baja[0]) / px('baja')), 0.6, 1) };
 }
 const movil = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
-export function tarjeta(renderer) { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } }
+let nombre = null; // preguntarlo obliga a esperar a que la tarjeta acabe todo lo que tenga pendiente: una vez y al principio
+export function tarjeta(renderer) { return (nombre ??= leeTarjeta(renderer)); }
+function leeTarjeta(renderer) { try { const gl = renderer.getContext(), e = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); } catch { return ''; } }
 /** Su nombre a secas, sin lo que añaden el controlador y el navegador. */
 export const apodo = (s) => (s.replace(/\((tm|r)\)/gi, ' ').match(/(adreno|mali|immortalis|xclipse|powervr|apple|geforce|radeon|iris|intel|swiftshader)[^,()]*/gi) || ['']).sort((a, b) => b.length - a.length)[0].replace(/direct3d.*|device/i, '').replace(/\s+/g, ' ').trim();
 export const guess = (renderer) => elige({ gpu: tarjeta(renderer), w: VP.w, h: VP.h, dpr: devicePixelRatio, movil: movil(), nucleos: navigator.hardwareConcurrency || 4 });

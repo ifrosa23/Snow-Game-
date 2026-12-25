@@ -14,16 +14,19 @@ export async function decodePNG(buffer) {
   const stream = new Blob(parts).stream().pipeThrough(new DecompressionStream('deflate'));
   const raw = new Uint8Array(await new Response(stream).arrayBuffer());
   const stride = width * channels, data = new Uint8Array(stride * height), bpp = channels;
+  // Cada canal va por su cuenta, con el vecino de la izquierda y los de arriba ya en la mano: es lo que más se repite de toda la carga.
+  const cero = new Uint8Array(stride);
   for (let y = 0; y < height; y++) {
-    const f = raw[y * (stride + 1)], s = y * (stride + 1) + 1, d = y * stride, u = d - stride;
-    if (f === 0) data.set(raw.subarray(s, s + stride), d);
-    else if (f === 1) for (let x = 0; x < stride; x++) data[d + x] = raw[s + x] + (x >= bpp ? data[d + x - bpp] : 0);
-    else if (f === 2) for (let x = 0; x < stride; x++) data[d + x] = raw[s + x] + (y ? data[u + x] : 0);
-    else if (f === 3) for (let x = 0; x < stride; x++) data[d + x] = raw[s + x] + (((x >= bpp ? data[d + x - bpp] : 0) + (y ? data[u + x] : 0)) >> 1);
-    else for (let x = 0; x < stride; x++) {
-      const a = x >= bpp ? data[d + x - bpp] : 0, b = y ? data[u + x] : 0, c = x >= bpp && y ? data[u + x - bpp] : 0;
-      const p = a + b - c, pa = p > a ? p - a : a - p, pb = p > b ? p - b : b - p, pc = p > c ? p - c : c - p;
-      data[d + x] = raw[s + x] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+    const s = y * (stride + 1) + 1, f = raw[s - 1], d = y * stride, U = y ? data : cero, u = y ? d - stride : 0; if (!f) { data.set(raw.subarray(s, s + stride), d); continue; }
+    for (let k = 0; k < bpp; k++) {
+      let a = 0, c = 0;
+      if (f === 1) for (let x = k; x < stride; x += bpp) data[d + x] = a = (raw[s + x] + a) & 255;
+      else if (f === 2) for (let x = k; x < stride; x += bpp) data[d + x] = raw[s + x] + U[u + x];
+      else if (f === 3) for (let x = k; x < stride; x += bpp) data[d + x] = a = (raw[s + x] + ((a + U[u + x]) >> 1)) & 255;
+      else for (let x = k; x < stride; x += bpp) {
+        const b = U[u + x], p = b - c, q = a - c, pa = p < 0 ? -p : p, pb = q < 0 ? -q : q, r = p + q, pc = r < 0 ? -r : r;
+        data[d + x] = a = (raw[s + x] + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255; c = b;
+      }
     }
   }
   return { width, height, channels, data };

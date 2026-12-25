@@ -11,12 +11,11 @@ function fail(t, again = true) { carga.hidden = false; carga.classList.remove('f
 $('carga-b').addEventListener('click', () => location.reload());
 
 async function start(data = {}) {
-  const c = document.createElement('canvas'); let gl = null; try { gl = c.getContext('webgl2'); } catch { /* sin WebGL */ }
-  if (!gl) { fail('Tu navegador no puede dibujar en 3D (falta WebGL 2). Prueba con uno actualizado.', false); return; }
   try { await Promise.all([document.fonts.load('italic 800 40px "Barlow Condensed"'), document.fonts.load('italic 900 40px "Barlow Condensed"'), document.fonts.load('700 20px "Barlow Condensed"'), document.fonts.load('600 16px Barlow')]); } catch { /* seguimos con la letra del sistema */ }
   let visto = -1e9, fuera = false; // cuándo se volvió a la página y si la tarjeta gráfica se perdió mientras no se miraba: entonces se carga sola
   const ui = new UI($('ui')), audio = new Sound(), G = new Game($('lienzo'), ui, audio); window.ALUD = G; G.test = test; ui.attach(G);
-  await G.load(step); G.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.lost = true; G.save.flush(); audio.suspend(true); if (document.hidden) fuera = true; else if (performance.now() - visto < 4000) location.reload(); else fail('El navegador ha soltado la tarjeta gráfica. Tu progreso está guardado.'); });
+  if (!(await G.load(step))) { fail('Tu navegador no puede dibujar en 3D (falta WebGL 2). Prueba con uno actualizado.', false); return; }
+  G.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.lost = true; G.save.flush(); audio.suspend(true); if (document.hidden) fuera = true; else if (performance.now() - visto < 4000) location.reload(); else fail('El navegador ha soltado la tarjeta gráfica. Tu progreso está guardado.'); });
   carga.classList.add('fin'); setTimeout(() => (carga.hidden = true), 900);
   // Al republicarse la página, la partida sigue donde estaba.
   if (data.spot && G.spots[data.spot]) { G.play(); G.spawn(data.spot); }

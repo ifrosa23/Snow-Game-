@@ -3,7 +3,8 @@
 import { vista } from '../gfx/vista.js';
 import { P } from '../gfx/particles.js';
 import { M } from '../gfx/trails.js';
-import { HUECOS, ABETO_PLAZA } from '../world/forest.js';
+import { HUECOS } from '../world/forest.js';
+import { ABETO_PLAZA } from '../world/siembra.js';
 import { soplo } from '../world/viento.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 import { Varas, estaciones } from '../world/varas.js';

@@ -469,7 +469,7 @@ export class Terrain {
     const T = (formato, tipo) => { const t = suelta(new F.DataTexture(null, N, N, formato, tipo)); t.minFilter = t.magFilter = F.NearestFilter; return t; }, manda = (t, data) => { t.image = { data, width: N, height: N }; t.needsUpdate = true; };
     const ht = (U.uHeightT.value = T(F.RedFormat, F.FloatType)), st = (U.uSlopeT.value = T(F.RGFormat, F.HalfFloatType)), pt = (U.uPisteT.value = T(F.RGFormat, F.FloatType));
     st.generateMipmaps = false; st.minFilter = F.LinearMipmapLinearFilter; st.magFilter = F.LinearFilter; st.wrapS = st.wrapT = F.MirroredRepeatWrapping; st.anisotropy = Math.min(8, maxAniso);
-    encarga(80, ({ alto, pend, pisada, mm }) => { this.mm = mm; manda(ht, alto); st.mipmaps = pend; manda(st, pend[0].data); manda(pt, pisada); }, 'suelo', suelo, { q: hf.q, min: hf.min, esc: hf.esc, world: { park: hf.world.park, pistes: hf.world.pistes }, zonas: hf.zonas, ejes: hf.ejes });
+    encarga(56, ({ alto, pend, pisada, mm }) => { this.mm = mm; manda(ht, alto); st.mipmaps = pend; manda(st, pend[0].data); manda(pt, pisada); }, 'suelo', suelo, { q: hf.q, min: hf.min, esc: hf.esc, world: { park: hf.world.park, pistes: hf.world.pistes }, zonas: hf.zonas, ejes: hf.ejes });
     const mt = new F.DataTexture(hf.masks, N, N, F.RGBAFormat, F.UnsignedByteType);
     mt.generateMipmaps = true; mt.minFilter = F.LinearMipmapLinearFilter; mt.magFilter = F.LinearFilter;
     mt.wrapS = mt.wrapT = F.MirroredRepeatWrapping; mt.anisotropy = 4; mt.needsUpdate = true;

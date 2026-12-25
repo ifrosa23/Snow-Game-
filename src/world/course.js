@@ -164,7 +164,7 @@ function aro() {
   // Cada tramo repite sus bordes para que el cambio de color salga limpio.
   const cut = [[0, 0.016, T_(0.22)], [0.016, 0.06, T_(0.9)], [0.06, 0.13, C.white], [0.13, 0.3, T_()], [0.3, 0.5, T_()], [0.5, 0.7, T_()], [0.7, 0.87, T_()], [0.87, 0.94, C.white], [0.94, 0.984, T_(0.9)], [0.984, 1, T_(0.22)]];
   for (let g = 0; g < G; g++) for (const [f0, f1, col] of cut) {
-    const o = b.p.length / 3, n = f1 - f0 > 0.1 ? 2 : 1;
+    const o = b.nv, n = f1 - f0 > 0.1 ? 2 : 1;
     for (let i = 0; i <= n; i++) {
       const f = f0 + ((f1 - f0) * i) / n, a = ((g + f) / G) * TAU, r = rt(f), dr = ((rt(Math.min(1, f + 0.004)) - rt(Math.max(0, f - 0.004))) / 0.008) * (G / TAU), ca = Math.cos(a), sa = Math.sin(a);
       for (let j = 0; j <= SEG; j++) { const h = (j / SEG) * TAU, c = Math.cos(h), s = Math.sin(h); b.vert(ca * (1 + r * c), sa * (1 + r * c), r * s, ca * c + sa * dr, sa * c - ca * dr, s, col, 0.8, 0.2); }
@@ -212,7 +212,7 @@ export class Course {
     const G = Math.max(9, Math.round(L / 1.75)) | 1, rt = (f) => { const d = Math.min(f, 1 - f) / 0.05; return R * (1 - 0.075 * Math.exp(-d * d) + 0.02 * Math.sin(f * Math.PI)); }, cut = [0, 0.014, 0.06, 0.13, 0.35, 0.65, 0.87, 0.94, 0.986, 1];
     for (let g = 0; g < G; g++) {
       const k = Math.abs((g + 0.5) / G - 0.5), c = k > 0.40 ? C.black : k > 0.29 ? C.white : A, seam = c.map((v) => v * 0.3 + 0.004);
-      for (let i = 0; i + 1 < cut.length; i++) { const o = b.p.length / 3; for (const f of [cut[i], cut[i + 1]]) { const q = at(((g + f) / G) * L), r = rt(f), dr = ((rt(Math.min(1, f + 0.004)) - rt(Math.max(0, f - 0.004))) / 0.008) / (L / G); for (let j = 0; j <= SEG; j++) { const a = (j / SEG) * TAU, cs = Math.cos(a), sn = Math.sin(a), n = [q.B[0] * cs + fx * sn, q.B[1] * cs, q.B[2] * cs + fz * sn]; b.vert(q.p[0] + n[0] * r, q.p[1] + n[1] * r, q.p[2] + n[2] * r, n[0] - q.T[0] * dr, n[1] - q.T[1] * dr, n[2] - q.T[2] * dr, i === 0 || i === cut.length - 2 ? seam : c, 0, 0.2); } } for (let j = 0; j < SEG; j++) { const q = o + j, e = q + SEG + 1; b.i.push(q, e, q + 1, q + 1, e, e + 1); } }
+      for (let i = 0; i + 1 < cut.length; i++) { const o = b.nv; for (const f of [cut[i], cut[i + 1]]) { const q = at(((g + f) / G) * L), r = rt(f), dr = ((rt(Math.min(1, f + 0.004)) - rt(Math.max(0, f - 0.004))) / 0.008) / (L / G); for (let j = 0; j <= SEG; j++) { const a = (j / SEG) * TAU, cs = Math.cos(a), sn = Math.sin(a), n = [q.B[0] * cs + fx * sn, q.B[1] * cs, q.B[2] * cs + fz * sn]; b.vert(q.p[0] + n[0] * r, q.p[1] + n[1] * r, q.p[2] + n[2] * r, n[0] - q.T[0] * dr, n[1] - q.T[1] * dr, n[2] - q.T[2] * dr, i === 0 || i === cut.length - 2 ? seam : c, 0, 0.2); } } for (let j = 0; j < SEG; j++) { const q = o + j, e = q + SEG + 1; b.i.push(q, e, q + 1, q + 1, e, e + 1); } }
     }
     // Vientos con su piqueta, a los cuatro lados
     for (const t of [0.24, 0.76]) for (const d of [-1, 1]) { const q = at(t * L), out = t < 0.5 ? -1 : 1, ex = q.p[0] + rx * out * 2.6 + fx * d * 5, ez = q.p[2] + rz * out * 2.6 + fz * d * 5, ey = hf.at(ex, ez); b.bar([q.p[0] + fx * d * R * 0.9, q.p[1] + R * 0.35, q.p[2] + fz * d * R * 0.9], [ex, ey + 0.12, ez], 0.013, C.orange, 5); b.bar([ex, ey - 0.2, ez], [ex + rx * out * 0.08, ey + 0.26, ez + rz * out * 0.08], 0.022, C.steel, 6); }
@@ -232,11 +232,11 @@ export class Course {
     // Se avanza midiendo sobre la propia fila: en las curvas no se montan unas encima de otras.
     const LN = [], T = []; // de cada vértice de la armadura: hacia dónde mira su tramo y a qué altura está
     for (const sd of [-1, 1]) for (let s = s0; s < s1;) {
-      const a = at(s, sd), n0 = b.p.length / 3; let e = s + 1, c = at(e, sd); while (Math.hypot(c[0] - a[0], c[2] - a[2]) < 5.8 && e < s + 24) { e += 0.25; c = at(e, sd); } if (Math.hypot(c[0] - a[0], c[2] - a[2]) < 1.5) break; /* se acabó el trazado: un paño sin largo no tiene lado */ const i = (r() * SPONSORS.length) | 0; (by.get(i) || by.set(i, []).get(i)).push([a, c, sd]); s = e + 0.45;
+      const a = at(s, sd), n0 = b.nv; let e = s + 1, c = at(e, sd); while (Math.hypot(c[0] - a[0], c[2] - a[2]) < 5.8 && e < s + 24) { e += 0.25; c = at(e, sd); } if (Math.hypot(c[0] - a[0], c[2] - a[2]) < 1.5) break; /* se acabó el trazado: un paño sin largo no tiene lado */ const i = (r() * SPONSORS.length) | 0; (by.get(i) || by.set(i, []).get(i)).push([a, c, sd]); s = e + 0.45;
       for (const k of [0.03, 0.5, 0.97]) { const x = a[0] + (c[0] - a[0]) * k, y = a[1] + (c[1] - a[1]) * k, z = a[2] + (c[2] - a[2]) * k, nx = a[3], nz = a[4]; b.bar([x - nx * 0.03, y - 0.3, z - nz * 0.03], [x - nx * 0.03, y + 1.14, z - nz * 0.03], 0.024, C.steel, 6); b.bar([x - nx * 0.03, y + 0.95, z - nz * 0.03], [x - nx * 0.6, y - 0.1, z - nz * 0.6], 0.018, C.steel, 5); }
       b.tube(Array.from({ length: 11 }, (_, i) => { const k = i / 10; return [a[0] + (c[0] - a[0]) * k, a[1] + (c[1] - a[1]) * k + 1.12, a[2] + (c[2] - a[2]) * k]; }), 0.035, 6, C.white);
       const l = Math.hypot(c[0] - a[0], c[2] - a[2]), ux = (c[0] - a[0]) / l, uz = (c[2] - a[2]) / l, g = uz * a[3] - ux * a[4] < 0 ? -1 : 1, t = { x: a[0], z: a[2], ux, uz, l, nx: uz * g, nz: -ux * g, y: a[1], k: (c[1] - a[1]) / l, sd }; T.push(t);
-      for (let i = n0; i < b.p.length / 3; i++) { const u = (b.p[i * 3] - t.x) * ux + (b.p[i * 3 + 2] - t.z) * uz; LN.push(t.nx, t.nz, b.p[i * 3 + 1] - t.y - t.k * u); }
+      for (let i = n0; i < b.nv; i++) { const u = (b.p[i * 3] - t.x) * ux + (b.p[i * 3 + 2] - t.z) * uz; LN.push(t.nx, t.nz, b.p[i * 3 + 1] - t.y - t.k * u); }
       by.get(i)[by.get(i).length - 1].push(t);
     }
     for (const sd of [-1, 1]) this._solido(T.filter((t) => t.sd === sd));

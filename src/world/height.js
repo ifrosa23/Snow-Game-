@@ -1,11 +1,13 @@
 // Superficie del mundo. La misma fórmula se evalúa aquí (físicas) y en la GPU (render):
 // B-spline cúbica del mapa de alturas + microrrelieve + elementos esculpidos (saltos, half-pipe).
 import { decodePNG } from '../core/png.js';
-import { hecho, espera } from '../core/taller.js';
+import { hecho, espera, urge, saca } from '../core/taller.js';
+import { SIZE, HALF, N, CELL, mapa } from './mapa.js';
 import { micro } from '../gfx/cuentas.js';
-import { clamp, lerp, smooth, rng } from '../core/util.js';
+import { clamp, lerp, smooth } from '../core/util.js';
 
-export const SIZE = 8192, HALF = 4096, N = 2048, CELL = 4;
+export { SIZE, HALF, N, CELL };
+const baja = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error('No se pudo cargar ' + u); return r.arrayBuffer(); };
 export const DN = 256, DTILE = 64; // microrrelieve: textura de 256² que cubre 64 m
 
 export const CRAG = 1.5; // metros que sobresale la roca viva
@@ -24,32 +26,23 @@ export const CALLES = [[[-355, 2050], [-240, 2095], [-140, 2125], [-40, 2120], [
 export function curva(P, step = 3) { const out = []; for (let i = 0; i + 1 < P.length; i++) { const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(1, Math.round(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let k = 0; k < n; k++) { const t = k / n, f = (j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * t + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * t * t + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * t * t * t); out.push([f(0), f(1)]); } } out.push(P[P.length - 1]); return out; }
 
 export class HeightField {
-  static async load(url, onProgress) {
-    const get = async (f) => {
-      const r = await fetch(url + f);
-      if (!r.ok) throw new Error('No se pudo cargar ' + f);
-      const b = await r.arrayBuffer();
-      onProgress && onProgress(f, b.byteLength);
-      return b;
-    };
-    const [a, b, c, s] = await Promise.all([get('height.png'), get('masks.png'), get('world.json'), get('sierra.png')]);
-    const world = JSON.parse(new TextDecoder().decode(c));
-    const [hp, mp, sp] = await Promise.all([decodePNG(a), decodePNG(b), decodePNG(s)]);
-    await espera('micro'); const hf = new HeightField(world, hp.data, mp.data);
-    hf.sierra = sp.data; // relieve de fuera del mapa: solo se ve, no se pisa
-    return hf;
+  static async load(url) {
+    const [M, s] = await Promise.all([saca('mundo'), baja(url + 'sierra.png').then(decodePNG)]), { world, ...m } = M || (await HeightField.mundo(url));
+    await espera('micro'); const hf = new HeightField(world, m); hf.sierra = s.data; return hf; // sierra: relieve de fuera del mapa, solo se ve, no se pisa
   }
+  /** Baja los datos y los pone a montar; se llama nada más abrir la página (core/arranca.js). */
+  static async mundo(url) {
+    const [a, b, c] = await Promise.all(['height.png', 'masks.png', 'world.json'].map((f) => baja(url + f))), world = JSON.parse(new TextDecoder().decode(c));
+    return { world, ...(await new Promise((ok) => { urge(54, ok, 'mapa', mapa, a, b, world.min, world.scale); espera('mapa'); })) };
+  }
+  /** Un mapa como este en otro hilo: solo los datos, sin la sierra. */
+  suelto() { const { sierra, ...d } = this; return d; }
+  static de(d) { return Object.assign(Object.create(HeightField.prototype), d); }
 
-  constructor(world, planes, masks) {
-    this.world = world;
-    this.masks = masks; this._pisado();
-    const M = N * N, q = (this.q = new Uint16Array(M)); this.min = world.min; this.esc = world.scale; // altura en metros = min + q · esc
-    for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) {
-      const z = planes[k] | (planes[M + k] << 8), d = z & 1 ? -((z + 1) >> 1) : z >> 1;
-      const p = i && j ? q[k - 1] + q[k - N] - q[k - N - 1] : i ? q[k - 1] : j ? q[k - N] : 0;
-      q[k] = p + d;
-    }
-    this._claros(); Object.assign(this, hecho('micro', micro, DN)); // detail y crag
+  /** q y masks, como salen de `mapa`. */
+  constructor(world, { q, masks }) {
+    this.world = world; this.q = q; this.masks = masks; this.min = world.min; this.esc = world.scale; this._pisado();
+    Object.assign(this, hecho('micro', micro, DN)); // detail y crag
     this.roca = null; // altura de la textura de roca (512²), la misma que dobla la malla en las paredes; sin ella las paredes son lisas
     this.features = []; this.fijo = -1;
     this.grid = new Map();
@@ -57,25 +50,6 @@ export class HeightField {
     (world.features || []).forEach((f) => this.addFeature(f));
   }
 
-  /** El bosque no es una alfombra: rodales más y menos espesos, claros, y canales que abren los aludes por donde cae la nieve. Va a la máscara, así árboles, sombra y vista lejana coinciden. */
-  _claros() {
-    const { masks: m, q: h, min, esc } = this, r = rng(4177), red = (n) => Float32Array.from({ length: n * n }, r), A = red(38), B = red(118), C = red(356), T = new Float32Array(N * N >> 2).fill(1), M = N >> 1;
-    const ru = (R, n, i, j) => { const x = (i / M) * (n - 1.01), y = (j / M) * (n - 1.01), a = x | 0, b = y | 0; let u = x - a, v = y - b; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const k = b * n + a; return (R[k] * (1 - u) + R[k + 1] * u) * (1 - v) + (R[k + n] * (1 - u) + R[k + n + 1] * u) * v; };
-    const alt = (x, z) => { const i = Math.max(1, Math.min(N - 2, ((x + HALF) / CELL) | 0)), j = Math.max(1, Math.min(N - 2, ((z + HALF) / CELL) | 0)); return Math.fround(min + h[j * N + i] * esc); }, arb = (x, z) => m[(Math.min(N - 1, Math.max(0, ((z + HALF) / CELL) | 0)) * N + Math.min(N - 1, Math.max(0, ((x + HALF) / CELL) | 0))) * 4 + 2];
-    // Canales: desde lo alto del bosque, por la línea de máxima pendiente y con algo de inercia; se juntan solos en las vaguadas y abajo se abren en abanico.
-    for (let n = 0, q = 0; n < 150 && q < 9000; q++) {
-      let x = (r() - 0.5) * SIZE * 0.98, z = (r() - 0.5) * SIZE * 0.98; if (arb(x, z) < 90) continue; const E = 14, g = (a, b) => [(alt(a + E, b) - alt(a - E, b)) / (2 * E), (alt(a, b + E) - alt(a, b - E)) / (2 * E)]; let [gx, gz] = g(x, z), l = Math.hypot(gx, gz); if (l < 0.52) continue;
-      let dx = -gx / l, dz = -gz / l; const P = [], w0 = 3.5 + r() * 7; for (let k = 0; k < 330; k++) { [gx, gz] = g(x, z); l = Math.hypot(gx, gz); if (l < 0.17 || Math.abs(x) > HALF - 30 || Math.abs(z) > HALF - 30) break; dx = dx * 0.72 - (gx / l) * 0.28; dz = dz * 0.72 - (gz / l) * 0.28; const s = 1 / Math.hypot(dx, dz); dx *= s; dz *= s; P.push([x, z]); x += dx * 4; z += dz * 4; }
-      if (P.length < 45) continue; n++;
-      P.forEach(([px, pz], k) => { const f = k / P.length, w = w0 * (0.45 + 1.0 * smooth(0, 0.35, f) + 0.7 * smooth(0.65, 1, f)) * (0.75 + 0.5 * Math.sin(k * 0.21 + n) * Math.sin(k * 0.077 + n * 2)), R = Math.ceil((w * 1.5) / 8) + 1, ci = ((px + HALF) / 8) | 0, cj = ((pz + HALF) / 8) | 0;
-        for (let j = Math.max(0, cj - R); j <= Math.min(M - 1, cj + R); j++) for (let i = Math.max(0, ci - R); i <= Math.min(M - 1, ci + R); i++) { const d = Math.hypot((i + 0.5) * 8 - HALF - px, (j + 0.5) * 8 - HALF - pz), c = smooth(w * 0.75, w * 1.35 + 2, d + (C[(i * 7 + j * 13) % C.length] - 0.5) * 5); if (c < T[j * M + i]) T[j * M + i] = c; } });
-    }
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-      const o = ((j * 2) * N + i * 2) * 4; if (!(m[o + 2] | m[o + 6] | m[o + N * 4 + 2] | m[o + N * 4 + 6])) continue;
-      const wi = Math.min(M - 1, Math.max(0, i + (ru(B, 118, j, i) - 0.5) * 26)), wj = Math.min(M - 1, Math.max(0, j + (ru(C, 118, i, j) - 0.5) * 26)), a = ru(A, 38, wi, wj), b = ru(B, 118, wi, wj), c = ru(C, 356, wj, wi), e = smooth(0.28, 0.55, a * 0.42 + b * 0.36 + c * 0.22), k = (0.52 + 0.48 * e) * (1 - 0.92 * smooth(0.665, 0.725, a * 0.28 + b * 0.46 + c * 0.26)) * T[j * M + i];
-      m[o + 2] *= k; m[o + 6] *= k; m[o + N * 4 + 2] *= k; m[o + N * 4 + 6] *= k;
-    }
-  }
   /** Altura base (B-spline cúbica), sin detalle. */
   base(x, z) {
     const fx = (x + HALF) / CELL - 0.5, fz = (z + HALF) / CELL - 0.5;
@@ -263,25 +237,22 @@ export class HeightField {
     return y;
   }
   /** Perfil del elemento: u = metros desde la entrada, v = lateral. */
-  static shape(f, u, v) {
-    const av = Math.abs(v);
-    if (f.t === 'pipe') {
-      const w = f.W / 2, R = f.H, e = av - (w - R);
-      let y = 0;
-      if (e > 0) y = av < w ? R - Math.sqrt(Math.max(0, R * R - e * e)) : R;
-      if (av > w + 3.5) y = R * (1 - smooth(w + 3.5, w + 9, av));
-      return y * smooth(0, 14, u) * (1 - smooth(f.len - 10, f.len, u));
-    }
-    let y;
-    if (u < f.Lr) { const t = u / f.Lr; y = f.hr * Math.pow(t, 1.9); }
-    else if (f.t === 'labio') y = f.hr * (1 - smooth(f.Lr + 0.05, f.len, u));
-    else if (u < f.Lr + f.T) { const t = (u - f.Lr) / f.T; y = lerp(f.hr * 0.98, f.hk, smooth(0, 1, t)); if (u < f.Lr + 0.7) y = lerp(f.hr, y, (u - f.Lr) / 0.7); }
-    else { const t = (u - f.Lr - f.T) / f.Ll; y = f.hk * (1 - t) * (1 - t * t * 0.4) * (1 - smooth(0.85, 1, t) * 0.0); }
-    const edge = f.W / 2;
-    if (av > edge) y *= 1 - smooth(edge, edge + y * 1.2 + 0.3, av);
-    return y;
-  }
+  static shape(f, u, v) { return f.t === 'pipe' ? canal(f, Math.abs(v)) * smooth(0, 14, u) * (1 - smooth(f.len - 10, f.len, u)) : borde(f, lomo(f, u), Math.abs(v)); }
 }
+/** Half-pipe visto de frente: altura a tantos metros del eje. */
+export function canal(f, av) {
+  const w = f.W / 2, R = f.H, e = av - (w - R); if (av > w + 3.5) return R * (1 - smooth(w + 3.5, w + 9, av));
+  return e > 0 ? (av < w ? R - Math.sqrt(Math.max(0, R * R - e * e)) : R) : 0;
+}
+/** Los demás, de lado: altura del lomo a tantos metros de la entrada. */
+export function lomo(f, u) {
+  if (u < f.Lr) return f.hr * Math.pow(u / f.Lr, 1.9);
+  if (f.t === 'labio') return f.hr * (1 - smooth(f.Lr + 0.05, f.len, u));
+  if (u < f.Lr + f.T) { const y = lerp(f.hr * 0.98, f.hk, smooth(0, 1, (u - f.Lr) / f.T)); return u < f.Lr + 0.7 ? lerp(f.hr, y, (u - f.Lr) / 0.7) : y; }
+  const t = (u - f.Lr - f.T) / f.Ll; return f.hk * (1 - t) * (1 - t * t * 0.4);
+}
+/** …y cómo cae por los costados un lomo de altura y. */
+export const borde = (f, y, av) => { const e = f.W / 2; return av > e ? y * (1 - smooth(e, e + y * 1.2 + 0.3, av)) : y; };
 
 /** Pendientes (dh/dx, dh/dz) en los centros de texel con la misma B-spline. */
 export function slopeTexels({ q: h, esc }) {

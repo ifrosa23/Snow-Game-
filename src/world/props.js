@@ -6,10 +6,10 @@ import { castShadow, SHADOW_LAYER, SHADOW_NEAR, SHADOW_FAR, depthInst } from '..
 import { vista, enSombra, quieto } from '../gfx/vista.js';
 import { Lote } from '../gfx/lote.js';
 import { GROUND_GLSL } from './terrain.js';
-import { rng, hash2, clamp, lerp, TAU, Track } from '../core/util.js';
+import { rng, hash2, clamp, lerp, TAU, Track, smooth } from '../core/util.js';
 import { label, signMat } from './course.js';
 import { Focos } from '../gfx/focos.js';
-import { HeightField, HALF, SIZE, CALLES, curva } from './height.js';
+import { HALF, SIZE, CALLES, curva, canal, lomo, borde } from './height.js';
 import { pueblo } from './pueblo.js';
 import { sopla } from './viento.js';
 import { Cables } from './cables.js';
@@ -190,19 +190,28 @@ export class Props {
         c *= mix(vec3(1.0), vec3(0.09, 0.40, 1.0), smoothstep(-e, e, s + (tf - 0.5) * 0.10) * mix(0.62, 1.0, smoothstep(0.30, 0.60, tn)) + 0.14 * smoothstep(-0.55, 0.0, s) * tf);
         outColor = finish(applyFog(c, vW), 1.0); }`,
     });
-    const zonas = new Map(); this.saltos = []; this.snowMat.side = THREE.DoubleSide;
+    const zonas = new Map(), E = 0.2; this.saltos = []; this.snowMat.side = THREE.DoubleSide;
     for (const f of hf.features) {
-      const k = Math.floor(f.x / 200) * 4096 + Math.floor(f.z / 200); if (!zonas.has(k)) zonas.set(k, { P: [], A: [], B: [], I: [[], [], []] });
-      const { P, A, B, I } = zonas.get(k), v0 = P.length / 3, pipe = f.t === 'pipe', du = f.t === 'pipe' ? 1.2 : 0.5, dv = f.t === 'pipe' ? 0.55 : 0.5, nu = Math.ceil(f.len / du), nv = Math.ceil((f.hw * 2) / dv), H = (u, v) => HeightField.shape(f, clamp(u, 0.001, f.len - 0.001), v), E = 0.2;
-      for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
-        const u = (i / nu) * f.len, v = (j / nv - 0.5) * 2 * f.hw, x = f.x + f.sa * u + f.ca * v, z = f.z + f.ca * u - f.sa * v;
-        const up = H(u, v), a = (H(u + E, v) - H(u - E, v)) / (2 * E), b = (H(u, v + E) - H(u, v - E)) / (2 * E);
-        P.push(x, hf.at(x, z) + (up > 0.02 ? 0.012 : -0.06), z); A.push(u, v, f.sa * a + f.ca * b, f.ca * a - f.sa * b); B.push(pipe ? -f.len : f.Lr, f.W / 2, f.t === 'mesa' ? f.T : 0, up);
-      }
-      [1, 2, 4].forEach((e, n) => { for (let i = 0; i < nu; i += e) for (let j = 0; j < nv; j += e) { const i1 = Math.min(nu, i + e), j1 = Math.min(nv, j + e), a = v0 + i * (nv + 1) + j, b = v0 + i1 * (nv + 1) + j, c = v0 + i * (nv + 1) + j1; I[n].push(a, b, c, c, b, v0 + i1 * (nv + 1) + j1); } }); // de lejos, uno de cada dos o cuatro puntos
+      const k = Math.floor(f.x / 200) * 4096 + Math.floor(f.z / 200), pipe = f.t === 'pipe'; if (!zonas.has(k)) zonas.set(k, { n: 0, L: [], I: [[], [], []] });
+      const nu = Math.ceil(f.len / (pipe ? 1.2 : 0.5)), nv = Math.ceil((f.hw * 2) / (pipe ? 0.55 : 0.5)), z = zonas.get(k); z.L.push([f, nu, nv, z.n]); z.n += (nu + 1) * (nv + 1);
     }
-    for (const { P, A: aF, B: aG, I } of zonas.values()) {
-      const A = { position: new THREE.Float32BufferAttribute(P, 3), aF: new THREE.Float32BufferAttribute(aF, 4), aG: new THREE.Float32BufferAttribute(aG, 4) }, g = I.map((ix) => { const o = new THREE.BufferGeometry(); for (const k in A) o.setAttribute(k, A[k]); o.setIndex(ix); o.computeBoundingSphere(); return o; });
+    for (const { n, L, I } of zonas.values()) {
+      const P = new Float32Array(n * 3), F = new Float32Array(n * 4), G = new Float32Array(n * 4);
+      for (const [f, nu, nv, v0] of L) {
+        // A lo largo el perfil es uno y a lo ancho otro: cada uno se calcula una vez, en el punto y a un palmo a cada lado, y no en todos los vértices.
+        const pipe = f.t === 'pipe', U = (u) => { u = clamp(u, 0.001, f.len - 0.001); return pipe ? [smooth(0, 14, u), 1 - smooth(f.len - 10, f.len, u)] : [lomo(f, u)]; }, C = (v) => (pipe ? canal(f, Math.abs(v)) : Math.abs(v)), H = pipe ? (u, v) => v * u[0] * u[1] : (u, v) => borde(f, u[0], v);
+        const V = Array.from({ length: nv + 1 }, (_, j) => { const v = (j / nv - 0.5) * 2 * f.hw; return [v, C(v), C(v + E), C(v - E)]; });
+        for (let i = 0, k = v0; i <= nu; i++) {
+          const u = (i / nu) * f.len, u0 = U(u), u1 = U(u + E), u2 = U(u - E);
+          for (let j = 0; j <= nv; j++, k++) {
+            const [v, v0, v1, v2] = V[j], x = f.x + f.sa * u + f.ca * v, z = f.z + f.ca * u - f.sa * v, up = H(u0, v0), a = (H(u1, v0) - H(u2, v0)) / (2 * E), b = (H(u0, v1) - H(u0, v2)) / (2 * E), o = k * 4;
+            P[k * 3] = x; P[k * 3 + 1] = hf.at(x, z) + (up > 0.02 ? 0.012 : -0.06); P[k * 3 + 2] = z; F[o] = u; F[o + 1] = v; F[o + 2] = f.sa * a + f.ca * b; F[o + 3] = f.ca * a - f.sa * b;
+            G[o] = pipe ? -f.len : f.Lr; G[o + 1] = f.W / 2; G[o + 2] = f.t === 'mesa' ? f.T : 0; G[o + 3] = up;
+          }
+        }
+        [1, 2, 4].forEach((e, n) => { for (let i = 0; i < nu; i += e) for (let j = 0; j < nv; j += e) { const i1 = Math.min(nu, i + e), j1 = Math.min(nv, j + e), a = v0 + i * (nv + 1) + j, b = v0 + i1 * (nv + 1) + j, c = v0 + i * (nv + 1) + j1; I[n].push(a, b, c, c, b, v0 + i1 * (nv + 1) + j1); } }); // de lejos, uno de cada dos o cuatro puntos
+      }
+      const A = { position: new THREE.BufferAttribute(P, 3), aF: new THREE.BufferAttribute(F, 4), aG: new THREE.BufferAttribute(G, 4) }, g = I.map((ix) => { const o = new THREE.BufferGeometry(); for (const k in A) o.setAttribute(k, A[k]); o.setIndex(ix); return o; }); g[0].computeBoundingSphere(); g[1].boundingSphere = g[0].boundingSphere.clone(); g[2].boundingSphere = g[0].boundingSphere.clone();
       const m = new THREE.Mesh(g[0], this.snowMat), s = g[0].boundingSphere; m.renderOrder = 4; this.group.add(m); this.saltos.push({ m, g, c: s.center, r: s.radius });
     }
   }

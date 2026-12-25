@@ -4,7 +4,7 @@ import { GeoB, rgb, ACABADO as K } from '../gfx/geo.js';
 import { rng, lerp, TAU, Track } from '../core/util.js';
 import { CALLES, curva } from './height.js';
 import { label, signMat } from './course.js';
-import { ABETO_PLAZA } from './forest.js';
+import { ABETO_PLAZA } from './siembra.js';
 import { luces, FAROL, FOCO } from './luces.js';
 import { C, smooth, manto, cojin, gorro, carambanos, corona, farol, farola, banco, barril, trineo, esquis, casa, piezasVentana } from './casas.js';
 
@@ -33,7 +33,7 @@ function faldon(b, r, w, d, g, door) {
 }
 /** Montón de nieve sobre el suelo: donde levanta menos de un palmo toma la pendiente y el tono del suelo, así no se le ve el borde. sube(u, v) → [x, metros sobre el suelo, z]. */
 function monticulo(b, nu, nv, sube, g, o = {}) {
-  const pie = (p) => 1 - smooth(0.0, 0.17, p[3]); b.mat(o.mat || K.NIEVE).grid(nu, nv, (u, v) => { const p = sube(u, v); p[3] = p[1]; p[1] += g(p[0], p[2]); return p; }, (u, v, p) => { const k = 1 - 0.13 * pie(p); return C.nieve.map((c) => c * k); }, { up: o.up, uv: o.uv, red: true, flat: (u, v, p) => (v < 1e-3 ? 1 : pie(p)) }).mat(0);
+  const pie = (p) => 1 - smooth(0.0, 0.17, p[3]); b.mat(o.mat || K.NIEVE).grid(nu, nv, (u, v) => { const p = sube(u, v); p[3] = p[1]; p[1] += g(p[0], p[2]); return p; }, (u, v, p) => { const k = 1 - 0.13 * pie(p); return [C.nieve[0] * k, C.nieve[1] * k, C.nieve[2] * k]; }, { up: o.up, uv: o.uv, red: true, flat: (u, v, p) => (v < 1e-3 ? 1 : pie(p)) }).mat(0);
 }
 
 /** Pared sobre un arco: del borde redondo del hueco a la línea recta de arriba, con el grueso del muro. */

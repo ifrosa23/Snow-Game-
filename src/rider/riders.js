@@ -61,16 +61,19 @@ const junta = (...L) => { const o = new THREE.BufferGeometry(), I = []; for (con
 const PELUCHE = ['', 'jirafa', 'pinguino', 'platano', 'dino', 'muneco'], TAPA = { platano: 32, pinguino: 32, muneco: 32, yeti: 96 }; // disfraces que ocupan el sitio de la ropa
 /** Lo que ha esculpido el taller, montado. */
 const malla = (nombre, f, ...a) => geometria(hecho(nombre, f, ...a));
+/** Esquís, tablas, bastones, bici, moto, velas… No dependen de nada: se hacen mientras llega el mapa. */
+export const equipo = (max) => { const rig = new Rigids(max + 8); registerGear(rig); return rig; };
 export class Riders {
-  constructor(max = 52, { hq = true } = {}) {
+  /** rig: el equipo, si ya está hecho (`equipo`). */
+  constructor(max = 52, { hq = true, rig = equipo(max) } = {}) {
     this.max = max; this.group = new THREE.Group(); this.hq = hq;
-    this.skins = new Skins(max); this.rig = new Rigids(max + 8);
+    this.skins = new Skins(max); this.rig = rig;
     // Las manos van sueltas solo con el cuerpo de cerca; en los demás niveles son parte de él.
     const S = this.skins, c1 = malla('cuerpo', bodyGeometry, LEJOS.cuerpo, ROPA.ok), g0 = viste(malla('cuerpo', bodyGeometry, FINO.cuerpo[+hq], ROPA.ok), 0), m1 = malla('manos', guantes, LEJOS.manos), b2 = funde(viste(mengua(c1, 0.055), 2), mengua(m1, 0.028)), b3 = funde(viste(mengua(c1, 0.17), 3), mengua(m1, 0.055));
     S.add('b0', g0).add('b1', funde(viste(c1, 1), mengua(m1, 0.018))).add('b2', b2).add('b3', b3).add('fp', headless(g0)).add('w', geometria(wingGeometry()), { membrane: true }).add('mano0', malla('manos', guantes, FINO.manos[+hq])).add('mano1', m1);
     const c = CARAS.geo; if (CARAS.ok) for (let n = 0; n < 4; n++) { const L = [c['cara' + n], c['sien' + n]], o = { cara: true }; S.add('cara' + n, L[0], o).add('ojos' + n, c['ojos' + n], o).add('gorra' + n, junta(...L), o).add('cabeza' + n, junta(...L, c['craneo' + n]), o); } // con casco, con gorro y sin nada
     PELO.geo.forEach((L, p) => L && L.forEach((g, n) => this.skins.add(`pelo${p}_${n}`, g, { pelo: true }).add(`bajo${p}_${n}`, PELO.bajo[p][n], { pelo: true })));
-    registerGear(this.rig); const bo = this._costume('botas'); [b2, b3].forEach((b, i) => { const L = [b]; if (CARAS.ok) { L.push(junta(c['cara' + (i + 2)])); L[1].deleteAttribute('aU'); } S.add('so' + (i + 2), funde(...L)).add('sb' + (i + 2), funde(...L, bo[i + 2])); }); // lo que da sombra de una persona, con botas blandas o de esquí, en una sola malla
+    const bo = this._costume('botas'); [b2, b3].forEach((b, i) => { const L = [b]; if (CARAS.ok) { L.push(junta(c['cara' + (i + 2)])); L[1].deleteAttribute('aU'); } S.add('so' + (i + 2), funde(...L)).add('sb' + (i + 2), funde(...L, bo[i + 2])); }); // lo que da sombra de una persona, con botas blandas o de esquí, en una sola malla
     this.group.add(this.skins.group, this.rig.group);
     this.slots = []; this.free = Array.from({ length: max }, (_, i) => max - 1 - i);
     this.near = 15; this.fino = [21, 53, 140, 21, 8]; this.tope = [1e9, 1e9]; this.cerca = []; this.tick = 0;

@@ -18,7 +18,7 @@ window.extend = async (V) => {
   await cargaRopa('../');
   const T = V.THREE;
   if (!location.search.includes('vacio')) {
-    const f = (V.forest = new Forest(V.hf, V.renderer)); f.setRange(95, 2300); V.scene.add(f.group);
+    const f = (V.forest = new Forest(V.hf)); f.setRange(95, 2300); V.scene.add(f.group);
     V.trees = new TreeIndex(f); V.props = new Props(V.hf, V.trees); V.scene.add(V.props.group);
     V.hooks.push((cam) => { f.update(cam.position); V.props.update(V.U.uTime.value + 40, cam.position); });
   }

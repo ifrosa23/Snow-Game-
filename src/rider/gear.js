@@ -15,7 +15,7 @@ const reparto = (a, m, n, c, k) => [...Array.from({ length: m }, (_, i) => a * (
  */
 function plank(b, z0, z1, T, wid, rise, th, top, bot, us = [-1, 1], zig = [0, 0]) {
   const n = T.length - 1, L = z1 - z0, D = (f, q) => { const a = Math.max(0, q - 2e-3), e = Math.min(1, q + 2e-3); return (f(e) - f(a)) / ((e - a) * L); }; // pendiente
-  const N = (f) => { const o = b.p.length - 12; for (let i = 0; i < 4; i++) { const v = f(clamp((b.p[o + i * 3 + 2] - z0) / L)), l = Math.hypot(...v); for (let e = 0; e < 3; e++) b.n[o + i * 3 + e] = v[e] / l; } }, nt = (q) => [0, 1, -D(rise, q)], nb = (q) => [0, -1, D(rise, q)], ns = (s) => (q) => [s, 0, -D(wid, q) / 2]; // normales de la curva, no de cada trozo
+  const N = (f) => { const o = b.nv * 3 - 12; for (let i = 0; i < 4; i++) { const v = f(clamp((b.p[o + i * 3 + 2] - z0) / L)), l = Math.hypot(...v); for (let e = 0; e < 3; e++) b.n[o + i * 3 + e] = v[e] / l; } }, nt = (q) => [0, 1, -D(rise, q)], nb = (q) => [0, -1, D(rise, q)], ns = (s) => (q) => [s, 0, -D(wid, q) / 2]; // normales de la curva, no de cada trozo
   const P = (t, u, k, up) => { const q = clamp(t + (k * smooth(0, 0.14, t) * smooth(1, 0.86, t)) / L); return [(wid(q) / 2) * u, rise(q) + up, lerp(z0, z1, q)]; };
   for (let i = 0; i < n; i++) {
     const a = T[i], e = T[i + 1];
@@ -32,7 +32,7 @@ function bloque(b, w, h, d, x, y, z, col, { r = 0.004, tx = 1, tz = 1, k = 0, rx
   for (const i of S) for (const j of S) for (const l of S) b.tri(...fuera([0, 1, 2].map((e) => V([i, j, l], e))), col); b.pop();
 }
 /** Añade una pieza esculpida con distancia a un constructor de mallas. */
-function sculpt(b, s, h, col, em = 0) { const m = nets(s, h), o = b.p.length / 3, v = new THREE.Vector3(); for (let i = 0; i < m.P.length; i += 3) { v.set(m.P[i], m.P[i + 1], m.P[i + 2]).applyMatrix4(b.M); b.p.push(v.x, v.y, v.z); v.set(m.N[i], m.N[i + 1], m.N[i + 2]).transformDirection(b.M); b.n.push(v.x, v.y, v.z); b.c.push(...col); b.m.push(em, 0); } for (const i of m.I) b.i.push(i + o); }
+function sculpt(b, s, h, col, em = 0) { const { P, N, I } = nets(s, h), o = b.nv; for (let i = 0; i < P.length; i += 3) b.vert(P[i], P[i + 1], P[i + 2], N[i], N[i + 1], N[i + 2], col, em); for (const i of I) b.i.push(i + o); }
 
 function ski(far) { // origen: suela de la bota; far: versión sencilla para los que van lejos
   const b = new GeoB();
@@ -116,7 +116,7 @@ function fork() { // origen: tubo de dirección
 }
 function wheel() {
   const b = new GeoB(), R = 0.3, r = 0.060, N = 44, M = 10, col = (j, i) => RUB, TACO = rgb(0x202226);
-  const k = b.p.length / 3;
+  const k = b.nv;
   for (let j = 0; j <= N; j++) for (let i = 0; i <= M; i++) { const a = (j / N) * TAU, c = (i / M) * TAU, q = 1, rr = R + Math.cos(c) * r * q; b.vert(Math.sin(c) * r, Math.sin(a) * rr, Math.cos(a) * rr, Math.sin(c), Math.sin(a) * Math.cos(c), Math.cos(a) * Math.cos(c), col()); }
   for (let j = 0; j < N; j++) for (let i = 0; i < M; i++) { const a = k + j * (M + 1) + i, c = a + M + 1; b.i.push(a, a + 1, c, a + 1, c + 1, c); }
   // Tacos: dos filas en el centro y otras dos en los hombros, al tresbolillo
@@ -155,7 +155,7 @@ function loft(b, Z, col, { caps = true, nz = 4, r = 0.26 } = {}) {
 /** Pieza pegada a los dos costados de una carrocería: fn(x, y) → [t, v] con x, y en 0..1; off = cuánto sobresale. */
 function patch(b, F, fn, off, col, em = 0, nx = 4, ny = 4) {
   for (const s of [1, -1]) {
-    const o = b.p.length / 3; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const { p, n } = F(...fn(i / nx, j / ny)); b.vert(s * (p[0] + n[0] * off), p[1] + n[1] * off, p[2] + n[2] * off, s * n[0], n[1], n[2], col, em); }
+    const o = b.nv; for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) { const { p, n } = F(...fn(i / nx, j / ny)); b.vert(s * (p[0] + n[0] * off), p[1] + n[1] * off, p[2] + n[2] * off, s * n[0], n[1], n[2], col, em); }
     for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const A = o + i * (ny + 1) + j, B = A + 1, D = A + ny + 1, C = D + 1; s > 0 ? b.i.push(C, B, A, C, A, D) : b.i.push(B, C, D, B, D, A); }
   }
 }
@@ -163,7 +163,7 @@ const cuatro = (a, c, d, e) => (x, y) => [lerp(lerp(a[0], c[0], x), lerp(e[0], d
 /** Lámina curva con las dos caras: fn(u, h) → punto; la de delante mira a +z. */
 function sheet(b, fn, [u0, u1], [h0, h1], front, back, nu, nh) {
   for (const s of [1, -1]) {
-    const o = b.p.length / 3; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nh; j++) { const u = lerp(u0, u1, i / nu), h = lerp(h0, h1, j / nh), p = fn(u, h), a = fn(u + 0.02, h), c = fn(u - 0.02, h), d = fn(u, h + 0.02), e = fn(u, h - 0.02), x = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], y = [d[0] - e[0], d[1] - e[1], d[2] - e[2]]; b.vert(p[0], p[1], p[2] - (s < 0 ? 0.004 : 0), s * (x[1] * y[2] - x[2] * y[1]), s * (x[2] * y[0] - x[0] * y[2]), s * (x[0] * y[1] - x[1] * y[0]), s > 0 ? front : back); }
+    const o = b.nv; for (let i = 0; i <= nu; i++) for (let j = 0; j <= nh; j++) { const u = lerp(u0, u1, i / nu), h = lerp(h0, h1, j / nh), p = fn(u, h), a = fn(u + 0.02, h), c = fn(u - 0.02, h), d = fn(u, h + 0.02), e = fn(u, h - 0.02), x = [a[0] - c[0], a[1] - c[1], a[2] - c[2]], y = [d[0] - e[0], d[1] - e[1], d[2] - e[2]]; b.vert(p[0], p[1], p[2] - (s < 0 ? 0.004 : 0), s * (x[1] * y[2] - x[2] * y[1]), s * (x[2] * y[0] - x[0] * y[2]), s * (x[0] * y[1] - x[1] * y[0]), s > 0 ? front : back); }
     for (let i = 0; i < nu; i++) for (let j = 0; j < nh; j++) { const A = o + i * (nh + 1) + j, B = A + nh + 1, C = B + 1, D = A + 1; s > 0 ? b.i.push(A, B, C, A, C, D) : b.i.push(A, C, B, A, D, C); }
   }
 }
@@ -248,7 +248,7 @@ function canopy(span, chord, up, arc, cells) {
   };
   const C = 12, sub = 4, U = cells * sub, CW = span / cells;
   for (const side of [1, -1]) {
-    const o = b.p.length / 3;
+    const o = b.nv;
     for (let i = 0; i <= U; i++) for (let j = 0; j <= C; j++) {
       const u = (i / U) * 2 - 1, c = Math.pow(j / C, 1.6), q = P(u, c, side), q2 = P(u, Math.min(1, c + 0.02), side), q1 = P(u, Math.max(0, c - 0.02), side), k = ((i / sub) % 1) * 2 - 1, puff = (1 - k * k) * CW * 0.13 * side * Math.min(1, c * 7 + 0.35) * (1 - c * 0.75), d = q.th + puff, sl = ((q2.th - q1.th) * side) / Math.max(1e-4, q1.z - q2.z);
       b.vert(q.x + q.nx * d, q.y + q.ny * d, q.z, q.nx * side, q.ny * side, sl, [cells / 100, 0, 0], u, c + (side < 0 ? 2 : 0));

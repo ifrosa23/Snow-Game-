@@ -21,7 +21,7 @@ const CONT = (() => {
 
 /** Máquina entera, morro hacia +z y suelo en y = 0. hi: con todo el detalle y el cristal aparte (devuelve [cuerpo, cristal]); si no, versión sencilla para lejos. */
 function pisanieves(hi) {
-  const b = new GeoB(), g = hi ? new GeoB() : b, { O, L } = CONT, dato = (k0, u, v) => { for (let i = k0; i < b.p.length / 3; i++) { b.q[i * 3] = u; b.q[i * 3 + 1] = v; } }, n0 = () => b.p.length / 3;
+  const b = new GeoB(), g = hi ? new GeoB() : b, { O, L } = CONT, dato = (k0, u, v) => { for (let i = k0; i < b.nv; i++) { b.q[i * 3] = u; b.q[i * 3 + 1] = v; } }, n0 = () => b.nv;
   g.any = true;
   // Orugas: bandas de goma, traviesas de aluminio que dan la vuelta y ruedas
   for (const s of [1, -1]) {
@@ -80,7 +80,7 @@ function cabina(b, g, hi) {
   const nor = (i, j) => { const a = at(i, j + 1), c = at(i, j - 1), d = at(Math.min(4, i + 1), j), e = at(Math.max(0, i - 1), j), u = a.map((v, k) => v - c[k]), w = d.map((v, k) => v - e[k]), n = [w[1] * u[2] - w[2] * u[1], w[2] * u[0] - w[0] * u[2], w[0] * u[1] - w[1] * u[0]], l = -Math.hypot(...n) || 1; return n.map((v) => v / l); };
   const vid = (i, j) => (i === 1 || i === 2) && j !== 2 && j !== 5 && j !== 6;
   for (const s of [1, -1]) for (let i = 0; i < 4; i++) for (let j = 0; j < J; j++) {
-    const v = vid(i, j), B = v ? g : b, o = B.p.length / 3, off = v ? -0.014 : 0; B.mat(v ? VIDRIO : PINT);
+    const v = vid(i, j), B = v ? g : b, o = B.nv, off = v ? -0.014 : 0; B.mat(v ? VIDRIO : PINT);
     for (const [y, x] of [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]]) { const p = at(y, x), n = nor(y, x); B.vert(s * (p[0] + n[0] * off), p[1] + n[1] * off, p[2] + n[2] * off, s * n[0], n[1], n[2], v ? NEG : i === 3 || (i > 0 && j !== 6) ? GRA : i === 0 && j < 7 ? NAR : GRA, v ? 0.5 : 0, 0); }
     if (s > 0) B.i.push(o, o + 2, o + 1, o, o + 3, o + 2); else B.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
@@ -91,7 +91,7 @@ function cabina(b, g, hi) {
   if (hi) b.mat(GOMA).cyl(0.085, 0.085, 0.05, 10, 0.68, 2.89, 0.72, NEG).mat(GIRO).lathe([[0.075, 2.94], [0.075, 3.05], [0.055, 3.10], [0.001, 3.12]].map(([r, y]) => [r, y]), 10, AMB, { em: 1 }); else b.mat(GIRO).box(0.15, 0.17, 0.15, 0.68, 3.02, 0.72, AMB, { em: 1 });
   if (!hi) return;
   // el girofaro se tornea en el eje: se lleva a su sitio
-  for (let i = b.p.length / 3 - 1; i >= 0 && b.q[i * 3 + 2] === GIRO; i--) { b.p[i * 3] += 0.68; b.p[i * 3 + 2] += 0.72; }
+  for (let i = b.nv - 1; i >= 0 && b.q[i * 3 + 2] === GIRO; i--) { b.p[i * 3] += 0.68; b.p[i * 3 + 2] += 0.72; }
   // Juntas de goma, espejos, limpiaparabrisas, asideros, antena y emisora
   b.mat(GOMA); const junta = (i0, i1, j0, j1, s) => { const L = []; for (let j = j0; j <= j1; j++) L.push(at(i0, j)); for (let i = i0 + 1; i <= i1; i++) L.push(at(i, j1)); for (let j = j1 - 1; j >= j0; j--) L.push(at(i1, j)); for (let i = i1 - 1; i > i0; i--) L.push(at(i, j0)); b.tube(L.map((p) => [s * p[0], p[1], p[2]]), 0.017, 4, NEG, { closed: true }); }; junta(1, 3, -2, 2, 1); junta(1, 3, 7, 9, 1); for (const s of [1, -1]) junta(1, 3, 3, 5, s);
   for (const s of [1, -1]) { b.mat(METAL).tube([[s * 0.98, 2.55, 2.0], [s * 1.26, 2.52, 2.26], [s * 1.26, 2.05, 2.28]], 0.014, 4, NEG).mat(PINT).box(0.2, 0.36, 0.09, s * 1.27, 2.2, 2.28, GRA).mat(VIDRIO).box(0.165, 0.31, 0.012, s * 1.27, 2.2, 2.23, NEG).mat(METAL).bar([s * 1.075, 1.36, 0.72], [s * 1.075, 2.06, 0.72], 0.015, ACE, 5).box(0.03, 0.03, 0.13, s * 1.06, 1.44, 0.98, ACE); b.mat(GOMA).bar([s * 0.18, 1.32, 2.42], [s * 0.42, 1.98, 2.35], 0.011, NEG, 4).box(0.018, 0.62, 0.02, s * 0.45, 1.78, 2.36, NEG, { rx: -0.1, rz: -s * 0.12 }); }

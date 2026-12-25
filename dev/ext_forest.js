@@ -3,7 +3,7 @@ import { Props } from '../src/world/props.js';
 import { Matas } from '../src/world/matas.js';
 window.extend = async (V) => {
   let t = performance.now();
-  const f = (V.forest = new Forest(V.hf, V.renderer));
+  const f = (V.forest = new Forest(V.hf));
   f.setRange(95, 2300);
   V.scene.add(f.group);
   const t1 = performance.now(); V.trees = new TreeIndex(f); const t2 = performance.now();

@@ -72,6 +72,7 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 | `src/gfx` | Texturas generadas, huellas en la nieve (cuatro mapas, de 20 a 720 metros), partículas, sombras, oclusión de rincones, nieve en el cristal y postproceso |
 | `src/audio` | Viento, cantos, golpes y música, sintetizados en directo |
 | `src/ui` | Portada, marcador, mapa, menús y controles táctiles |
+| `src/core` | Lo común: carga repartida entre varios núcleos (`taller.js`), lectura de los mapas, cuentas, mandos y pantalla |
 | `tools` | Generador de la montaña y de la sierra del horizonte, con erosión del agua (`tools/world.sh` lo rehace todo con Node); dibujo de las nubes altas siguiendo el viento (`tools/gen-cirros.py`); horno de la ropa con simulación de tela (`tools/gen-ropa.mjs`) y preparación de cabezas, piel y pelo (`tools/gente`) |
 | `android` | La app de Android: una ventana que saca el juego del propio paquete. Se fabrica con `tools/apk.sh` (Java 17; el kit de Android lo baja solo) |
 | `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña, nubes altas, caras, pelo y ropa |

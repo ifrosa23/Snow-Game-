@@ -2,15 +2,14 @@
 import { THREE, U, mat, poda, LIT } from '../gfx/shared.js';
 import { SHADOW_NEAR, SHADOW_FAR } from '../gfx/shadows.js';
 import { Copias } from '../gfx/vista.js';
-import { rng, hash2, clamp, lerp, smooth, manchas } from '../core/util.js';
-import { HALF, SIZE } from './height.js';
+import { rng, clamp, lerp, smooth } from '../core/util.js';
+import { HALF } from './mapa.js';
 import { luego } from '../core/taller.js';
 import { ramas } from './ramas.js';
+import { sowTrees, CH, NC, HEIGHTS, LARCH, ABETO_PLAZA } from './siembra.js';
 import { VIENTO_GLSL } from './viento.js';
 
-const CH = 256, NC = SIZE / CH, STEP = 7.6;
 export const HUECOS = 32; // árboles que pueden estar sacudidos o descargados a la vez (sacudidas.js)
-export const ABETO_PLAZA = [-112, 2104, 13.4]; // el de las luces, en Valdenieve
 const SUELTO = `step(4.0, distance(aP.xz, vec2(${ABETO_PLAZA[0]}.0, ${ABETO_PLAZA[1]}.0)))`; // ese no se cimbrea: sus bolas están fijas
 
 // Relevo entre árbol detallado y lejano: cada uno cambia a su propia distancia y en pocos metros, para que casi nunca se vea la trama.
@@ -137,34 +136,6 @@ function alerceGeometry(seed) {
   tronco(0.985, 0.0150, 0.0015); return geo();
 }
 
-const HEIGHTS = [12.5, 10.5, 14.5], LARCH = 3; // el alerce es el cuarto tipo
-/** Siembra el bosque según la máscara. Por celda de 256 m, o null: P = x, y, z y altura de cada árbol, R = azar y tipo, y `de` = por dónde empieza cada cuadro de 16 m, que van seguidos. No necesita GPU. */
-export function sowTrees(hf) {
-  const cells = Array.from({ length: NC * NC }, () => []), M = (SIZE / STEP) | 0;
-  let count = 0;
-  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
-    const h1 = hash2(i, j), h2 = hash2(i + 9001, j), h3 = hash2(i, j + 7717);
-    const x = -HALF + (i + 0.12 + 0.76 * h1) * STEP, z = -HALF + (j + 0.12 + 0.76 * h2) * STEP;
-    const xi = ((x + HALF) / 4) | 0, zi = ((z + HALF) / 4) | 0, t = hf.masks[(zi * 2048 + xi) * 4 + 2] / 255;
-    if (t < 0.12 || h3 > t * 1.05 - 0.06) continue;
-    const y = hf.at(x, z), alt = clamp((y - 1500) / 520), h4 = hash2(i * 3 + 1, j * 5 + 2);
-    const s = lerp(1.12, 0.62, alt * alt) * (0.62 + 0.62 * Math.pow(h4, 0.8)) * (t < 0.5 ? 0.82 : 1);
-    const kind = h4 < 0.42 ? 0 : h4 < 0.74 ? 1 : 2;
-    const c = Math.min(NC - 1, ((z + HALF) / CH) | 0) * NC + Math.min(NC - 1, ((x + HALF) / CH) | 0);
-    // Los alerces van por rodales, sobre todo hacia el límite del bosque; abajo hay alguno suelto.
-    const rodal = 0.65 * manchas(x / 210 + 7, z / 210) + 0.35 * manchas(x / 74, z / 74 + 5), ale = hash2(i + 331, j * 7 + 4) < 0.02 + 0.80 * smooth(0.50, 0.68, rodal) * smooth(1450, 1740, y) * (1 - smooth(2140, 2240, y));
-    cells[c].push(x, y - 0.18, z, s * HEIGHTS[kind], ale ? LARCH : kind, h1);
-    count++;
-  }
-  { const [x, z, h] = ABETO_PLAZA; cells[(((z + HALF) / CH) | 0) * NC + (((x + HALF) / CH) | 0)].unshift(x, hf.at(x, z) - 0.1, z, h, 1, 0.31); count++; }
-  return { count, cells: cells.map((l) => {
-    const n = l.length / 6; if (!n) return null; const P = new Float32Array(n * 4), R = new Float32Array(n * 2), de = new Uint16Array(257), q = (o) => (((l[o + 2] + HALF) >> 4) & 15) * 16 + (((l[o] + HALF) >> 4) & 15);
-    for (let o = 0; o < l.length; o += 6) de[q(o) + 1]++; for (let k = 0; k < 256; k++) de[k + 1] += de[k]; const va = de.slice();
-    for (let o = 0; o < l.length; o += 6) { const k = va[q(o)]++; P[k * 4] = l[o]; P[k * 4 + 1] = l[o + 1]; P[k * 4 + 2] = l[o + 2]; P[k * 4 + 3] = l[o + 3]; R[k * 2] = l[o + 5]; R[k * 2 + 1] = l[o + 4]; }
-    return { P, R, de };
-  }) };
-}
-
 const DITHER = /* glsl */ `float ign(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }`;
 // Trama para lo que es más fino que un píxel, pegada a la rama y no a la pantalla: al moverse la cámara viaja con el árbol y no hierve. p, en texeles; el grano mide siempre un píxel.
 const TRAMA = /* glsl */ `
@@ -180,7 +151,7 @@ float alphaFix(sampler2D t, vec2 uv, float a, float size){
 }`;
 
 export class Forest {
-  constructor(hf) {
+  constructor(hf, sown = sowTrees(hf)) {
     this.hf = hf;
     this.near = 95; this.far = 2300; this.moved = new THREE.Vector3(1e9, 0, 0);
     this.group = new THREE.Group();
@@ -194,7 +165,6 @@ export class Forest {
     this.bush = bushGeometry(9);
     const T = (arbol, fina, bajo) => { const [tex, nor] = [0, 1].map(() => { const t = new THREE.DataTexture(null, 1, 1, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; return t; }); luego((r) => { for (const [t, data] of [[tex, r.col], [nor, r.nor]]) { t.image = { data, width: r.W, height: r.H }; t.needsUpdate = true; } }, 'ramas', ramas, arbol); return { tex, nor, fina, bajo: new THREE.Vector3(...bajo) }; }, ab = T('abeto', 0, [0.046, 0.067, 0.043]), al = T('alerce', 1, [0.150, 0.120, 0.088]); this.kinds.forEach((k, i) => { k.rama = i === LARCH ? al : ab; }); // fina: entre sus ramillas se ve lo de detrás; bajo: lo más clara que se ve una rama por debajo
     const V4 = () => ({ value: Array.from({ length: HUECOS }, () => new THREE.Vector4()) }); this.uSA = V4(); this.uSB = V4(); this.huecos = new Map(); // árbol (por su x en coma flotante corta) → hueco
-    const sown = sowTrees(hf);
     this.cells = sown.cells; this.count = sown.count;
     this._impostors();
     this._near();
