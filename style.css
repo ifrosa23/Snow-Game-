@@ -210,3 +210,4 @@ body:has(.u-rueda:not([hidden])) .h-usar { display: none; } body:has(.u-rueda:no
 }
 @media (pointer: coarse) { input[type=range] { height: 44px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } .u-flash.on, .rp-t i { animation: none; } .rp-k.on { animation: rotulo 2.4s steps(1) both !important; animation-duration: 2.4s !important; } .u-cuenta.on { animation: cuenta .72s steps(1) !important; animation-duration: .72s !important; } .u-dep.on { animation-duration: 1.1s !important; } }
+[data-estado=photo] .u-avisos, [data-estado=wardrobe] .u-avisos { visibility: hidden; }

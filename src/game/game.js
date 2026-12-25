@@ -354,7 +354,7 @@ export class Game {
     // De delante a atrás: primero los cuerpos, luego el suelo y el cielo; encima, huellas, sombras, luces y polvo.
     empieza(); riders.pinta(); props.pinta(c, suelo); for (const x of extra) x.pinta?.(c, suelo); this.aves.pinta(c); bosque.pinta(suelo, c); this.matas.pinta(c, suelo); suelo.pinta(); this.sky.pinta(c);
     trails.pinta(); bosque.sombras(suelo, c); props.sombras(c, suelo); for (const x of extra) x.sombras?.(c, suelo); riders.sombras(); props.focos.pinta(L.luces); props.hilos.pinta(); props.focos.halos(L.luces);
-    riders.fantasmas(); this.est.pinta(); this.parts.pinta(); for (const x of extra) x.velo?.(); this.snow.pinta(); if (mapa) this.lines.pinta(this.pw / VP.w); this.lente.pinta(c.aspect, fuera ? 0 : this.esc, this.rwK);
+    riders.fantasmas(); this.est.pinta(); this.parts.pinta(mapa || !this.player ? 0 : c.position.distanceTo(this.player.r.p)); for (const x of extra) x.velo?.(); this.snow.pinta(); if (mapa) this.lines.pinta(this.pw / VP.w); this.lente.pinta(c.aspect, fuera ? 0 : this.esc, this.rwK);
     if (this.revela) { const f = this.revela; this.revela = null; f(this.canvas); } // la foto se saca del lienzo antes de que se borre
   }
 }

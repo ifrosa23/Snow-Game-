@@ -5,13 +5,13 @@ import { rng, smooth, TAU } from '../core/util.js';
 const VS = LUZ + SUELO + /* glsl */ `
 layout(location=0) in vec4 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 a0; layout(location=3) in vec4 a1; out mediump vec3 vN; out mediump float vH; out highp vec3 vP;
 void main(){
-  float r = a0.w, d = distance(a0.xyz, uCam.xyz); r *= smoothstep(0.9, 2.2, d / max(r, 0.01)); vec3 p = aP.xyz, n = aN; vec2 g = vec2(cos(a1.x), sin(a1.x)), h = vec2(cos(a1.y), sin(a1.y));
+  float r = a0.w, d = distance(a0.xyz, uCam.xyz); r *= smoothstep(1.3, 3.4, d / max(r, 0.01)); vec3 p = aP.xyz, n = aN; vec2 g = vec2(cos(a1.x), sin(a1.x)), h = vec2(cos(a1.y), sin(a1.y));
   p.xz = vec2(p.x * g.x + p.z * g.y, p.z * g.x - p.x * g.y); n.xz = vec2(n.x * g.x + n.z * g.y, n.z * g.x - n.x * g.y); p.yz = vec2(p.y * h.x - p.z * h.y, p.z * h.x + p.y * h.y); n.yz = vec2(n.y * h.x - n.z * h.y, n.z * h.x + n.y * h.y);
   vP = a0.xyz + p * r * vec3(1.0, 0.86, 1.0); vN = n; vH = aP.w * (0.55 + 0.45 * smoothstep(-0.9, 0.3, p.y)); gl_Position = uVP * vec4(vP, 1.0);
 }`;
 const FS = LUZ + SUELO + /* glsl */ `
-in mediump vec3 vN; in mediump float vH; in highp vec3 vP;
-void main(){ vec3 n = normalize(vN); float d = dot(n, uSol.xyz) + (vH - 0.6) * 0.5, k = smoothstep(0.0, 0.16, d) * (0.88 + 0.12 * smoothstep(0.3, 0.55, d)); vec3 c = tinta(vec3(0.985, 0.99, 1.0), k * solar(vP) * uSol.w, n.y) * mix(vec3(0.80, 0.88, 0.98), vec3(1.0), smoothstep(0.1, 0.65, vH)); sale = vec4(bruma(c, vP), 1.0); }`;
+uniform sampler2D uPincel; in mediump vec3 vN; in mediump float vH; in highp vec3 vP;
+void main(){ vec3 n = normalize(vN); vec2 b = vec2(texture(uPincel, vec2(vP.x + vP.z * 0.6, vP.y * 1.3) / 15.0).r, texture(uPincel, vec2(vP.z - vP.x * 0.5, vP.y + vP.x * 0.3) / 6.0).r); float bz = b.x * 0.6 + b.y * 0.4; float d = dot(n, uSol.xyz) + (vH - 0.6) * 0.5 + (bz - 0.5) * 0.75, k = smoothstep(0.0, 0.16, d) * (0.88 + 0.12 * smoothstep(0.3, 0.55, d)); vec3 c = tinta(mix(vec3(0.90, 0.92, 1.0), vec3(1.0, 0.995, 0.985), smoothstep(0.35, 0.65, bz)), k * solar(vP) * uSol.w, n.y) * mix(vec3(0.80, 0.88, 0.98), vec3(1.0), smoothstep(0.1, 0.65, vH)); sale = vec4(bruma(c, vP), 1.0); }`;
 
 /** Esfera de triángulos parejos con bultos: sitio, hondura (0 en las rendijas) y normal. */
 function coliflor(r) {
