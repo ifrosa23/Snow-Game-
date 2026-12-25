@@ -344,7 +344,7 @@ export class Game {
   _render(dt, st) {
     if (this.blind === true) return; // solo en pruebas: simula sin dibujar (2 = todo salvo la imagen)
     const { camera: c, light: L, suelo, props, riders, bosque, trails, extra, state: S } = this, o = c.position, r = this.player.r, av = this.player.slot.av, t = (this.reloj += st), mapa = S === 'map', fuera = mapa || S === 'title';
-    L.under = L.w.sea > 0.02 ? smooth(1515, 1425, o.y) : 0; L.update(st); this.viento.update(st, L, o.x, o.z); this.eyeCut = false; c.updateMatrixWorld(); c.getWorldDirection(v);
+    L.under = L.w.sea > 0.02 ? smooth(1515, 1425, o.y) : 0; L.update(st); this.viento.update(st, L, o.x, o.z); this.eyeCut = false; { const n = this.player.slot.fp ? 0.1 : 0.3; if (c.near !== n) { c.near = n; c.updateProjectionMatrix(); } } c.updateMatrixWorld(); c.getWorldDirection(v);
     c.vp.toArray(marco, 0); pon('uCam', o.x, o.y, o.z, (2 * Math.tan((c.fov * Math.PI) / 360)) / M.h); suelo.prepara(c); pon('uCal', bosque.r[0], bosque.r[1], bosque.r[3], suelo.K); pon('uVer', o.x, o.y, o.z, suelo.a); { const e = c.matrixWorld.elements; pon('uDer', e[0], e[1], e[2], 0); pon('uArr', e[4], e[5], e[6], 0); }
     if (L.night > 0.05 && !fuera) { const h = av.p[3], d = v2; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); pon('uFoc', h.x, h.y + 0.15, h.z, L.night); pon('uFod', d.x, d.y, d.z, 0); } else pon('uFoc', 0, 0, 0, 0); // el frontal
     this.coladas.update(st); this.tejados.update(st); this.bolas.update(st); this.velas.update(L); riders.update(S === 'pause' || S === 'photo' ? 1e-5 : Math.max(1e-5, S === 'wardrobe' ? dt : st), this.t, c, suelo);

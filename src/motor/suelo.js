@@ -56,9 +56,9 @@ void main(){
     c = mix(c, c * vec3(0.62, 0.60, 0.70), smoothstep(0.2, 0.6, bos)); a = mix(a, c, ma); k = mix(k, k * (0.72 + 0.28 * co), ma); bri *= 1.0 - ma;
     if (roq > -0.05) {
       bool le = d > 900.0; float we = le ? smoothstep(1000.0, 2400.0, d) : 0.30 + 0.70 * smoothstep(200.0, 620.0, d); vec4 A = le ? faceta(p + 17.0, 44.0, 3.0) : faceta(p, 13.0, 1.0), B = le ? faceta(p, 125.0, 4.5) : faceta(p + 17.0, 44.0, 3.0); A.xy = mix(A.xy, B.xy, we) * giro; float az1 = mix(A.w, B.w, we); A.xy += (vec2(az1, fract(az1 * 7.3)) - 0.5) * 1.3; // de lejos, facetas mayores; y cada una, un poco a su aire
-      vec3 N = normalize(vec3(-A.x, 0.62, -A.y)); vec2 cu = normalize(A.xy + 1e-4), q = vec2(dot(p, vec2(-cu.y, cu.x)) + az1 * 60.0, dot(p, cu) * 0.6 + vP.y); float px = uCam.w * d, lo = log2(max(1.0, px * 34.0)), t1 = mix(textureLod(uPincel, q / vec2(19.0, 40.0), lo).g, 0.5, 0.85 * smoothstep(0.30, 1.1, px)), t2 = mix(textureLod(uPincel, q / vec2(5.2, 10.0), lo + 2.0).g, 0.5, max(lejo, smoothstep(0.08, 0.30, px))); // los trazos bajan por cada faceta y de lejos se quedan en planos limpios
+      vec3 N = normalize(vec3(-A.x, 0.62, -A.y)); vec2 cu = normalize(A.xy + 1e-4), q = vec2(dot(p, vec2(-cu.y, cu.x)) + az1 * 60.0, dot(p, cu) * 0.6 + vP.y); float px = uCam.w * d, lo = max(1.6, log2(max(1.0, px * 80.0))), t1 = mix(textureLod(uPincel, q / vec2(19.0, 40.0), lo).g, 0.5, 0.9 * smoothstep(0.05, 0.26, px)), t2 = mix(textureLod(uPincel, q / vec2(7.4, 13.0), lo + 1.6).g, 0.5, max(lejo, smoothstep(0.012, 0.05, px))); // los trazos bajan por cada faceta y de lejos se quedan en planos limpios
       float tr = t1 * 0.58 + t2 * 0.42, ds = dot(N, uSol.xyz), K = diap(N, (tr - 0.5) * 0.7); vec3 e = mix(vec3(0.36, 0.27, 0.36), vec3(0.76, 0.62, 0.58), smoothstep(0.10, 0.90, tr * 0.72 + az1 * 0.28)) * (0.66 + 0.42 * smoothstep(-0.2, 0.9, ds) + 0.22 * az1); e = mix(e, vec3(0.88, 0.75, 0.68), smoothstep(0.74, 0.82, t1) * 0.5);
-      float R = smoothstep(-fw, fw, roq), rep = smoothstep(0.76, 0.81, N.y + (ti - 0.5) * 0.30 + (t1 - 0.5) * 0.12); // repisas con nieve
+      float R = smoothstep(-fw, fw, roq), rep = smoothstep(0.76, 0.81, N.y + (ti - 0.5) * 0.30 + (t1 - 0.5) * 0.12) * smoothstep(0.34, 0.60, pen); // repisas con nieve
       a = mix(a, mix(e, nieve(br), rep), R); k = mix(k, K, R); n = mix(n, N, R * 0.8); bri *= 1.0 - R;
     }
   }

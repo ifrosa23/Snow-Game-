@@ -16,7 +16,7 @@ void main(){
   else if (k == 4) { float g = e * (5.0 + 6.0 * az) + az * 9.0; D = (X * cos(g) + Y * sin(g)) * q.x + (Y * cos(g) - X * sin(g)) * q.y * (0.25 + 0.75 * abs(sin(e * 7.0 + az * 20.0))); }
   else { float g = az * 6.28 + e * (az - 0.5) * 1.2, co = cos(g), si = sin(g); D = X * (q.x * co - q.y * si) + Y * (q.x * si + q.y * co); }
   p += D * r; al *= smoothstep(0.0, k == 1 || k == 3 || k == 9 ? 0.01 : 0.10, t) * (1.0 - smoothstep(k == 1 || k == 9 || k == 4 ? 0.8 : 0.30, 1.0, t)) * smoothstep(0.35, k == 5 ? 6.0 : 1.8, d); if (k == 0 || k == 8 || k == 10) al *= smoothstep(0.6, 3.4, d) * mix(0.30, 1.0, smoothstep(uYo * 0.75, uYo * 1.05, d)) * (1.0 - 0.88 * smoothstep(0.16, 0.62, r / d)); // lo que pasa junto al ojo no tapa
-  float so = solar(p) * uSol.w; vec3 A = vec3(1.0), sl = tinta(A, so, 1.0), ss = mix(uSom.rgb, sl, 0.30); float cor = max(0.0, dot(normalize(p - uCam.xyz), uSol.xyz)); sl += uBrs.rgb * 0.35 * cor * cor * cor * so; // a contraluz el polvo se enciende
+  float so = solar(p) * uSol.w; vec3 A = vec3(1.0), sl = tinta(A, so, 1.0), ss = mix(uSom.rgb, sl, 0.30 + 0.52 * uCen.w); sl *= 1.0 + 0.30 * uCen.w; float cor = max(0.0, dot(normalize(p - uCam.xyz), uSol.xyz)); sl += uBrs.rgb * 0.35 * cor * cor * cor * so; // a contraluz el polvo se enciende
   if (k == 3) { sl = ss = mix(vec3(1.0, 0.85, 0.45), vec3(1.0, 0.45, 0.12), t); } else if (k == 6) { sl = vec3(1.0, 0.78, 0.30); ss = vec3(1.0, 0.40, 0.10); } else if (k == 2) { sl *= 0.62; ss *= 0.55; }
   else if (k == 4) { float h = az * 6.0; sl = ss = clamp(abs(fract(h / 6.0 + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0) * 0.75 + 0.25; }
   vec3 f = bruma(sl, p); vA = vec4(f, al); vB = vec4(k == 3 || k == 4 || k == 6 ? ss : bruma(ss, p), al); vF = vec4(float(k), az, 0.0, 0.0); vec2 lz = vec2(dot(uSol.xyz, X), dot(uSol.xyz, Y)); { float g = az * 6.28 + e * (az - 0.5) * 1.2; lz = vec2(lz.x * cos(g) + lz.y * sin(g), lz.y * cos(g) - lz.x * sin(g)); } vF.zw = lz / max(0.2, length(lz)); gl_Position = uVP * vec4(p, 1.0);
@@ -78,7 +78,7 @@ export class Estelas {
   }
   clear() { for (let i = 0; i < this.max; i++) this.a[i * N + 3] = -1e3; this.lo = 0; this.hi = this.max; }
   update(dt) { this.t += dt; if (this.hi > this.lo) { const { gl } = M; gl.bindBuffer(gl.ARRAY_BUFFER, this.b); gl.bufferSubData(gl.ARRAY_BUFFER, this.lo * N * 4, this.a, this.lo * N, (this.hi - this.lo) * N); this.lo = this.max; this.hi = 0; } }
-  pinta() { if (this.t - this.last > 7) return; const { gl } = M, u = usa(this.P); gl.uniform1f(u.uAhora, this.t); gl.uniform1f(u.uYo, yo); gl.bindVertexArray(this.v); mezcla('velo'); gl.disable(gl.CULL_FACE); puntos(4, this.max, 'TRIANGLE_STRIP'); gl.enable(gl.CULL_FACE); mezcla(''); }
+  pinta() { if (this.t - this.last > 7) return; const { gl } = M, u = usa(this.P); gl.uniform1f(u.uAhora, this.t); gl.bindVertexArray(this.v); mezcla('velo'); gl.disable(gl.CULL_FACE); puntos(4, this.max, 'TRIANGLE_STRIP'); gl.enable(gl.CULL_FACE); mezcla(''); }
 }
 /** Color de humo: el blanco, teñido. c: rojo, verde y azul de 0 a 1. */
 export const humo = (c, k = 0.7) => { const q = (v) => Math.round(Math.min(1, 0.97 * (1 - k) + v * k) * 255); return q(c[0]) + q(c[1]) * 256 + q(c[2]) * 65536; };
