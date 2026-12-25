@@ -6,7 +6,7 @@ import { Sound } from './audio/sound.js';
 
 const $ = (id) => document.getElementById(id), carga = $('carga'), test = location.hash.includes('prueba');
 const paint = () => new Promise((r) => { let ok = false; const f = () => { if (!ok) { ok = true; setTimeout(r, 0); } }; requestAnimationFrame(f); setTimeout(f, 60); });
-async function step(k, t) { $('carga-txt').textContent = t; $('carga-n').textContent = Math.round(k * 100) + ' %'; $('cabina').style.setProperty('--k', k); await paint(); }
+async function step(k, t) { const T = $('carga-txt'); if (T.textContent !== t) T.textContent = t; $('carga-n').textContent = Math.round(k * 100) + ' %'; $('cabina').style.setProperty('--k', k); await paint(); }
 function fail(t, again = true) { carga.hidden = false; carga.classList.remove('fin'); $('carga-txt').textContent = t; $('carga-txt').classList.add('aviso-e'); $('carga-n').textContent = ''; $('carga-b').hidden = !again; if (again) $('carga-b').focus(); }
 $('carga-b').addEventListener('click', () => location.reload());
 

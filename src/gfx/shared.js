@@ -299,10 +299,10 @@ function pide(R, camera, cosas, S) {
 const pedidos = new WeakSet();
 /** Durante la carga: lo recién creado se va preparando en segundo plano mientras se levanta lo demás. */
 export const adelanta = (G, ...cosas) => pide(G.renderer, G.camera, cosas, pedidos);
-/** Prepara los programas de todo lo que hay en la escena, de lo que saldrá más tarde (`muestras`) y de cualquier otro material, para que nada dé un tirón la primera vez que sale. Con `d`, los de esas otras definiciones, sin dejar de dibujar con las de ahora. */
-export async function compila({ renderer: R, scene, camera, muestras }, d = null) {
+/** Prepara los programas de todo lo que hay en la escena, de lo que saldrá más tarde (`muestras`) y de cualquier otro material, para que nada dé un tirón la primera vez que sale. Con `d`, los de esas otras definiciones, sin dejar de dibujar con las de ahora. `avanza` recibe qué parte va lista. */
+export async function compila({ renderer: R, scene, camera, muestras }, d = null, avanza = null) {
   const antes = { ...DEF }; if (d) setDefines(d); const S = pide(R, camera, muestras ? [scene, muestras] : [scene], new Set()), P = [...S].map((m) => R.properties.get(m).currentProgram).filter(Boolean); if (d) setDefines(antes);
-  for (let i = 0; i < 1500 && !P.every((p) => p.isReady()); i++) await new Promise((ok) => setTimeout(ok, 12)); // se compilan a la vez, en segundo plano
+  for (let i = 0, van = 0, n = 0; i < 1500 && (n = P.filter((p) => p.isReady()).length) < P.length; i++) { if (n > van) avanza?.((van = n) / P.length); await new Promise((ok) => setTimeout(ok, 12)); } // se compilan a la vez, en segundo plano
 }
 
 // Iluminación estándar para objetos opacos (personas, árboles, casas).
