@@ -65,7 +65,7 @@ export class Game {
   constructor(canvas, ui, audio) { this.canvas = canvas; this.ui = ui; this.audio = audio; this.save = new Save(); this.state = 'load'; this.t = 0; this.flow = 0.4; this.frost = 0; this.run = null; this.rew = 0; this.snaps = []; this.snapT = 0; this.flashK = 0; this.time = 1; this.disc = 0; this.wx = 60; this.bots = []; }
 
   async load(step, base = 'assets/world/') {
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }));
     r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h);
     this.camera = new THREE.PerspectiveCamera(60, VP.w / VP.h, 0.3, 30000); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // las matrices se calculan una vez por fotograma, no en cada pasada
     this.quality = new Quality(this); this.quality.previo(this.save.d.cfg.q); // los programas se compilan ya con el nivel que toca
@@ -304,7 +304,7 @@ export class Game {
     const t0 = performance.now(), ms = this.last ? now - this.last : 16; this.last = now; let dt = fixed || clamp(ms / 1000, 0.001, 0.075); if (!fixed) this.quality.tick(ms); this.dtR = dt; this.t += dt; const S = this.state, I = this.input; I.poll(dt, this.player.r.mode === 'air'); this._keys();
     const live = this.state === 'free' || this.state === 'event' || this.state === 'results'; this.time = damp(this.time, this.ui.wheelOpen ? 0.12 : this.binoc ? 0.25 : 1, 14, dt); const st = dt * this.time;
     if (live) { this.run?.update(st); this._sim(st); this._world(st); this._context(); } else if (this.state === 'title') this._sim0(dt); else if (this.state === 'map') this._mapCam(dt); else if (this.state === 'replay') { this.rep.update(dt); if (this.rep.dt > 0) this._vida(this.rep.dt); }
-    this._camera(dt, st, live); this.dentro.update(live ? st : 0, live); this._render(dt, live ? st : this.state === 'replay' ? this.rep.dt : this.state === 'title' || this.state === 'map' ? dt : 0); this.ui.update(dt); this.audio.update(dt, this); I.end(); this.quality.js += (performance.now() - t0 - this.quality.js) * 0.05; void S;
+    this._camera(dt, st, live); this.dentro.update(live ? st : 0, live); this._render(dt, live ? st : this.state === 'replay' ? this.rep.dt : this.state === 'title' || this.state === 'map' ? dt : 0); this.ui.update(dt); this.audio.update(dt, this); I.end(); if (!fixed) this.quality.mide(t0); void S;
   }
   _sim0(dt) { for (const b of this.bots) if (b.amb) { this.amb.drive(b, dt); b.r.step(dt / 2); b.r.step(dt / 2); this.fx.rider(b.slot, dt, false); } this.port.update(dt); }
   /** Animales, gente y helicóptero: también se mueven durante la repetición. */
@@ -365,7 +365,7 @@ export class Game {
     // Sol en pantalla, desenfoque de velocidad y tinte
     const p = v.copy(L.sun).multiplyScalar(1e4).add(c.position).project(c), on = p.z < 1 && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 1.4 && L.elev > -3 && post.rays2 !== false; post.uSun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, on ? 0.065 * L.w.sun * (1 - smooth(0.5, 0.9, L.w.cloud)) : 0);
     const live = this.state === 'free' || this.state === 'event', sp = live ? clamp((r.speed - 17) / 38) : 0, still = matchMediaReduced(); this.blur = damp(this.blur || 0, still ? 0 : sp * 0.055 + (r.boosting && live ? 0.05 : 0), 5, dt); this.rwK = damp(this.rwK || 0, this.rewOn ? 1 : 0, 10, dt); post.uP.value.set(this.blur + this.rwK * 0.06, this.blur * 0.08 + this.rwK * 0.05 + (this.cam.kick || 0) * 0.012, 0.62 + (this.binoc ? 1.4 : 0), 0); post.uTint.value.set(1, 1, 1, lerp(1.1, 0.35, this.rwK)); post.uFrost.value = damp(post.uFrost.value, Math.max(this.frost, L.w.snow > 0.9 ? 0.25 : 0), 3, dt);
-    R.setRenderTarget(post.rt); R.render(scene, c); post.render(c); if (this.revela) { const f = this.revela; this.revela = null; f(this.canvas); } // la foto se saca del lienzo antes de que se borre
+    R.setRenderTarget(post.rt); R.render(scene, c); post.olvida(); post.render(c); if (this.revela) { const f = this.revela; this.revela = null; f(this.canvas); } // la foto se saca del lienzo antes de que se borre
   }
 }
 const mq = matchMedia('(prefers-reduced-motion: reduce)'), matchMediaReduced = () => mq.matches;

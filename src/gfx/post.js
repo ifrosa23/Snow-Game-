@@ -206,6 +206,8 @@ export class Post {
     const n = this.chain.length, i = this.chain.findIndex((q) => q.height < 48), z = this.chain[i < 0 ? n - 1 : i]; this.fina = this.chain[Math.max((i < 0 ? n - 1 : i) - 2, 0)]; this.zonaRT = new THREE.WebGLRenderTarget(z.width, z.height, { ...o, depthBuffer: false });
   }
   dispose() { this.ocl.dispose(); if (this.rt?.depthTexture) this.rt.depthTexture.dispose(); [this.rt, this.rayRT, this.lensRT, this.zonaRT, ...this.chain].forEach((r) => r && r.dispose()); this.rt = this.lensRT = null; }
+  /** Pintada la escena, su profundidad ya no hace falta: decirlo evita que la tarjeta de un móvil la copie a la memoria. */
+  olvida() { if (this.rt.samples || this.rt.depthTexture) return; const gl = this.renderer.getContext(); gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]); }
   _draw(m, target) {
     this.quad.material = m;
     this.renderer.setRenderTarget(target);

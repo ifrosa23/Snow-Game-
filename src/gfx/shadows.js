@@ -53,12 +53,13 @@ export class Shadows {
   }
   _recuadro(x, y, l) { const r = this.rt[0]; r.scissorTest = true; r.viewport.set(x, y, l, l); r.scissor.set(x, y, l, l); return r; }
   render(renderer, scene) {
+    const gl = renderer.getContext(), pinta = (c) => { renderer.render(scene, c); gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]); }; // del mapa solo vale la profundidad
     for (let i = 0; i < this.enabled; i++) {
       if (i) { if (!this.toca1) continue; this.nueva = false; }
-      const c = this.cam[i]; renderer.setRenderTarget(i ? this.rt[1] : this._recuadro(0, 0, this.size)); renderer.render(scene, c);
+      const c = this.cam[i]; renderer.setRenderTarget(i ? this.rt[1] : this._recuadro(0, 0, this.size)); pinta(c);
       (i ? U.uSV1 : U.uSV0).value.multiplyMatrices(this.bias, PM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
     }
-    if (this.focos) this.focos.tiras.forEach((t, k) => { if (!t.q) return; const l = this.size / 2; renderer.setRenderTarget(this._recuadro(k * l, this.size, l)); renderer.render(scene, this.focos.cam[k]); });
+    if (this.focos) this.focos.tiras.forEach((t, k) => { if (!t.q) return; const l = this.size / 2; renderer.setRenderTarget(this._recuadro(k * l, this.size, l)); pinta(this.focos.cam[k]); });
     renderer.setRenderTarget(null);
   }
 }

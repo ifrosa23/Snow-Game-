@@ -21,7 +21,7 @@ async function start(data = {}) {
   // Al republicarse la página, la partida sigue donde estaba.
   if (data.spot && G.spots[data.spot]) { G.play(); G.spawn(data.spot); }
   window.claude?.hot?.snapshot?.(() => ({ spot: G.state === 'title' ? null : G.at }));
-  const loop = (t) => { if (G.lost) return; requestAnimationFrame(loop); if (document.hidden) { G.last = 0; return; } G.frame(t); };
+  const loop = (t) => { if (G.lost) return; requestAnimationFrame(loop); if (document.hidden) { G.last = 0; return; } if (G.quality.toca(t)) G.frame(t); };
   if (test) G.ready = true; else requestAnimationFrame(loop);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { G.save.flush(); if (G.state === 'free' || G.state === 'event') G.pause(); audio.suspend(true); } else { visto = performance.now(); if (fuera) location.reload(); else if (!G.lost) audio.suspend(false); } });
   // El botón «atrás» de la app de Android vale lo que Escape. En la portada, sin nada abierto, no hay de dónde volver: se sale.

@@ -17,6 +17,7 @@ import android.os.Environment;
 import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -59,7 +60,7 @@ public final class Alud extends Activity {
             p.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             v.setAttributes(p);
         }
-        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        ritmo(); setVolumeControlStream(AudioManager.STREAM_MUSIC);
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::atras);
         abre();
     }
@@ -153,6 +154,14 @@ public final class Alud extends Activity {
     }
 
     // ----- Pantalla completa, atrás y vida de la ventana
+    /** En pantallas de 90 o 120 Hz se piden 60, que es el ritmo del juego: cada imagen dura lo mismo y el móvil se calienta menos. */
+    @SuppressWarnings("deprecation")
+    private void ritmo() {
+        Display d = getWindowManager().getDefaultDisplay(); Display.Mode a = d.getMode(); int id = 0;
+        for (Display.Mode m : d.getSupportedModes()) if (m.getPhysicalWidth() == a.getPhysicalWidth() && m.getPhysicalHeight() == a.getPhysicalHeight() && Math.abs(m.getRefreshRate() - 60) < 1.5f) id = m.getModeId();
+        if (id == 0) return;
+        WindowManager.LayoutParams p = getWindow().getAttributes(); p.preferredDisplayModeId = id; getWindow().setAttributes(p);
+    }
     @SuppressWarnings("deprecation")
     private void oculta() {
         Window v = getWindow();
