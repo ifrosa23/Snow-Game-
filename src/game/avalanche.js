@@ -1,23 +1,20 @@
 // El alud: un frente que persigue al jugador ladera abajo, con su nube de polvo (nube.js), salpicaduras en el borde y bolas que ruedan por delante.
-import { THREE } from '../gfx/shared.js';
-import { Particles, P } from '../gfx/particles.js';
-import { inst, HIDE } from '../world/course.js';
+import { Vector3, Quaternion, Matrix4 } from '../motor/mates.js';
+import { Particles, P } from '../motor/polvo.js';
 import { Nube } from './nube.js';
-import { clod, clodMat } from '../gfx/terron.js';
 import { clamp, lerp, smooth, damp } from '../core/util.js';
 
 const NB = 96, R = Math.random, S = () => R() - 0.5;
-const PRE = 150, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), ax = new THREE.Vector3();
+const PRE = 150, m4 = new Matrix4(), q4 = new Quaternion(), v3 = new Vector3(), s3 = new Vector3(), ax = new Vector3();
 
 export class Avalanche {
-  constructor(world, track, { half = 38, density = 1, vol } = {}) {
-    this.W = world; this.track = track; this.half = half; this.group = new THREE.Group(); this.pt = new Particles(3400); this.pt.k = density; this.group.add(this.pt.mesh);
-    const bg = clod(); this.bg = bg; this.balls = inst(bg, clodMat(), NB); this.group.add(this.balls); this.bl = [];
+  constructor(world, track, { half = 38, density = 1 } = {}) {
+    this.W = world; this.track = track; this.half = half; this.pt = new Particles(1536); this.pt.k = density; this.bl = [];
     // Eje del alud: el trazado con el rumbo muy suavizado, para que a los lados no se pliegue en las curvas.
     const n = (this.nt = Math.ceil((track.length + 2 * PRE) / 3) + 1), A = (this.axis = new Float32Array(n * 4)), a = {}, b = {}, c = {}; for (let i = 0; i < n; i++) { const s = i * 3 - PRE; T0(track, s, a); T0(track, s - 34, b); T0(track, s + 34, c); const dx = c.x - b.x, dz = c.z - b.z, m = Math.hypot(dx, dz) || 1; A.set([a.x, a.z, dx / m, dz / m], i * 4); }
-    this.q = {}; this.acc = 0; this.t = 0; this.roll = 0; this.nube = new Nube(this, vol); this.group.add(this.nube.mesh); this.reset(0);
+    this.q = {}; this.acc = 0; this.t = 0; this.roll = 0; this.nube = new Nube(this); this.reset(0);
   }
-  reset(s) { this.s = s; this.v = 0; this.on = false; this.roll = 0; this.F = 20; this.rise = 0; this.vp = 18; this.vq = undefined; this.cen = 0; this.lp = undefined; this.pt.clear(); this.nube.reset(); this.bl = Array.from({ length: NB }, () => null); for (let i = 0; i < NB; i++) this.balls.setMatrixAt(i, HIDE); this.balls.instanceMatrix.needsUpdate = true; this.nube.update(); }
+  reset(s) { this.s = s; this.v = 0; this.on = false; this.roll = 0; this.F = 20; this.rise = 0; this.vp = 18; this.vq = undefined; this.cen = 0; this.lp = undefined; this.pt.clear(); this.nube.reset(); this.bl = Array.from({ length: NB }, () => null); this.nube.update(); }
   /** ps = avance del jugador; push = agresividad 0..1; d = a qué lado va del eje. */
   update(dt, ps, push, hold = false, d = 0) {
     this.t += dt; const gap = (this.gap = ps - this.s), T = this.track; if (this.lp !== undefined && dt > 0) { const v = clamp((ps - this.lp) / dt, 0, 50); this.vp = damp(this.vp || 0, v, 0.5, dt); this.vq = damp(this.vq ?? v, v, 2.2, dt); } this.lp = ps; // a qué ritmo baja quien huye: el de siempre y el de ahora mismo
@@ -34,7 +31,7 @@ export class Avalanche {
   _pt(s, q) { const A = this.axis, u = clamp((s + PRE) / 3, 0, this.nt - 1.001), i = u | 0, f = u - i, k = i * 4; q.x = A[k] + (A[k + 4] - A[k]) * f; q.z = A[k + 1] + (A[k + 5] - A[k + 1]) * f; q.dx = A[k + 2] + (A[k + 6] - A[k + 2]) * f; q.dz = A[k + 3] + (A[k + 7] - A[k + 3]) * f; return q; }
   _at(s, l) { this._pt(s, this.q); return [this.q.x - this.q.dz * l, this.q.z + this.q.dx * l]; }
   _emit(dt, ps, hold) {
-    const pt = this.pt, k = (hold ? 1.3 : clamp(this.v / 22, 0.3, 1.4)) * (0.35 + 0.65 * this.rise), q = this.q, g = 0.45 + 0.55 * this.rise, gap = ps - this.s; this.acc += dt * 163 * pt.k * k;
+    const pt = this.pt, k = (hold ? 1.3 : clamp(this.v / 22, 0.3, 1.4)) * (0.35 + 0.65 * this.rise), q = this.q, g = 0.45 + 0.55 * this.rise, gap = ps - this.s; this.acc += dt * 82 * pt.k * k;
     while (this.acc > 1) {
       // El volumen lo pone la nube; esto son las bocanadas del borde: casi todas en los brazos, a la altura del jugador o por delante, que es donde se ven.
       this.acc--; let l, b;
@@ -57,15 +54,16 @@ export class Avalanche {
         const wide = i < 32; if (R() > dt * (wide ? 5 : 3)) continue; const sd = R() < 0.5 ? -1 : 1, l0 = wide ? this.cen + S() * 1.8 * this.half : this._lat(this.gap + 50 * R() - 22, sd) + sd * R() * 2;
         b = this.bl[i] = { s: this.s + this.flank(l0) - (wide ? 4 + R() * 8 : R() * 3), l: l0, y: 0, vy: 2 + R() * (wide ? 4.5 : 5), h: 1, v: this.v * (1.05 + R() * 0.35) + 2, r: wide ? 0.17 + R() * R() * 0.72 : 0.08 + R() * R() * 0.36, a: R() * 6, t: 0, vl: wide ? S() * 3 : S() * 2 - sd * 0.8 }; }
       b.t += dt; b.s += b.v * dt; b.l += b.vl * dt; b.vy -= 14 * dt; b.h += b.vy * dt; if (b.h < 0) { b.h = 0; b.vy = Math.abs(b.vy) * 0.42 + R() * 2.5; }
-      if (b.s < this.s - 25 || b.s > this.s + 115 || b.t > 6 || b.s > this.track.length) { this.bl[i] = null; this.balls.setMatrixAt(i, HIDE); continue; }
-      const [x, z] = this._at(b.s, b.l), y = this.W.hf.base(x, z) + b.r * 0.8 + b.h; b.x = x; b.y = y; b.z = z; b.a += (b.v / Math.max(0.3, b.r)) * dt * 0.8;
-      this.balls.setMatrixAt(i, m4.compose(v3.set(x, y, z), q4.setFromAxisAngle(v3.clone().set(this.q.dz, 0, -this.q.dx), b.a), s3.set(b.r, b.r * 0.86, b.r * 1.08)));
+      if (b.s < this.s - 25 || b.s > this.s + 115 || b.t > 6 || b.s > this.track.length) { this.bl[i] = null; continue; }
+      const [x, z] = this._at(b.s, b.l), y = this.W.hf.base(x, z) + b.r * 0.8 + b.h; b.x = x; b.y = y; b.z = z; b.a += (b.v / Math.max(0.3, b.r)) * dt * 0.8; b.dx = this.q.dx; b.dz = this.q.dz;
     }
-    this.balls.instanceMatrix.needsUpdate = true;
   }
+  copias(c) { const K = this.W.props.cosas; for (const b of this.bl) if (b && b.x !== undefined) K.copia('terron', m4.compose(v3.set(b.x, b.y, b.z), q4.setFromAxisAngle(ax.set(b.dz, 0, -b.dx), b.a), s3.set(b.r, b.r * 0.86, b.r * 1.08)), -1, -1, 0, 1, (b.x - c.x) ** 2 + (b.z - c.z) ** 2 < 3600 ? 1 : 0); }
+  pinta() { this.nube.pinta(); }
+  velo() { this.pt.pinta(); }
   /** Bola que toca al deportista, si la hay. */
-  hit(p) { for (let i = 0; i < NB; i++) { const b = this.bl[i]; if (b && b.x !== undefined && (b.x - p.x) ** 2 + (b.z - p.z) ** 2 < (b.r + 0.4) ** 2 && Math.abs(b.y - p.y - 0.6) < b.r + 1) { this.bl[i] = null; this.balls.setMatrixAt(i, HIDE); return b; } } return null; }
-  dispose() { this.group.removeFromParent(); for (const o of [this.nube.mesh, this.balls, this.pt.mesh]) o.material.dispose(); this.nube.dispose(); this.bg.dispose(); this.pt.mesh.geometry.dispose(); }
+  hit(p) { for (let i = 0; i < NB; i++) { const b = this.bl[i]; if (b && b.x !== undefined && (b.x - p.x) ** 2 + (b.z - p.z) ** 2 < (b.r + 0.4) ** 2 && Math.abs(b.y - p.y - 0.6) < b.r + 1) { this.bl[i] = null; return b; } } return null; }
+  dispose() { this.nube.dispose(); this.pt.fuera(); }
 }
 /** Punto del trazado que también funciona antes del inicio y después del final. */
 function T0(t, s, q) { const c = clamp(s, 0.01, t.length - 0.01); t.at(c, q); q.x += q.dx * (s - c); q.z += q.dz * (s - c); return q; }

@@ -1,5 +1,5 @@
 // Físicas del jugador y de los rivales: nieve, aire, raíl, vuelo y a pie. Independiente del render (también corre en Node).
-import { Vector3, Quaternion, Matrix4 } from '../../vendor/three/three.module.min.js';
+import { Vector3, Quaternion, Matrix4 } from '../motor/mates.js';
 import { clamp, lerp, smooth, damp, wrapPi, approach, PI, TAU } from '../core/util.js';
 import { SPORTS, G } from './sports.js';
 import { Ragdoll } from './ragdoll.js';
@@ -147,7 +147,7 @@ export class Rider {
     if (this.comp > 1.7) { this.comp = 1.7; this.compV = Math.min(0, this.compV); } else if (this.comp < -0.6) { this.comp = -0.6; this.compV = Math.max(0, this.compV); } // hasta donde da el recorrido
     const sp0 = this.v.length();
     switch (this.mode) {
-      case 'ground': { const h = this.W.hf; h.fijo = h.relieve(this.p.x, this.p.y, this.p.z); this._ground(dt); h.fijo = -1; break; }
+      case 'ground': this._ground(dt); break;
       case 'air': this._air(dt); break;
       case 'grind': this._calma(1, 0); this._grind(dt); break;
       case 'fly': this._fly(dt); break;

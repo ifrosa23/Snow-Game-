@@ -1,11 +1,11 @@
 // Portada: tu deportista en la cresta al amanecer, un alud pisándole los talones y varios planos de la montaña.
-import { THREE } from '../gfx/shared.js';
+import { Vector3 } from '../motor/mates.js';
 import { lerp, damp, wrapPi, Track } from '../core/util.js';
 import { Driver } from './driver.js';
 import { Avalanche } from './avalanche.js';
 import { VP } from '../core/pantalla.js';
 
-const v = new THREE.Vector3(), w = new THREE.Vector3(), q = {}, RED = matchMedia('(prefers-reduced-motion: reduce)');
+const v = new Vector3(), w = new Vector3(), q = {}, RED = matchMedia('(prefers-reduced-motion: reduce)');
 
 /**
  * h = hora, w = tiempo, f = campo de visión.
@@ -27,16 +27,16 @@ export class Portada {
   constructor(G) { this.G = G; this.i = -1; this.t = 99; this.av = null; }
   start() { this.i = -1; this.t = 99; }
   /** Al salir se recoge el alud y el deportista queda como estaba. */
-  end() { if (this.av) { this.av.dispose(); this.av = null; } this.i = -1; this.t = 99; }
+  end() { if (this.av) { this.G.saca(this.av); this.av.dispose(); this.av = null; } this.i = -1; this.t = 99; }
 
   _cut() {
     const G = this.G; do this.i = (this.i + 1) % PLANOS.length; while (RED.matches && PLANOS[this.i].alud); this.t = 0; const s = PLANOS[this.i], r = G.player.r;
-    if (this.av) { this.av.dispose(); this.av = null; } G.light.setWeather(s.w || 'despejado', true); G.light.setHour(s.h); G.eyeCut = true; G.snow.pc = null; G.ui.cut?.();
+    if (this.av) { this.G.saca(this.av); this.av.dispose(); this.av = null; } G.light.setWeather(s.w || 'despejado', true); G.light.setHour(s.h); G.eyeCut = true; G.snow.pc = null; G.ui.cut?.();
     if (s.heroe || s.alud) { r.rag = null; r.mode = 'ground'; G.forceSport(r, 'ski'); r.in.steer = r.in.fwd = 0; r.in.jump = r.in.boost = false; }
     if (s.heroe) { r.place(s.heroe[0], s.heroe[1], s.heroe[2], 0); r.v.set(0, 0, 0); r.speed = 0; G.player.slot.quieto = 9; G.player.slot.ge.gaf = 1; }
     if (s.alud) {
       const [id, s0, gap] = s.alud, W = G.hf.world, p = W.pistes.find((x) => x.id === id); this.tr = new Track(p ? p.pts : W.routes[id]); this.tr.at(s0, q); r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); r.v.x = Math.sin(r.yaw) * 19; r.v.z = Math.cos(r.yaw) * 19;
-      this.drv = new Driver(this.tr, { lane: 0, skill: 0.75, seed: 3, tricks: 0 }); this.drv.reset(s0); this.av = new Avalanche(G.world, this.tr, { density: G.parts.k, vol: G.clouds.vol }); G.scene.add(this.av.group); this.av.reset(s0 - gap); this.av.on = true; this.av.v = 20; this.av.rise = 1; this.av.F = gap + 40;
+      this.drv = new Driver(this.tr, { lane: 0, skill: 0.75, seed: 3, tricks: 0 }); this.drv.reset(s0); this.av = new Avalanche(G.world, this.tr, { density: G.parts.k }); G.mete(this.av); this.av.reset(s0 - gap); this.av.on = true; this.av.v = 20; this.av.rise = 1; this.av.F = gap + 40;
       this.yw = r.yaw; this.av.lazy = true; for (let i = 0; i < 75; i++) this._run(1 / 30); this.av.lazy = false; // arranca con la nube ya formada
     }
     G.settle(); this.yw = r.yaw;
@@ -45,7 +45,7 @@ export class Portada {
 
   update(dt) {
     const G = this.G, c = G.camera, r = G.player.r; this.t += dt; if (this.t > (PLANOS[this.i]?.T || 0)) this._cut(); const s = PLANOS[this.i], k = RED.matches ? 0.5 : this.t / s.T, e = (a, b) => lerp(a, b, k), hf = G.hf, port = VP.h > VP.w * 1.15;
-    c.fov = s.f * (port ? 1.2 : 1); c.up.set(0, 1, 0); if (c.view?.enabled) c.clearViewOffset();
+    c.fov = s.f * (port ? 1.2 : 1); c.up.set(0, 1, 0); c.clearViewOffset();
     if (s.heroe || s.alud) {
       let yaw, pt, d, up; const a0 = G.player.slot.av.p[0], p = a0.distanceToSquared(r.p) < 9 ? a0 : r.p;
       if (s.alud) {

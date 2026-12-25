@@ -1,5 +1,5 @@
 // Vista de Montaña: el valle entero desde el aire, con pruebas y sitios para saltar a ellos.
-import { THREE } from '../gfx/shared.js';
+import { Vector3 } from '../motor/mates.js';
 import { clamp } from '../core/util.js';
 import { EVENTS, EV, goalText } from '../game/events.js';
 import { SPORTS } from '../game/sports.js';
@@ -7,7 +7,7 @@ import { el, $, $$, txt, html, cls, show, esc, num, dec, clock, dist } from './d
 import { icon, disc, stars } from './icons.js';
 import { VP, dedoX, dedoY, caja } from '../core/pantalla.js';
 
-const v = new THREE.Vector3(), DIF = { verde: 'Verde', azul: 'Azul', roja: 'Roja', negra: 'Negra' };
+const v = new Vector3(), DIF = { verde: 'Verde', azul: 'Azul', roja: 'Roja', negra: 'Negra' };
 const KIND = { race: 'carrera', score: 'truco', bigair: 'truco', prox: 'vuelo', land: 'vuelo', climb: 'vuelo', alud: 'locura', smash: 'locura', speed: 'carrera' };
 const kindOf = (e) => (e.mass ? 'locura' : e.legs && ['wing', 'rocket', 'speed'].includes(e.legs[0].sport) ? 'vuelo' : KIND[e.type]);
 export function bestText(e, b) { if (b === undefined) return ''; return e.type === 'race' ? clock(b) : e.type === 'land' ? `${dec(b)} m` : e.type === 'speed' ? `${dec(b)} km/h` : e.type === 'smash' ? `${b} muñecos` : e.type === 'alud' ? dist(b) : e.type === 'climb' ? `+${Math.round(b)} m` : `${num(b)} puntos`; }

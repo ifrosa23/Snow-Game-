@@ -1,6 +1,6 @@
 // Vestuario: paletas por zona, estampado y disfraz. El orden de colores sigue ZONE en body.js:
 // chaqueta, pantalón, botas, guantes, casco, montura, lente, piel, mochila, braga, detalle, disfraz A, B, C.
-import { rgb } from '../gfx/geo.js';
+const rgb = (c) => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
 
 // `alto`: metros que asoma el disfraz por encima de un casco. `braga: 1` la lleva subida hasta la nariz; si no, arrugada dentro del cuello.
 const O = (name, cols, x = {}) => ({ name, cols, pattern: 0, quilt: 0, need: 1, ...x });

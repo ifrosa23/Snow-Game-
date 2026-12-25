@@ -1,11 +1,10 @@
 // Subir en remonte sin salirse del juego: se toma la silla que pasa, se mira el valle con los pies colgando y se baja uno en la otra punta. Con prisa, un botón lleva hasta allí; con ganas, se salta desde la silla.
-import { Vector3, Matrix4, Quaternion } from '../../vendor/three/three.module.min.js';
-import { U } from '../gfx/shared.js';
+import { Vector3, Matrix4, Quaternion } from '../motor/mates.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 import { encuadra } from './camera.js';
 import { icon } from '../ui/icons.js';
 import { raiz, cuelga } from '../rider/pose.js';
-import { Cabina, SUELO, BARRA, ANILLA } from '../world/cabina.js';
+import { SUELO, BARRA, ANILLA } from '../world/props.js';
 
 const V = () => new Vector3(), a = V(), b = V(), Y = new Vector3(0, 1, 0), Q = new Quaternion();
 const PIES = -2.97, OJOS = 1.29, PLAZA = -0.2525, VEL = 5, VEL_CAB = 8; // de la pinza del cable a los reposapiés; de ahí a los ojos; a qué lado se sienta quien juega; metros por segundo
@@ -39,7 +38,7 @@ export class Silla {
     s.sinMochila = true; G.riders._pal(s); G.tricks.reset(); G.clearRewind(); G.still = false; G.player.slot.ge.risa = 1.6;
     // Compañía: alguien en la plaza de al lado o tres personas repartidas por las ventanas.
     r.vecino = r.codo = 0; const pasa = (dep, gesto, x, y, z, giro) => { const c = G.gente._pers(dep, 1, gesto); if (!c) return null; c.slot.sinMochila = c.slot.solid = true; G.riders._pal(c.slot); c.r.mode = 'silla'; c.sitio = [x, y, z, giro]; this.con.push(c); return c; };
-    if (l.cab) { this.cab ||= new Cabina(G); GENTE.forEach(([x, z, a], i) => { const c = pasa('foot', enCabina, x, SUELO, z, a); if (c) { c.r.semilla = i * 2.3 + 0.4; c.r.asa = null; if (i === 2) { const X = ANILLA[0] - x, Z = ANILLA[2] - z; c.r.asa = { x: X * Math.cos(a) - Z * Math.sin(a), y: ANILLA[1], z: X * Math.sin(a) + Z * Math.cos(a) }; } } }); } else if (sube) { const d = Math.random() < 0.6 ? 'ski' : 'board', c = pasa(d, enSilla, d === 'board' || r.sport === 'board' ? 0.7575 : 0.2525, PIES, 0, 0); if (c) { c.r.vecino = -1; r.vecino = 1; if (c.sitio[0] < 0.5) { c.r.codo = -1; r.codo = 1; } } }
+    if (l.cab) { GENTE.forEach(([x, z, a], i) => { const c = pasa('foot', enCabina, x, SUELO, z, a); if (c) { c.r.semilla = i * 2.3 + 0.4; c.r.asa = null; if (i === 2) { const X = ANILLA[0] - x, Z = ANILLA[2] - z; c.r.asa = { x: X * Math.cos(a) - Z * Math.sin(a), y: ANILLA[1], z: X * Math.sin(a) + Z * Math.cos(a) }; } } }); } else if (sube) { const d = Math.random() < 0.6 ? 'ski' : 'board', c = pasa(d, enSilla, d === 'board' || r.sport === 'board' ? 0.7575 : 0.2525, PIES, 0, 0); if (c) { c.r.vecino = -1; r.vecino = 1; if (c.sitio[0] < 0.5) { c.r.codo = -1; r.codo = 1; } } }
     this.planos = estreno ? this._llegada() : this._guion(); this._plano(0); G.flash(); if (estreno) G.ui.banner(`${icon('lift')}<p><b>Valdenieve</b><small>La primera silla de la mañana</small></p>`, 4400); else { G.audio.whoosh(0.6); G.ui.toast(l.name); } this.update(1e-4);
     const u = G.save.d.tut; if (!((u.silla || 0) >= 2)) { u.silla = (u.silla || 0) + 1; G.save.soon(); G.ui.tips.unshift({ h: l.cab ? 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya».' : 'Mira a tu alrededor mientras sube. ¿Con prisa? «Llegar ya», o salta de la silla en marcha.', t: 7, done: () => !this.on, silla: true }); }
   }
@@ -77,10 +76,10 @@ export class Silla {
     if (!this.on && this.cola <= 0) return; const { G, l } = this, r = G.player.r; this.t += dt;
     if (this.on && this.t >= this.p.T && !this._plano(this.n + 1)) { this.deja(); return; }
     if (this.on) this.d = this.p.d + this.v * this.t; else this.d += this.v * dt;
-    const tm = U.uTime.value + dt, u = this.sube ? this.d : 2 * l.L - this.d; l.mas = this.d - tm * (l.cab ? 7 : 3.2); this.vai *= Math.exp(-0.45 * dt); l.vaiven = this.vai * Math.sin(this.t * 2.2);
+    const tm = G.reloj + dt, u = this.sube ? this.d : 2 * l.L - this.d; l.mas = this.d - tm * (l.cab ? 7 : 3.2); this.vai *= Math.exp(-0.45 * dt); l.vaiven = this.vai * Math.sin(this.t * 2.2);
     // Al pasar por un poste, la pinza traquetea sobre las poleas y la silla se queda columpiando.
     const p = l.postes.some((q) => Math.abs(q.s - u) < 1.5); if (p && this.on) { this.pol -= this.v * dt; this.vai = Math.min(0.05, this.vai + dt * 0.10); G.cam.shake = Math.max(G.cam.shake, l.cab ? 0.09 : 0.16); if (this.pol < 0) { this.pol = 0.389; G.audio.polea(l.cab ? 0.6 : 1); G.input.buzz(0.10, 18); } }
-    G.props.silla(l, 0, tm, this.M); if (this.on) l.cab ? this._sienta(r, HUECO[0], SUELO, HUECO[1], this.va) : this._sienta(r, PLAZA, PIES, 0, 0); for (const c of this.con) this._sienta(c.r, ...c.sitio); l.dentro = this.on && !!l.cab && this._dentro(); this.cab?.pon(this.M, l.dentro, dt, tm);
+    G.props.silla(l, 0, tm, this.M); if (this.on) l.cab ? this._sienta(r, HUECO[0], SUELO, HUECO[1], this.va) : this._sienta(r, PLAZA, PIES, 0, 0); for (const c of this.con) this._sienta(c.r, ...c.sitio); l.dentro = this.on && !!l.cab && this._dentro();
     if (!this.on) { this.cola -= dt; if (this.cola <= 0) this.suelta(); }
   }
   camara(dt) {
@@ -95,7 +94,7 @@ export class Silla {
     }
     c.yaw = yw; c.az = 0;
   }
-  _vuelve() { const { G } = this, r = G.player.r, s = G.player.slot; this.on = false; r.gesto = null; r.vecino = r.codo = 0; r.libre = false; s.fp = false; this.cab?.pon(this.M, false); s.sinMochila = false; G.riders._pal(s); G.forceSport(r, this.dep); r.mode = 'ground'; s.av.first = true; }
+  _vuelve() { const { G } = this, r = G.player.r, s = G.player.slot; this.on = false; r.gesto = null; r.vecino = r.codo = 0; r.libre = false; s.fp = false; s.sinMochila = false; G.riders._pal(s); G.forceSport(r, this.dep); r.mode = 'ground'; s.av.first = true; }
   /** Se acabó el viaje: a la salida de la estación, deslizando. */
   deja() {
     if (!this.on) return; const { G, l } = this, { hf } = G, r = G.player.r, [x, z] = this.sube ? l.to : l.from; if (this.estreno) { this.estreno = false; G.spawn('loma', true); G.cam.dist = 26; G.flash(); G.audio.sting('sitio'); return; } this._vuelve(); this.suelta();

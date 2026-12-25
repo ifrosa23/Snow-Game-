@@ -1,5 +1,5 @@
 // Indicadores de juego: velocidad, impulso, brújula, panel de la prueba, clasificación, trucos y avisos.
-import { THREE } from '../gfx/shared.js';
+import { Vector3 } from '../motor/mates.js';
 import { clamp, wrapPi } from '../core/util.js';
 import { SPORTS } from '../game/sports.js';
 import { EVENTS } from '../game/events.js';
@@ -9,7 +9,7 @@ import { el, $, txt, html, sty, cls, show, esc, pulse, num, dec, clock, dist } f
 import { icon, disc } from './icons.js';
 import { VP } from '../core/pantalla.js';
 
-const v = new THREE.Vector3(), CARD = ['N', 'NO', 'O', 'SO', 'S', 'SE', 'E', 'NE'];
+const v = new Vector3(), CARD = ['N', 'NO', 'O', 'SO', 'S', 'SE', 'E', 'NE'];
 const WEATHER = { despejado: 'Despejado', mar: 'Mar de nubes', nubes: 'Nubes', nevada: 'Nevando', ventisca: 'Ventisca' };
 const DIB = { rewind: 'rewind', map: 'map', wheel: 'ski', camera: 'camera', pause: 'pause' };
 /** Tecla o botón tal como se ve: con el dedo, los que solo llevan dibujo salen con su dibujo. */

@@ -1,5 +1,5 @@
 // Cámara de seguimiento: persecución, primera persona, vuelo, caída, a pie, órbita y tomas de presentación.
-import { Vector3, Quaternion } from '../../vendor/three/three.module.min.js';
+import { Vector3, Quaternion } from '../motor/mates.js';
 import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
 import { VP } from '../core/pantalla.js';
 

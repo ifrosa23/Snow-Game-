@@ -1,5 +1,5 @@
 // Motor de eventos: salida, puertas, clasificación, puntuación, meta y estrellas. Una clase por tipo de evento.
-import { Vector3 } from '../../vendor/three/three.module.min.js';
+import { Vector3 } from '../motor/mates.js';
 import { Track, rng, clamp, lerp, smooth, wrapPi, damp } from '../core/util.js';
 import { Course, Snowmen } from '../world/course.js';
 import { SPORTS } from './sports.js';
@@ -48,7 +48,7 @@ class Run {
   }
   get T() { return this.G.tricks; }
   setup() {
-    const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf, G.world); this.c.avisa = (s, v, q) => G.onPalo(s, v, q); G.scene.add(this.c.group);
+    const { G, ev } = this; G.light.setWeather(ev.weather || 'despejado', true); G.light.setHour(ev.hour ?? 10); G.light.rate = 0; this.c = new Course(this.hf, G.world); this.c.avisa = (s, v, q) => G.onPalo(s, v, q); G.mete(this.c);
     this.known = G.save.d.best[ev.id] !== undefined || (G.save.d.stars[ev.id] || []).some(Boolean); // la primera vez hay que dar tiempo a leer los objetivos
     this.build(); this.begin(true);
   }
@@ -84,7 +84,7 @@ class Run {
   }
   hud() { return { }; }
   marker() { return null; }
-  dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.G.riders.number(this.P.slot, 0); this.G.fan.fuera(); this.c?.dispose(); this.G.cam.setOrbit(null); }
+  dispose() { for (const b of this.bots) this.G.removeBot(b); this.bots = []; this.G.riders.number(this.P.slot, 0); this.G.fan.fuera(); if (this.c) { this.G.saca(this.c); this.c.dispose(); } this.G.cam.setOrbit(null); }
 
   // ----- utilidades
   /** Lejos del trazado un buen rato: de vuelta a él, que estas pruebas no tienen otro final. */
@@ -297,7 +297,7 @@ export class ClimbRun extends Run {
 export class AludRun extends Run {
   build() {
     const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p ? p.pts : w.routes[this.ev.on]); this.s0 = this.ev.from; this.s1 = Math.min(this.track.length - 20, this.s0 + this.ev.len);
-    this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k, vol: this.G.clouds.vol }); this.G.scene.add(this.av.group); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
+    this.av = new Avalanche(this.G.world, this.track, { density: this.G.parts.k }); this.G.mete(this.av); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'A SALVO', 'green'); this.G.crowd(this.track, this.s1 + 6, 14, 8);
   }
   place() { this.sport(this.ev.sport); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.av.reset(this.s0 - (this.ev.gap || 62)); this.near = this.G.frost = 0; this.s = this.s0; this.d = 0; this.gap = this.ev.gap || 62; this.broke = false; }
   begin(first) { super.begin(first); if (first) this.G.cam.setOrbit({ az: this.r.yaw + 0.3, el: -0.36, dist: 8.5, spin: -0.1, up: 2.9, fov: 58, side: VP.w > 700 ? -0.12 : 0 }, true); }
@@ -322,7 +322,7 @@ export class AludRun extends Run {
   }
   hud() { return { kind: 'alud', gap: this.gap, left: this.s1 - this.s, run: this.s - this.s0, prog: (this.s - this.s0) / (this.s1 - this.s0), near: this.near }; }
   marker() { this.track.at(this.s1, q); return { x: q.x, y: this.hf.at(q.x, q.z) + 8, z: q.z, fin: true }; }
-  dispose() { this.av.dispose(); this.G.audio.rumble(0); this.G.frost = 0; super.dispose(); }
+  dispose() { this.G.saca(this.av); this.av.dispose(); this.G.audio.rumble(0); this.G.frost = 0; super.dispose(); }
 }
 export class SmashRun extends Run {
   build() {
@@ -333,7 +333,7 @@ export class SmashRun extends Run {
       const s = s0 + gap * i, c = side * p.w * (0.04 + r() * 0.1); side = -side;
       if (f === 'L') for (let k = 0; k < 6; k++) put(s + k * 9.5, c + Math.sin(k * 0.52) * 2.8 * -side); else if (f === 'B') for (let k = 0, row = 0; row < 3; row++) for (let j = 0; j <= row; j++, k++) put(s + 26 + row * 1.9, c + (j - row / 2) * 2); else for (let k = 0; k < 5; k++) put(s + 26, c + (k - 2) * 2.05);
     });
-    this.men = new Snowmen(this.G.world, L, this.G.fx); this.G.scene.add(this.men.group); this.track.at(this.s0 + 6, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 20, 'SALIDA', 'blue'); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'META', 'black'); this.G.crowd(this.track, this.s1 - 5, 14, 12);
+    this.men = new Snowmen(this.G.world, L, this.G.fx); this.G.mete(this.men); this.track.at(this.s0 + 6, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 20, 'SALIDA', 'blue'); this.track.at(this.s1, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, 'META', 'black'); this.G.crowd(this.track, this.s1 - 5, 14, 12);
   }
   begin(f) { this.hits = 0; this.chain = 0; this.chT = 0; this.men?.reset(); super.begin(f); }
   place() { this.sport('sled'); this.track.at(this.s0, q); this.r.place(q.x, q.z, Math.atan2(q.dx, q.dz), 0); this.hint = -1; this.s = this.s0; }
@@ -344,7 +344,7 @@ export class SmashRun extends Run {
   }
   view(dt) { this.men.update(dt); }
   hud() { return { kind: 'smash', hits: this.hits, of: this.men.list.length, chain: this.chT > 0 ? this.chain : 0, time: this.time, goals: this.ev.goals.map((g) => g.v), prog: (this.s - this.s0) / (this.s1 - this.s0) }; }
-  dispose() { this.men.dispose(); super.dispose(); }
+  dispose() { this.G.saca(this.men); super.dispose(); }
 }
 export class SpeedRun extends Run {
   build() { const w = this.hf.world, p = w.pistes.find((x) => x.id === this.ev.on); this.track = new Track(p.pts); this.s0 = this.ev.from; this.sT = this.ev.trap; for (const [s, t, c] of [[this.s0 + 6, 'SALIDA', 'red'], [this.sT, 'RADAR', 'yellow']]) { this.track.at(s, q); this.c.arch(q.x, q.z, Math.atan2(q.dx, q.dz), 24, t, c); } this.c.boards(this.track, this.sT - 60, this.sT + 20, 15, 9); this.G.crowd(this.track, this.sT - 4, 16.5, 12); }

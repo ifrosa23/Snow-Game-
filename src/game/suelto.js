@@ -1,5 +1,5 @@
 // Cosas sueltas que caen, resbalan ladera abajo y se quedan tumbadas: esquís, bastones, vehículos sin nadie encima y los trozos de lo que se rompe.
-import { Vector3, Quaternion } from '../../vendor/three/three.module.min.js';
+import { Vector3, Quaternion } from '../motor/mates.js';
 
 const G0 = 9.81, r = new Vector3(), n = new Vector3(), t = new Vector3(), rn = new Vector3(), a = new Vector3(), dv = new Vector3(), dq = new Quaternion(), qi = new Quaternion();
 /** Giro que provoca un par b, en el marco del mundo: la inercia inversa va por ejes del cuerpo. */

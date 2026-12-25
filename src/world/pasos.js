@@ -1,6 +1,6 @@
 // Pisadas que ya estaban: de cada puerta a la calle, por las aceras, por la plaza y monte arriba detrás del pueblo.
 import { Track } from '../core/util.js';
-import { M } from '../gfx/trails.js';
+import { M } from '../motor/surcos.js';
 
 /** Camina por una curva dejando botas alternas. hondo = metros que se hunde; k = talla. */
 function camina(T, hf, P, r, { hondo = 0, k = 1, ida = 1 } = {}) {

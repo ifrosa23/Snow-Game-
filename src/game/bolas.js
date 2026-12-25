@@ -1,18 +1,15 @@
 // Bolas de nieve: en las laderas empinadas los cantos, las caídas y a veces el sol sueltan terrones que echan a rodar, engordan, botan y dejan su rastro hasta que la pendiente afloja.
-import { THREE } from '../gfx/shared.js';
-import { P } from '../gfx/particles.js';
-import { M } from '../gfx/trails.js';
-import { inst } from '../world/course.js';
-import { clod, clodMat } from '../gfx/terron.js';
+import { Vector3, Quaternion, Matrix4 } from '../motor/mates.js';
+import { P } from '../motor/polvo.js';
+import { M } from '../motor/surcos.js';
 import { clamp, lerp } from '../core/util.js';
 
 const N = 56, G0 = 9.81, R = Math.random, S = () => R() - 0.5;
-const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3(), s3 = new THREE.Vector3(), eje = new THREE.Vector3(), dq = new THREE.Quaternion(), n = { x: 0, y: 1, z: 0 };
+const m4 = new Matrix4(), v3 = new Vector3(), s3 = new Vector3(), eje = new Vector3(), dq = new Quaternion(), n = { x: 0, y: 1, z: 0 };
 
 export class Bolas {
   constructor(G) {
-    this.G = G; this.B = Array.from({ length: N }, () => ({ on: false, q: new THREE.Quaternion(), rb: {} })); this.sola = 2; this.rep = false;
-    this.mesh = inst(clod(3), clodMat(), N); this.som = this.mesh.children[0]; this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.visible = false;
+    this.G = G; this.B = Array.from({ length: N }, () => ({ on: false, q: new Quaternion(), rb: {} })); this.sola = 2; this.rep = false;
   }
   limpia() { for (const b of this.B) b.on = false; }
 
@@ -25,14 +22,13 @@ export class Bolas {
   /** dt: segundos de juego; en pausa, cero. */
   update(dt) {
     const { G } = this, c = G.camera.position; if (G.rep.on !== this.rep) { this.rep = G.rep.on; this.limpia(); }
-    const vivo = dt > 1e-4 && G.state !== 'map' && !G.rewOn; if (vivo) this._sola(dt, c); let k = 0;
+    const vivo = dt > 1e-4 && G.state !== 'map' && !G.rewOn; if (vivo) this._sola(dt, c);
     for (const b of this.B) {
       if (!b.on) continue; if (vivo) this._rueda(b, Math.min(dt, 0.04));
-      const e = b.quieta > 40 ? 1 - (b.quieta - 40) / 4 : 1, dx = b.x - c.x, dz = b.z - c.z; if (e <= 0 || dx * dx + dz * dz > 28900) b.on = false; if (!b.on) { G.trails.lift(b.rb); continue; } // las paradas se acaban fundiendo con el suelo
-      this.mesh.setMatrixAt(k++, m4.compose(v3.set(b.x, b.y - (1 - e) * b.r, b.z), b.q, s3.set(b.r, b.r * 0.92, b.r).multiplyScalar(e)));
+      const e = b.quieta > 40 ? 1 - (b.quieta - 40) / 4 : 1, dx = b.x - c.x, dz = b.z - c.z; if (e <= 0 || dx * dx + dz * dz > 28900) b.on = false; if (!b.on) G.trails.lift(b.rb); b.e = e; // las paradas se acaban fundiendo con el suelo
     }
-    this.mesh.count = this.som.count = k; this.mesh.visible = k > 0; this.mesh.instanceMatrix.needsUpdate = true;
   }
+  copias(c) { const K = this.G.props.cosas; for (const b of this.B) if (b.on) K.copia('terron', m4.compose(v3.set(b.x, b.y - (1 - b.e) * b.r, b.z), b.q, s3.set(b.r, b.r * 0.92, b.r).multiplyScalar(b.e)), -1, -1, 0, 1, (b.x - c.x) ** 2 + (b.z - c.z) ** 2 < 900 ? 1 : 0); }
 
   /** De vez en cuando una ladera empinada suelta alguna ella sola, cerca de donde se mira. */
   _sola(dt, c) {

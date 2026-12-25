@@ -1,5 +1,5 @@
 // Muñeco de trapo con integración de Verlet: partículas unidas por distancias que ruedan ladera abajo.
-import { Vector3, Quaternion } from '../../vendor/three/three.module.min.js';
+import { Vector3, Quaternion } from '../motor/mates.js';
 import { G } from './sports.js';
 
 // 0 pelvis, 1 pecho, 2 cabeza, 3-5 brazo izq., 6-8 brazo der., 9-11 pierna izq., 12-14 pierna der. (x + = izquierda)

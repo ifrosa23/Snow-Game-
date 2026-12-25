@@ -1,8 +1,7 @@
 // Tejados del pueblo: con el sol, el viento o recién nevado, un trozo de nieve resbala y se descuelga por el alero.
 // Avisa con unas migas, cae en cortina con sus terrones, levanta polvo al llegar al suelo y deja el montón debajo. Si alguien se estampa contra la pared, le cae encima.
-import { P } from '../gfx/particles.js';
-import { M } from '../gfx/trails.js';
-import { vista } from '../gfx/vista.js';
+import { P } from '../motor/polvo.js';
+import { M } from '../motor/surcos.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 
 const R = Math.random, S = () => R() - 0.5, PEND = 0.92, AVISO = 0.7; // pendiente de los tejados de casas.js y segundos que avisa
@@ -37,7 +36,7 @@ export class Tejados {
   _elige(dt, cam) {
     if ((this.sola -= dt) > 0) return; const { G } = this, L = G.light, sol = L.w.sun * smooth(6, 26, L.elev); this.sola = 1.5;
     for (let k = 0; k < 6; k++) {
-      const a = this.A[(R() * this.A.length) | 0], dx = cam.x - a.x, dz = cam.z - a.z, d = Math.hypot(dx, dz); if (d < 9 || d > 75 || this.t - a.ult < 60 || !vista.ve(a.x, a.y, a.z, a.hw)) continue;
+      const a = this.A[(R() * this.A.length) | 0], dx = cam.x - a.x, dz = cam.z - a.z, d = Math.hypot(dx, dz); if (d < 9 || d > 75 || this.t - a.ult < 60 || !G.suelo.ve(a.x - a.hw, a.y - 3, a.z - a.hw, a.x + a.hw, a.y + 3, a.z + a.hw)) continue;
       const lx = dx * a.c - dz * a.s; if (Math.abs(lx) < a.hw + 1.5) continue; // solo el alero que da a quien mira
       if (this.suelta(a, Math.sign(lx), S() * 2 * a.L, 0.7 + 1.5 * R() * R(), 0.25 + 0.75 * R())) { this.sola = (11 + 20 * R()) / (0.75 + 0.7 * sol + 0.7 * L.w.snow + 0.05 * G.viento.v); return; }
     }

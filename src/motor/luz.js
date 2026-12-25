@@ -5,22 +5,17 @@ import { clamp, lerp, smooth, damp, DEG } from '../core/util.js';
 import { N, HALF, SIZE } from '../world/mapa.js';
 
 const h = (x) => [(x >> 16) / 255, ((x >> 8) & 255) / 255, (x & 255) / 255];
-// Por altura del sol (grados): al sol, a la sombra, lo alto del cielo, su borde, niebla lejos del sol y hacia él.
-const TONOS = [
-  { e: -13, luz: h(0x7d92cf), som: h(0x37467f), cen: h(0x0a1030), hor: h(0x25366a), bru: h(0x24356a), brs: h(0x31457c) },
-  { e: -6.5, luz: h(0x7f7fbd), som: h(0x49508f), cen: h(0x1c2558), hor: h(0x7a5f93), bru: h(0x4d5490), brs: h(0xb77a94) },
-  { e: -1.5, luz: h(0xe8a7a0), som: h(0x6c6fae), cen: h(0x3f4d92), hor: h(0xf2a98f), bru: h(0x9a8bb8), brs: h(0xffb58c) },
-  { e: 3, luz: h(0xffc9a0), som: h(0x7a86c4), cen: h(0x4f78bd), hor: h(0xffcfa6), bru: h(0xb9b4d6), brs: h(0xffd3a3) },
-  { e: 10, luz: h(0xffe9cf), som: h(0x86a0da), cen: h(0x3f88d0), hor: h(0xf6e4d2), bru: h(0xc3d2ea), brs: h(0xffe7c6) },
-  { e: 22, luz: h(0xfffaf0), som: h(0x92b3e6), cen: h(0x2b82d4), hor: h(0xd6ebf7), bru: h(0xbfdcf2), brs: h(0xf4f1e2) },
-  { e: 38, luz: h(0xffffff), som: h(0x9dbfeb), cen: h(0x1f7bd3), hor: h(0xcfeaf9), bru: h(0xbadbf3), brs: h(0xe9f3f3) },
-];
-const GRIS = { luz: h(0xe4e9f1), som: h(0xb4c0d4), cen: h(0x9fb0c6), hor: h(0xd5dde8), bru: h(0xcbd5e2), brs: h(0xd9dfe8) }, GRISN = { luz: h(0x5a6896), som: h(0x36426c), cen: h(0x1a2240), hor: h(0x35416a), bru: h(0x2e3a62), brs: h(0x35416a) };
+// Por altura del sol (grados): al sol, a la sombra, el color vivo del borde entre las dos, lo alto del cielo, su borde, niebla lejos del sol y hacia él. La mañana es rosa y lila; la tarde, naranja y granate.
+const T = (e, luz, som, med, cen, hor, bru, brs) => ({ e, luz: h(luz), som: h(som), med: h(med), cen: h(cen), hor: h(hor), bru: h(bru), brs: h(brs) });
+const NOCHE = T(-13, 0x7c86cc, 0x33316a, 0x0c0a28, 0x130f33, 0x2f2a63, 0x2a2760, 0x3a3470), DIA = [T(24, 0xfff4e4, 0x8f97d2, 0x2a1410, 0x5aa0e2, 0xe4e4f6, 0xa6b2e4, 0xeedfe8), T(38, 0xfffaf0, 0x98a6dc, 0x22130c, 0x4a9ae4, 0xdfe9f8, 0xa9bce9, 0xe9e8f0)];
+const MANANA = [NOCHE, T(-6.5, 0x8a78bd, 0x4a417f, 0x241232, 0x332a72, 0x9b5f9b, 0x5a448c, 0xb06a9a), T(-1.5, 0xe293a8, 0x6a5aa6, 0x3a1430, 0x5a4a9e, 0xf2a0b4, 0x8a68ac, 0xf3a0ae), T(3, 0xffb7a6, 0x7a69b8, 0x46182c, 0x7a6cc0, 0xffbfc4, 0xa078bc, 0xffb8b4), T(11, 0xffdcc8, 0x8580c8, 0x3c1a20, 0x7b8fdc, 0xffd9d2, 0xa695d0, 0xffd6c8), ...DIA];
+const TARDE = [NOCHE, T(-6.5, 0x9a6aae, 0x47336f, 0x2a0e2c, 0x33245f, 0xb0547c, 0x5c3674, 0xc0607c), T(-1.5, 0xf08a72, 0x5f4688, 0x4a141c, 0x83468a, 0xff8a62, 0x84467e, 0xff8a64), T(3, 0xffa672, 0x705a9c, 0x501c14, 0xb0608e, 0xffa070, 0x9a5c8c, 0xffa06a), T(11, 0xffd29c, 0x8276b4, 0x461e10, 0x8a8ad0, 0xffcf9e, 0xa884b4, 0xffcc94), ...DIA];
+const GRIS = T(0, 0xe6e4f0, 0xa6a8cc, 0x000000, 0x9ea6c8, 0xd2d2e4, 0xb8bcd8, 0xd2d0e2), GRISN = T(0, 0x5c5f96, 0x33325f, 0x000000, 0x1c1b40, 0x363463, 0x2f2d5a, 0x363463), LLAVES = ['luz', 'som', 'med', 'cen', 'hor', 'bru', 'brs'];
 
 export const WEATHERS = {
-  despejado: { name: 'Despejado', cloud: 0.25, fog: 0.000055, fogK: 0.0003, fogY: 1080, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
-  mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.00005, fogK: 0.006, fogY: 1380, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
-  nubes: { name: 'Nubes y claros', cloud: 0.58, fog: 0.00008, fogK: 0.0004, fogY: 1080, white: 0.12, snow: 0, sun: 0.9, wind: 0.45, sea: 0 },
+  despejado: { name: 'Despejado', cloud: 0.25, fog: 0.000125, fogK: 0.00035, fogY: 1080, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
+  mar: { name: 'Mar de nubes', cloud: 0.15, fog: 0.00011, fogK: 0.006, fogY: 1380, white: 0.1, snow: 0, sun: 1, wind: 0.2, sea: 1 },
+  nubes: { name: 'Nubes y claros', cloud: 0.58, fog: 0.00016, fogK: 0.00045, fogY: 1080, white: 0.12, snow: 0, sun: 0.9, wind: 0.45, sea: 0 },
   nevada: { name: 'Nevando', cloud: 0.94, fog: 0.00055, fogK: 0.0005, fogY: 1200, white: 0.75, snow: 0.55, sun: 0.35, wind: 0.5, sea: 0 },
   ventisca: { name: 'Ventisca', cloud: 1, fog: 0.0024, fogK: 0.0004, fogY: 1500, white: 1, snow: 1, sun: 0.15, wind: 1, sea: 0 },
 };
@@ -85,11 +80,11 @@ export class Light {
   }
   /** Colores de ahora al bloque común. */
   apply() {
-    const w = this.w, el = (this.elev = Light.lightDir(this.hour, this.sun)); let i = 0; while (i < TONOS.length - 2 && el > TONOS[i + 1].e) i++;
+    const w = this.w, el = (this.elev = Light.lightDir(this.hour, this.sun)), TONOS = this.hour > 13 || this.hour < 1 ? TARDE : MANANA; let i = 0; while (i < TONOS.length - 2 && el > TONOS[i + 1].e) i++;
     const a = TONOS[i], b = TONOS[i + 1], t = clamp((el - a.e) / (b.e - a.e)), un = this.under * w.sea, dia = smooth(-9, 4, el), g = Math.max(clamp((w.cloud - 0.6) / 0.34) * 0.94, un * 0.85), C = {};
-    for (const k of ['luz', 'som', 'cen', 'hor', 'bru', 'brs']) C[k] = [0, 1, 2].map((c) => lerp(lerp(a[k][c], b[k][c], t), lerp(GRISN[k][c], GRIS[k][c], dia), g));
+    for (const k of LLAVES) C[k] = [0, 1, 2].map((c) => lerp(lerp(a[k][c], b[k][c], t), lerp(GRISN[k][c], GRIS[k][c], dia), g));
     const gate = Math.abs(el + 5.5) < 1.6 ? Math.abs(el + 5.5) / 1.6 : 1; this.night = 1 - smooth(-6.5, 2.5, el); this.luces = Math.max(1 - smooth(-3, 8, el), g * 0.6 * (1 - smooth(6, 20, el))); this.tono = C;
-    const s = this.sun; pon('uSol', s.x, s.y, s.z, gate * lerp(1, 0.55, g)); pon('uLuz', ...C.luz, this.luces); pon('uSom', ...C.som, this.mez); pon('uBru', ...C.bru, w.fog); pon('uBrs', ...C.brs, w.fogK); pon('uCen', ...C.cen, this.night); pon('uHor', ...C.hor, w.cloud);
+    const s = this.sun; pon('uSol', s.x, s.y, s.z, gate * lerp(1, 0.55, g)); pon('uLuz', ...C.luz, this.luces); pon('uSom', ...C.som, this.mez); pon('uBru', ...C.bru, w.fog); pon('uBrs', ...C.brs, w.fogK); pon('uCen', ...C.cen, this.night); pon('uHor', ...C.hor, w.cloud); pon('uMed', ...C.med, 0);
     pon('uMun', this.hf.min, this.hf.esc, w.fogY, w.sea > 0.02 ? lerp(190, 60, w.sea) : 190);
     const wa = this.hour * 0.35 + 0.8; this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14; pon('uT', this.t % 3600, this.windX, this.windZ, w.snow);
   }

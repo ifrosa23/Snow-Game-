@@ -1,12 +1,11 @@
 // Efectos que deja cada deportista: huellas, estelas de polvo, astillas de nieve, chispas y humo.
 import { clamp, smooth, lerp } from '../core/util.js';
-import { P } from '../gfx/particles.js';
-import { E, humo } from '../gfx/estelas.js';
-import { M } from '../gfx/trails.js';
+import { P, E, humo } from '../motor/polvo.js';
+import { M } from '../motor/surcos.js';
 import { JETS } from '../rider/gear.js';
-import { THREE } from '../gfx/shared.js';
+import { Vector3 } from '../motor/mates.js';
 
-const R = Math.random, S = () => R() - 0.5, q3 = new THREE.Vector3(), BLANCO = humo([1, 1, 1], 0.4);
+const R = Math.random, S = () => R() - 0.5, q3 = new Vector3(), BLANCO = humo([1, 1, 1], 0.4);
 const CABOS = [2, 5, 8, 11, 14]; // cabeza, manos y pies del muñeco de trapo
 const REST = { ski: [1.6, 0.098, 0.08], speed: [1.6, 0.098, 0.08], board: [1.25, 0.265, 0], sled: [1.0, 0.045, 0] }; // largo, ancho y adelanto de la marca en reposo
 

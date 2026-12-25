@@ -1,8 +1,7 @@
 // Repetición: graba el estado de todos los que se ven y lo vuelve a pasar con cámaras de cine. Los cuerpos, el polvo y las huellas se rehacen al vuelo.
-import { THREE } from '../gfx/shared.js';
+import { Vector3, Quaternion } from '../motor/mates.js';
 import { clamp, lerp, smooth, damp, wrapPi } from '../core/util.js';
 import { SPORTS } from './sports.js';
-import { HIDE } from '../world/course.js';
 import { VP } from '../core/pantalla.js';
 
 const PASO = 0.05, LIBRE = 90, PRUEBA = 260, LEJOS = 230 * 230;
@@ -14,7 +13,7 @@ export const N = N3 + 5; // números por deportista: los cinco últimos son el t
 /** Planos que se pueden elegir a mano; «cine» los va mezclando solo. */
 export const PLANOS = [['cine', 'Cine'], ['fija', 'A pie de pista'], ['dron', 'Dron'], ['frente', 'De frente'], ['lado', 'Al lado'], ['casco', 'Casco'], ['libre', 'Libre']];
 
-const V = () => new THREE.Vector3(), a = V(), b = V(), c = V(), d = V(), e = V(), q0 = new THREE.Quaternion(), R = Math.random, S = () => R() - 0.5, hit = {};
+const V = () => new Vector3(), a = V(), b = V(), c = V(), d = V(), e = V(), q0 = new Quaternion(), R = Math.random, S = () => R() - 0.5, hit = {};
 const QUIETO = { camX: 0, camY: 0, zoom: 0, down: () => false };
 
 /** Guarda en A, desde o, lo que hace falta para volver a dibujar a alguien igual. */
@@ -67,7 +66,7 @@ export class Repeticion {
     const L = G.run?.av, M = G.run?.men;
     this.vivo = { who: [G.player, ...G.bots].map((x) => [x, copia(x.r), copia(x.slot.av), x.slot.hide, x.slot.loose, x.slot.dy]), cam: copia(G.cam), st: G.fx.st, tr: G.trails.t, hora: G.light.hour, rate: G.light.rate, frost: G.frost, men: M && copia(M, 4), av: L && [copia(L), copia(L.nube, 0)], pt: [G.parts, G.est, L?.pt].map((p) => p && [p, p.a.slice(), p.i, p.t]) };
     G.fx.st = new WeakMap();
-    this.T0 = F[0].t; this.T1 = F[F.length - 1].t; this.on = true; this.play = true; this.vel = 1; this.slow = 1; this.fin = false; this.arr = null; if (this.plano === 'libre') this.plano = 'cine'; G.cam.orbit = null; if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.trails.hold = true; G.light.rate = 0; G.frost = 0; if (G.fan.slot) G.fan.slot.hide = true;
+    this.T0 = F[0].t; this.T1 = F[F.length - 1].t; this.on = true; this.play = true; this.vel = 1; this.slow = 1; this.fin = false; this.arr = null; if (this.plano === 'libre') this.plano = 'cine'; G.cam.orbit = null; G.camera.clearViewOffset(); G.trails.hold = true; G.light.rate = 0; G.frost = 0; if (G.fan.slot) G.fan.slot.hide = true;
     // Saltos y vuelos largos: el realizador los conoce de antemano y coloca la cámara antes de que pasen.
     this.aires = []; let s = null; const m = (f) => MODOS[f.A[N3 + 1]]; for (const f of F) { const up = m(f) === 'air' || m(f) === 'grind'; if (up && !s) s = f.t; if (!up && s) { if (f.t - s > 0.55 && m(f) !== 'fly') this.aires.push({ a: s, b: f.t, T: f.t - s }); s = null; } }
     this.seek(this.T0 + 0.01); return true;
@@ -76,9 +75,9 @@ export class Repeticion {
     const G = this.G, L = this.vivo; if (!this.on) return; this.on = false; this.arr = null;
     for (const [x, r, av, hide, loose, dy] of L.who) { if (x !== G.player && !G.bots.includes(x)) continue; pega(x.r, r); pega(x.slot.av, av); Object.assign(x.slot, { hide, loose, dy, drawn: false }); }
     G.fx.st = L.st; G.trails.hold = false; G.trails.t = L.tr; G.trails.dirty = 2; G.light.hour = L.hora; G.light.rate = L.rate; G.frost = L.frost; for (const p of L.pt) if (p) { const q = p[0]; q.a.set(p[1]); q.i = p[2]; q.t = p[3]; q.lo = 0; q.hi = q.max; }
-    if (L.men) { const M = G.run.men; pega(M, L.men); for (const P of M.pools) { P.it.forEach((b, i) => b || P.m.setMatrixAt(i, HIDE)); P.m.instanceMatrix.needsUpdate = true; } M.update(0); }
-    if (L.av) { const v = G.run.av; pega(v, L.av[0]); pega(v.nube, L.av[1]); v.bl.forEach((b, i) => b || v.balls.setMatrixAt(i, HIDE)); v._balls(0); v.balls.instanceMatrix.needsUpdate = true; v.nube.update(); G.audio.rumble(0); }
-    if (G.run?.gl) G.run._paint(true); pega(G.cam, L.cam); if (G.camera.view?.enabled) G.camera.clearViewOffset(); G.player.slot.fp = false; G.eyeCut = true; this.vivo = null; this.shot = null; this.dof = 0;
+    if (L.men) { const M = G.run.men; pega(M, L.men); M.update(0); }
+    if (L.av) { const v = G.run.av; pega(v, L.av[0]); pega(v.nube, L.av[1]); v._balls(0); v.nube.update(); G.audio.rumble(0); }
+    if (G.run?.gl) G.run._paint(true); pega(G.cam, L.cam); G.camera.clearViewOffset(); G.player.slot.fp = false; G.eyeCut = true; this.vivo = null; this.shot = null; this.dof = 0;
   }
 
   // ---------------------------------------------------------------- Reproducción

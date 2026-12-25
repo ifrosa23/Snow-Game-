@@ -1,5 +1,5 @@
 // Lo que se suelta en una caída: los esquís y los bastones saltan y la moto, la bici o el trineo siguen solos ladera abajo. Al levantarse, cada cosa vuelve a su sitio.
-import { Vector3, Quaternion } from '../../vendor/three/three.module.min.js';
+import { Vector3, Quaternion } from '../motor/mates.js';
 import { Suelto, forma } from '../game/suelto.js';
 import { roza } from '../game/ragdoll.js';
 import { smooth } from '../core/util.js';

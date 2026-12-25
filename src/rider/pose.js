@@ -1,7 +1,7 @@
 // Animación procedural: cada deporte describe dónde van caderas, manos y pies; la cinemática inversa hace el resto.
-import { Vector3, Quaternion, Matrix4 } from '../../vendor/three/three.module.min.js';
+import { Vector3, Quaternion, Matrix4 } from '../motor/mates.js';
 import { clamp, lerp, smooth, damp, wrapPi, PI, TAU } from '../core/util.js';
-import { BONES, J } from './body.js';
+import { BONES, J } from './huesos.js';
 import { BIKE } from './gear.js';
 
 const V = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), Q = () => new Quaternion(), AZ = Math.random;

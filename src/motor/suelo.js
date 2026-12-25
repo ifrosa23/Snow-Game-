@@ -1,6 +1,6 @@
 // La montaña: cuadros de 16 × 16 casillas, finos cerca y grandes lejos, que se funden unos con otros sin que se note. Una sola orden de dibujo.
-// La nieve es lisa y de pocos tonos; la roca va en facetas planas que no cambian de sitio al acercarse.
-import { M, programa, usa, textura, bufer, malla, pinta, pon, LUZ, SUELO } from './gl.js';
+// Todo va a pinceladas: la nieve a brochazos, la roca tallada en facetas con trazos hacia abajo, y entre una y otra la tierra y la hierba seca, con el borde roto de una brocha sin pintura.
+import { M, programa, usa, textura, bufer, malla, pinta, pon, LUZ, NIEVE, SUELO } from './gl.js';
 import { ANCHO, ALTO, HUECO } from './relieve.js';
 import { rng } from '../core/util.js';
 
@@ -17,6 +17,9 @@ void main(){
 }`;
 const FS = /* glsl */ `
 uniform highp sampler2D uMapa, uSolar; uniform sampler2D uRuido; uniform highp sampler2D uPista; in highp vec3 vP;
+#ifdef PIEZA
+in highp vec4 vF, vG;
+#endif
 vec2 cuesta(vec2 e){ e = e * 2.0 - 1.0; return 4.0 * e * abs(e); }
 float azar(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 // Una faceta de roca: triángulos de lado s, torcidos para que no parezcan una rejilla. xy: pendiente; z: roca; w: azar de cada una.
@@ -26,30 +29,46 @@ vec4 faceta(vec2 p, float s, float niv){
 }
 void main(){
   vec2 p = vP.xz, uv = p / 8192.0 + 0.5, giro = 1.0 - 2.0 * step(4096.0, abs(p)); vec3 v = vP - uCam.xyz, m = texture(uMapa, uv).rgb; float d = length(v), tipo = m.b * 2.0 - 1.0; vec2 s = cuesta(m.rg) * giro;
+  #ifdef PIEZA
+  s += vF.zw; tipo = 0.0;
+  #endif
   vec3 n = normalize(vec3(-s.x, 1.0, -s.y)); vec2 so = texture(uSolar, uv).rg; float sol = mix(so.r, so.g, uSom.w), pen = length(s);
-  vec4 r = texture(uRuido, p / 96.0), r2 = texture(uRuido, p / 700.0 + 0.3);
-  // Nieve: un pelo de ondulación del viento, para que un prado no sea un cartón.
-  n = normalize(n + vec3(r.r - 0.5, 0.0, r.g - 0.5) * (0.10 + 0.10 * r2.b) * (1.0 - smoothstep(150.0, 900.0, d)));
-  float k = dia(n), bos = max(0.0, -tipo); vec3 a = vec3(0.985, 0.99, 1.0);
+  vec4 r = texture(uRuido, p / 96.0), r2 = texture(uRuido, p / 700.0 + 0.3); vec2 z = texture(uPista, uv).rg, br = brocha(p); float g = smoothstep(0.35, 0.6, z.x), lejo = smoothstep(60.0, 260.0, d); br.y = mix(br.y, 0.5, lejo);
+  float pin = (br.x - 0.5) * (0.55 + 0.45 * lejo) + (br.y - 0.5) * 0.7;
+  // Nieve: dunas del viento. Solo tuercen hacia dónde mira la nieve, así que salen con la luz y la sombra del momento.
+  vec2 S = uSol.xz / max(0.2, length(uSol.xz)), q0 = vec2(p.x * 0.82 + p.y * 0.57, p.y * 0.82 - p.x * 0.57), w0 = vec2(S.x * 0.82 + S.y * 0.57, S.y * 0.82 - S.x * 0.57); { vec2 e = w0 * vec2(3.0) / vec2(150.0, 62.0), b = q0 / vec2(150.0, 62.0); n = normalize(n + vec3(S.x, 0.0, S.y) * ((texture(uRuido, b - e).r - texture(uRuido, b + e).r) * 1.7 * (1.0 - smoothstep(300.0, 1400.0, d))) * (1.0 - 0.55 * g) * step(tipo, 0.6)); }
+  float k = diap(n, pin * (1.0 - 0.45 * g)), bos = max(0.0, -tipo); vec3 a = nieve(br);
   k *= 1.0 - smoothstep(0.25, 0.75, bos) * (0.35 + 0.4 * smoothstep(0.45, 0.60, r.b)) * smoothstep(uCal.z * 0.05, uCal.z * 0.22, d); // el bosque da sombra al suelo
-  float lej = smoothstep(uCal.z * 0.55, uCal.z * 0.95, d) * smoothstep(0.18, 0.42, bos + (r.b - 0.5) * 0.5 + (r2.r - 0.5) * 0.35); a = mix(a, uHor.w * vec3(0.0) + vec3(0.20, 0.33, 0.38), lej * 0.86); // y donde ya no se dibujan árboles, su color
-  // De cerca: rizos del viento en la nieve virgen y rayado de la máquina en la pisada, dos tonos y nada más.
-  if (d < 170.0 && tipo < 0.5) {
-    vec2 z = texture(uPista, uv).rg; float g = smoothstep(0.35, 0.6, z.x), f = fwidth(z.y), l = abs(fract(z.y * 1.6) - 0.5), pas = abs(fract(z.y / 5.5) - 0.5) * 5.5;
-    float ray = (smoothstep(0.30, 0.30 - f * 1.6 - 0.02, l) - 0.5) * 0.085 * (1.0 - smoothstep(0.10, 0.30, f)) - 0.10 * (1.0 - smoothstep(0.05, 0.13 + f, pas)) * (1.0 - smoothstep(60.0, 160.0, d));
-    vec2 q = vec2(p.x * 0.82 + p.y * 0.57, p.y * 0.82 - p.x * 0.57); float o = texture(uRuido, vec2(q.x / 46.0, q.y / 9.0)).g, u = fwidth(o) + 0.004, riz = smoothstep(0.60, 0.60 + u + 0.015, o) - smoothstep(0.66, 0.66 + u + 0.05, o);
-    a *= 1.0 + mix(-0.075 * riz * (1.0 - smoothstep(40.0, 150.0, d)), ray, g);
+  // Pista pisada: el rayado de la máquina, gastado a trozos, con el costado de cada pasada. Y destellos en la nieve.
+  if (g > 0.02 && d < 150.0) { float f = fwidth(z.y), l = abs(fract(z.y * 1.6) - 0.5), pas = abs(fract(z.y / 5.5) - 0.5) * 5.5, gas = smoothstep(0.62, 0.34, br.x); a *= 1.0 - g * vec3(0.105, 0.095, 0.035) * ((smoothstep(0.30 + f * 1.6, 0.22 - f * 1.6, l)) * gas * (1.0 - smoothstep(0.08, 0.26, f)) + (1.0 - smoothstep(0.04 + 0.12 * br.y, 0.10 + 0.12 * br.y + f, pas)) * (1.0 - smoothstep(60.0, 150.0, d))); }
+  float bri = 0.0; if (d < 46.0 && tipo < 0.5) { vec2 c = p * 11.0, i = floor(c); float h = azar(i); vec2 o = fract(c) - 0.5 - (vec2(h * 57.0, h * 131.0) - floor(vec2(h * 57.0, h * 131.0)) - 0.5) * 0.6; bri = step(0.92, h) * smoothstep(0.80, 1.0, sin(h * 90.0 + dot(v / d, vec3(61.0, 47.0, 53.0)))) * smoothstep(0.20 + d * 0.004, 0.05, length(o)) * (1.0 - smoothstep(16.0, 46.0, d)); }
+  // El lago helado: hielo azul con nieve a rodales, como lo pisa la física.
+  { vec2 e = p - vec2(770.0, 2300.0); e = vec2(e.x * 0.99281 + e.y * 0.11971, e.y * 0.99281 - e.x * 0.11971) / vec2(250.0, 135.0); float hi = (1.0 - smoothstep(0.90, 0.96, length(e))) * step(abs(vP.y - 1046.0), 0.4); if (hi > 0.0) { float nv = smoothstep(0.46, 0.56, r.r + (r2.g - 0.5) * 0.5 + pin * 0.25); vec2 c = abs(fract(p / 26.0 + vec2(sin(p.y * 0.11), sin(p.x * 0.09)) * 0.35) - 0.5); float gr = 1.0 - smoothstep(0.004, 0.012 + uCam.w * d / 26.0, min(c.x, c.y)); a = mix(a, mix(mix(vec3(0.42, 0.60, 0.78), vec3(0.62, 0.80, 0.90), br.x) + 0.16 * gr, a, nv), hi); tipo = max(tipo, -0.05); g = max(g, hi); } }
+  #ifdef PIEZA
+  { float u = vF.x, w = abs(vF.y), L = vG.x, W = vG.y, q; if (L < 0.0) q = min(0.21 - abs(w - W - 0.05), min(u - 12.0, -L - 8.0 - u)); else { q = max(min(0.19 - abs(u - L + 0.32), W - w), min(0.13 - abs(w - W + 0.24), min(L - u, u - 0.3 * L))); if (vG.z > 0.0) q = max(q, min(0.17 - abs(u - L - vG.z), W - w)); } q += (br.y - 0.5) * 0.12; float e = max(0.02, fwidth(vF.x) + fwidth(vF.y)); a = mix(a, vec3(0.24, 0.42, 0.90), smoothstep(-e, e, q) * smoothstep(0.02, 0.2, vG.w) * 0.85); }
+  #else
+  // Tierra y hierba seca donde la nieve es poca: cuestas bajas, claros del bosque y alrededor de la roca.
+  float ti = texture(uPincel, p / 31.0).b, tl = texture(uPincel, p / 210.0 + 0.4).b, ro = max(tipo, 0.0), rag = (ti - 0.5) * mix(0.5, 0.16, lejo) + (tl - 0.5) * 0.42, baja = 1.0 - smoothstep(1250.0, 1900.0, vP.y);
+  float cal = (pen - 0.62) * 0.62 + (ro - 0.10) * 0.55 * smoothstep(0.02, 0.2, ro) + bos * 0.10 + baja * 0.20 + rag - g * 1.2 - 0.40, fw = fwidth(cal) * 0.8 + 0.012;
+  float roq = ro * 0.62 + (pen - 0.80) * 0.62 + rag * 0.55 - g - 0.27;
+  if (cal > -0.05 || roq > -0.05) {
+    float hz = abs(n.x) > abs(n.z) ? p.y : p.x, t1 = texture(uPincel, vec2(hz / 17.0, vP.y / 34.0)).g, t2 = mix(texture(uPincel, vec2(hz / 4.6, vP.y / 8.5)).g, 0.5, lejo);
+    float co = smoothstep(0.42, 0.62, br.y * 0.55 + ti * 0.45), he = smoothstep(0.48, 0.60, tl * 0.5 + ti * 0.5) * baja; vec3 c = mix(mix(vec3(0.40, 0.31, 0.35), vec3(0.55, 0.45, 0.45), co), mix(vec3(0.60, 0.33, 0.22), vec3(0.78, 0.53, 0.30), co), he); float ma = smoothstep(-fw, fw, cal);
+    a = mix(a, c, ma); k = mix(k, k * (0.72 + 0.28 * co), ma); bri *= 1.0 - ma;
+    if (roq > -0.05) {
+      vec4 A = faceta(p, 11.0, 1.0); float w = smoothstep(260.0, 620.0, d); if (w > 0.0) { vec4 B = faceta(p + 17.0, 42.0, 3.0); A = mix(A, B, w); } A.xy *= giro; // de lejos, facetas mayores
+      vec3 N = normalize(vec3(-A.x, 0.62, -A.y)); float tr = t1 * 0.58 + t2 * 0.42, K = diap(N, (tr - 0.5) * 0.8); vec3 e = mix(vec3(0.33, 0.25, 0.33), vec3(0.74, 0.60, 0.56), smoothstep(0.18, 0.80, tr + (A.w - 0.5) * 0.34)); e = mix(e, vec3(0.86, 0.74, 0.68), smoothstep(0.72, 0.80, t1) * 0.55);
+      float R = smoothstep(-fw, fw, roq), rep = smoothstep(0.80, 0.86, N.y + (ti - 0.5) * 0.24 + (t1 - 0.5) * 0.10); // repisas con nieve
+      a = mix(a, mix(e, nieve(br), rep), R); k = mix(k, K, R); n = mix(n, N, R * 0.8); bri *= 1.0 - R;
+    }
   }
-  // Roca.
-  float q = max(tipo, 0.0) + (pen - 0.95) * 0.9;
-  if (q > 0.08) {
-    vec4 A = faceta(p, 11.0, 1.0); float w = smoothstep(260.0, 620.0, d); if (w > 0.0) { vec4 B = faceta(p + 17.0, 42.0, 3.0); A = mix(A, B, w); } A.xy *= giro; float P = length(A.xy); // de lejos, facetas mayores
-    float roca = step(0.60, max(A.z, 0.0) * 0.55 + (P - 0.62) * 0.72 + (A.w - 0.5) * 0.34);
-    vec3 N = normalize(vec3(-A.x, 1.0, -A.y)); float K = dia(N), es = fract(vP.y / 120.0 + (r2.r - 0.5) * 2.4 + 0.25 * A.w); vec3 c = mix(vec3(0.50, 0.45, 0.50), vec3(0.62, 0.54, 0.54), step(0.45, es)); c = mix(c, vec3(0.43, 0.39, 0.47), step(0.80, es)) * (0.88 + 0.24 * A.w);
-    a = mix(a, c, roca); k = mix(k, K, roca * 0.95 + 0.05); n = mix(n, N, roca);
-  }
-  sale = vec4(bruma(tinta(a, k * sol * uSol.w, n.y), vP), 1.0);
+  #endif
+  float lej = smoothstep(uCal.z * 0.55, uCal.z * 0.95, d) * smoothstep(0.18, 0.42, bos + (r.b - 0.5) * 0.5 + (r2.r - 0.5) * 0.35); if (lej > 0.0) { vec2 T = p / 15.0 + vec2(sin(p.y * 0.021), cos(p.x * 0.017)), I = floor(T), F = fract(T); float h = azar(I), fi = (1.0 - smoothstep(0.10, 0.5, uCam.w * d / 15.0)); a = mix(a, hoja(mix(0.5, h, fi), smoothstep(0.42, 0.62, r2.g + (h - 0.5) * 0.3 * fi), 0.30 + 0.35 * step(F.x + 0.6 * F.y, 0.8) * fi + 0.12), lej * 0.94); } // y donde ya no se dibujan árboles, su color
+  sale = vec4(bruma(tinta(a, k * sol * uSol.w, n.y) + uLuz.rgb * bri * (0.18 + 0.6 * k * sol), vP), 1.0);
 }`;
+
+/** Saltos y half-pipe: su malla exacta, con la misma nieve que el suelo. aF: metros a lo largo y a lo ancho, y pendiente que añade; aG: rampa (o −largo, si es un pipe), medio ancho, vuelo y altura. */
+const PVS = 'layout(location=0) in vec3 aP; layout(location=1) in vec4 aF; layout(location=2) in vec4 aG; out highp vec3 vP; out highp vec4 vF, vG; void main(){ vP = aP; vF = aF; vG = aG; gl_Position = uVP * vec4(aP, 1.0); }';
 
 /** Ruido que se repite sin costura: r y g, ondas; b, manchas; a, grano. */
 function ruido(n = 256) {
@@ -68,7 +87,7 @@ export class Suelo {
     const g = new Uint8Array((G + 1) * (G + 1) * 2), ix = []; for (let j = 0, k = 0; j <= G; j++) for (let i = 0; i <= G; i++) { g[k++] = i; g[k++] = j; }
     // La diagonal va siempre igual que en el nivel siguiente, para que al fundirse casen.
     for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) { const a = j * (G + 1) + i, b = a + 1, c = a + G + 1, d = c + 1; ix.push(a, c, b, b, c, d); }
-    this.n = ix.length; this.D = new Float32Array(MAX * 4); this.B = bufer(this.D, 'DYNAMIC_DRAW'); this.vao = malla([[0, bufer(g), 2, 'UNSIGNED_BYTE'], [1, this.B, 4, 'FLOAT', false, 16, 0, 1]], new Uint16Array(ix)); this.P = programa('suelo', SUELO + VS, LUZ + FS); this.F = new Float32Array(20);
+    this.n = ix.length; this.D = new Float32Array(MAX * 4); this.B = bufer(this.D, 'DYNAMIC_DRAW'); this.vao = malla([[0, bufer(g), 2, 'UNSIGNED_BYTE'], [1, this.B, 4, 'FLOAT', false, 16, 0, 1]], new Uint16Array(ix)); this.P = programa('suelo', SUELO + VS, LUZ + NIEVE + FS); this.F = new Float32Array(20);
   }
   /** Los cinco lados de la pirámide que ve la cámara. */
   planos(vp) { const e = vp.elements, F = this.F, f = (o, s, k) => { const a = e[3] + s * e[k], b = e[7] + s * e[4 + k], c = e[11] + s * e[8 + k], d = e[15] + s * e[12 + k], l = 1 / Math.hypot(a, b, c); F[o] = a * l; F[o + 1] = b * l; F[o + 2] = c * l; F[o + 3] = d * l; }; f(0, 1, 0); f(4, -1, 0); f(8, 1, 1); f(12, -1, 1); f(16, 1, 2); }
@@ -83,6 +102,11 @@ export class Suelo {
   /** Elige los cuadros que tocan para esta cámara. */
   prepara(cam) { this.planos(cam.vp); const p = cam.position; this.x = p.x; this.z = p.z; this.a = Math.max(0, p.y - this.hf.base(p.x, p.z)); this.c = 0; for (let j = -2; j < 6; j++) for (let i = -2; i < 6; i++) this._baja(L - 1, i, j); }
   pinta() { const { gl } = M; usa(this.P); gl.bindBuffer(gl.ARRAY_BUFFER, this.B); gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.D, 0, this.c * 4); gl.bindVertexArray(this.vao); pinta(this.n, this.c); }
+  /** L: [{ P, F, G, I, lejos }] trozos de nieve esculpida. */
+  modulos(L) {
+    let n = 0, m = 0; for (const o of L) { n += o.P.length / 3; m += o.I.length; } const D = new Float32Array(n * 11), I = new Uint32Array(m); let v = 0, k = 0; this.mod = [];
+    for (const o of L) { const v0 = v, k0 = k, a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9]; for (let i = 0; i < o.P.length / 3; i++, v++) { for (let e = 0; e < 3; e++) { const q = o.P[i * 3 + e]; D[v * 11 + e] = q; if (q < a[e]) a[e] = q; if (q > b[e]) b[e] = q; } for (let e = 0; e < 4; e++) { D[v * 11 + 3 + e] = o.F[i * 4 + e]; D[v * 11 + 7 + e] = o.G[i * 4 + e]; } } for (const i of o.I) I[k++] = i + v0; this.mod.push({ a, b, d: k0, n: k - k0 }); }
+    const B = bufer(D); this.mv = malla([[0, B, 3, 'FLOAT', false, 44, 0], [1, B, 4, 'FLOAT', false, 44, 12], [2, B, 4, 'FLOAT', false, 44, 28]], I); this.MP = programa('modulo', PVS, LUZ + NIEVE + FS, { PIEZA: 1 });
+  }
+  pintaModulos() { if (!this.mv) return; let u = 0; for (const o of this.mod) { const x = Math.max(o.a[0] - this.x, 0, this.x - o.b[0]), z = Math.max(o.a[2] - this.z, 0, this.z - o.b[2]); if (x * x + z * z > 1.7e6 || !this.ve(o.a[0], o.a[1], o.a[2], o.b[0], o.b[1], o.b[2])) continue; if (!u++) { usa(this.MP); M.gl.bindVertexArray(this.mv); M.gl.disable(M.gl.CULL_FACE); M.gl.enable(M.gl.POLYGON_OFFSET_FILL); M.gl.polygonOffset(-1, -2); } pinta(o.n, 0, 'UNSIGNED_INT', o.d * 4); } if (u) { M.gl.enable(M.gl.CULL_FACE); M.gl.disable(M.gl.POLYGON_OFFSET_FILL); } }
 }
-
-

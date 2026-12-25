@@ -1,7 +1,7 @@
 // Coladas: en una pala muy empinada, la nieve suelta que arranca el canto echa a correr ladera abajo, arrastra más, se ensancha y se para donde afloja la pendiente.
 // Deja un canalillo ancho con el fondo raspado y un montón de terrones al final. Las paredes también se purgan solas de vez en cuando.
-import { P } from '../gfx/particles.js';
-import { M } from '../gfx/trails.js';
+import { P } from '../motor/polvo.js';
+import { M } from '../motor/surcos.js';
 import { clamp, lerp, smooth } from '../core/util.js';
 
 const N = 9, G0 = 9.81, ROCE = 0.47, R = Math.random, S = () => R() - 0.5, n = { x: 0, y: 1, z: 0 };
