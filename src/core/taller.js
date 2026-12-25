@@ -1,6 +1,6 @@
 // Taller: lo que sale siempre igual (nieve, roca, ramas, nubes, cuerpos, animales) y las cuentas largas del mapa, del bosque, del suelo y de las casas se hacen en otros núcleos mientras aquí se levanta la montaña.
 // Si el navegador no deja abrir hilos, o alguno falla, cada cosa se hace aquí cuando se pide y sale lo mismo. Los hilos, en hilo.js; lo primero que se encarga, en arranca.js.
-const listas = new Map(), faltan = new Map(), citas = new Map(), clave = (n, a) => [n, ...a].join(' '); let bancos = [], serie = 0;
+const listas = new Map(), faltan = new Map(), citas = new Map(), clave = (n, a) => [n, ...a].join(' '); let bancos = [], serie = 0, paciencia = 0;
 
 /** Un módulo y todo lo que importa, enlazado en direcciones de memoria: dentro de la app de Android un hilo no puede pedir ficheros por su cuenta. */
 async function enlaza(url) {
@@ -31,8 +31,8 @@ export async function abre(encargos) {
   const n = Math.min(3, (navigator.hardwareConcurrency || 4) - 1); if (typeof Worker === 'undefined' || n < 1 || bancos.length) return;
   const B = (bancos = Array.from({ length: n }, () => ({ carga: 0, L: [], cola: [], w: null, vivo: false }))); for (const [coste, [nombre, ...a], cita] of encargos) if (cita) { const b = libre(); b.carga += coste; citas.set(nombre, { b, coste }); } else manda(coste, clave(nombre, a), nombre, a);
   try {
-    const [u, todas] = await enlaza(new URL('./hilo.js', import.meta.url).href); let faltanVivos = n;
-    for (const b of B) {
+    const [u, todas] = await enlaza(new URL('./hilo.js', import.meta.url).href); let faltanVivos = n; paciencia = Math.max(4000, 2 * performance.now()); // lo que se les espera a dar señales de vida: el doble de lo que ha costado llegar aquí, que dice cómo de rápido es el aparato
+    for (const b of B) if (bancos.includes(b)) {
       const w = (b.w = new Worker(u, { type: 'module' })); w.onerror = (e) => { e.preventDefault?.(); suelta(b); };
       w.onmessage = ({ data }) => {
         if (!data) { b.vivo = true; if (!--faltanVivos) todas.forEach((x) => URL.revokeObjectURL(x)); return; }
@@ -45,7 +45,8 @@ export async function abre(encargos) {
 /** Espera a que esté hecho todo lo que se llame así o, sin nombres, todo. Si un banco no ha llegado ni a arrancar, no se cuenta con él. */
 export async function espera(...nombres) {
   const L = [...faltan].filter(([k]) => !nombres.length || nombres.includes(k.split(' ')[0])); if (!L.length) return;
-  const t = setTimeout(() => bancos.forEach((b) => b.vivo || suelta(b)), 2500); await Promise.all(L.map(([, x]) => x.p)); clearTimeout(t);
+  let t = setTimeout(() => { t = setTimeout(() => bancos.forEach((b) => b.vivo || suelta(b)), 200); }, paciencia || 4000 + 2 * performance.now()); // en dos tiempos: si esto estaba ocupado, sus señales pueden seguir en la cola
+  await Promise.all(L.map(([, x]) => x.p)); clearTimeout(t);
 }
 /** Lo que el taller tenga hecho con ese nombre y esas medidas o, si no lo tiene, lo que salga de f. */
 export function hecho(nombre, f, ...a) { const k = clave(nombre, a), r = listas.get(k); listas.delete(k); return r || f(...a); }

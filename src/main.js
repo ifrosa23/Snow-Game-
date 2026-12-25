@@ -16,7 +16,7 @@ async function start(data = {}) {
   const ui = new UI($('ui')), audio = new Sound(), G = new Game($('lienzo'), ui, audio); window.ALUD = G; G.test = test; ui.attach(G);
   if (!(await G.load(step))) { fail('Tu navegador no puede dibujar en 3D (falta WebGL 2). Prueba con uno actualizado.', false); return; }
   G.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); G.lost = true; G.save.flush(); audio.suspend(true); if (document.hidden) fuera = true; else if (performance.now() - visto < 4000) location.reload(); else fail('El navegador ha soltado la tarjeta gráfica. Tu progreso está guardado.'); });
-  carga.classList.add('fin'); setTimeout(() => (carga.hidden = true), 900);
+  G.abre = performance.now() / 1000; carga.classList.add('fin'); setTimeout(() => (carga.hidden = true), 900);
   // Al republicarse la página, la partida sigue donde estaba.
   if (data.spot && G.spots[data.spot]) { G.play(); G.spawn(data.spot); }
   window.claude?.hot?.snapshot?.(() => ({ spot: G.state === 'title' ? null : G.at }));
