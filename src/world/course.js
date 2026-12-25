@@ -45,6 +45,8 @@ export function kit(K) {
 const DVS = LUZ + SUELO + 'uniform vec4 uD; layout(location=0) in vec2 aP; out highp vec3 vP; out highp vec2 vQ; void main(){ vec2 p = uD.xy + aP * uD.z; vP = vec3(p.x, distance(p, uCam.xz) < 90.0 ? liso(p) : alto(p), p.y); vQ = aP; float d = distance(vP, uCam.xyz); gl_Position = uVP * vec4(vP + vec3(0.0, 0.03 + d * 0.0012, 0.0), 1.0); }';
 const DFS = LUZ + SUELO + 'in highp vec3 vP; in highp vec2 vQ; void main(){ float r = length(vQ), e = fwidth(r); vec3 c = r < 0.12 ? vec3(1.0, 0.80, 0.16) : r < 0.34 ? vec3(0.92, 0.24, 0.20) : r < 0.56 ? vec3(0.97) : r < 0.78 ? vec3(0.20, 0.50, 0.92) : vec3(0.97); vec3 n = normalize(vec3(-cuesta(vP.xz), 1.0).xzy); float a = 0.86 * (1.0 - smoothstep(1.0 - e * 1.5, 1.0, r)); sale = vec4(bruma(tinta(c, dia(n) * solar(vP) * uSol.w, n.y), vP) * a, a); }';
 /** Conjunto de piezas de un evento. dispose() lo libera todo. */
+/** Deja listo el programa que solo hace falta en algunas pruebas. */
+export const calienta = () => programa('diana', DVS, DFS);
 export class Course {
   /** W: el mundo donde se apuntan los bultos con los que se choca. */
   constructor(hf, W) { this.hf = hf; this.W = W; this.K = W.props.cosas; this.letras = W.props.letras; this.obra = new Obra(); this.rot = new Rotulos(); this.gl = this.rl = this.palos = this.diana = null; this.t = 0; this.next = -1; this.arcos = []; this.marca = this.letras.marca(); this.listo = false; }

@@ -159,6 +159,8 @@ export class Camara {
     this.matrixWorld = new Matrix4(); this.matrixWorldInverse = new Matrix4(); this.projectionMatrix = new Matrix4(); this.projectionMatrixInverse = new Matrix4(); this.vp = new Matrix4(); this.updateProjectionMatrix();
   }
   lookAt(x, y, z) { const t = x instanceof Vector3 ? x : _t.set(x, y, z); this.quaternion.setFromRotationMatrix(_m.identity().lookAt(this.position, t, this.up)); }
+  /** Inclina hacia su propia derecha. */
+  rotateX(a) { const s = Math.sin(a / 2); this.quaternion.multiply(_q.set(s, 0, 0, Math.cos(a / 2))); }
   setViewOffset(w, h, x, y) { this.view = { enabled: true, x: x / w, y: y / h }; this.updateProjectionMatrix(); }
   clearViewOffset() { if (this.view) this.view.enabled = false; this.updateProjectionMatrix(); }
   updateProjectionMatrix() {
@@ -168,4 +170,4 @@ export class Camara {
   updateMatrixWorld() { this.matrixWorld.compose(this.position, this.quaternion, this.scale); this.matrixWorldInverse.copy(this.matrixWorld).invert(); this.vp.multiplyMatrices(this.projectionMatrix, this.matrixWorldInverse); }
   getWorldDirection(v) { return v.set(0, 0, -1).applyQuaternion(this.quaternion); }
 }
-const _t = new Vector3();
+const _t = new Vector3(), _q = new Quaternion();

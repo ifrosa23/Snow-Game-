@@ -1,16 +1,10 @@
 // Un banco del taller (taller.js): hace los trabajos que le llegan y devuelve los datos. Solo importa módulos de cuentas: ni página ni motor gráfico.
-import { micro, nieve, piedra, billows, cordillera } from '../gfx/cuentas.js';
-import { obra } from '../gfx/obra.js';
-import { ramas } from '../world/ramas.js';
-import { figura } from '../world/bichos_forma.js';
-import { suelo } from '../world/suelo.js';
 import { mapa } from '../world/mapa.js';
 import { HeightField } from '../world/height.js';
 import { sowTrees } from '../world/siembra.js';
-import { bodyGeometry, costumeGeometry } from '../rider/body.js';
-import { guantes } from '../rider/manos.js';
+import { relieve, pistas } from '../motor/relieve.js';
 
-const HACE = { micro, nieve, piedra, nubes: billows, cordillera, obra, ramas, figura, suelo, mapa, siembra: (d) => sowTrees(HeightField.de(d)), cuerpo: bodyGeometry, traje: costumeGeometry, manos: guantes };
+const HACE = { mapa, siembra: (d) => sowTrees(HeightField.de(d)), suelo: (d) => ({ ...relieve(d.q, d.masks, d.esc), pista: pistas(HeightField.de(d)) }) };
 /** Los búferes de un resultado: se ceden en vez de copiarse. */
 const cede = (o, S = new Set()) => { if (ArrayBuffer.isView(o)) S.add(o.buffer); else if (o && typeof o === 'object') for (const k in o) cede(o[k], S); return S; };
 

@@ -1,12 +1,13 @@
 // Vida en la montaña: gente bajando por las pistas, público en las metas y cencerros escondidos.
-import { THREE } from '../gfx/shared.js';
+import { Matrix4, Quaternion, Vector3 } from '../motor/mates.js';
 import { Track, rng, clamp, damp } from '../core/util.js';
 import { Driver } from './driver.js';
 import { randomOutfit } from '../rider/outfits.js';
-import { kit, inst, HIDE, TINT } from '../world/course.js';
+import { TINT } from '../world/course.js';
+import { tinte } from '../world/props.js';
 import { GESTOS } from '../world/gente.js';
 
-const q = {}, R = Math.random, m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1), Y = new THREE.Vector3(0, 1, 0);
+const AMARILLO = tinte(TINT.amarillo), q = {}, R = Math.random, m4 = new Matrix4(), q4 = new Quaternion(), v = new Vector3(), s = new Vector3(1, 1, 1), Y = new Vector3(0, 1, 0);
 
 export class Ambient {
   constructor(G) {
@@ -55,18 +56,18 @@ export class Ambient {
   // ----- Cencerros
   _bells() {
     const { hf, save } = this.G, r = rng(77), P = []; for (const [k, l] of [...this.lines.map((x) => [x.id, x]), ...Object.entries(hf.world.routes).filter(([k]) => k !== 'circo' && k !== 'sendero').map(([k, p]) => [k, { t: new Track(p), w: 26 }])]) for (let i = 0; i < (l.t.length > 2000 ? 2 : 1); i++) { l.t.at(l.t.length * (0.2 + 0.6 * r()), q); const o = (l.w * 0.5 + 5 + r() * 12) * (r() < 0.5 ? 1 : -1), x = q.x - q.dz * o, z = q.z + q.dx * o; if (Math.max(Math.abs(x), Math.abs(z)) < 3900) P.push({ id: `${k}${i}`, x, z }); }
-    this.bells = P; P.forEach((b, i) => { b.i = i; b.y = hf.at(b.x, b.z) + 1.1; b.on = !save.d.bells.includes(b.id); }); const g = kit().bell.clone(); this.bm = inst(g, kit().mRing, P.length, true); P.forEach((b, i) => this.bm.tint.setXYZ(i, ...TINT.amarillo)); this.G.scene.add(this.bm);
+    this.bells = P; P.forEach((b, i) => { b.i = i; b.y = hf.at(b.x, b.z) + 1.1; b.on = !save.d.bells.includes(b.id); });
   }
   /** Vuelve a esconder los cencerros al borrar la partida. */
-  reset() { for (const b of this.bells) { b.on = !this.G.save.d.bells.includes(b.id); b.vis = undefined; } }
+  reset() { for (const b of this.bells) { b.on = !this.G.save.d.bells.includes(b.id); } }
   update(dt, t) {
     const G = this.G, p = G.player.r.p, dp = Math.hypot(p.x + 112, p.z - 2104), free = G.state === 'free' || G.state === 'photo' || G.state === 'pause'; if (!this.folk.length && dp < 110 && free && !G.run) this._plaza(true); else if (this.folk.length && (dp > 160 || G.run)) this._plaza(false);
     for (const b of this.folk) { const c = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z) < 7; b.slot.av.wave = c ? 1 : 0; b.r.ojo = c && b.slot.av.sc < 4 ? p : b.par; } // saludan y vuelven a lo suyo
     for (const b of this.crowd) { const d = Math.hypot(b.r.p.x - p.x, b.r.p.z - p.z); b.r.animo = damp(b.r.animo || 0, d < 60 ? 1 : 0, 2.5, dt); }
     for (const b of this.bells) {
-      const d = b.on ? Math.hypot(b.x - p.x, b.z - p.z) : 1e9; if (d > 700) { if (b.vis !== false) { this.bm.setMatrixAt(b.i, HIDE); b.vis = false; this.bm.instanceMatrix.needsUpdate = true; } continue; } b.vis = true;
-      if (d < 3 && Math.abs(p.y + 0.8 - b.y) < 3.2 && G.state !== 'map') { b.on = false; G.gotBell(b); continue; }
-      this.bm.setMatrixAt(b.i, m4.compose(v.set(b.x, b.y + Math.sin(t * 2 + b.i) * 0.12, b.z), q4.setFromAxisAngle(Y, t * 1.6 + b.i), s.setScalar(2.1))); this.bm.instanceMatrix.needsUpdate = true;
+      if (b.on && Math.hypot(b.x - p.x, b.z - p.z) < 3 && Math.abs(p.y + 0.8 - b.y) < 3.2 && G.state !== 'map') { b.on = false; G.gotBell(b); }
     }
   }
+  /** Los cencerros que quedan por encontrar, girando. */
+  copias(c, suelo, t) { const K = this.G.props.cosas; for (const b of this.bells) if (b.on && Math.hypot(b.x - c.x, b.z - c.z) < 700 && suelo.ve(b.x - 1, b.y - 1, b.z - 1, b.x + 1, b.y + 2, b.z + 1)) K.copia('cencerro', m4.compose(v.set(b.x, b.y + Math.sin(t * 2 + b.i) * 0.12, b.z), q4.setFromAxisAngle(Y, t * 1.6 + b.i), s.setScalar(2.1)), AMARILLO, AMARILLO); }
 }

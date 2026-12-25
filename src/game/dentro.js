@@ -5,11 +5,11 @@ export class Dentro {
   constructor(G) { this.G = G; this.esf = 0.15; this.f = 0; this.fuera = false; this.gaf = 0; this.cabe = 0; G.cam.golpe = (k) => this.golpe(k); }
 
   /** Aterrizaje, caída o choque: una parte de la nieve que levanta acaba en el cristal. */
-  golpe(k) { const G = this.G, r = G.player.r; if (k < 0.14 || !(r.S.kind === 'snow' || r.mode === 'crash') || !this.vale()) return; G.post.lente.salpica(Math.round(1 + k * (r.mode === 'crash' ? 11 : 6)), 0.8 + 0.5 * k, 0, r.mode === 'crash' ? 0.8 : 0.25); }
+  golpe(k) { const G = this.G, r = G.player.r; if (k < 0.14 || !(r.S.kind === 'snow' || r.mode === 'crash') || !this.vale()) return; G.lente.salpica(Math.round(1 + k * (r.mode === 'crash' ? 11 : 6)), 0.8 + 0.5 * k, 0, r.mode === 'crash' ? 0.8 : 0.25); }
   vale() { const S = this.G.state; return S === 'free' || S === 'event' || S === 'results' || S === 'pause'; }
 
   update(dt, live) {
-    const G = this.G, r = G.player.r, s = G.player.slot, L = G.post.lente, A = G.audio, f = r.sf || {}, w = G.light.w; L.on = G.save.d.cfg.lente === false ? 0 : 1; if (!this.vale() || !G.cam.ready) { L.limpia(); if (!this.vale()) L.k.value.set(0, 0, 0, 0); } if (dt <= 0 || !this.vale()) return;
+    const G = this.G, r = G.player.r, s = G.player.slot, L = G.lente, A = G.audio, f = r.sf || {}, w = G.light.w; L.on = G.save.d.cfg.lente === false ? 0 : 1; if (!this.vale() || !G.cam.ready) { L.limpia(); L.vel = 0; } if (dt <= 0 || !this.vale()) return;
     const sp = live ? r.speed : 0, g = r.mode === 'ground', nieve = r.S.kind === 'snow', fp = !!s.fp && r.mode !== 'silla' && !G.binoc, lean = r.lean || 0, al = Math.abs(lean), pow = f.pow || 0;
     // Nieve que llega: la del propio canto, la polvo que se rompe contra el pecho y la que echa quien va delante.
     const canto = g && nieve ? smooth(0.35, 0.95, al) * smooth(7, 22, sp) : 0, hondo = g && nieve ? pow * smooth(6, 20, sp) : 0; let pol = fp ? canto * 0.35 + hondo * 1.5 : canto * (0.5 + 0.9 * pow) + hondo * 0.35;
@@ -26,6 +26,6 @@ export class Dentro {
     const q = clamp(0.12 + al * 0.45 * smooth(8, 25, sp) + (r.sport === 'foot' ? 0.5 * smooth(1, 4, sp) : 0) + (r.mode === 'air' ? 0.25 : 0) + (r.S.wheels && !r.S.engine ? 0.5 * Math.max(0, r.in?.fwd || 0) : 0) + G.frost * 0.6 + (r.mode === 'crash' ? 0.6 : 0)); this.esf = damp(this.esf, q, q > this.esf ? 0.35 : 0.10, dt);
     this.f += dt * (0.23 + 0.36 * this.esf); if (this.f >= 1) { this.f -= 1; this.fuera = false; A.respira(false, this.esf, fp, sp); } if (!this.fuera && this.f > 0.42) { this.fuera = true; A.respira(true, this.esf, fp, sp); }
     this.gaf = damp(this.gaf, fp ? 1 : 0, 9, dt);
-    L.update(dt, { sp, nieva: Math.min(1.2, w.snow + w.white * 0.5), primera: fp ? Math.max(this.gaf, 0.02) : this.gaf < 0.02 ? 0 : this.gaf, frio: G.light.night > 0.5 || h.y > 2300, pol, lado: canto > 0.2 ? Math.sign(lean) * 0.8 : 0, exh: this.fuera ? Math.sin(Math.PI * clamp((this.f - 0.42) / 0.5)) : 0 });
+    L.update(dt, { sp, nieva: Math.min(1.2, w.snow + w.white * 0.5), pol, lado: canto > 0.2 ? Math.sign(lean) * 0.8 : 0, turbo: r.boosting ? 1 : 0 });
   }
 }

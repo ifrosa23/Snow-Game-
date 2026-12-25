@@ -1,56 +1,27 @@
 // Gente que no compite: quienes suben en el telesilla, vecinos de paseo, la clase de esquí, quien descansa al borde de la pista y la chiquillería a bolazos.
-import { THREE, U, mat, LIT } from '../gfx/shared.js';
-import { GeoB, propMaterial } from '../gfx/geo.js';
-import { P } from '../gfx/particles.js';
+import { Vector3, Quaternion, Matrix4 } from '../motor/mates.js';
+import { Forma, T1, T2 } from '../motor/forma.js';
+import { P } from '../motor/polvo.js';
 import { Track, rng, clamp, lerp, damp, smooth, wrapPi, TAU } from '../core/util.js';
 import { OUTFITS, NINOS, randomOutfit } from '../rider/outfits.js';
 import { raiz, pon, desde, palma } from '../rider/pose.js';
+import { tinte } from './props.js';
 
 // ---------------------------------------------------------------- Telesillas
-const CHA = 0, PAN = 1, CAS = 2, PIEL = 3, NEG = 4, TAB = 5, BRA = 1, PIE = 2; // prenda; miembro que se mueve
-/** Cuatro ocupantes sentados en el marco de la silla. aCol = prenda, plaza y miembro; aMat = 1 solo esquí, 2 solo tabla. */
-function ocupantes(hi) {
-  const b = new GeoB(), c = (p, k, m = 0) => [p, k, m], t = (em) => ({ em }); let k;
-  for (k = 0; k < 4; k++) {
-    const X = (k - 1.5) * 0.505, dx = [0.02, -0.015, 0.01, -0.02][k];
-    if (!hi) { b.box(0.34, 0.58, 0.24, X, -2.18, -0.12, c(CHA, k)).box(0.21, 0.26, 0.23, X, -1.70, -0.08, c(CAS, k)).box(0.30, 0.15, 0.52, X, -2.42, 0.18, c(PAN, k)).box(0.27, 0.52, 0.14, X, -2.66, 0.45, c(PAN, k, PIE)).box(0.30, 0.03, 1.62, X, -2.97, 0.62, c(TAB, k, PIE)); continue; }
-    b.bar([X, -2.47, -0.07], [X, -2.20, -0.12], 0.178, c(CHA, k), 9, { r1: 0.168 }).bar([X, -2.20, -0.12], [X, -1.95, -0.13], 0.168, c(CHA, k), 9, { r1: 0.182 }).ball(0.192, X, -1.95, -0.13, c(CHA, k), { sy: 0.62, sz: 0.80, seg: 10 }).bar([X, -1.90, -0.11], [X, -1.78, -0.09], 0.092, c(PAN, k), 8, { r1: 0.082 });
-    b.ball(0.112, X + dx, -1.70, -0.07, c(PIEL, k), { sy: 1.1, seg: 8 }).ball(0.142, X + dx, -1.665, -0.095, c(CAS, k), { sz: 1.08, seg: 10 }).box(0.17, 0.085, 0.05, X + dx, -1.70, 0.035, c(NEG, k), { taper: 0.9 });
-    for (const s of [1, -1]) {
-      const br = s < 0 ? BRA : 0; b.bar([X + s * 0.165, -1.93, -0.13], [X + s * 0.215, -2.21, -0.03], 0.078, c(CHA, k, br), 7, { r1: 0.066 }).ball(0.067, X + s * 0.215, -2.21, -0.03, c(CHA, k, br), { seg: 6 }).bar([X + s * 0.215, -2.21, -0.03], [X + s * 0.13, -2.13, 0.32], 0.066, c(CHA, k, br), 7, { r1: 0.050 }).ball(0.056, X + s * 0.125, -2.115, 0.37, c(NEG, k, br), { seg: 6 });
-      b.bar([X + s * 0.085, -2.45, -0.06], [X + s * 0.105, -2.42, 0.40], 0.090, c(PAN, k), 7, { r1: 0.080 }).ball(0.081, X + s * 0.105, -2.42, 0.40, c(PAN, k), { seg: 7 }).bar([X + s * 0.105, -2.42, 0.40], [X + s * 0.105, -2.80, 0.46], 0.078, c(PAN, k, PIE), 7, { r1: 0.074 }).box(0.105, 0.17, 0.27, X + s * 0.105, -2.875, 0.50, c(NEG, k, PIE), { taper: 0.88 });
-      b.box(0.088, 0.018, 1.36, X + s * 0.105, -2.972, 0.50, c(TAB, k, PIE), t(1)).box(0.086, 0.016, 0.22, X + s * 0.105, -2.945, 1.27, c(TAB, k, PIE), { em: 1, rx: -0.28 }).box(0.05, 0.05, 0.12, X + s * 0.105, -2.945, 0.66, c(NEG, k, PIE), t(1)).box(0.05, 0.05, 0.10, X + s * 0.105, -2.945, 0.31, c(NEG, k, PIE), t(1));
-      b.bar([X + s * 0.12, -2.10, 0.41], [X + s * 0.20, -2.62, 0.30], 0.008, c(NEG, k), 3, t(1));
-    }
-    b.push(X, -2.975, 0.50, 0.42, 0, 0.10).box(0.265, 0.02, 1.10, 0, 0, 0, c(TAB, k, PIE), t(2)); for (const s of [1, -1]) b.box(0.23, 0.018, 0.20, 0, 0.022, s * 0.63, c(TAB, k, PIE), { em: 2, rx: -s * 0.30 }); b.box(0.2, 0.05, 0.12, 0, 0.03, 0.18, c(NEG, k, PIE), t(2)).box(0.2, 0.05, 0.12, 0, 0.03, -0.24, c(NEG, k, PIE), t(2)).pop();
+const CHAQ = [0xd8403a, 0x3a6fc4, 0xf4b13c, 0x3c8a68, 0xf2ece2, 0x93344e, 0x2f7f86, 0x3a3546], PANT = [0x2a2836, 0x33405e, 0x6b5a52, 0x4a4656, 0x6e2f3a];
+/** Quien va sentado, en el marco de la silla y con su plaza en x = 0. T1: chaqueta; T2: esquís o tabla. brazo: saluda. */
+function viajero(tabla, brazo, hi) {
+  const f = new Forma(), n = hi ? 7 : 4, NE = 0x24222e, PA = 0x3a3a4e; f.barra([0, -2.47, -0.07], [0, -2.18, -0.12], 0.175, T1, n, { r1: 0.17, suave: hi }).barra([0, -2.18, -0.12], [0, -1.90, -0.13], 0.17, T1, n, { r1: 0.13, suave: hi }).bola(0.112, 0, -1.70, -0.07, 0xd9a07c, n, 4, { sy: 1.1 }).bola(0.146, 0, -1.655, -0.10, T2, n, 4).caja(0.18, 0.09, 0.06, 0, -1.70, 0.035, NE);
+  for (const s of [1, -1]) {
+    if (brazo && s > 0) f.barra([s * 0.17, -1.95, -0.13], [s * 0.34, -1.72, -0.05], 0.07, T1, 5).barra([s * 0.34, -1.72, -0.05], [s * 0.30, -1.44, 0.0], 0.06, T1, 5).bola(0.06, s * 0.30, -1.39, 0, NE, 5, 3); else f.barra([s * 0.165, -1.93, -0.13], [s * 0.215, -2.21, -0.03], 0.075, T1, 5).barra([s * 0.215, -2.21, -0.03], [s * 0.13, -2.13, 0.32], 0.062, T1, 5).bola(0.058, s * 0.125, -2.115, 0.37, NE, 5, 3);
+    f.barra([s * 0.085, -2.45, -0.06], [s * 0.105, -2.42, 0.40], 0.09, PA, 5).barra([s * 0.105, -2.42, 0.40], [s * 0.105, -2.80, 0.46], 0.078, PA, 5).caja(0.105, 0.17, 0.27, s * 0.105, -2.875, 0.50, NE); if (!tabla) f.caja(0.09, 0.02, 1.5, s * 0.105, -2.972, 0.55, T2).caja(0.088, 0.018, 0.22, s * 0.105, -2.945, 1.38, T2, { rx: -0.28 });
   }
-  return b.build();
+  if (tabla) f.caja(0.27, 0.025, 1.2, 0.05, -2.975, 0.5, T2, { ry: 0.42 }); return f;
 }
-
-class Viajeros {
-  constructor(max, geo, m) {
-    this.max = max; this.n = 0; const g = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'aCol', 'aMat']) g.setAttribute(k, geo.attributes[k]); g.setIndex(geo.index); this.V = new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4); this.V.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iV', this.V);
-    this.mesh = new THREE.InstancedMesh(g, m, max); this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.mesh.frustumCulled = false; this.mesh.visible = false;
-  }
-  end() { const v = this.n > 0; this.mesh.visible = v; this.mesh.count = this.n; if (v) for (const [a, k] of [[this.mesh.instanceMatrix, 16], [this.V, 4]]) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * k); a.needsUpdate = true; } }
+export function formas(K) {
+  for (const [id, t, b] of [['viajero', 0, 0], ['viajeroH', 0, 1], ['viajeroT', 1, 0], ['viajeroTH', 1, 1]]) K.mete(id, viajero(t, b, true), viajero(t, b, false), { sombra: false });
+  K.mete('bolaN', new Forma().bola(0.055, 0, 0, 0, 0xf8f9ff, 6, 4), null, { sombra: false }).mete('gorroG', new Forma().torno([[0.125, -0.06], [0.138, 0], [0.13, 0.06], [0.055, 0.165], [0.001, 0.175]], 9, (j) => (j === 0 ? 0xf2ece2 : 0xd8403a)).bola(0.045, 0, 0.19, 0, 0xf2ece2, 5, 3)).mete('cuerdaG', new Forma().barra([0, 0, 0], [0, 1, 0], 0.012, 0x7a5a3a, 4), null, { sombra: false });
 }
-
-const MAT_VIAJE = () => mat({
-  vs: /* glsl */ `in vec3 aCol; in vec2 aMat; in vec4 iV; out vec3 vN, vW; flat out vec3 vC; flat out float vP;
-  float az(float a){ return fract(sin(a * 91.7 + iV.x * 47.3) * 4375.5); }
-  void main(){
-    float k = aCol.y, s = az(k + 1.0), tabla = step(0.62, az(k + 11.0)); // ¿va alguien en esta plaza?, ¿esquí o tabla?
-    if (s > iV.y || (aMat.x > 0.5 && abs(aMat.x - 1.0 - tabla) > 0.5)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-    vec3 p = position, n = normal; int m = int(aCol.z + 0.5), q = int(aCol.x + 0.5); float X = (k - 1.5) * 0.505, u = uTime + s * 40.0;
-    if (m == ${PIE}) { float a = 0.10 * sin(u * 1.3) * smoothstep(-2.42, -2.7, p.y) * (0.5 + az(k + 3.0)), c = cos(a), e = sin(a); mat2 R = mat2(c, e, -e, c); p.yz = vec2(-2.42, 0.40) + R * (p.yz - vec2(-2.42, 0.40)); n.yz = R * n.yz; }
-    if (m == ${BRA}) { float h = iV.z * step(0.35, az(k + 5.0)), a = -2.0 * h, c = cos(a), e = sin(a); mat2 R = mat2(c, e, -e, c); p.yz = vec2(-1.95, -0.13) + R * (p.yz - vec2(-1.95, -0.13)); n.yz = R * n.yz; p.x += h * (0.16 * sin(u * 9.0) - 0.05) * smoothstep(-1.95, -1.3, p.y); }
-    if (p.y > -1.84) { float a = 0.7 * sin(u * 0.37) * smoothstep(0.2, 0.9, abs(sin(u * 0.21))), c = cos(a), e = sin(a); mat2 R = mat2(c, e, -e, c); p.xz = vec2(X, -0.09) + R * (p.xz - vec2(X, -0.09)); n.xz = R * n.xz; }
-    vec3 J[8] = vec3[8](vec3(0.62, 0.035, 0.03), vec3(0.03, 0.17, 0.50), vec3(0.85, 0.48, 0.02), vec3(0.05, 0.36, 0.20), vec3(0.60, 0.60, 0.62), vec3(0.42, 0.05, 0.32), vec3(0.02, 0.40, 0.46), vec3(0.05, 0.055, 0.07)), T[5] = vec3[5](vec3(0.03, 0.033, 0.04), vec3(0.05, 0.07, 0.13), vec3(0.32, 0.30, 0.26), vec3(0.16, 0.17, 0.18), vec3(0.30, 0.04, 0.03));
-    float a = az(k + 7.0), b = az(k + 8.0), d = az(k + 9.0); vC = q == ${CHA} ? J[int(a * 7.99)] : q == ${PAN} ? T[int(b * 4.99)] : q == ${CAS} ? (d < 0.35 ? vec3(0.03) : d < 0.6 ? vec3(0.62) : J[int(fract(d * 7.0) * 7.99)]) : q == ${PIEL} ? mix(vec3(0.62, 0.36, 0.24), vec3(0.26, 0.13, 0.08), step(0.72, b)) : q == ${TAB} ? J[int(fract(a * 5.0) * 7.99)] : vec3(0.02, 0.021, 0.024);
-    vP = float(q); vec4 w = instanceMatrix * vec4(p, 1.0); vW = w.xyz; vN = mat3(instanceMatrix) * n; gl_Position = projectionMatrix * viewMatrix * w;
-  }`,
-  fs: LIT + 'in vec3 vN, vW; flat in vec3 vC; flat in float vP; void main(){ vec3 n = normalize(vN); float h = step(1.5, vP) * step(vP, 2.5) + step(3.5, vP); outColor = finish(applyFog(lit(vC, n, vW, 12.0, 0.62 + 0.38 * smoothstep(-0.7, 0.4, n.y), mix(0.85, 0.3, h), mix(0.04, 0.35, h), 0.12), vW), 1.0); }',
-});
 
 // ---------------------------------------------------------------- Posturas (retocan los objetivos del esqueleto de src/rider/pose.js)
 const anda = (r) => Math.hypot(r.v.x, r.v.z);
@@ -95,19 +66,17 @@ function anima(T, t, rot) {
 }
 export const GESTOS = { cuna, sentado, bolazo, tira, anima };
 
-const q = {}, R = Math.random, v = new THREE.Vector3(), w = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), EJE = new THREE.Vector3(1, 1, 1).normalize(), m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), PLAZA = [-112, 2104], NB = 6;
+const q = {}, R = Math.random, v = new Vector3(), w = new Vector3(), Y = new Vector3(0, 1, 0), EJE = new Vector3(1, 1, 1).normalize(), m4 = new Matrix4(), k4 = new Matrix4(), q4 = new Quaternion(), PLAZA = [-112, 2104], NB = 6;
 
 export class Gente {
   constructor(G) {
-    this.G = G; this.group = new THREE.Group(); const m = MAT_VIAJE(); this.vc = new Viajeros(26, ocupantes(true), m); this.vl = new Viajeros(150, ocupantes(false), m); this.group.add(this.vc.mesh, this.vl.mesh); G.scene.add(this.group); this.hola = 0; G.props.viaja = (M, l, i) => this._viaja(M, i + l.x0);
-    this.t = this.paz = 0; this.vec = []; this.crios = []; this.clase = []; this.bolas = []; this.gorros = []; this.trineo = null; this.rng = rng(515); this._pasos(); this._asientos(); this.loma = new Track(G.hf.world.pistes.find((p) => p.id === 'loma').pts); this.sc = this.tc = 0; const mt = propMaterial({ instanced: true, rough: 0.9, spec: 0.03 });
-    const b = new GeoB().ball(0.055, 0, 0, 0, [0.72, 0.74, 0.78], { seg: 7 }), g = new GeoB().lathe([[0.125, -0.06], [0.138, -0.05], [0.138, 0.0], [0.128, 0.01], [0.130, 0.06], [0.105, 0.125], [0.055, 0.165], [0.001, 0.175]], 14, (j, i) => (i < 3 ? [0.62, 0.62, 0.62] : i === 4 && j % 2 ? [0.62, 0.62, 0.62] : [0.62, 0.035, 0.03])).ball(0.045, 0, 0.19, 0, [0.66, 0.66, 0.66], { seg: 7 }), c = new GeoB().cyl(0.008, 0.008, 1, 5, 0, 0, 0, [0.35, 0.22, 0.08]);
-    [this.mb, this.mg, this.mc] = [[b, NB], [g, 3], [c, 1]].map(([x, n]) => { const o = new THREE.InstancedMesh(x.build(), mt, n); o.frustumCulled = false; o.visible = false; o.count = 0; o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(o); return o; });
+    this.G = G; this.hola = 0; G.props.viaja = (M, l, i) => this._viaja(M, i + l.x0);
+    this.t = this.paz = 0; this.vec = []; this.crios = []; this.clase = []; this.bolas = []; this.gorros = []; this.trineo = null; this.rng = rng(515); this._pasos(); this._asientos(); this.loma = new Track(G.hf.world.pistes.find((p) => p.id === 'loma').pts); this.sc = this.tc = 0;
   }
   /** Llega cada silla que sube con su matriz: decide si lleva a alguien y con cuánto detalle se dibuja. */
   _viaja(M, sem) {
-    const e = M.elements, c = this.G.camera.position, d = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z); if (d > 700) return; const L = d < (this.G.quality.q.hq ? 95 : 40) ? this.vc : this.vl; if (L.n >= L.max) return; const s = Math.abs(Math.sin(sem * 12.9898) * 43758.5453) % 1; if (s < 0.16) return;
-    const i = L.n++, p = this.G.player.r.p, V = L.V.array, h = (Math.hypot(e[12] - p.x, e[14] - p.z) < 26 && !this.G.silla.on) || this.hola > 0 ? 1 : 0; M.toArray(L.mesh.instanceMatrix.array, i * 16); V[i * 4] = s * 10; V[i * 4 + 1] = (0.25 + 0.75 * ((s * 7.3) % 1)) * (1 - 0.75 * U.uNight.value); V[i * 4 + 2] = h * Math.min(1, d / 6);
+    const e = M.elements, { G } = this, c = G.camera.position, d = Math.hypot(e[12] - c.x, e[13] - c.y, e[14] - c.z); if (d > 420) return; const az = (k) => Math.abs(Math.sin((sem + k * 3.7) * 12.9898) * 43758.5453) % 1, lleno = (0.25 + 0.75 * az(9)) * (1 - 0.75 * G.light.night); if (az(0) < 0.16) return;
+    const p = G.player.r.p, h = (Math.hypot(e[12] - p.x, e[14] - p.z) < 26 && !G.silla.on) || this.hola > 0; for (let k = 0; k < 4; k++) if (az(k + 1) < lleno) { const a = az(k + 5), b = az(k + 13), t = b > 0.62; G.props.cosas.copia((t ? 'viajeroT' : 'viajero') + (h && a > 0.45 && Math.sin(this.t * 7 + k) > -0.6 ? 'H' : ''), m4.copy(M).multiply(k4.makeTranslation((k - 1.5) * 0.505, 0, 0)), tinte(CHAQ[(a * 7.99) | 0]), tinte(CHAQ[(b * 7.99) | 0]), d > 45); }
   }
   _libre(x, z, r = 0.8) { return !this.G.world.hit(x, this.G.hf.base(x, z) + 0.8, z, r, q); }
   /** Se puede ir en línea recta de un punto a otro. */
@@ -199,10 +168,8 @@ export class Gente {
   update(dt) {
     const { G } = this, r = G.player.r, p = r.p, vp = Math.hypot(r.v.x, r.v.z); this.t += dt; this.hola -= dt; this._vuela(dt); if (G.run) return; this._vecinos(dt, p, vp); this._escuela(dt, p); this._descanso(p, vp); if (vp > 6.5 && G.state === 'free' && r.mode !== 'crash') this._gorrazo(p);
   }
-  /** Después de que props haya colocado las sillas. */
-  render() {
-    this.vc.end(); this.vl.end(); this.vc.n = this.vl.n = 0; const pon = (o, L, f) => { o.count = L.length; o.visible = L.length > 0; L.forEach((x, i) => { f(x); o.setMatrixAt(i, m4); }); if (L.length) o.instanceMatrix.needsUpdate = true; };
-    pon(this.mb, this.bolas, (b) => m4.makeTranslation(b.x, b.y, b.z)); pon(this.mg, this.gorros, (g) => m4.compose(v.set(g.x, g.y, g.z), q4.setFromAxisAngle(EJE, g.a), w.setScalar(g.k)));
-    const a = this.vec[0], c = this.trineo; pon(this.mc, c?.static && a.static && a.slot.dist < 70 ? [a.slot.av.joints[5]] : [], (m) => { const { p, yaw } = c.r; w.set(p.x + Math.sin(yaw) * 0.42, p.y + 0.24, p.z + Math.cos(yaw) * 0.42); v.copy(m).sub(w); const l = v.length() || 1; m4.compose(w, q4.setFromUnitVectors(Y, v.divideScalar(l)), v.set(1, l, 1)); });
+  copias(c) {
+    const K = this.G.props.cosas; for (const b of this.bolas) K.copia('bolaN', m4.makeTranslation(b.x, b.y, b.z)); for (const g of this.gorros) K.copia('gorroG', m4.compose(v.set(g.x, g.y, g.z), q4.setFromAxisAngle(EJE, g.a), w.setScalar(g.k)));
+    const a = this.vec[0], e = this.trineo; if (e?.static && a.static && a.slot.dist < 70) { const { p, yaw } = e.r; w.set(p.x + Math.sin(yaw) * 0.42, p.y + 0.24, p.z + Math.cos(yaw) * 0.42); v.copy(a.slot.av.joints[5]).sub(w); const l = v.length() || 1; K.copia('cuerdaG', m4.compose(w, q4.setFromUnitVectors(Y, v.divideScalar(l)), v.set(1, l, 1))); } void c;
   }
 }

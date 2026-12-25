@@ -1,32 +1,36 @@
 // El juego: carga el mundo, mueve a todos, decide qué se ve y une eventos, mundo libre, mapa e interfaz.
-import { THREE, U, adelanta, compila, ahorra } from '../gfx/shared.js';
+import { M, abre, pincel, listos, tamano, empieza, pon, marco } from '../motor/gl.js';
+import { Vector3, Quaternion, Camara } from '../motor/mates.js';
+import { relieve, pistas } from '../motor/relieve.js';
+import { Suelo } from '../motor/suelo.js';
+import { Cielo } from '../motor/cielo.js';
+import { Light } from '../motor/luz.js';
+import { Bosque } from '../motor/bosque.js';
+import { Matas } from '../motor/matas.js';
+import { Trails } from '../motor/surcos.js';
+import { Particles, Snowfall, Estelas, P } from '../motor/polvo.js';
+import { Lineas } from '../motor/lineas.js';
+import { Lente } from '../motor/lente.js';
 import * as taller from '../core/taller.js';
 import { clamp, lerp, smooth, damp, wrapPi, Track, rng } from '../core/util.js';
+import { VP } from '../core/pantalla.js';
 import { HeightField } from '../world/height.js';
-import { pasos } from '../world/pasos.js';
-import { makeTextures } from '../gfx/textures.js';
-import { Terrain } from '../world/terrain.js';
-import { Sky } from '../world/sky.js';
-import { Clouds } from '../world/clouds.js';
-import { Light } from '../world/light.js';
-import { Forest, TreeIndex } from '../world/forest.js';
 import { sowTrees } from '../world/siembra.js';
-import { Matas } from '../world/matas.js';
+import { TreeIndex } from '../world/arboles.js';
+import { pasos } from '../world/pasos.js';
 import { Props } from '../world/props.js';
-import { pasarela } from '../world/pasarela.js';
-import { carteles } from '../world/carteles.js';
-import { Lineas } from '../world/lineas.js';
-import { Shadows } from '../gfx/shadows.js';
-import { vista, quieto } from '../gfx/vista.js';
-import { Post } from '../gfx/post.js';
-import { Trails } from '../gfx/trails.js';
-import { Particles, Snowfall, P } from '../gfx/particles.js';
-import { CloudSea } from '../world/mar.js';
-import { Estelas } from '../gfx/estelas.js';
-import { Riders, equipo } from '../rider/riders.js';
+import { calienta as diana } from '../world/course.js';
+import { carteles, pasarela } from '../world/senales.js';
+import { Viento, racha } from '../world/viento.js';
+import { Aves } from '../world/aves.js';
+import { Maquinas, formas as maquinas } from '../world/maquinas.js';
+import { Fauna } from '../world/fauna.js';
+import { formas as bichos } from '../world/bichos.js';
+import { Gente, formas as gente } from '../world/gente.js';
+import { Parapentes, formas as aire } from '../world/aire.js';
+import { Helicoptero, formas as heli } from '../world/helicoptero.js';
+import { Riders } from '../rider/riders.js';
 import { OUTFITS, NOMBRES, tocado } from '../rider/outfits.js';
-import { cargaCaras } from '../rider/cara.js';
-import { cargaPelo } from '../rider/pelo.js';
 import { World, THERMALS } from './world.js';
 import { Dentro } from './dentro.js';
 import { Silla } from './silla.js';
@@ -40,67 +44,51 @@ import { Save } from './save.js';
 import { EVENTS, EV } from './events.js';
 import { RUNS, BRUJA, buildLeg } from './run.js';
 import { Quality } from './quality.js';
-import { muestras } from './calienta.js';
 import { Ambient } from './ambient.js';
-import { Sacudidas } from './sacudidas.js';
 import { Bolas } from './bolas.js';
 import { Coladas } from './coladas.js';
 import { Tejados } from './tejados.js';
+import { calienta as nube } from './nube.js';
 import { Portada, PLANOS } from './portada.js';
-import { Penachos } from '../world/penachos.js';
-import { Viento, racha } from '../world/viento.js';
-import { Aves } from '../world/aves.js';
-import { Maquinas } from '../world/maquinas.js';
-import { Fauna } from '../world/fauna.js';
-import { Gente } from '../world/gente.js';
-import { Parapentes } from '../world/aire.js';
-import { Helicoptero } from '../world/helicoptero.js';
 import { Repeticion } from './repeticion.js';
 import { Fantasma } from './fantasma.js';
-import { VP } from '../core/pantalla.js';
-import { cargaRopa } from '../rider/ropa.js';
 
-const v = new THREE.Vector3(), v2 = new THREE.Vector3(), q = {};
-const wait = () => new Promise((r) => setTimeout(r, 12));
+const v = new Vector3(), v2 = new Vector3(), q4 = new Quaternion(), q = {};
 
 export class Game {
   constructor(canvas, ui, audio) { this.canvas = canvas; this.ui = ui; this.audio = audio; this.save = new Save(); this.state = 'load'; this.t = 0; this.flow = 0.4; this.frost = 0; this.run = null; this.rew = 0; this.snaps = []; this.snapT = 0; this.flashK = 0; this.time = 1; this.disc = 0; this.wx = 60; this.bots = []; }
 
   /** Lo levanta todo. Devuelve si el navegador puede dibujarlo. */
   async load(step, base = 'assets/world/') {
-    let r; try { r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); } catch { return false; }
-    r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.setSize(VP.w, VP.h); r.debug.checkShaderErrors = this.test; ahorra(r); // leer los avisos de cada programa obliga a esperar a la tarjeta
-    this.camera = new THREE.PerspectiveCamera(60, VP.w / VP.h, 0.3, 30000); this.scene = new THREE.Scene(); this.scene.matrixWorldAutoUpdate = false; // las matrices se calculan una vez por fotograma, no en cada pasada
-    this.quality = new Quality(this); this.quality.previo(this.save.d.cfg.q); // los programas se compilan ya con el nivel que toca
-    const raiz = base.replace(/assets\/world\/$/, ''), justo = (navigator.deviceMemory || 8) <= 4, gente = Promise.all([cargaCaras(raiz, justo), cargaPelo(raiz, justo), cargaRopa(raiz)]); gente.catch(() => {}); // se bajan mientras se levanta la montaña
-    await step(0.04, 'Abriendo pistas'); const mapa = HeightField.load(base), GENTE = 52, rig = equipo(GENTE), hf = (this.hf = await mapa);
-    await step(0.18, 'Pisando la nieve'); await taller.espera('piedra'); const tx = makeTextures(hf.detail, hf.crag, hf.sierra); hf.roca = tx.relieve; const siembra = new Promise((ok) => taller.urge(58, ok, 'siembra', (d) => sowTrees(HeightField.de(d)), hf.suelto())); // en otro núcleo, mientras aquí se hace lo demás
-    await step(0.24, 'Levantando la montaña'); this.terrain = new Terrain(hf, tx, r.capabilities.getMaxAnisotropy()); this.light = new Light(hf, r); this.clouds = new Clouds(r); this.sky = new Sky(this.light, this.clouds); const cirros = this.sky.carga(raiz, justo).catch(() => {}); this.shadows = new Shadows(1024); this.post = new Post(r); this.post.scene.fija = true; this.scene.add(this.terrain.mesh, this.sky.mesh); adelanta(this, this.scene);
-    await step(0.29, 'Encerando las tablas'); await gente; await cirros; await taller.espera('cuerpo', 'manos', 'traje'); this.riders = new Riders(GENTE, { hq: VP.w > 700, rig }); adelanta(this, this.riders.group);
-    await step(0.38, 'Plantando 310.000 abetos'); this.forest = new Forest(hf, await siembra); this.scene.add(this.forest.group); this.trees = new TreeIndex(this.forest); adelanta(this, this.forest.group);
-    await step(0.42, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees, true); this.light.focos = this.shadows.focos = this.props.focos; this.lines = new Lineas(hf); this.matas = new Matas(hf, this.forest, this.props, (x, z) => this.props.ocupado(x, z)); this.scene.add(this.props.group, this.props.vivos, this.lines.mesh, this.matas.group); this.world = new World(hf, this.trees, this.props); adelanta(this, this.props.group, this.props.vivos, this.lines.mesh, this.matas.group);
-    await step(0.60, 'Repartiendo forfaits'); this.trails = new Trails(1024); this.trails.gente = (x, z, R) => hf.hayGente(x, z, R); this.trails.occ = (x, z, R, put) => { this.trees.around(x, z, R, put); this.maq?.occ(put); }; this.parts = new Particles(9000); this.snow = new Snowfall(15000); this.sea = new CloudSea(this.clouds.vol); this.pen = new Penachos(hf); this.est = new Estelas(); this.fx = new Fx(this.trails, this.parts, this.est); this.scene.add(this.riders.group, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh); adelanta(this, this.parts.mesh, this.est.mesh, this.snow.mesh, this.sea.mesh, this.pen.mesh, (this.muestras = muestras(this)));
-    this.viento = new Viento(); this.world.racha = racha; this.sac = new Sacudidas(this); this.bolas = this.fx.bolas = new Bolas(this); this.scene.add(this.bolas.mesh); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
-    this._oldTracks();
+    if (!abre(this.canvas, true)) return false; tamano(Math.round(VP.w), Math.round(VP.h)); this.camera = new Camara(60, VP.w / VP.h, 0.3, 30000); this.reloj = 0; this.extra = []; const raiz = base.replace(/world\/$/, ''), brocha = pincel(raiz); brocha.catch(() => {});
+    await step(0.05, 'Abriendo pistas'); this.quality = new Quality(this); const hf = (this.hf = await HeightField.load(base)), pide = (coste, nombre, f) => new Promise((ok) => taller.urge(coste, ok, nombre, f, hf.suelto())), siembra = pide(58, 'siembra', (d) => sowTrees(HeightField.de(d))), piel = pide(90, 'suelo', (d) => ({ ...relieve(d.q, d.masks, d.esc), pista: pistas(HeightField.de(d)) })); // en otros núcleos, mientras aquí se hace lo demás
+    await step(0.18, 'Encerando las tablas'); this.light = new Light(hf); this.sky = new Cielo(); this.matas = new Matas(); this.riders = new Riders(52); this.trails = new Trails(hf); this.parts = new Particles(); this.snow = new Snowfall(); this.est = new Estelas(); this.lente = new Lente(); this.lines = new Lineas(hf); this.fx = new Fx(this.trails, this.parts, this.est);
+    await step(0.28, 'Plantando 310.000 abetos'); const S = await siembra; this.trees = new TreeIndex(S); this.bosque = new Bosque(hf, S);
+    await step(0.40, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees); this.world = new World(hf, this.trees, this.props);
+    await step(0.66, 'Pisando la nieve'); this.suelo = new Suelo(hf, await piel); this._oldTracks();
+    this.viento = new Viento(); this.world.racha = racha; this.bolas = this.fx.bolas = new Bolas(this); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this); this.dentro = new Dentro(this); this.silla = new Silla(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true; this.persona();
-    await taller.espera('figura'); this._spots(); this.amb = new Ambient(this); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg(); this.cam.mode = this.save.d.cfg.cam;
+    await step(0.76, 'Repartiendo forfaits'); this._spots(); this.amb = new Ambient(this); this.mete(this.amb); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg(); this.cam.mode = this.save.d.cfg.cam;
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(PLANOS[0].h);
     addEventListener('resize', () => { this.quality.resize(); this._encuadre(); }); this.input.onLost = () => { this.pause(); this.ui.toast('Mando desconectado', 'warn'); };
-    for (const o of [this.forest.group, this.matas.group, this.riders.group]) quieto(o); await Promise.all([this.quality.pulso(), taller.cierra()]); const calienta = (k) => step(0.7 + 0.28 * k, 'Calentando motores'); await calienta(0); await compila(this, null, calienta); this.forest.retrata(r); this.title(); this.frame(performance.now(), 0.016); await wait(); await step(1, '¡Listo!'); return true;
+    await step(0.88, 'Calentando motores'); nube(); diana(); await Promise.all([brocha, this.quality.pulso(), taller.cierra(), listos((k) => step(0.88 + 0.1 * k, 'Calentando motores'))]); this.title(); this.frame(performance.now(), 0.016); await step(1, '¡Listo!'); return true;
   }
+  /** Lo que se dibuja por su cuenta. Puede llevar: copias(ojo, suelo, reloj), piezas repetidas; pinta(cam, suelo), cuerpos; sombras(cam, suelo); velo(), transparencias. */
+  mete(x) { this.extra.push(x); }
+  saca(x) { const i = this.extra.indexOf(x); if (i >= 0) this.extra.splice(i, 1); }
   _outfit() { return tocado(OUTFITS[this.save.d.outfit] || OUTFITS.valle, this.save.d.toca | 0); }
   /** Quién eres y qué llevas en la cabeza. */
   persona(cara = this.save.d.cara, toca = this.save.d.toca) { const d = this.save.d, s = this.player.slot; if (cara !== d.cara || toca !== d.toca) { d.cara = cara; d.toca = toca; this.save.soon(); } s.cara = cara % NOMBRES.length; this.riders.dress(s, this._outfit()); s.ge.risa = 1.6; }
   _oldTracks() {
     const w = this.hf.world, L = w.pistes.map((p) => ({ track: new Track(p.pts), w: p.w, n: 16, deep: 0.021 })); for (const k in w.routes) L.push({ track: new Track(w.routes[k]), w: 34, n: k === 'alud' ? 2 : 7, deep: 0.085 });
     const P = w.park; for (const o of [30, -36, 0]) { const l = Math.hypot(P.to[0] - P.from[0], P.to[1] - P.from[1]), dx = (P.to[0] - P.from[0]) / l, dz = (P.to[1] - P.from[1]) / l; L.push({ track: new Track([[P.from[0] - dz * o, P.from[1] + dx * o], [P.to[0] - dz * o, P.to[1] + dx * o]]), w: 14, n: 12, deep: 0.02 }); }
-    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19), this.props.terrones); this.trails.guarda();
+    this.trails.seed(L, rng(7)); pasos(this.hf, this.props.puertas, this.trails, rng(19), this.props.terrones);
   }
   applyCfg() { const c = this.save.d.cfg; this.cam.shakeK = c.shake; this.input.vib = c.vib; this.player.r.assist = c.assist; this.audio.volume(c.music, c.sfx); }
   /** Cámara de juego: 0 cercana, 1 lejana, 2 primera persona. Se recuerda de una vez para otra. */
   vista(m) { this.cam.mode = this.save.d.cfg.cam = m; this.cam.cut(); this.save.soon(); }
-  setCfg(k, val) { this.save.d.cfg[k] = val; this.save.soon(); if (k === 'q') this.quality.set(val, true); this.applyCfg(); }
+  setCfg(k, val) { this.save.d.cfg[k] = val; this.save.soon(); if (k === 'q') this.quality.set(val); this.applyCfg(); }
 
   // ---------------------------------------------------------------- Lugares
   _spots() {
@@ -116,7 +104,8 @@ export class Game {
       e.x = p.x; e.z = p.z; e.y = hf.at(p.x, p.z);
       const on = e.legs ? e.legs[0].on : e.on; if (on && on !== 'park') { const k = w.pistes.find((v) => v.id === on), t = new Track(k ? k.pts : w.routes[on]), s0 = e.legs ? e.legs[0].from : e.from; for (let s = Math.max(1, s0 - (e.mass ? 14 : 8)); s < s0 + 45; s += 4) { t.at(s, q); calle.push([q.x, q.z, e.mass ? 11 : e.bots ? 7.4 : 4]); } }
     }
-    carteles(this.props, S, (x, z) => calle.every((c) => Math.hypot(c[0] - x, c[1] - z) > c[2])); for (const d of hf.decks) pasarela(this.props, d); this.props.cierra(); this.props._bakeLamps(); this.aves = new Aves(hf, S); this.scene.add(this.aves.mesh); this.maq = new Maquinas(this); this.fauna = new Fauna(this); this.gente = new Gente(this); this.velas = new Parapentes(hf); this.scene.add(this.velas.mesh); this.heli = new Helicoptero(this); // las señales van delante de cada salida; con todas las farolas puestas se hornea su luz
+    carteles(this.props, S, (x, z) => calle.every((c) => Math.hypot(c[0] - x, c[1] - z) > c[2])); for (const d of hf.decks) pasarela(this.props, d);
+    const { props } = this; for (const f of [bichos, aire, gente, maquinas, heli]) f(props.cosas); props.cierra(this.suelo); this.aves = new Aves(hf, S); this.maq = new Maquinas(this); this.fauna = new Fauna(this); this.gente = new Gente(this); this.velas = new Parapentes(hf, props); this.heli = new Helicoptero(this); for (const x of [this.bolas, this.maq, this.fauna, this.gente, this.velas, this.heli]) this.mete(x);
   }
   known(id) { const s = this.spots[id]; return !!s && (s.balloon ? this.save.d.places.length >= 6 || this.save.d.places.includes(id) : ['media', 'alta', 'loma', 'pueblo', 'umbria', 'cima'].includes(id) || this.save.d.places.includes(id)); }
   unlocked(e) { return this.save.stars >= (e.star || 0); }
@@ -220,7 +209,7 @@ export class Game {
   clearRewind() { this.snaps.length = 0; this.rewOn = false; this.snapT = 0; this.rep.cut(); }
   _rewind(dt) {
     const r = this.player.r, S = this.snaps; if (S.length < 2) { return; } if (!this.rewOn) { this.rewOn = true; this.rk = S.length - 1; this.tricks.lose(); this.audio.rew(true); r.rag = null; }
-    this.rk = Math.max(0, this.rk - dt * 20 * 1.9); const i = Math.floor(this.rk), a = S[i], b = S[Math.min(S.length - 1, i + 1)], k = this.rk - i; r.onEvent = null; r.restore(a); r.onEvent = (t, d) => this._ev(t, d); r.p.lerp(v.fromArray(b.p), k); r.v.lerp(v.fromArray(b.v), k); r.speed = r.v.length(); r.q.slerp(new THREE.Quaternion().fromArray(b.q), k); r.yaw += wrapPi(b.yaw - a.yaw) * k; r.lean = lerp(a.lean, b.lean, k);
+    this.rk = Math.max(0, this.rk - dt * 20 * 1.9); const i = Math.floor(this.rk), a = S[i], b = S[Math.min(S.length - 1, i + 1)], k = this.rk - i; r.onEvent = null; r.restore(a); r.onEvent = (t, d) => this._ev(t, d); r.p.lerp(v.fromArray(b.p), k); r.v.lerp(v.fromArray(b.v), k); r.speed = r.v.length(); r.q.slerp(q4.fromArray(b.q), k); r.yaw += wrapPi(b.yaw - a.yaw) * k; r.lean = lerp(a.lean, b.lean, k);
   }
   _rewEnd() { const r = this.player.r; this.rewOn = false; this.snaps.length = Math.max(1, Math.floor(this.rk) + 1); const a = this.snaps[this.snaps.length - 1]; r.restore(a); this.rep.back(a.rt); this.trails.undo(a.tr); r.invul = 0.8; this.audio.rew(false); if (this.run) { this.player.hint = -1; this.run.hint = -1; } }
 
@@ -329,7 +318,7 @@ export class Game {
     M.x = clamp(M.x + (s * vy - c * vx) * sp, -3900, 3900); M.z = clamp(M.z + (c * vy + s * vx) * sp, -3900, 3900); M.D = clamp(M.D * (1 + I.zoom * 0.13), 260, 5200); if (I.down('boost')) M.D = clamp(M.D * (1 - dt), 260, 5200);
     if (this.input.gp) { M.Y += I.camX; M.E = clamp(M.E + I.camY, 0.28, 1.45); }
     M.d += (M.D - M.d) * k; M.yaw += wrapPi(M.Y - M.yaw) * k; M.el += (M.E - M.el) * k;
-    const y = this.hf.base(M.x, M.z); M.y = M.y === undefined ? y : damp(M.y, y, 4, dt); const ce = Math.cos(M.el), C = this.camera; C.position.set(M.x - Math.sin(M.yaw) * ce * M.d, M.y + Math.sin(M.el) * M.d, M.z - Math.cos(M.yaw) * ce * M.d); const g = this.hf.base(C.position.x, C.position.z) + 60; if (C.position.y < g) C.position.y = g; C.fov = 46; C.up.set(0, 1, 0); C.lookAt(M.x, M.y + M.d * 0.03, M.z); C.setViewOffset(VP.w, VP.h, (this.ui.map.fx || 0) * VP.w, (this.ui.map.fy || 0) * VP.h, VP.w, VP.h); C.updateProjectionMatrix(); C.updateMatrixWorld(true);
+    const y = this.hf.base(M.x, M.z); M.y = M.y === undefined ? y : damp(M.y, y, 4, dt); const ce = Math.cos(M.el), C = this.camera; C.position.set(M.x - Math.sin(M.yaw) * ce * M.d, M.y + Math.sin(M.el) * M.d, M.z - Math.cos(M.yaw) * ce * M.d); const g = this.hf.base(C.position.x, C.position.z) + 60; if (C.position.y < g) C.position.y = g; C.fov = 46; C.up.set(0, 1, 0); C.lookAt(M.x, M.y + M.d * 0.03, M.z); C.setViewOffset(VP.w, VP.h, (this.ui.map.fx || 0) * VP.w, (this.ui.map.fy || 0) * VP.h); C.updateProjectionMatrix(); C.updateMatrixWorld(true);
   }
   /** Arrastre del mapa en píxeles. */
   mapDrag(dx, dy) { const M = this.map, k = (M.d * 0.85) / VP.h, s = Math.sin(M.yaw), c = Math.cos(M.yaw); M.x = clamp(M.x + c * dx * k + s * dy * k * 1.25, -3900, 3900); M.z = clamp(M.z - s * dx * k + c * dy * k * 1.25, -3900, 3900); }
@@ -354,22 +343,18 @@ export class Game {
   // ---------------------------------------------------------------- Dibujo
   _render(dt, st) {
     if (this.blind === true) return; // solo en pruebas: simula sin dibujar (2 = todo salvo la imagen)
-    const { renderer: R, camera: c, light: L, post, scene } = this, r = this.player.r; U.uTime.value += st; U.uCam.value.copy(c.position);
-    const sea = L.w.sea; L.under = sea > 0.02 ? smooth(1515, 1425, c.position.y) : 0; L.update(st); this.viento.update(st, L, c.position.x, c.position.z); L.adapt(c, this.eyeCut ? 0 : dt); const corte = this.eyeCut; this.eyeCut = false;
-    c.getWorldDirection(v); const f = v2; if (this.state === 'title' || this.state === 'map') { f.copy(c.position).addScaledVector(v, 60); f.y = this.hf.base(f.x, f.z); } else { f.copy(r.p).addScaledVector(v, 7); }
-    // Frontal de noche
-    const n = L.night; if (n > 0.05 && this.state !== 'map' && this.state !== 'title') { const h = this.player.slot.av.p[3]; U.uHead.value.set(h.x, h.y + 0.15, h.z, n * 1.0); const d = U.uHeadDir.value; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); } else U.uHead.value.w = 0;
-    { const lz = this.props.focos, q = this.state === 'title' || this.state === 'map' ? null : this.player.slot.av.p[0], l = Math.hypot(v.x, v.z) || 1, X = v.x / l, Z = v.z / l; lz.elige(f, X, Z, q, dt, corte); if (q) lz.apunta(q, X, Z, this.quality.q.hq > 1 ? 14 : 11); }
-    vista.mira(c); this.shadows.apunta(f, L.sun, this.state === 'title' || (r.mode === 'fly' && r.agl > 30) ? 60 : 27); // lo que no cae en ninguno de los tres encuadres no se manda a la tarjeta
-    this.lines.update(this.state === 'map', this.pw, this.ph, this.pw / VP.w); this.sac.update(st); this.coladas.update(st); this.tejados.update(st); this.bolas.update(st); this.forest.update(c.position); this.matas.update(c.position); this.props.cables.uAlto.value = this.ph; this.props.update(U.uTime.value, c.position); this.heli.render(); this.maq.render(c); this.fauna.render(c); this.gente.render(); this.velas.update(this.light); this.terrain.update(c); this.clouds.update(L, st); this.sky.update(c); this.riders.update(this.state === 'pause' || this.state === 'photo' ? 1e-5 : Math.max(1e-5, this.state === 'wardrobe' ? dt : st), this.t, c, this.ph);
-    { const h = U.uHero.value, a = this.player.slot?.av.p[0]; if (this.state === 'map' || this.state === 'photo' || !a) h.set(0, -1e5, 0); else h.copy(a.distanceToSquared(r.p) < 9 ? a : r.p).y += 0.35; }
-    if (st > 1e-4 && !this.rewOn) this.fx.air(this.riders.slots, this.state === 'event' || (this.rep.on && !!this.run)); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c, this.viento.aqui); this.sea.update(L); this.pen.update(L); if (this.state !== 'map') { const o = this.state === 'title' ? c.position : r.p; this.trails.update(R, this.rep.on ? 0 : st, o.x + v.x * 11, o.z + v.z * 11, c.position.x + v.x * 7, c.position.z + v.z * 7); } if (this.blind) return;
-    scene.updateMatrixWorld(); this.shadows.render(R, scene); post.focus = Math.max(0.6, c.position.distanceTo(this.player.slot.av.p[2])); post.dof = this.rep.on ? (this.quality.q.hq > 1 ? this.rep.dof : 0) : (this.state === 'photo' ? this.fotoK ?? 0.6 : this.state === 'wardrobe' ? 0.45 : this.state === 'results' ? 0.35 : 0) * Math.min(1, 7 / post.focus); // fondo desenfocado en fotos y vestuario
-    post.resize(this.pw, this.ph);
-    // Sol en pantalla, desenfoque de velocidad y tinte
-    const p = v.copy(L.sun).multiplyScalar(1e4).add(c.position).project(c), on = p.z < 1 && Math.abs(p.x) < 1.4 && Math.abs(p.y) < 1.4 && L.elev > -3 && post.rays2 !== false; post.uSun.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, on ? 0.065 * L.w.sun * (1 - smooth(0.5, 0.9, L.w.cloud)) : 0);
-    const live = this.state === 'free' || this.state === 'event', sp = live ? clamp((r.speed - 17) / 38) : 0, still = matchMediaReduced(); this.blur = damp(this.blur || 0, still ? 0 : sp * 0.055 + (r.boosting && live ? 0.05 : 0), 5, dt); this.rwK = damp(this.rwK || 0, this.rewOn ? 1 : 0, 10, dt); post.uP.value.set(this.blur + this.rwK * 0.06, this.blur * 0.08 + this.rwK * 0.05 + (this.cam.kick || 0) * 0.012, 0.62 + (this.binoc ? 1.4 : 0), 0); post.uTint.value.set(1, 1, 1, lerp(1.1, 0.35, this.rwK)); post.uFrost.value = damp(post.uFrost.value, Math.max(this.frost, L.w.snow > 0.9 ? 0.25 : 0), 3, dt);
-    R.setRenderTarget(post.rt); R.render(scene, c); post.olvida(); post.render(c); if (this.revela) { const f = this.revela; this.revela = null; f(this.canvas); } // la foto se saca del lienzo antes de que se borre
+    const { camera: c, light: L, suelo, props, riders, bosque, trails, extra, state: S } = this, o = c.position, r = this.player.r, av = this.player.slot.av, t = (this.reloj += st), mapa = S === 'map', fuera = mapa || S === 'title';
+    L.under = L.w.sea > 0.02 ? smooth(1515, 1425, o.y) : 0; L.update(st); this.viento.update(st, L, o.x, o.z); this.eyeCut = false; c.updateMatrixWorld(); c.getWorldDirection(v);
+    c.vp.toArray(marco, 0); pon('uCam', o.x, o.y, o.z, (2 * Math.tan((c.fov * Math.PI) / 360)) / M.h); suelo.prepara(c); pon('uCal', bosque.r[0], bosque.r[1], bosque.r[3], suelo.K); pon('uVer', o.x, o.y, o.z, suelo.a); { const e = c.matrixWorld.elements; pon('uDer', e[0], e[1], e[2], 0); pon('uArr', e[4], e[5], e[6], 0); }
+    if (L.night > 0.05 && !fuera) { const h = av.p[3], d = v2; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); pon('uFoc', h.x, h.y + 0.15, h.z, L.night); pon('uFod', d.x, d.y, d.z, 0); } else pon('uFoc', 0, 0, 0, 0); // el frontal
+    this.coladas.update(st); this.tejados.update(st); this.bolas.update(st); this.velas.update(L); riders.update(S === 'pause' || S === 'photo' ? 1e-5 : Math.max(1e-5, S === 'wardrobe' ? dt : st), this.t, c, suelo);
+    if (st > 1e-4 && !this.rewOn) this.fx.air(riders.slots, S === 'event' || (this.rep.on && !!this.run)); this.est.update(st); this.parts.update(st); this.snow.update(st, L, c); if (!mapa) { const p = S === 'title' ? o : r.p; trails.update(this.rep.on ? 0 : st, p.x, p.z); }
+    this.rwK = damp(this.rwK || 0, this.rewOn ? 1 : 0, 10, dt); this.esc = damp(this.esc || 0, Math.max(this.frost, L.w.snow > 0.9 ? 0.25 : 0), 3, dt);
+    const K = props.cosas; K.empieza(); props.update(t, c, suelo); for (const x of extra) x.copias?.(o, suelo, t); K.manda(); props.bultos.update(L.sun); if (this.blind) return;
+    // De delante a atrás: primero los cuerpos, luego el suelo y el cielo; encima, huellas, sombras, luces y polvo.
+    empieza(); riders.pinta(); props.pinta(c, suelo); for (const x of extra) x.pinta?.(c, suelo); this.aves.pinta(c); bosque.pinta(suelo, c); this.matas.pinta(c, suelo); suelo.pinta(); this.sky.pinta(c);
+    trails.pinta(); bosque.sombras(suelo, c); props.sombras(c, suelo); for (const x of extra) x.sombras?.(c, suelo); riders.sombras(); props.focos.pinta(L.luces); props.hilos.pinta(); props.focos.halos(L.luces);
+    riders.fantasmas(); this.est.pinta(); this.parts.pinta(); for (const x of extra) x.velo?.(); this.snow.pinta(); if (mapa) this.lines.pinta(this.pw / VP.w); this.lente.pinta(c.aspect, fuera ? 0 : this.esc, this.rwK);
+    if (this.revela) { const f = this.revela; this.revela = null; f(this.canvas); } // la foto se saca del lienzo antes de que se borre
   }
 }
-const mq = matchMedia('(prefers-reduced-motion: reduce)'), matchMediaReduced = () => mq.matches;

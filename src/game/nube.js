@@ -24,6 +24,7 @@ function coliflor(r) {
   const D = new Float32Array(P.length * 7); P.forEach((p, i) => { const l = Math.hypot(...N[i]); D.set([...p, H[i], ...N[i].map((x) => x / l)], i * 7); }); return { D, I: new Uint16Array(F.flat()) };
 }
 let forma = null;
+export const calienta = () => programa('alud', VS, FS);
 
 export class Nube {
   constructor(av, n = 176) {
