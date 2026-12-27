@@ -24,7 +24,7 @@ const FS = NIEVE + LUZ + /* glsl */ `
 #ifdef SOMBRA
 in mediump vec4 vC; in highp vec2 vQ; void main(){ sale = vec4(mix(vC.rgb * nieve(brocha(vQ)), vec3(1.0), vC.a), 1.0); }
 #else
-in mediump vec4 vC, vN; in highp vec3 vP, vW; flat in mediump int vK;
+uniform sampler2D uRoca; in mediump vec4 vC, vN; in highp vec3 vP, vW; flat in mediump int vK;
 float az(float x){ return fract(sin(x * 12.9898) * 43758.5453); }
 // A la sombra la nieve azulea, pero lo pintado conserva su color.
 vec3 tinte(vec3 a, float k, float ny){ float M = max(a.r, max(a.g, a.b)), m = min(a.r, min(a.g, a.b)), s = (M - m) / (M + 0.01); vec3 o = uSom.rgb; o = mix(o, mix(vec3(dot(o, vec3(0.25, 0.45, 0.30)) * 1.14), o, 0.25), smoothstep(0.03, 0.35, s) * 0.75); return a * (mix(o * (0.86 + 0.14 * ny), uLuz.rgb, k) + uMed.rgb * (k * (1.0 - k) * 3.0)); }
@@ -40,10 +40,10 @@ void main(){
     vec3 c = a * (0.70 + 0.55 * id) * mix(vec3(1.0), vec3(1.06, 0.96, 0.90), az(id * 9.0)); c *= 0.88 + 0.26 * smoothstep(0.35, 0.95, f.y); a = mix(a * 0.94, mix(a * vec3(0.46, 0.42, 0.52), c, j), cer) * (0.86 + 0.28 * b); }
   else if (vK == 24) { float r = v / 0.24, i = floor(r), x = h / 0.30 + 0.5 * mod(i, 2.0) + 0.3 * az(i), id = az(floor(x) * 2.3 + i * 11.0), f = fract(r); b = texture(uPincel, vec2(h * 0.8, v * 0.3)).g; a *= mix(0.9, (0.66 + 0.46 * id) * (1.10 - 0.55 * smoothstep(0.55, 1.0, f)) * (0.78 + 0.22 * smoothstep(0.02, 0.10 + fw * 3.0, min(fract(x), 1.0 - fract(x)))), cer) * (0.80 + 0.40 * b); }
   else if (vK == 25) { b = texture(uPincel, vec2(h, v) / 4.2).r; float g = texture(uPincel, vec2(h, v) / 2.9 + 0.3).b; a *= 0.88 + 0.24 * b; a = mix(a, a * vec3(0.62, 0.56, 0.66), smoothstep(0.84, 0.90, g + (1.0 - vC.a) * 0.24) * 0.6); }
-  else if (vK == 28) { b = texture(uPincel, vec2(h, v) / vec2(3.4, 6.5)).g; float g = texture(uPincel, vec2(h, v) / vec2(11.0, 19.0)).g, t = texture(uPincel, vP.xz / 7.0).b, r = b * 0.45 + g * 0.55; a *= mix(vec3(0.54, 0.44, 0.58), vec3(1.30, 1.18, 1.10), smoothstep(0.15, 0.85, r)); float s = smoothstep(0.52, 0.58, n.y + (t - 0.5) * 0.36); if (s > 0.0) { vec2 br = brocha(vW.xz); a = mix(a, nieve(br), s); b = mix(b, br.y, s); }
-    float k = diap(n, (b - 0.5) * 0.7) * vN.w; sale = vec4(bruma(tinta(a * mix(vec3(0.55, 0.50, 0.68), vec3(1.0), vC.a), k, n.y), vW), 1.0); return; }
+  else if (vK == 28) { b = texture(uPincel, vec2(h, v) / vec2(3.4, 6.5)).g; float g = texture(uPincel, vec2(h, v) / vec2(11.0, 19.0)).g, t = texture(uPincel, vP.xz / 7.0).b, r = b * 0.45 + g * 0.55; a = mix(vec3(dot(a, vec3(0.35, 0.45, 0.20))), a, 0.35) * mix(vec3(0.42, 0.40, 0.42), vec3(1.02, 0.94, 0.86), smoothstep(0.15, 0.85, texture(uRoca, vec2(h, v) / 5.0).b * 0.7 + r * 0.3)); float s = smoothstep(0.52, 0.58, n.y + (t - 0.5) * 0.36); if (s > 0.0) { vec2 br = brocha(vW.xz); a = mix(a, nieve(br), s); b = mix(b, br.y, s); }
+    float k = diap(n, (b - 0.5) * 0.7) * vN.w; sale = vec4(bruma(tinta(a * mix(vec3(0.55, 0.55, 0.62), vec3(1.0), vC.a), k, n.y), vW), 1.0); return; }
   else { b = texture(uPincel, vec2(h, v) / 2.4).r; a *= 0.90 + 0.20 * b; }
-  sale = vec4(bruma(tinte(a * mix(vec3(0.42, 0.36, 0.55), vec3(1.0), vC.a), diap(n, (b - 0.5) * 0.5) * vN.w * smoothstep(0.35, 0.75, vC.a), n.y), vW), 1.0);
+  sale = vec4(bruma(tinte(a * mix(vec3(0.42, 0.40, 0.46), vec3(1.0), vC.a), diap(n, (b - 0.5) * 0.5) * vN.w * smoothstep(0.35, 0.75, vC.a), n.y), vW), 1.0);
 }
 #endif
 `, AT = (b) => [[0, b, 3, 'FLOAT', false, 20, 0], [1, b, 4, 'BYTE', true, 20, 12], [2, b, 4, 'UNSIGNED_BYTE', true, 20, 16]];

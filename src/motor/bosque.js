@@ -34,8 +34,9 @@ void main(){
   #endif
   vec3 P = t.p + v * H; float so2 = solar(t.p + vec3(0.0, H * 0.5, 0.0)), k = dia(N) * so2 * uSol.w, den = (c == 0 ? 0.66 : 0.84 + 0.26 * pu); // bajo la falda de arriba, más oscuro; en las puntas, más claro
   vec3 ver = hoja(z, oto, v.y * 0.80 + 0.16 * pu - (c == 0 && f < FALDAS - 1 ? 0.10 : 0.0)) * (0.97 + 0.09 * az(float(l) + F * 7.0 + t.r * 3.0)) * den; vec3 lt = tinta(ver, k, N.y);
-  vA = bruma(mix(lt * vec3(1.12, 1.06, 1.10), lt * 1.10, k), P); vB = bruma(tinta(vec3(0.95, 0.955, 0.99), k, N.y), P);
-  float ni = mix(-0.30, 0.52, niv) + 0.62 * (az(t.r * 3.0) - 0.5) - 0.7 * ale; vT = vec4(c == 0 ? 1.0 : 1.0 - 1.0 / max(ni + 0.34 * (az(float(l) + F * 3.0 + t.r) - 0.5), 0.02), (float(l) + float(c == 2 ? 1 : 0)) * 0.21 + t.r, v.y * H * 0.13, step(0.03, ni)); // cruza el cero donde empieza la nieve
+  { vec3 V = normalize(P - uCam.xyz); float tr = max(0.0, dot(V, uSol.xyz)); lt += uLuz.rgb * vec3(0.16, 0.15, 0.06) * tr * tr * tr * pu * so2 * uSol.w; } vA = bruma(lt * 1.10, P); // a contraluz se encienden las puntas
+  vB = bruma(tinta(vec3(0.95, 0.955, 0.99), k, N.y), P);
+  float ni = mix(-0.02, 0.62, niv) + 0.62 * (az(t.r * 3.0) - 0.5) - 0.7 * ale; vT = vec4(c == 0 ? 1.0 : 1.0 - 1.0 / max(ni + 0.34 * (az(float(l) + F * 3.0 + t.r) - 0.5), 0.02), (float(l) + float(c == 2 ? 1 : 0)) * 0.21 + t.r, v.y * H * 0.13, step(0.03, ni)); // cruza el cero donde empieza la nieve
   gl_Position = uVP * vec4(P, 1.0);
 }`;
 const FS = /* glsl */ `

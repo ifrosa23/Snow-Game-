@@ -4,13 +4,13 @@ import { textura, parche, pon } from './gl.js';
 import { clamp, lerp, smooth, damp, DEG } from '../core/util.js';
 import { N, HALF, SIZE } from '../world/mapa.js';
 
-const h = (x) => [(x >> 16) / 255, ((x >> 8) & 255) / 255, (x & 255) / 255];
+const h = (x) => (Array.isArray(x) ? x : [(x >> 16) / 255, ((x >> 8) & 255) / 255, (x & 255) / 255]);
 // Por altura del sol (grados): al sol, a la sombra, el color vivo del borde entre las dos, lo alto del cielo, su borde, niebla lejos del sol y hacia él. La mañana es rosa y lila; la tarde, naranja y granate.
 const T = (e, luz, som, med, cen, hor, bru, brs) => ({ e, luz: h(luz), som: h(som), med: h(med), cen: h(cen), hor: h(hor), bru: h(bru), brs: h(brs) });
-const NOCHE = T(-13, 0x7c86cc, 0x33316a, 0x0c0a28, 0x130f33, 0x2f2a63, 0x2a2760, 0x3a3470), DIA = [T(24, 0xfff4e4, 0x8f97d2, 0x2a1410, 0x5aa0e2, 0xe4e4f6, 0xa6b2e4, 0xeedfe8), T(38, 0xfffaf0, 0x98a6dc, 0x22130c, 0x4a9ae4, 0xdfe9f8, 0xa9bce9, 0xe9e8f0)];
-const MANANA = [NOCHE, T(-6.5, 0x8a78bd, 0x4a417f, 0x241232, 0x332a72, 0x9b5f9b, 0x5a448c, 0xb06a9a), T(-1.5, 0xe293a8, 0x6a5aa6, 0x3a1430, 0x5a4a9e, 0xf2a0b4, 0x8a68ac, 0xf3a0ae), T(3, 0xffb7a6, 0x7a69b8, 0x46182c, 0x7a6cc0, 0xffbfc4, 0xa078bc, 0xffb8b4), T(11, 0xffdcc8, 0x8580c8, 0x3c1a20, 0x7b8fdc, 0xffd9d2, 0xa695d0, 0xffd6c8), ...DIA];
-const TARDE = [NOCHE, T(-6.5, 0x9a6aae, 0x47336f, 0x2a0e2c, 0x33245f, 0xb0547c, 0x5c3674, 0xc0607c), T(-1.5, 0xf08a72, 0x5f4688, 0x4a141c, 0x83468a, 0xff8a62, 0x84467e, 0xff8a64), T(3, 0xffa672, 0x705a9c, 0x501c14, 0xb0608e, 0xffa070, 0x9a5c8c, 0xffa06a), T(11, 0xffd29c, 0x8276b4, 0x461e10, 0x8a8ad0, 0xffcf9e, 0xa884b4, 0xffcc94), ...DIA];
-const GRIS = T(0, 0xe6e4f0, 0xa6a8cc, 0x000000, 0x9ea6c8, 0xd2d2e4, 0xb8bcd8, 0xd2d0e2), GRISN = T(0, 0x5c5f96, 0x33325f, 0x000000, 0x1c1b40, 0x363463, 0x2f2d5a, 0x363463), LLAVES = ['luz', 'som', 'med', 'cen', 'hor', 'bru', 'brs'];
+const NOCHE = T(-13, [0.46, 0.56, 0.86], [0.115, 0.15, 0.29], 0, 0x0a1330, 0x233259, 0x1b2849, 0x293a62), DIA = [T(24, [1.00, 0.90, 0.77], [0.42, 0.52, 0.72], 0, 0x3a76bd, 0xc6d8ea, 0x9fb6d6, 0xe8e0d4), T(38, [1.01, 0.965, 0.905], [0.46, 0.57, 0.77], 0, 0x3271bd, 0xb9d5ee, 0xa3bedd, 0xd9e4ee)];
+const MANANA = [NOCHE, T(-6.5, [0.42, 0.42, 0.62], [0.18, 0.22, 0.39], 0, 0x1d2f58, 0x8d6f88, 0x3a4770, 0x95708a), T(-1.5, [0.92, 0.58, 0.50], [0.26, 0.31, 0.50], [0.03, 0, 0], 0x37527f, 0xdf9c94, 0x5f6c94, 0xe39f92), T(3, [0.98, 0.63, 0.47], [0.34, 0.38, 0.55], [0.03, 0, 0], 0x4a6fa3, 0xf2c0a4, 0x7f8db2, 0xf8c49e), T(11, [1.00, 0.76, 0.59], [0.39, 0.45, 0.64], 0, 0x3f74b0, 0xead2c6, 0x96a3c4, 0xf6d3b4), ...DIA];
+const TARDE = [NOCHE, T(-6.5, [0.44, 0.38, 0.55], [0.18, 0.20, 0.36], 0, 0x1c2a50, 0x93607a, 0x393f66, 0x9c5f68), T(-1.5, [0.86, 0.42, 0.23], [0.29, 0.26, 0.38], [0.05, 0, 0], 0x33486f, 0xe08852, 0x565b80, 0xe98a4a), T(3, [1.02, 0.55, 0.27], [0.35, 0.33, 0.45], [0.05, 0, 0], 0x46608a, 0xf2a55c, 0x80748c, 0xffa94e), T(11, [1.03, 0.70, 0.44], [0.38, 0.41, 0.57], 0, 0x4a759f, 0xf0c898, 0x9a9caf, 0xfcc683), ...DIA];
+const GRIS = T(0, [0.90, 0.92, 0.96], [0.62, 0.67, 0.76], 0, 0x98a6b8, 0xc9d1dc, 0xb4bfcd, 0xcdd3dc), GRISN = T(0, [0.30, 0.35, 0.50], [0.14, 0.17, 0.28], 0, 0x141c33, 0x28344f, 0x222d47, 0x28344f), LLAVES = ['luz', 'som', 'med', 'cen', 'hor', 'bru', 'brs'];
 
 export const WEATHERS = {
   despejado: { name: 'Despejado', cloud: 0.25, fog: 0.000165, fogK: 0.00042, fogY: 1080, white: 0, snow: 0, sun: 1, wind: 0.25, sea: 0 },
@@ -84,7 +84,7 @@ export class Light {
     const a = TONOS[i], b = TONOS[i + 1], t = clamp((el - a.e) / (b.e - a.e)), un = this.under * w.sea, dia = smooth(-9, 4, el), g = Math.max(clamp((w.cloud - 0.6) / 0.34) * 0.94, un * 0.85), C = {};
     for (const k of LLAVES) C[k] = [0, 1, 2].map((c) => lerp(lerp(a[k][c], b[k][c], t), lerp(GRISN[k][c], GRIS[k][c], dia), g));
     const gate = Math.abs(el + 5.5) < 1.6 ? Math.abs(el + 5.5) / 1.6 : 1; this.night = 1 - smooth(-6.5, 2.5, el); this.luces = Math.max(1 - smooth(-3, 8, el), g * 0.6 * (1 - smooth(6, 20, el))); this.tono = C;
-    const s = this.sun; pon('uSol', s.x, s.y, s.z, gate * lerp(1, 0.55, g)); pon('uLuz', ...C.luz, this.luces); pon('uSom', ...C.som, this.mez); pon('uBru', ...C.bru, w.fog); pon('uBrs', ...C.brs, w.fogK); pon('uCen', ...C.cen, this.night); pon('uHor', ...C.hor, w.cloud); pon('uMed', ...C.med, 0);
+    const s = this.sun; pon('uSol', s.x, s.y, s.z, gate * lerp(1, 0.55, g)); pon('uLuz', ...C.luz, this.luces); pon('uSom', ...C.som, this.mez); pon('uBru', ...C.bru, w.fog); pon('uBrs', ...C.brs, w.fogK); pon('uCen', ...C.cen, this.night); pon('uHor', ...C.hor, w.cloud); pon('uMed', ...C.med, 2.1 / (Math.max(0, s.y) + 0.20));
     pon('uMun', this.hf.min, this.hf.esc, w.fogY, w.sea > 0.02 ? lerp(190, 60, w.sea) : 190);
     const wa = this.hour * 0.35 + 0.8; this.windX = Math.cos(wa) * w.wind * 14; this.windZ = Math.sin(wa) * w.wind * 14; pon('uT', this.t % 3600, this.windX, this.windZ, w.snow);
   }

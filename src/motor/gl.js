@@ -5,7 +5,7 @@
 export const M = { gl: null, multi: null, w: 1, h: 1, dibujos: 0, tris: 0, vert: 0 };
 
 /** Sitio de cada textura. */
-const SITIO = { uMapa: 0, uAlt: 1, uCrudo: 2, uArb: 3, uRuido: 4, uSolar: 5, uPista: 6, uHueso: 7, uLetras: 8, uPincel: 9 };
+const SITIO = { uMapa: 0, uAlt: 1, uCrudo: 2, uArb: 3, uRuido: 4, uSolar: 5, uPista: 6, uHueso: 7, uLetras: 8, uPincel: 9, uNieve: 10, uRoca: 11 };
 
 // ----- Lo que comparten los programas: 4 números por renglón
 const RENGLON = ['uVP', 'uVP1', 'uVP2', 'uVP3', 'uCam', 'uSol', 'uLuz', 'uSom', 'uBru', 'uBrs', 'uCen', 'uHor', 'uFoc', 'uFod', 'uT', 'uMun', 'uCal', 'uVer', 'uDer', 'uArr', 'uMed'], sitio = Object.fromEntries(RENGLON.map((k, i) => [k, i * 4]));
@@ -17,24 +17,25 @@ const BLOQUE = `layout(std140) uniform Marco { highp mat4 uVP; ${RENGLON.slice(4
 // uBru, uBrs: niebla lejos del sol y hacia él (w: espesor; w: espesor abajo) · uCen, uHor: cielo · uFoc, uFod: frontal (sitio y fuerza; dirección) · uT: segundos, viento x y z, nubes · uMun: cota mínima y paso del mapa, cota de la niebla baja, altura en que se deshace
 // uCal: hasta dónde llegan los árboles de cerca, los medianos, los de lejos y las sombras · uVer: a quién se mira (x, y, z) y altura del ojo sobre el suelo · uDer, uArr: derecha y arriba de la cámara · uMed: el color vivo que sale justo donde la luz pasa a sombra
 
-/** Luz y niebla. `dia`: 0 sombra, 1 sol. `diap`, lo mismo con el borde movido por el pincel (b, de −0,5 a 0,5). La luz no se apaga hacia la sombra: cambia de color. */
+/** Luz y niebla. `dia`: de 0, sombra, a 1, sol de lleno, sin escalón; con el sol bajo el ojo se acostumbra y lo que apenas se ladea hacia él ya se enciende (uMed.w). `diap`, lo mismo con algo de relieve (b, de −0,5 a 0,5). */
 export const LUZ = /* glsl */ `
-float diap(vec3 n, float b){ float d = dot(n, uSol.xyz) + b * 0.24; return smoothstep(-0.03, 0.15, d) * (0.80 + 0.20 * smoothstep(0.15, 0.62, d)); }
+float diap(vec3 n, float b){ return 1.0 - exp(-max(0.0, dot(n, uSol.xyz) + b * 0.12 + 0.03) * uMed.w); }
 float dia(vec3 n){ return diap(n, 0.0); }
-vec3 tinta(vec3 a, float k, float ny){ return a * (mix(uSom.rgb * (0.80 + 0.20 * ny), uLuz.rgb, k) + uMed.rgb * (k * (1.0 - k) * 4.0)); }
+vec3 tinta(vec3 a, float k, float ny){ return a * (uSom.rgb * (0.74 + 0.26 * ny) * (1.0 - 0.55 * k) + uLuz.rgb * k + uMed.rgb * (k * (1.0 - k) * 4.0)); }
+// Lo muy claro se aprieta en vez de cortarse: la nieve al sol conserva su forma.
+vec3 tono(vec3 c){ vec3 x = max(c - 0.62, 0.0); return min(c, 0.62) + 0.38 * (1.0 - exp(-x / 0.38)); }
 vec3 bruma(vec3 c, vec3 p){
-  vec3 v = p - uCam.xyz; float d = length(v), b = exp(-max(0.0, (min(p.y, uCam.y) * 0.65 + max(p.y, uCam.y) * 0.35) - uMun.z) / uMun.w);
-  float f = 1.0 - exp(-d * (uBru.w + uBrs.w * b)), s = max(0.0, dot(v, uSol.xyz) / d); s *= s;
-  return mix(c, mix(uBru.rgb, uBrs.rgb, s * s), f);
+  vec3 v = p - uCam.xyz; float d = length(v), b = exp(-max(0.0, (min(p.y, uCam.y) * 0.65 + max(p.y, uCam.y) * 0.35) - uMun.z) / uMun.w), s = max(0.0, dot(v, uSol.xyz) / max(d, 0.01)); s *= s; s *= s;
+  return mix(tono(c), mix(uBru.rgb, uBrs.rgb, s), 1.0 - exp(-d * (uBru.w * (1.0 + 1.3 * s) + uBrs.w * b)));
 }
 /** Color de las copas. z: azar de cada árbol; o: cuánto otoño hay por aquí; y: de abajo (0) a la punta (1). */
-vec3 hoja(float z, float o, float y){ vec3 v = mix(vec3(0.15, 0.31, 0.33), vec3(0.38, 0.45, 0.28), z), t = mix(vec3(0.50, 0.29, 0.24), vec3(0.76, 0.49, 0.27), z); return mix(vec3(0.25, 0.17, 0.29), mix(v, t, o), smoothstep(-0.12, 0.78, y)); }
+vec3 hoja(float z, float o, float y){ vec3 v = mix(vec3(0.10, 0.17, 0.15), vec3(0.24, 0.30, 0.19), z), t = mix(vec3(0.34, 0.23, 0.15), vec3(0.52, 0.37, 0.20), z); return mix(vec3(0.07, 0.09, 0.10), mix(v, t, o * 0.75), smoothstep(-0.12, 0.78, y)); }
 `;
-/** El color de la nieve, con sus brochazos: la usan el suelo, las sombras y todo lo que lleva nieve encima. b: los anchos; c: los de cerca. */
+/** El color de la nieve: casi blanca, con rodales más y menos compactos. La usan el suelo, las sombras y todo lo que lleva nieve encima. b: los anchos; c: los de cerca. */
 export const NIEVE = /* glsl */ `
-uniform sampler2D uPincel;
-vec2 brocha(vec2 p){ return vec2(texture(uPincel, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 58.0).r, texture(uPincel, p / 10.5).r); }
-vec3 nieve(vec2 b){ return mix(vec3(0.845, 0.850, 0.965), vec3(1.0, 0.985, 0.970), smoothstep(0.22, 0.72, b.x * 0.55 + b.y * 0.45)); }
+uniform sampler2D uPincel, uNieve;
+vec2 brocha(vec2 p){ return vec2(texture(uNieve, vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / 61.0).b, texture(uNieve, p / 8.5).b); }
+vec3 nieve(vec2 b){ return mix(vec3(0.865, 0.895, 0.945), vec3(0.965, 0.975, 0.985), smoothstep(0.15, 0.85, b.x * 0.6 + b.y * 0.4)); }
 `;
 /** Altura del suelo en la tarjeta: `alto` entre los cuatro puntos que lo rodean; `liso`, la misma curva que pisa la física. */
 export const SUELO = /* glsl */ `
@@ -126,8 +127,10 @@ export function tamano(w, h) { if (M.w !== w || M.h !== h || M.canvas.width !== 
 /** Empieza una imagen: manda el bloque común y limpia. */
 export function empieza() { const { gl } = M; M.dibujos = M.tris = M.vert = 0; gl.bindBuffer(gl.UNIFORM_BUFFER, ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, marco); gl.viewport(0, 0, M.w, M.h); mezcla(''); gl.clearColor(lee('uHor', 0), lee('uHor', 1), lee('uHor', 2), 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); }
 
-/** La textura de pinceladas (assets/pincel.png). */
+/** Las texturas dibujadas de antemano: pinceladas para madera y piedra, y el relieve de la nieve y de la roca. */
 export async function pincel(base = 'assets/') {
-  const b = await (await fetch(base + 'pincel.png')).blob(), im = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), { gl } = M, x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + SITIO.uPincel); gl.bindTexture(gl.TEXTURE_2D, x); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texStorage2D(gl.TEXTURE_2D, 10, gl.RGB8, 512, 512); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGB, gl.UNSIGNED_BYTE, im); im.close(); gl.generateMipmap(gl.TEXTURE_2D);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const e = gl.getExtension('EXT_texture_filter_anisotropic'); if (e) gl.texParameteri(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  const { gl } = M, e = gl.getExtension('EXT_texture_filter_anisotropic'); await Promise.all(['pincel', 'nieve', 'roca'].map(async (n) => {
+    const b = await (await fetch(`${base}${n}.png`)).blob(), im = await createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), x = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + SITIO['u' + n[0].toUpperCase() + n.slice(1)]); gl.bindTexture(gl.TEXTURE_2D, x); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texStorage2D(gl.TEXTURE_2D, 10, gl.RGB8, 512, 512); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGB, gl.UNSIGNED_BYTE, im); im.close(); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); if (e) gl.texParameteri(gl.TEXTURE_2D, e.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  }));
 }
