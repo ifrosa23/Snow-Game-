@@ -22,13 +22,14 @@ void main(){
   else if (vT == 4) { vec2 q = vec2(u, (vL.x / vE.w - 0.5) * 2.0); float f = length(q); t = -h * (0.35 * smoothstep(1.0, 0.8, f) + 0.6 * smoothstep(0.35, 0.2, f)); }
   else if (vT == 6) { vec2 q = vec2(u, (vL.x / vE.w - 0.5) * 2.0) + r2 * 0.8; float f = 1.0 - smoothstep(0.55, 0.95, length(q)); t = b * f * (0.15 + dot(q, vec2(L, vE.y)) * (vK.w * 0.9 + 0.1)); }
   else {
-    float ras = vL.y, e = vT == 5 ? 0.9 : ras * 0.7; x += (r.x + r2.x) * 0.35 * e; u = x * g;
-    float fon = 1.0 - smoothstep(0.52, 0.66, x), par = smoothstep(0.50, 0.62, x) * (1.0 - smoothstep(0.74, 0.86, x)), cor = smoothstep(0.72, 0.84, x) * (1.0 - smoothstep(0.90, 1.0, x)), lado = 1.0 + g * vE.z * 1.4;
-    t = -h * fon * 0.30 + par * h * (-g * L * 0.95 * vK.w - 0.18) + cor * b * lado * (g * L * 0.9 * vK.w + 0.10);
+    // Un canal con sus dos paredes: la del lado del sol echa su sombra dentro, la de enfrente se enciende, y fuera queda el cordón de nieve apartada.
+    float ras = vL.y, e = vT == 5 ? 0.9 : 0.22 + ras * 0.6; u += (r.x + r2.x * 0.8) * 0.30 * e; x = abs(u); g = sign(u);
+    float fon = 1.0 - smoothstep(0.50, 0.70, x), sg = L < 0.0 ? -1.0 : 1.0, al = abs(L), s = u * sg, tap = h * min(1.15, 0.30 * al * sqrt(max(0.0, 1.0 - uSol.y * uSol.y)) / max(0.10, uSol.y) + 0.10), dentro = smoothstep(0.60 - 1.2 * tap - 0.20, 0.60 - 1.2 * tap + 0.12, s) * fon, enf = smoothstep(-0.18, -0.52, s) * (1.0 - smoothstep(0.62, 0.76, x)) * al, cor = smoothstep(0.62, 0.78, x) * (1.0 - smoothstep(0.80, 1.0, x)), lado = 1.0 + g * vE.z * 1.4;
+    t = -h * (dentro * (0.30 + 0.45 * vK.w) + fon * 0.16 * (1.0 - x)) + h * enf * vK.w * (1.0 - dentro) * 0.9 + cor * b * lado * (g * L * 0.75 * vK.w + 0.06) - cor * h * 0.05;
     if (ras > 0.02) t += (abs(fract(u * 5.0 + r.y * 2.0) - 0.5) - 0.25) * 0.55 * ras * h * fon;
     if (vT == 1) { float z = abs(fract(vL.x * 11.0 + x * 1.4) - 0.5); t -= h * fon * 0.42 * smoothstep(0.22, 0.30, z); } else if (vT == 2) { float z = abs(fract(vL.x * 9.0) - 0.5); t -= h * fon * 0.50 * smoothstep(0.24, 0.32, z); }
   }
-  vec3 az = mix(vec3(0.78, 0.86, 0.97), uSom.rgb / max(uLuz.rgb, vec3(0.05)) * 0.94, vK.w); sale = vec4(0.5 * (t < 0.0 ? mix(vec3(1.0), az, min(1.0, -t)) : vec3(1.0 + 0.09 * min(1.0, t))), 1.0);
+  vec3 az = mix(vec3(0.78, 0.86, 0.97), tono(uSom.rgb * 0.98) / max(tono(uSom.rgb * 0.45 + uLuz.rgb), vec3(0.05)), vK.w); sale = vec4(0.5 * (t < 0.0 ? mix(vec3(1.0), az, min(1.0, -t)) : vec3(1.0 + 0.13 * min(1.0, t))), 1.0);
 }`;
 
 class Anillo {
@@ -41,7 +42,7 @@ class Anillo {
 export class Trails {
   constructor(hf) {
     this.hf = hf; this.t = 0; this.hold = false; this.dirty = 0; this.rings = [new Anillo(3600, 240), new Anillo(3600, 60)]; // jugador, resto
-    this.old = new Anillo(9000, 1e9); this.cells = new Map(); this.oc = ''; this.no = 0; this.P = programa('surco', VS, FS); // huellas de otros días, por celdas de 64 m
+    this.old = new Anillo(9000, 1e9); this.cells = new Map(); this.oc = ''; this.no = 0; this.P = programa('surco', VS, LUZ + FS); // huellas de otros días, por celdas de 64 m
   }
   /** Un tramo a la posición o de a. */
   _tramo(a, o, x0, z0, x1, z1, w0, w1, d, b, t, tipo, lado, ras, a0, a1) {

@@ -345,7 +345,7 @@ export class Game {
   // ---------------------------------------------------------------- Dibujo
   /** Cuánto deslumbra el sol: hay que tenerlo en el cuadro (o casi) y sin montaña delante. */
   _destello(dt, mapa) {
-    const L = this.light, c = this.camera, D = this.lente.des, s = L.sun, cie = clamp(1 - (L.w.cloud - 0.45) / 0.35) * clamp((L.elev + 1.5) / 3) * (1 - L.under * L.w.sea); this.lente.vin = mapa ? 0 : 0.26; if (mapa || cie < 0.02) { D[2] = damp(D[2], 0, 9, dt); return; }
+    const L = this.light, c = this.camera, D = this.lente.des, s = L.sun, cie = clamp(1 - (L.w.cloud - 0.45) / 0.35) * clamp((L.elev + 1.5) / 3) * (1 - L.under * L.w.sea); this.lente.vin = mapa ? 0 : 0.17; if (mapa || cie < 0.02) { D[2] = damp(D[2], 0, 9, dt); return; }
     v.copy(c.position).addScaledVector(s, 9000).project(c); const x = v.x, y = v.y, on = v.z < 1 && Math.abs(x) < 1.35 && Math.abs(y) < 1.6; if (on) { D[0] = x; D[1] = y; if ((this.nDes = (this.nDes || 0) + 1) % 5 === 1 || this.eyeCut) { let k = 0; for (const [i, j] of [[0, 0], [0.012, 0.01], [-0.012, 0.014]]) { const dx = s.x + i, dy = s.y + j, dz = s.z - i; let ok = 1; for (let t = 6; t < 7000; ) { const h = c.position.y + dy * t - this.hf.base(c.position.x + dx * t, c.position.z + dz * t); if (h < 0) { ok = 0; break; } if (c.position.y + dy * t > 3300) break; t += Math.max(6, h * 0.5); } k += ok / 3; } this.tapa = k; } }
     const bor = on ? smooth(1.35, 0.95, Math.abs(x)) * smooth(1.6, 1.0, Math.abs(y)) : 0; D[2] = damp(D[2], (this.tapa ?? 0) * bor * cie * (0.62 + 0.38 * smooth(25, 5, L.elev)), 9, dt);
   }
