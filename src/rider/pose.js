@@ -261,15 +261,45 @@ export class Avatar {
     }
     this._empuna();
   }
+  /** Por dónde va el truco, para que el cuerpo haga lo que toca en cada momento: batida, agrupado, buscar la caída con la vista y abrirse. */
+  _truco(r) {
+    const o = (this.tru ||= {}), T = r.pred.T, all = r.airT + T, qs = r.qS || 0, qf = r.qF || 0, giro = Math.abs(qs), sp = Math.abs(r.spin); o.T = T; o.vu = smooth(0.45, 1.3, all); o.cae = 1 - smooth(0.14, 0.5, T); o.pop = r.popped ? 1 - smooth(0.10, 0.34, r.airT) : 0;
+    // s: hacia dónde gira de lado; g: cuánto manda el giro; fin: ya acaba y se abre; e: apretado, más cuantas más vueltas
+    o.s = Math.sign(qs || r.spinV); const va = smooth(0.8, 4, Math.abs(r.spinV)); o.fin = giro ? smooth(1.5, 0.35, giro - sp) : 1 - va; o.fin = Math.max(o.fin, o.cae); o.g = (giro ? smooth(0, 0.14, r.airT) : va) * (1 - o.fin); o.e = 0.55 + 0.45 * smooth(PI, 3 * PI, giro);
+    // f: hacia dónde da la vuelta; x: por dónde va dentro de ella; set: se estira y tira; kt: hecho una bola; ab: se abre buscando la nieve
+    o.f = Math.sign(qf || (Math.abs(r.flipV) > 1 ? r.flipV : 0)); const fl = Math.abs(r.flip), n = Math.max(1, Math.round(Math.abs(qf) / TAU)), pri = fl < TAU * 0.5, ult = fl > (n - 0.62) * TAU, x = (o.x = fl % TAU); o.m = o.f ? 1 : 0;
+    o.kt = o.f ? (pri ? smooth(0.45, 1.25, x) : 1) * (ult ? 1 - smooth((n - 1) * TAU + 3.7, (n - 1) * TAU + 5.4, fl) : 1) * (1 - 0.8 * o.cae) : 0; o.set = o.f && pri ? 1 - smooth(0.35, 1.0, x) : 0; o.ab = o.f && ult ? smooth((n - 1) * TAU + 3.5, (n - 1) * TAU + 5.2, fl) : 0; o.lib = (1 - o.g) * (1 - o.m * (1 - o.ab)); return o;
+  }
+  /** La cabeza busca el punto de caída; no puede girar más de lo que da el cuello respecto al pecho (yp). */
+  _buscaCae(r, k, yp = 0) {
+    if (k < 0.01) return; const T = Math.max(0.12, r.pred.T); _a.copy(r.v).multiplyScalar(T); _a.y -= 4.9 * T * T + 1.2; _a.applyQuaternion(_q2.copy(r.q).invert()); const h = Math.hypot(_a.x, _a.z); let y = Math.atan2(_a.x, _a.z) - yp; y = wrapPi(y); const v = 1 - smooth(1.7, 2.5, Math.abs(y));
+    if (v > 0) this.T.hq.slerp(rot(_q, clamp(Math.atan2(-_a.y, h) * 0.85, -0.75, 0.85), yp + clamp(y, -1.2, 1.2), 0), k * v);
+  }
   _skiAire(r, t) {
-    const T = this.T, A = T.L, B = T.R, sv = clamp(r.spinV / 8, -1, 1), av = Math.abs(sv), fv = clamp(Math.abs(r.flipV) / 5.6), cae = 1 - smooth(0.12, 0.6, r.pred.T), pop = r.popped ? 1 - smooth(0.12, 0.44, r.airT) : 0, lib = (1 - av) * (1 - fv), vu = smooth(0.45, 1.3, r.airT + r.pred.T);
-    // Un bote se pasa casi en la postura de bajar. En un salto de verdad se estira al despegar, recoge las rodillas, mantiene el equilibrio con brazos y piernas y, antes de caer, busca el suelo con los pies.
-    const s = this.seed, rec = lerp(lerp(0.3, 0.72, vu) + 0.14 * av + 0.26 * fv, 0.16, cae) * (1 - 0.75 * pop), on = vu * lib * (1 - 0.7 * cae), wob = Math.sin(t * 3.7 + s) * 0.6 + Math.sin(t * 5.9 + s * 2) * 0.4, tj = (Math.sin(t * 2.3 + s) * 0.075 + 0.03) * on, gira = Math.sin(t * 5.2 + s) * on, gir2 = Math.cos(t * 5.2 + s) * on;
-    T.pel.set(0.012 * wob * on, 0.975 - 0.2 * rec, -0.03 - 0.13 * rec); rot(T.pq, 0.08 + 0.42 * rec, sv * 0.18, wob * 0.05 * on); rot(T.cq, 0.2 + 0.6 * rec + 0.03 * wob * on, sv * 0.5, -wob * 0.07 * on); rot(T.hq, 0.1 + 0.25 * fv + 0.16 * cae, sv * 0.95, 0); this._aplomo(lib);
-    T.fL.set(0.125 + 0.02 * on, 0.1 + 0.16 * rec, 0.03 + tj); T.fR.set(-0.125 - 0.02 * on, 0.1 + 0.16 * rec, -0.03 - tj); rot(T.fqL, -0.16 * rec + 0.08 * cae - tj * 0.9, sv * 0.1 + 0.05 * on, 0.05 * wob * on); rot(T.fqR, -0.16 * rec + 0.08 * cae + tj * 0.9, sv * 0.1 - 0.04 * on, 0.05 * wob * on); T.kL.set(0.18, 0, 1); T.kR.set(-0.18, 0, 1);
-    this.hombros(); const ab = 0.13 + 0.09 * vu - 0.1 * fv, y = lerp(-0.25, -0.2, vu) + 0.26 * pop - 0.02 * cae;
-    desde(A, 1, 1, ab - 0.1 * Math.max(0, sv) + 0.04 * gir2, y + 0.06 * gira, 0.36 - 0.03 * vu - 0.05 * av + 0.08 * pop + 0.06 * gir2, 0.5, -0.85, -0.3); desde(B, -1, 1, -ab + 0.1 * Math.max(0, -sv) - 0.04 * gira, y - 0.05 * gir2, 0.34 - 0.03 * vu - 0.03 * av + 0.08 * pop + 0.06 * gira, -0.5, -0.85, -0.3);
-    A.b.set(0.16 + 0.1 * vu, -0.74, -0.64); B.b.set(-0.18 - 0.08 * vu, -0.7, -0.68); if (r.grab) { this._grabSki(r.grab, T); this._pulso(t); } this._empuna(r.grab ? 0 : 1); if (r.grab) eje(A, 1 - A.ag, _f.copy(A.b).normalize().negate(), 0);
+    const T = this.T, A = T.L, B = T.R, o = this._truco(r), { s, g, e, f, kt, set, ab, m, cae, pop, vu, lib } = o, sd = this.seed, tor = r.tor || 0, abierto = Math.max(ab, s && !m ? o.fin * (1 - lib * 0) : 0) * (Math.abs(r.qS || 0) + Math.abs(r.qF || 0) > 1 ? 1 : 0);
+    // rec: piernas recogidas. En la batida se estira entero; en el aire las rodillas suben despacio; antes de tocar, los pies van a buscar la nieve.
+    const quieto = vu * lib * (1 - cae), wob = (Math.sin(t * 2.1 + sd) * 0.6 + Math.sin(t * 3.7 + sd * 2) * 0.4) * quieto; let rec = lerp(0.16, 0.62, vu * smooth(0.12, 0.5, r.airT)); rec = lerp(rec, 0.5 + 0.38 * e, g); rec = lerp(rec, 0.12, set); rec = lerp(rec, 1.25, kt); rec = lerp(rec, 0.1, Math.max(cae, ab * 0.75, abierto * 0.55)) * (1 - 0.85 * pop);
+    const lead = s * g, cur = 0.10 * (1 - kt) + (f > 0 ? 0.34 : 0.12) * kt; // lead: el tronco va por delante de las piernas y tira de ellas
+    T.pel.set(0.01 * wob, 0.985 - 0.17 * rec, 0.02 - 0.17 * rec + 0.05 * set * (f < 0 ? 1 : -1));
+    rot(T.pq, 0.06 + 0.40 * rec + cur * 0.6 - (f < 0 ? 0.30 * set : -0.25 * set), lead * 0.16 - tor * 0.35, 0.03 * wob - lead * 0.06);
+    rot(T.cq, 0.14 + 0.50 * rec + cur * 1.4 - (f < 0 ? 0.52 * set : -0.75 * set) - 0.12 * g - 0.1 * ab, lead * 0.72 - tor * 0.95 - s * 0.25 * o.fin * (1 - cae) * (m ? 0 : 1) * (Math.abs(r.qS || 0) > 1 ? 1 : 0), -0.04 * wob - lead * 0.12);
+    const yh = lead * 1.25 - tor * 0.8; rot(T.hq, 0.08 + (f > 0 ? 0.62 * kt + 0.4 * set : f < 0 ? -0.5 * set - 0.25 * kt : 0), yh, 0); this._buscaCae(r, Math.max(lib * 0.8, ab, o.fin * (1 - m), f < 0 ? smooth(2.6, 3.8, o.x) * 0.9 : 0), lead * 0.6 - tor * 0.7); this._aplomo(lib * (1 - ab));
+    // Los esquís: juntos y paralelos en el giro, algo cruzados de altura; las colas caen un poco al recoger.
+    const tj = 0.05 * quieto + 0.03 * Math.sin(t * 1.7 + sd) * quieto, w = lerp(0.12, 0.095, Math.max(g, kt)) + 0.05 * abierto, y = 0.1 + 0.15 * rec + 0.10 * kt, ti = -0.13 * rec + 0.10 * cae + (f < 0 ? 0.10 : -0.05) * kt;
+    T.fL.set(w, y + 0.03 * lead, 0.03 + tj + 0.10 * kt * (f > 0 ? -0.6 : 1) - 0.05 * lead); T.fR.set(-w, y - 0.03 * lead, -0.02 - tj + 0.10 * kt * (f > 0 ? -0.6 : 1) + 0.05 * lead); rot(T.fqL, ti - tj * 0.6, -lead * 0.10 + 0.03 * quieto, -0.05 * lead); rot(T.fqR, ti + tj * 0.6, -lead * 0.10 - 0.03 * quieto, -0.05 * lead); T.kL.set(0.16 + 0.12 * kt, 0, 1); T.kR.set(-0.16 - 0.12 * kt, 0, 1);
+    this.hombros();
+    for (const [C, l] of T.dos) {
+      const den = Math.max(0, l * s), fue = Math.max(0, -l * s); // den: el brazo del lado hacia el que gira, que tira hacia atrás; fue: el otro, que cruza por delante
+      desde(C, l, 1, l * (0.17 + 0.09 * vu + 0.02 * wob), lerp(-0.27, -0.20, vu) + 0.03 * wob * l, 0.36 - 0.05 * vu, l * 0.6, -0.8, -0.25); // tranquilo: manos delante, a la vista
+      if (pop > 0) desde(C, l, pop * (1 - g * 0.5) * (1 - set), l * 0.16, -0.02, 0.44, l * 0.7, -0.6, -0.1);
+      if (g > 0) desde(C, l, g, den ? l * 0.13 : -l * 0.10, den ? -0.36 : -0.22 - 0.05 * e, den ? -0.10 : 0.31 - 0.05 * e, l * 0.7, -0.5, den ? -0.8 : -0.1);
+      if (set > 0) desde(C, l, set, l * 0.16, f < 0 ? 0.40 : 0.32, f < 0 ? 0.20 : 0.36, l * 0.9, -0.1, 0.1); // arriba, a tirar de la vuelta
+      if (kt > 0) desde(C, l, kt, l * 0.10, -0.40, 0.27, l * 0.8, -0.45, -0.2); // a las rodillas
+      const op = abierto * (1 - 0.35 * cae); if (op > 0) desde(C, l, op, l * 0.40, -0.12 + 0.05 * wob, 0.14 + 0.16 * cae, l * 0.4, -0.85, -0.4); // brazos abiertos para parar el giro
+      if (tor) desde(C, l, Math.min(1, Math.abs(tor) * 1.4), l * 0.36, -0.16, 0.18, l * 0.5, -0.8, -0.3);
+      const cr = Math.max(g, kt); C.b.set(l * lerp(0.20 + 0.12 * op, 0.10, cr), lerp(-0.72, -0.42, cr) + 0.3 * set, lerp(-0.66, -0.92, cr));
+    }
+    if (r.grab) { this._grabSki(r.grab, T, r); this._pulso(t); } this._empuna(r.grab ? 0 : 1); if (r.grab) eje(A, 1 - A.ag, _f.copy(A.b).normalize().negate(), 0);
   }
   /** Ni agarrado se queda nadie como una estatua: el tronco busca el equilibrio. */
   _pulso(t) { const s = this.seed; this.T.cq.multiply(rot(_q, 0.035 * Math.sin(t * 2.9 + s), 0.03 * Math.sin(t * 2.2 + s * 2), 0.04 * Math.sin(t * 3.7 + s * 3))); }
@@ -287,8 +317,8 @@ export class Avatar {
     const T = this.T, E = this.sty, A = T.L, B = T.R, air = r.mode === 'air', grind = r.mode === 'grind', co = clamp(r.comp, -0.5, 1), ph = r.lean, aw = Math.abs(ph), ask = Math.min(1, Math.abs(r.skid)), gy = (T.gy = ask * 1.35), id = this.idl, F = this.fp, tk = smooth(0.1, 0.9, r.tuck) * (1 - 0.7 * smooth(0.28, 0.7, aw)) * smooth(5, 9, r.speed), e = this.es;
     const an = smooth(3, 10, r.speed) * (1 - id), dl = this.dl, th = Math.atan(r.freno || 0) * 0.6, { n1, n2, n3 } = this, rm = r.in.fwd > 0.1 && !air && !grind ? smooth(0, 0.7, r.in.fwd) * (1 - smooth(4, 6, r.speed)) : 0, bo = rm * Math.sin(((r.remo || 0) % 1) * TAU); // bo: a poca velocidad se impulsa a botes, girando los hombros
     const ex = smooth(0.8, 2.8, Math.abs(dl)) * Math.exp(-ph * ph * 9) * smooth(4, 10, r.speed), ac = Math.sin(this.aco * PI) ** 2 * (1 - smooth(0.1, 0.3, aw)) * an; let c = clamp(lerp(0.32 + E.c + aw * 0.24 - ex * 0.2 + ask * 0.2 + ac * 0.1 + bo * 0.16, 0.07, id) + tk * 0.4 + smooth(0, 0.8, r.charge) * 0.5 + co * 0.68 + (air ? 0 : this.amor), 0.03, 1.08), sv = 0, fv = 0, pop = 0, cae = 0;
-    const face = -1.45, yb = face + gy - dl * 0.02 * (1 - ask), look = r.sw ? -2.75 : -0.2, tw = this.tw * 0.5 * (1 - ask);
-    if (air) { sv = clamp(r.spinV / 8, -1, 1); fv = clamp(Math.abs(r.flipV) / 5.4); cae = 1 - smooth(0.12, 0.6, r.pred.T); pop = r.popped ? 1 - smooth(0.12, 0.44, r.airT) : 0; c = lerp(lerp(0.42, 0.74, smooth(0.45, 1.3, r.airT + r.pred.T)) + 0.08 * Math.abs(sv) + 0.24 * fv, 0.2, cae) * (1 - 0.6 * pop); }
+    let o = null, abre = 0, lead = 0, tor = 0; const face = -1.45, yb = face + gy - dl * 0.02 * (1 - ask), look = r.sw ? -2.75 : -0.2, tw = this.tw * 0.5 * (1 - ask);
+    if (air) { sv = clamp(r.spinV / 8, -1, 1); fv = clamp(Math.abs(r.flipV) / 5.4); cae = 1 - smooth(0.12, 0.6, r.pred.T); pop = r.popped ? 1 - smooth(0.12, 0.44, r.airT) : 0; o = this._truco(r); cae = o.cae; pop = o.pop; abre = Math.max(o.ab, o.m ? 0 : o.fin) * (Math.abs(r.qS || 0) + Math.abs(r.qF || 0) > 1 ? 1 : 0); lead = o.s * o.g; tor = r.tor || 0; c = lerp(0.22, 0.66, o.vu * smooth(0.12, 0.5, r.airT)); c = lerp(c, 0.52 + 0.36 * o.e, o.g); c = lerp(c, 0.14, o.set); c = lerp(c, 1.12, o.kt); c = lerp(c, 0.16, Math.max(cae, o.ab * 0.75, abre * 0.5)) * (1 - 0.8 * pop); fv = o.kt; sv = lead; }
     // De canto por delante la cadera va hacia la nieve y el pecho se queda alto; de canto por detrás se sienta como en una silla y el pecho compensa hacia la puntera. La tabla pasa por debajo del cuerpo (pv).
     const pu = Math.max(0, ph), ta = Math.max(0, -ph), h = 0.975 - (c - 0.56 * pu) * 0.37, cr = Math.cos(ph), sr = Math.sin(ph), cg = Math.cos(gy), sg = Math.sin(gy), pv = air || grind ? 0 : sr * 0.38 * smooth(4, 12, r.speed), culo = 0.03 + 0.2 * c - 0.22 * pu + 0.05 * ta, l = this.lado() * id, br = Math.sin(t * 1.55 + this.seed) * id;
     T.pel.set(-Math.sin(ph) * h + pv - dl * 0.011 + culo * cg + 0.012 * n1 * an, Math.cos(ph) * h * Math.cos(th), -culo * sg - 0.02 - Math.sin(th) * h - ask * 0.02 + 0.04 * l + 0.01 * n2 * an);
@@ -302,10 +332,23 @@ export class Avatar {
     if (tk > 0 && !air) { desde(A, 1, tk, -0.12, -0.34, 0.2, 0.8, -0.5, 0.1); desde(B, -1, tk, -0.15, -0.34, -0.05, 0.8, -0.5, -0.5); }
     if (F && !air && !grind) desde(A, 1, 1 - id, -0.05 - 0.10 * pu + 0.06 * ta, -0.20 + 0.012 * n1 + 0.05 * ta - 0.10 * pu, 0.42, 0.7, -0.6, 0.1); // con las gafas puestas, la mano de delante señala el camino y se ve
     raiz(); if (!air && aw > 0.7) { const k = smooth(0.74, 0.98, aw); if (ph > 0) pon(B, k, T.pel.x - 0.36, 0.09, T.pel.z - 0.1, 0.4, 0.3, -0.9); else pon(B, k, T.pel.x + 0.22, 0.09, T.pel.z - 0.40, -0.3, 0.5, -0.8); palma(B, -1, k, ph > 0 ? -0.5 : 0.3, -0.6, -0.5, 0, -1, 0); } // la mano roza la nieve
-    if (air || grind) {
-      const b = Math.sin(t * 5 + this.seed) * (grind ? 0.07 : 0.04) * (1 - fv), v = 1 - fv * 0.6, gi = Math.max(0, sv);
-      desde(A, 1, 1, -0.17 - 0.06 * gi, -0.3 + 0.16 * pop + b + 0.04 * cae, (0.31 + 0.05 * pop) * v - 0.1 * Math.abs(sv), 0.9, -0.35, 0.1); desde(B, -1, 1, -0.03 - 0.14 * gi, -0.17 + 0.16 * pop - b - 0.12 * cae, (-0.38 - 0.03 * pop) * v + 0.1 * Math.abs(sv), 0.85, -0.45, 0.15);
-      palma(A, 1, 0.8, -0.45, -0.4, 0.75, 0.3, -1, -0.2); palma(B, -1, 0.8, -0.2, -0.3, -0.9, 0.35, -1, 0.2); if (air) { T.fL.y += 0.12 * (1 - cae) * (1 - pop); T.fR.y += 0.12 * (1 - cae) * (1 - pop); if (r.grab) { this._grabTabla(r.grab, face, yb); this._pulso(t); } }
+    if (grind) {
+      const b = Math.sin(t * 5 + this.seed) * 0.07; desde(A, 1, 1, -0.17, -0.3 + b, 0.31, 0.9, -0.35, 0.1); desde(B, -1, 1, -0.03, -0.17 - b, -0.38, 0.85, -0.45, 0.15); palma(A, 1, 0.8, -0.45, -0.4, 0.75, 0.3, -1, -0.2); palma(B, -1, 0.8, -0.2, -0.3, -0.9, 0.35, -1, 0.2);
+    } else if (air) { // de lado sobre la tabla: el pecho mira a −x y los brazos van hacia la puntera (+z) y la cola (−z)
+      const { f, kt, set, vu, ab } = o, q = vu * o.lib * (1 - cae), w = Math.sin(t * 2.2 + this.seed) * 0.03 * q, gi = o.g;
+      rot(T.cq, 0.12 + 0.6 * c + (f > 0 ? 0.45 : 0.1) * kt - (f < 0 ? 0.1 : -0.35) * set, face + 0.24 + lead * 0.75 - tor * 0.9, -0.05 * lead).premultiply(_q2.setFromAxisAngle(X, f * (0.42 * set - 0.10 * kt))); rot(T.pq, 0.05 + 0.38 * c, yb + lead * 0.2 - tor * 0.35, 0).premultiply(_q2.setFromAxisAngle(X, f * 0.24 * set));
+      rot(T.hq, 0.05 + 0.1 * c + 0.3 * kt, lerp(look, face + lead * 1.25, Math.max(gi, kt * 0.7)) - tor * 0.5, 0); this._buscaCae(r, Math.max(o.lib * 0.85, ab, o.fin * (1 - o.m), f < 0 ? smooth(2.6, 3.8, o.x) * 0.9 : 0), face + 0.24 + lead * 0.6); this._aplomo(o.lib * (1 - ab)); this.hombros();
+      for (const [C, l] of T.dos) { // l = 1: brazo de la puntera
+        desde(C, l, 1, -0.16 + 0.02 * l + w, lerp(-0.34, -0.24, vu) + w * l + 0.05 * (l < 0 ? 1 : 0), l * (0.27 + 0.08 * vu), 0.8, -0.6, l * 0.2);
+        if (pop > 0) desde(C, l, pop * (1 - gi * 0.5) * (1 - set), -0.16, -0.02, l * 0.36, 0.7, -0.6, l * 0.3);
+        if (gi > 0) { const den = lead * l < 0; desde(C, l, gi, den ? 0.10 : -0.30, den ? -0.34 : -0.20, den ? l * 0.12 : l * 0.05, 0.7, -0.6, l * 0.5); } // un brazo cruza el pecho y el otro va por la espalda
+        if (set > 0) desde(C, l, set, -0.10, 0.36, l * 0.18 + f * 0.14, 0.5, -0.1, l * 0.9);
+        if (kt > 0) desde(C, l, kt, -0.26, -0.38, l * 0.10, 0.5, -0.4, l * 0.8);
+        const op = abre * (1 - 0.3 * cae); if (op > 0) desde(C, l, op, -0.10, -0.13 + w * l, l * 0.42, 0.6, -0.8, l * 0.1);
+        if (tor) desde(C, l, Math.min(1, Math.abs(tor) * 1.4), -0.05, -0.16, l * 0.40, 0.6, -0.8, l * 0.1);
+        palma(C, l, 0.8, -0.35, -0.45, l * 0.8, 0.2, -1, -l * 0.3);
+      }
+      const y = (0.12 * c + 0.10 * kt) * (1 - cae) * (1 - pop); T.fL.y += y + 0.02 * q; T.fR.y += y - 0.02 * q; if (r.grab) { this._grabTabla(r.grab, face, yb); this._pulso(t); }
     }
     if (id > 0.003) { MC.c = Math.cos(face); MC.s = Math.sin(face); MC.x = T.pel.x; MC.y = T.pel.y - 0.945; MC.z = T.pel.z; cuelga(A, 1, id, 0.05 + 0.04 * br, 0.3, 0.2); cuelga(B, -1, id, 0.05 - 0.04 * br, 0.3, 0.2); }
   }

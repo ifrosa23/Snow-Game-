@@ -74,6 +74,7 @@ export class Rider {
     this.pat = 0;                 // 0..1: rueda u oruga patinando
     this.aLat = 0; this.apoyo = 0; // empuje de lado que da la nieve y el que pide la curva
     this.ine = 1;                 // lo recogido que va en el aire (1 = estirado); recogerse acelera el giro
+    this._batida(); this.T0 = 0;
     this.pen = 0; this.penV = 0; this.cab = 0; this.cabV = 0; // vaivén de quien cuelga de una vela, de lado y de delante atrás; cab es también el cabeceo de motos, bicis y trineos
     this.rolV = 0;                // lo deprisa que se está ladeando en vuelo
     this.perdida = 0; this.suelo = 0; // 0..1: alas sin velocidad que las sujete y cojín de aire junto a la ladera
@@ -97,7 +98,7 @@ export class Rider {
     this.W.normal(x, z, h, Math.sin(yaw), Math.cos(yaw), 0.6, false, this.n);
     const S = this.S;
     if (y !== null && y > h + 1.5) {
-      if (S.kind === 'fly') { this.mode = 'fly'; this.canopy = S.canopy ? 1 : 0; this.q.setFromAxisAngle(Y, yaw); } else { this.mode = 'air'; this._f0(); this.popped = true; this.lockS = this.lockF = 0; this.predict(); }
+      if (S.kind === 'fly') { this.mode = 'fly'; this.canopy = S.canopy ? 1 : 0; this.q.setFromAxisAngle(Y, yaw); } else { this.mode = 'air'; this._f0(); this.popped = true; this.lockS = this.lockF = 0; this._batida(); this.T0 = 1; this.predict(); }
     } else {
       this.mode = S.kind === 'snow' || S.ski ? 'ground' : 'foot';
       if (this.mode === 'ground') { f.set(Math.sin(yaw), 0, Math.cos(yaw)); f.addScaledVector(this.n, -f.dot(this.n)).normalize(); this.v.copy(f).multiplyScalar(speed); }
@@ -124,7 +125,7 @@ export class Rider {
         if (this.speed > 11) { this.v.addScaledVector(this.n, 5.5); this.v.y += 1.5; this.p.y += 0.3; this._startFly(); }
       }
     } else if (airborne) {
-      this.mode = 'air'; this.F0.copy(this.q); this.spin = this.flip = this.spinV = this.flipV = 0; this.airT = Math.min(this.airT, 0.4); this.popped = true;
+      this.mode = 'air'; this.F0.copy(this.q); this.spin = this.flip = this.spinV = this.flipV = 0; this.airT = Math.min(this.airT, 0.4); this.popped = true; this._batida();
       this.lockS = Math.sign(this.in.steer); this.lockF = Math.sign(this.in.fwd); this.sw = false; this.yaw = Math.atan2(this.v.x, this.v.z); this.predict(); this.T0 = this.airT + this.pred.T; this.airT0 = this.airT;
     } else {
       this.mode = B.kind === 'foot' ? 'foot' : 'ground'; if (!B.two) this.sw = false;
@@ -364,9 +365,9 @@ export class Rider {
     this.popped = pop > 0; this.charge = 0; this.hop = 0;
     this.lockS = pop > 0 ? 0 : Math.sign(Math.round(I.steer)); this.lockF = pop > 0 && Math.abs(I.fwd - (this.fwd0 ?? 0)) > 0.5 ? 0 : Math.sign(Math.round(I.fwd));
     this.mode = 'air'; this.airT = this.airT0 = 0; this.spin = 0; this.flip = 0; this.grab = 0; this.grabT = 0; this.grabs = [];
-    this.spinV = pop > 0 ? -I.steer * S.spin * 0.45 : 0; this.flipV = pop > 0 && !this.lockF ? I.fwd * S.flip * 0.35 : 0;
+    this.spinV = this.flipV = 0; this._batida();
     this.swT = this.sw; this.y0 = p.y; this.yMax = p.y; this.vT = v.length(); this.feat = q ? q.f : null;
-    this.predict(); this.T0 = this.pred.T;
+    this.predict(); this.T0 = this.pred.T; if (pop > 0) this._impulso();
     this.emit('leave', { pop, T: this.pred.T, feat: this.feat });
   }
 
@@ -406,20 +407,14 @@ export class Rider {
 
     // Salto con margen: soltar justo después del labio también cuenta.
     if (I.jump && S.pop && S.kind !== 'foot' && !this.popped && this.airT < 0.05) this.late = this.charge = 0.001;
-    if (this.late) { if (!I.jump && this.airT < 0.22) { this.popped = true; v.y += lerp(S.pop[0], S.pop[1], 0.7); this.predict(); this.T0 = this.airT + this.pred.T; this.late = 0; this.emit('pop', {}); } else if (this.airT >= 0.22) this.late = 0; }
+    if (this.late) { if (!I.jump && this.airT < 0.22) { this.popped = true; v.y += lerp(S.pop[0], S.pop[1], 0.7); this.predict(); this.T0 = this.airT + this.pred.T; this.late = 0; this._impulso(); this.emit('pop', {}); } else if (this.airT >= 0.22) this.late = 0; }
 
     // Rotación
-    const st = Math.abs(I.steer) < 0.2 ? 0 : I.steer, fw = Math.abs(I.fwd) < 0.2 ? 0 : I.fwd;
+    const st = Math.abs(I.steer) < 0.35 ? 0 : I.steer, fw = Math.abs(I.fwd) < 0.35 ? 0 : I.fwd;
     if (this.lockS && Math.sign(st) !== this.lockS) this.lockS = 0;
     if (this.lockF && Math.sign(fw) !== this.lockF) this.lockF = 0;
-    const on = this.popped || T + this.airT > 0.75, i0 = this.ine; this.ine = damp(i0, this.grab ? 0.74 : T < 0.25 ? 1.06 : 0.92, 8, dt); const gk = 0.93 / this.ine; // hecho una bola gira más deprisa; al abrirse para caer, más despacio
-    this.spinV *= i0 / this.ine; this.flipV *= i0 / this.ine;
-    const ts = on && !this.lockS ? -st * S.spin * gk : 0, tf = on && !this.lockF ? fw * S.flip * gk : 0;
-    if (this.assist) {
-      // Al soltar, el cuerpo termina el giro en la postura de aterrizaje siguiente y se queda ahí.
-      this.spinV = ts && T > 0.2 ? damp(this.spinV, ts, 5.5, dt) : this._settle(this.spin, this.spinV, S.two ? PI : TAU, S.spin * 1.05, dt);
-      this.flipV = tf && T > 0.2 ? damp(this.flipV, tf, 5.5, dt) : this._settle(this.flip, this.flipV, TAU, S.flip * 1.1, dt);
-    } else { this.spinV = damp(this.spinV, ts, ts ? 5.5 : 3.2, dt); this.flipV = damp(this.flipV, tf, tf ? 5.5 : 3.2, dt); }
+    const on = this.popped || T + this.airT > 0.95; this.ine = damp(this.ine, this.grab ? 0.74 : T < 0.25 ? 1.06 : 0.92, 8, dt);
+    this._gira(on && !this.lockS ? -Math.sign(st) : 0, on && !this.lockF ? Math.sign(fw) : 0, T, dt);
     this.spin += this.spinV * dt; this.flip += this.flipV * dt;
     this.lean = damp(this.lean, 0, 4, dt); this.leanV = this.skidV = this.freno = 0; this.para = false; this.skid = damp(this.skid, 0, 6, dt); this.tuck = damp(this.tuck, 0, 3, dt); this.yawOff = damp(this.yawOff, 0, 9, dt);
     // Agarres
@@ -440,17 +435,41 @@ export class Rider {
       }
     }
   }
-  /** Velocidad de giro que lleva `x` al múltiplo de `m` más natural: el siguiente si hay inercia y da tiempo antes de caer, el más cercano si no. */
-  _settle(x, xv, m, max, dt) {
-    const near = Math.round(x / m) * m;
-    let o = near;
-    if (Math.abs(xv) > 1.2) { const s = Math.sign(xv), nx = (s > 0 ? Math.ceil((x - 0.12) / m) : Math.floor((x + 0.12) / m)) * m; const d = Math.abs(nx - x); if ((d < m * 0.8 || Math.abs(xv) > 3.2) && (d - 0.45) / max + 0.16 * (1 - Math.min(1, Math.abs(xv) / max)) < this.pred.T) o = nx; }
-    return damp(xv, clamp((o - x) * 6.5, -max, max), 9, dt);
+  /** Al despegar: nada pedido todavía. qS, qF: el giro que se va a hacer, en radianes; tor: lo que se retuerce el cuerpo sin llegar a girar; morro: lo mismo, arriba y abajo. */
+  _batida() { this.qS = this.qF = this.tor = this.morro = this.ejeT = this.ejeK = this.ejeS = this.ladeo = 0; this.pide = 0; }
+  /** El giro nace en la batida: los hombros, cargados al revés, lo sueltan al estirarse las piernas. */
+  _impulso() {
+    const I = this.in, a = Math.abs(I.steer) < 0.35 || this.lockS ? 0 : -Math.sign(I.steer), b = Math.abs(I.fwd) < 0.35 || this.lockF ? 0 : Math.sign(I.fwd); this._gira(a, b, this.pred.T, 0);
+    if (this.qS) this.spinV = Math.sign(this.qS) * Math.min(this.S.spin * 0.6, Math.abs(this.qS) / Math.max(0.3, this.pred.T) * 0.75); if (this.qF) this.flipV = Math.sign(this.qF) * this.S.flip * 0.42;
+  }
+  /** Cuánto se puede girar: el truco entero que cabe en lo que queda de vuelo, a un ritmo que dé tiempo a abrirse antes de caer. a, b: hacia dónde se pide girar y dar la vuelta (−1, 0, 1). */
+  _gira(a, b, T, dt) {
+    const S = this.S, m = S.two ? PI : TAU, abre = Math.min(0.3, 0.16 + 0.1 * this.T0), Ta = T - abre, dos = (a || this.qS) && (b || this.qF) ? 0.88 : 1, tarde = this.airT > 0.45 ? 0.72 : 1; this.pide = a || b ? 1 : 0;
+    if (!this.assist && dt) { this.spinV = damp(this.spinV, a * S.spin * dos, a ? 5 : 2.6, dt); this.flipV = damp(this.flipV, b * S.flip * dos, b ? 5 : 2.6, dt); this.qS = a || this.spinV > 1 || this.spinV < -1 ? Math.sign(this.spinV) * m * Math.ceil(Math.abs(this.spin) / m + 0.01) : 0; this.qF = Math.abs(this.flipV) > 1 ? Math.sign(this.flipV) * TAU * Math.ceil(Math.abs(this.flip) / TAU + 0.01) : 0; return; }
+    // De lado: medias vueltas con tabla o esquís; vueltas enteras con lo demás.
+    { const s = Math.sign(this.qS) || 0, x = this.spin * (s || a || 1), R = S.spin * dos;
+      if (a && Ta > 0.05 && (!s || s === a)) { const n = Math.floor((x + R * 0.86 * Ta * (s ? 1 : tarde)) / m + 0.04); if (n * m > Math.abs(this.qS) && (n * m - x) / Math.max(0.05, Ta) < R) this.qS = a * n * m; else if (!s && !n && (m - x) / Ta < R * (this.airT < 0.3 ? 0.98 : 0.8)) this.qS = a * m; }
+      else if (s && !a && this.libreS) { const n = Math.max(1, Math.ceil((x - 0.3) / m)); if (n * m < Math.abs(this.qS)) this.qS = s * n * m; } // al soltar, se acaba la media vuelta en que se va y se para ahí
+      this.libreS = !!a; const q = Math.abs(this.qS), f = q - x; let w = 0;
+      if (s) w = f < 0.02 ? f * 6 : Math.min(R * 1.12, Math.max(Math.min(f / Math.max(0.09, a ? Ta : Math.min(Ta, f / Math.max(Math.abs(this.spinV), R * 0.55))), R), Math.min(f * 4.5, R * 0.3))); this.spinV = damp(this.spinV, s * w, f < 0.7 ? 18 : this.airT < 0.3 ? 14 : 8, dt); }
+    // Mortales: siempre enteros. Agrupado se va más deprisa que estirado, así que el centro de la vuelta pasa volando.
+    { const s = Math.sign(this.qF) || 0, x = this.flip * (s || b || 1), R = S.flip * 1.22 * dos;
+      if (b && Ta > 0.05 && (!s || s === b)) { const n = Math.min(3, Math.floor((x + R * 0.76 * Ta * (s ? 1 : tarde)) / TAU + 0.05)); if (n * TAU > Math.abs(this.qF) && (n * TAU - x) / Ta < R * 0.95) this.qF = b * n * TAU; else if (!s && !n && (TAU - x) / Ta < R * (this.airT < 0.3 ? 0.97 : 0.8)) this.qF = b * TAU; }
+      else if (s && !b && this.libreF) { const n = Math.max(1, Math.ceil((x - 0.5) / TAU)); if (n * TAU < Math.abs(this.qF)) this.qF = s * n * TAU; }
+      this.libreF = !!b; const f = Math.abs(this.qF) - x; let w = 0; if (s) { const t = Math.max(0.09, b ? Ta : Math.min(Ta, f / Math.max(Math.abs(this.flipV), R * 0.6))); w = f < 0.02 ? f * 6 : Math.min(R * 1.3, Math.max(Math.min(f / t, R) * (1.02 - 0.26 * Math.cos(x)), Math.min(f * 4, R * 0.3))); } this.flipV = damp(this.flipV, s * w, f < 0.7 ? 18 : this.airT < 0.3 ? 12 : 9, dt); }
+    if (!dt) return;
+    // Sin sitio para una vuelta, el cuerpo se retuerce y vuelve: nadie gira en un bote.
+    const v = smooth(0.18, 0.42, T); this.tor = damp(this.tor, a && !this.qS && !this.qF ? a * 0.62 * v : 0, a ? 6 : 7.5, dt); this.morro = damp(this.morro, b && !this.qF && !this.qS ? b * 0.34 * v : 0, 6, dt);
+    // El eje de la vuelta: con los dos giros a la vez se inclina (cork) y una vuelta del cuerpo sale gratis; con el giro solo, se ladea un poco cuando es largo. Solo cambia cuando no se nota.
+    const cero = Math.abs(wrapPi(this.flip)) < 0.12; if (cero && this.qF) { const s = Math.sign(this.qS) * Math.sign(this.qF), k = s && Math.abs(this.qS) > 0.6 * Math.abs(this.qF) ? s : 0; if (k !== this.ejeS) { this.ejeS = k; this.ejeK = 0.72 * k; } }
+    const vuelta = Math.abs(this.qS) / TAU; this.ladeo = damp(this.ladeo, this.qF || !this.qS ? 0 : Math.sign(this.qS) * 0.34 * smooth(0.45, 2, vuelta) * smooth(0.24, 0.62, T) * smooth(0.05, 0.4, this.airT), 6, dt);
   }
   _airQ() {
-    const tot = Math.max(0.05, this.airT + this.pred.T), u = clamp((this.airT - (this.airT0 || 0)) / Math.max(0.05, tot - (this.airT0 || 0))), k = u * u * (3 - 2 * u);
-    this.B.slerpQuaternions(this.F0, this.F1, k);
-    this.q.copy(this.B).multiply(qa.setFromAxisAngle(Y, this.spin + (this.sw ? PI : 0) + this.yawOff)).multiply(qb.setFromAxisAngle(t1.set(1, 0, 0), this.flip));
+    const tot = Math.max(0.05, this.airT + this.pred.T), u = clamp((this.airT - (this.airT0 || 0)) / Math.max(0.05, tot - (this.airT0 || 0))), k = u * u * (3 - 2 * u), e = this.ejeK || 0;
+    this.B.slerpQuaternions(this.F0, this.F1, k); this.q.copy(this.B); if (this.ladeo) this.q.multiply(qa.setFromAxisAngle(t1.set(-0.55, 0, 0.84), this.ladeo));
+    // La voltereta va alrededor de un eje quieto en el aire y el tirabuzón alrededor del propio cuerpo.
+    if (this.flip) this.q.multiply(qb.setFromAxisAngle(t1.set(Math.cos(e), Math.sin(e), 0), this.flip));
+    this.q.multiply(qa.setFromAxisAngle(Y, this.spin - (this.ejeS || 0) * this.flip + (this.sw ? PI : 0) + this.yawOff + this.tor)); if (this.morro) this.q.multiply(qb.setFromAxisAngle(t1.set(this.sw ? -1 : 1, 0, 0), this.morro));
   }
 
   _land(h) {
@@ -467,7 +486,7 @@ export class Rider {
     const ok = S.kind === 'fly' ? 3 : (
       tilt > 1.2 * a || (ye > 1.12 * a && sp > 6 && !foot) || imp > 21 ? 0
         : tilt > 0.8 * a || (ye > 0.72 * a && !foot) || imp > 16 ? 1
-          : tilt > 0.45 * a || (ye > 0.36 * a && !foot) || imp > 11.5 || (this.grab && S.kind !== 'foot') ? 2 : 3);
+          : tilt > 0.45 * a || (ye > 0.36 * a && !foot) || imp > 11.5 || (this.grab && S.kind !== 'foot') || (this.pide && this.popped && !foot && Math.abs(this.spin) + Math.abs(this.flip) > 1) ? 2 : 3); // clavarlo pide soltar y abrirse antes de tocar
     const d = { q: ok, imp, air: this.airT, spin: this.spin, flip: this.flip, grabs: this.grabs || [], sw0: this.swT, big, vT: this.vT, drop: this.yMax - p.y, feat: this.feat, tilt, ye };
     this.grab = 0; this.late = 0;
     if (big && (ok === 0 || this.stab - Math.max(0, imp - 11) * 6 <= 0) && this.invul <= 0.5) { this.crash(imp > 16 ? 'impacto' : 'caída', d); return; }
@@ -684,7 +703,7 @@ export class Rider {
     f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); frame(f, t3.copy(n).lerp(Y, 0.86), qa); this.q.slerp(qa, 1 - Math.exp(-14 * dt));
   }
   _footAir() {
-    this.n.set(0, 1, 0); this._f0(); this.mode = 'air'; this.airT = this.airT0 = 0; this.spin = this.flip = this.spinV = this.flipV = 0; this.grabs = []; this.grab = 0; this.sw = false; this.swT = false;
+    this.n.set(0, 1, 0); this._f0(); this.mode = 'air'; this.airT = this.airT0 = 0; this.spin = this.flip = this.spinV = this.flipV = 0; this._batida(); this.grabs = []; this.grab = 0; this.sw = false; this.swT = false;
     this.popped = false; this.lockS = Math.sign(Math.round(this.in.steer)); this.lockF = Math.sign(Math.round(this.in.fwd)); this.y0 = this.yMax = this.p.y; this.vT = this.v.length(); this.feat = null;
     f.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); frame(f, Y, this.F0); this.predict(); this.T0 = this.pred.T;
   }
@@ -719,12 +738,12 @@ export class Rider {
   // ---------- Rebobinado y guardado
   snap() {
     const { p, v, q } = this;
-    return { p: [p.x, p.y, p.z], v: [v.x, v.y, v.z], q: [q.x, q.y, q.z, q.w], yaw: this.yaw, sw: this.sw, sport: this.sport, mode: this.mode === 'crash' || this.mode === 'grind' ? 'air' : this.mode, spin: this.spin, flip: this.flip, spinV: this.spinV, flipV: this.flipV, airT: this.airT, lean: this.lean, roll: this.roll, cl: this.cl, flyT: this.flyT, canopy: this.canopy, fuel: this.fuel, F0: this.F0.toArray(), T0: this.T0, last: this.last };
+    return { p: [p.x, p.y, p.z], v: [v.x, v.y, v.z], q: [q.x, q.y, q.z, q.w], yaw: this.yaw, sw: this.sw, sport: this.sport, mode: this.mode === 'crash' || this.mode === 'grind' ? 'air' : this.mode, spin: this.spin, flip: this.flip, spinV: this.spinV, flipV: this.flipV, airT: this.airT, qS: this.qS, qF: this.qF, ejeS: this.ejeS, ejeK: this.ejeK, ladeo: this.ladeo, tor: this.tor, morro: this.morro, lean: this.lean, roll: this.roll, cl: this.cl, flyT: this.flyT, canopy: this.canopy, fuel: this.fuel, F0: this.F0.toArray(), T0: this.T0, last: this.last };
   }
   restore(o) {
     this.p.fromArray(o.p); this.v.fromArray(o.v); this.q.fromArray(o.q); this.F0.fromArray(o.F0);
     this.sport = o.sport; this.S = SPORTS[o.sport];
-    for (const k of ['yaw', 'sw', 'mode', 'spin', 'flip', 'spinV', 'flipV', 'airT', 'lean', 'roll', 'cl', 'flyT', 'canopy', 'fuel', 'T0', 'last']) this[k] = o[k];
+    for (const k of ['yaw', 'sw', 'mode', 'spin', 'flip', 'spinV', 'flipV', 'airT', 'lean', 'roll', 'cl', 'flyT', 'canopy', 'fuel', 'T0', 'last', 'qS', 'qF', 'ejeS', 'ejeK', 'ladeo', 'tor', 'morro']) this[k] = o[k] ?? 0;
     this.stab = 100; this.rag = null; this.charge = 0; this.grab = 0; this.grabs = []; this.popped = true; this.lockS = this.lockF = 0; this.swT = this.sw; this._suelta(); this.pen = this.roll * 0.8; this.yMax = this.p.y; this.invul = 0.6; this.speed = this.v.length(); this.feat = null; this.late = 0;
     if (this.mode === 'air') this.predict();
   }
