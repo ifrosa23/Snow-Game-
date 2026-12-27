@@ -2,7 +2,7 @@
 
 Juego 3D de deportes de nieve en mundo abierto, para jugar en el navegador. Una montaña entera de 8 × 8 km, nueve deportes que se cambian al vuelo, carreras masivas, trucos, saltos BASE y un alud detrás de ti.
 
-Todo está dibujado con un estilo propio, a pinceladas: sombras de color, nieve a brochazos, bosques de otoño y un pueblo de madera. La montaña, las casas, las personas, la ropa, el equipo, el cielo, los sonidos y la música se generan con código propio, y también lo es el motor gráfico, hecho a medida para que vaya suelto en un móvil. Lo único de fuera es la tipografía Barlow, de licencia libre.
+El paisaje está hecho para quedarse mirándolo: nieve suave que se enciende al sol, crestas de roca con nieve en las repisas, sierras que se pierden en la bruma, bosques de abetos y un pueblo de madera. La montaña, las casas, las personas, la ropa, el equipo, el cielo, los sonidos y la música se generan con código propio, y también lo es el motor gráfico, hecho a medida para que vaya suelto en un móvil. Lo único de fuera es la tipografía Barlow, de licencia libre.
 
 ## Jugar
 
@@ -28,7 +28,8 @@ La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería m
 - **Nieve viva:** cada canto, rueda, oruga y bota deja su marca y levanta su polvo; en las palas muy empinadas echan a correr coladas de nieve suelta, las bolas ruedan ladera abajo, los tejados descargan por el alero y el alud viene detrás con su nube de polvo.
 - **Un monte que responde:** el viento va a rachas que se ven venir por las copas; los abetos se cimbrean y, si los rozas, sueltan la nieve. Los jalones, las puertas y las banderolas se doblan, y los muñecos de nieve se rompen por piezas, con la chistera por los aires.
 - **Noche:** luna, estrellas y auroras; focos en las pistas iluminadas, farolas y ventanas encendidas en el pueblo y el frontal en la cabeza.
-- **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio.
+- **Vista de Montaña:** el valle desde el aire, con las pistas pintadas, para saltar a cualquier prueba o sitio. Toca la montaña y pones una marca (hasta cinco): se ve en la nieve como un haz de luz, en la brújula y en la pantalla, con los metros que faltan.
+- **Mirador:** quédate quieto unos segundos y los rótulos se van, la cámara se abre y busca la mejor vista. Al tocar cualquier mando sigues bajando.
 - **Personas:** ocho para elegir y 16 conjuntos, de la equipación de la escuela al yeti, con posturas propias para cada deporte y para cuando se espera de pie.
 - **Dentro del juego:** se empieza sentado en la primera silla de la mañana, con las tablas colgando. Hay cámara cercana, lejana y en primera persona, con las manos en lo suyo: los bastones, el manillar, los frenos del parapente o los brazos abiertos del traje aéreo. La nieve salpica el cristal y los árboles pasan zumbando por su lado.
 - **Subir también es viajar:** en los telesillas vas sentado con alguien al lado; en el teleférico, de pie entre la gente. Mira alrededor, cambia de vista, salta de la silla en marcha o pulsa «Llegar ya».
@@ -54,7 +55,7 @@ La calidad se ajusta sola a tu equipo: empieza por lo que tu gráfica debería m
 | Cámara / mirar atrás | `V` / `C` | `R3` / `L3` |
 | Prismáticos / foto / saludar | `B` / `F` / `H` | Cruceta derecha: saludar |
 
-En el aire, `A` `D` giran y `W` `S` voltean. Suelta antes de caer y aterriza con las tablas en el sentido de la marcha.
+En el aire, `A` `D` giran y `W` `S` voltean. Tu deportista solo empieza los giros que caben en el salto y los acaba enteros; si sueltas antes de caer, clavas la recepción.
 
 En el móvil o la tableta aparecen una palanca a la izquierda y los botones de salto e impulso a la derecha; al despegar salen los de agarre. Arrastrando el dedo por la imagen se gira la cámara. Está pensado para jugar en horizontal: si el teléfono está en vertical, la imagen se tumba sola, y al empezar se pone a pantalla completa.
 
@@ -69,9 +70,9 @@ En el móvil o la tableta aparecen una palanca a la izquierda y los botones de s
 | `src/audio` | Viento, cantos, golpes y música, sintetizados en directo |
 | `src/ui` | Portada, marcador, mapa, menús y controles táctiles |
 | `src/core` | Lo común: carga repartida entre varios núcleos (`taller.js`), lectura de los mapas, cuentas, mandos y pantalla |
-| `tools` | Generador de la montaña, con erosión del agua (`tools/world.sh` lo rehace todo con Node), de las pinceladas (`tools/pincel.py`), simulador de bajadas sin gráficos (`tools/sim.mjs`) y servidor de pruebas |
+| `tools` | Generador de la montaña, con erosión del agua (`tools/world.sh` lo rehace todo con Node), del relieve de la nieve y la roca (`tools/texturas.py`), de las pinceladas de la madera (`tools/pincel.py`), simulador de bajadas sin gráficos (`tools/sim.mjs`) y servidor de pruebas |
 | `android` | La app de Android: una ventana que saca el juego del propio paquete. Se fabrica con `tools/apk.sh` (Java 17; el kit de Android lo baja solo) |
-| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña y la textura de pinceladas; y la tipografía |
+| `assets` | Lo que sale de esas herramientas: alturas y máscaras de la montaña y las texturas; y la tipografía |
 | `dev` | Página de prueba para mirar el paisaje y los personajes por separado |
 
 La partida se guarda en el propio navegador; en la app de Android, en el móvil.
