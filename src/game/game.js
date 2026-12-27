@@ -33,6 +33,7 @@ import { Riders } from '../rider/riders.js';
 import { OUTFITS, NOMBRES, tocado } from '../rider/outfits.js';
 import { World, THERMALS } from './world.js';
 import { Dentro } from './dentro.js';
+import { Marcas } from './marcas.js';
 import { Silla } from './silla.js';
 import { Rider, choque } from './physics.js';
 import { SPORTS, WHEEL } from './sports.js';
@@ -69,7 +70,7 @@ export class Game {
     this.viento = new Viento(); this.world.racha = racha; this.bolas = this.fx.bolas = new Bolas(this); this.coladas = this.fx.coladas = new Coladas(this); this.tejados = new Tejados(this);
     this.input = new Input(this.canvas); this.tricks = new Tricks(); this.tricks.show = (t, d) => this._trick(t, d); this.cam = new Camera(this.camera, this.world); this.rep = new Repeticion(this); this.fan = new Fantasma(this); this.dentro = new Dentro(this); this.silla = new Silla(this);
     const pr = new Rider(this.world, { sport: 'ski' }); pr.onEvent = (t, d) => this._ev(t, d); this.player = { r: pr, slot: this.riders.add(pr, this._outfit()), name: 'Tú', me: true }; this.player.slot.solid = true; this.persona();
-    await step(0.76, 'Repartiendo forfaits'); this._spots(); this.amb = new Ambient(this); this.mete(this.amb); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg(); this.cam.mode = this.save.d.cfg.cam;
+    await step(0.76, 'Repartiendo forfaits'); this._spots(); this.amb = new Ambient(this); this.mete(this.amb); this.marcas = new Marcas(this); this.mete(this.marcas); { const d = this.save.d; d.places = d.places.filter((id) => this.spots[id]); d.bells = d.bells.filter((id) => this.amb.bells.some((b) => b.id === id)); } this.port = new Portada(this); this.quality.set(this.save.d.cfg.q); this.applyCfg(); this.cam.mode = this.save.d.cfg.cam;
     this.spawn(this.save.d.spot in this.spots ? this.save.d.spot : 'loma', true); this.light.setHour(PLANOS[0].h);
     addEventListener('resize', () => { this.quality.resize(); this._encuadre(); }); this.input.onLost = () => { this.pause(); this.ui.toast('Mando desconectado', 'warn'); };
     await step(0.88, 'Calentando motores'); nube(); diana(); await Promise.all([brocha, this.quality.pulso(), taller.cierra(), listos((k) => step(0.88 + 0.1 * k, 'Calentando motores'))]); this.title(); this.frame(performance.now(), 0.016); await step(1, '¡Listo!'); return true;
@@ -287,6 +288,7 @@ export class Game {
     if (S === 'replay') { const R = this.rep; if (I.hit('pause') || I.hit('photo') || I.hit('g2')) this.closeReplay(); else if (I.hit('jump') || I.hit('use')) { R.toggle(); this.ui.rep.pinta(); } else if (I.hit('left') || I.hit('rewind')) R.seek(R.now - 3); else if (I.hit('right') || I.hit('shout')) R.seek(Math.min(R.T1 - 0.1, R.now + 3)); else if (I.hit('camera') || I.hit('g4')) this.ui.rep.otra(); else if (I.hit('wheel')) this.ui.rep.otra(-1); else if (I.hit('boost') || I.hit('g3')) this.ui.rep.lenta(); return; }
     if (I.hit('pause')) { this.pause(); return; } if (I.hit('map')) { if (this.run) this.pause(); else this.openMap(); return; } if (I.hit('photo')) { this.photo(); return; }
     if (this.silla.on) { if (I.hit('camera')) this.silla.cambia(); if (I.hit('use')) this._use(); else if (I.hit('jump')) this.silla.salta(); this.ui.wheel(false); this.binoc = I.down('binoc'); return; }
+    if (this.binoc && I.hit('use')) { const m = this.marcas.toca(this.camera, 0, 0); if (m) { this.ui.toast(`${this.marcas.nombre(this.marcas.pon(m.x, m.z))} puesta a ${m.d < 1000 ? Math.round(m.d) + ' m' : (m.d / 1000).toFixed(1).replace('.', ',') + ' km'}`); this.audio.tick?.(); } return; }
     if (I.hit('camera')) { this.vista([2, 0, 1][this.cam.mode]); this.ui.toast(['Cámara cercana', 'Cámara lejana', 'Primera persona'][this.cam.mode]); } if (I.hit('restart')) this.restart(); if (I.hit('use')) this._use(); if (I.hit('music')) this.ui.toast(this.audio.toggleMusic() ? 'Música encendida' : 'Música apagada');
     if (I.hit('shout')) { this.player.slot.av.wave = 1.5; this.player.slot.ge.risa = 2; this.gente.hola = 4; this.audio.shout(); for (const b of this.bots) if (b.slot.dist < 45) { b.slot.av.wave = 1.6; b.slot.ge.risa = 2.4; } }
     this.ui.wheel(I.down('wheel') && !this.run); for (let i = 0; i < 10; i++) if (I.hit('s' + i)) this.setSport(WHEEL[i]);
@@ -303,7 +305,7 @@ export class Game {
   /** Animales, gente y helicóptero: también se mueven durante la repetición. */
   _vida(dt) { this.fauna.update(dt); this.gente.update(dt); this.heli.update(dt); }
   _world(dt) {
-    const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.maq.update(dt); this._vida(dt); this.disc -= dt;
+    const r = this.player.r, p = r.p; this.amb.update(dt, this.t); this.maq.update(dt); this._vida(dt); this.marcas.update(dt); this.disc -= dt;
     if (this.disc < 0) { this.disc = 0.3; if (!this.run) for (const id in this.spots) { const s = this.spots[id]; if (!this.save.d.places.includes(id) && Math.hypot(s.px - p.x, s.pz - p.z) < s.r && (!s.balloon || Math.abs(p.y - s.y) < 90)) this.discover(id); } if (Math.max(Math.abs(p.x), Math.abs(p.z)) < 3880 && r.mode !== 'crash') this.safe = [p.x, p.z, r.yaw]; }
     if (Math.max(Math.abs(p.x), Math.abs(p.z)) > 4030) { const s = this.safe || [300, 330, 0]; this.flash(); this.ui.toast(this.run ? 'Aquí acaba el forfait: de vuelta al recorrido' : 'Aquí acaba el forfait: de vuelta al valle'); if (this.run?.back && this.run.state === 'go') this.run.back(); else if (r.mode === 'fly') { r.place(s[0], s[1], s[2] + Math.PI, r.speed, Math.max(p.y + 20, this.hf.base(s[0], s[1]) + 120)); r.flyT = 2; } else r.place(s[0], s[1], s[2] + Math.PI, 3); this.clearRewind(); this.settle(); this.cam.cut(); if (this.run) this.player.hint = this.run.hint = -1; }
     // El tiempo cambia despacio en el modo libre.

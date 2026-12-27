@@ -14,7 +14,11 @@ const FOC = 'button:not([disabled]):not([hidden]), input:not([disabled]), select
 const SCREEN = { title: 'portada', pause: 'pausa', map: 'mapa', results: 'resultados', wardrobe: 'vestuario', photo: 'foto', replay: 'repe' };
 
 export class UI {
-  constructor(root) { this.root = root; this.wheelOpen = false; this.target = null; this.tips = []; this.tipT = 0; this.cola = []; this.cartel = null; }
+  constructor(root) { this.root = root; this.wheelOpen = false; this.tips = []; this.tipT = 0; this.cola = []; this.cartel = null; }
+  /** Rumbo marcado: un sitio del valle o una marca propia ('marca:2'). Se guarda con la partida. */
+  get target() { return this.G?.save.d.rumbo || null; }
+  set target(v) { this.G.save.d.rumbo = v || ''; this.G.save.soon(); }
+  llega(n, col = '#ffcc00') { this.banner(`<span class="nv" style="background:${col}">${icon('flag')}</span><p><b>${esc(n)}</b><small>Has llegado</small></p>`, 3000); }
   attach(G) {
     this.G = G; this.hud = new Hud(this);
     this.root.append(...[
@@ -100,7 +104,7 @@ export class UI {
   }
 
   // ----- Metas de navegación
-  targetPos() { const s = this.G.spots[this.target]; if (!s) return null; const p = this.G.player.r.p; if (Math.hypot(s.px - p.x, s.pz - p.z) < 40) { this.target = null; return null; } return { x: s.px, y: (s.y ?? this.G.hf.base(s.px, s.pz)) + 8, z: s.pz, label: this.G.known(this.target) ? s.name : 'Marca' }; }
+  targetPos() { const t = this.target; if (!t) return null; const m = this.G.marcas.una(t); if (m) return this.G.marcas.sitio(m); const s = this.G.spots[t]; if (!s) { this.target = null; return null; } const p = this.G.player.r.p; if (Math.hypot(s.px - p.x, s.pz - p.z) < 40) { this.target = null; this.llega(s.name); return null; } return { x: s.px, y: (s.y ?? this.G.hf.base(s.px, s.pz)) + 8, z: s.pz, label: this.G.known(this.target) ? s.name : 'Marca' }; }
   results(R, x) { this.scr.results(R, x); }
   cut() { this.flash(); }
   update(dt) {

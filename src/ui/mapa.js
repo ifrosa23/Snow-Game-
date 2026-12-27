@@ -5,6 +5,7 @@ import { EVENTS, EV, goalText } from '../game/events.js';
 import { SPORTS } from '../game/sports.js';
 import { el, $, $$, txt, html, cls, show, esc, num, dec, clock, dist } from './dom.js';
 import { icon, disc, stars } from './icons.js';
+import { COLOR } from '../game/marcas.js';
 import { VP, dedoX, dedoY, caja } from '../core/pantalla.js';
 
 const v = new Vector3(), DIF = { verde: 'Verde', azul: 'Azul', roja: 'Roja', negra: 'Negra' };
@@ -30,7 +31,7 @@ export class Mapa {
     q('m-cerrar').addEventListener('click', () => G.closeMap());
     for (const b of $$('.chip', this.root)) b.addEventListener('click', () => { this.filter = b.dataset.f; $$('.chip', this.root).forEach((x) => x.setAttribute('aria-pressed', x === b)); this.list(); this.G.audio.tick?.(); });
     this.items = [];
-    const add = (o) => { const b = el(`<button type="button" class="mk ${o.c}" tabindex="-1" aria-label="${esc(o.name)}">${o.html}<span class="mk-t">${esc(o.name)}</span></button>`); b.addEventListener('click', (e) => { e.stopPropagation(); if (this.moved) return; this.pick(o); }); this.mk.append(b); o.b = b; o.sx = o.sy = 0; this.items.push(o); };
+    const add = (this.add = (o) => { const b = el(`<button type="button" class="mk ${o.c}" tabindex="-1" aria-label="${esc(o.name)}">${o.html}<span class="mk-t">${esc(o.name)}</span></button>`); b.addEventListener('click', (e) => { e.stopPropagation(); if (this.moved) return; this.pick(o); }); this.mk.append(b); o.b = b; o.sx = o.sy = 0; this.items.push(o); return o; });
     for (const id in G.spots) { const s = G.spots[id]; add({ t: 'sitio', id, name: s.name, x: s.px, z: s.pz, y: (s.y ?? G.hf.base(s.px, s.pz)) + (s.balloon ? 0 : 14), c: 'sitio', html: icon(s.balloon ? 'balloon' : id === 'pueblo' ? 'flag' : 'map') }); }
     for (const e of EVENTS) add({ t: 'ev', id: e.id, name: e.name, x: e.x, z: e.z, y: e.y + 10, c: 'ev', e, html: `${disc(e.dif, e.sport)}<span class="mk-s"></span>` });
     this.me = el(`<div class="mk-yo" aria-hidden="true">${icon('up')}</div>`); this.mk.append(this.me);
@@ -40,17 +41,31 @@ export class Mapa {
     const P = new Map(), G = this.G; let d0 = 0, a0 = 0, turn = false;
     p.addEventListener('pointerdown', (e) => { P.set(e.pointerId, [dedoX(e), dedoY(e)]); this.moved = false; this.mv = 0; turn = e.button === 2 || e.ctrlKey; try { p.setPointerCapture(e.pointerId); } catch { /* sin captura */ } if (P.size === 2) { const [a, b] = [...P.values()]; d0 = Math.hypot(a[0] - b[0], a[1] - b[1]); a0 = Math.atan2(b[1] - a[1], b[0] - a[0]); } });
     p.addEventListener('pointermove', (e) => {
-      const o = P.get(e.pointerId); if (!o) return; const dx = dedoX(e) - o[0], dy = dedoY(e) - o[1]; o[0] = dedoX(e); o[1] = dedoY(e); this.mv += Math.abs(dx) + Math.abs(dy); if (this.mv > 6) this.moved = true;
+      const o = P.get(e.pointerId); if (!o) return; const dx = dedoX(e) - o[0], dy = dedoY(e) - o[1]; o[0] = dedoX(e); o[1] = dedoY(e); this.mv += Math.abs(dx) + Math.abs(dy); if (this.mv > 10) this.moved = true;
       if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), n = Math.atan2(b[1] - a[1], b[0] - a[0]); G.map.D = clamp(G.map.D * (d0 / Math.max(20, d)), 260, 5200); G.map.Y += n - a0; d0 = d; a0 = n; G.mapDrag(dx / 2, dy / 2); } else if (turn) G.mapTurn(dx, dy); else G.mapDrag(dx, dy);
     });
-    const up = (e) => { P.delete(e.pointerId); if (!this.moved && P.size === 0 && this.sel) this.back(); setTimeout(() => (this.moved = false), 0); };
+    const up = (e) => { P.delete(e.pointerId); if (!this.moved && P.size === 0) { if (this.sel) this.back(); else if (e.button !== 2) this.clava((dedoX(e) / VP.w) * 2 - 1, 1 - (dedoY(e) / VP.h) * 2); } setTimeout(() => (this.moved = false), 0); };
     p.addEventListener('pointerup', up); p.addEventListener('pointercancel', (e) => P.delete(e.pointerId)); p.addEventListener('contextmenu', (e) => e.preventDefault());
     this.root.addEventListener('wheel', (e) => { if (e.target.closest('.m-lado')) return; e.preventDefault(); G.map.D = clamp(G.map.D * (1 + Math.sign(e.deltaY) * 0.12), 260, 5200); }, { passive: false });
   }
+  /** Pone una marca en el punto de la montaña que hay bajo el dedo (o la mira) y enseña su ficha. */
+  clava(x, y) { const G = this.G, p = G.marcas.toca(G.camera, x, y); if (!p) return; const m = G.marcas.pon(p.x, p.z); this._marcas(); this.pick(this.items.find((i) => i.m === m), false); }
+  /** Los botones de las marcas, al día con las que hay. */
+  _marcas() {
+    const G = this.G; this.items = this.items.filter((o) => { if (o.t !== 'marca') return true; o.b.remove(); return false; });
+    for (const m of G.marcas.L) this.add({ t: 'marca', id: G.marcas.id(m), m, name: G.marcas.nombre(m), x: m.x, z: m.z, y: G.hf.base(m.x, m.z) + 4, c: 'marca', html: `<i class="pin" style="--c:${COLOR[m.k]}"><span>${m.k + 1}</span></i>` });
+  }
+  _fMarca(o) {
+    const G = this.G, m = o.m, p = G.player.r.p, y = G.hf.base(m.x, m.z), sig = this.ui.target === o.id, dy = Math.round(y - p.y); let de = null, bd = 1e9;
+    for (const id in G.spots) { const s = G.spots[id]; if (!G.known(id) || s.balloon) continue; const h = G.hf.base(s.px, s.pz), k = Math.hypot(s.px - m.x, s.pz - m.z) + Math.max(0, y + 15 - h) * 8; if (k < bd) { bd = k; de = [id, s, Math.hypot(s.px - m.x, s.pz - m.z)]; } }
+    this.ficha.innerHTML = `<button type="button" class="atras" id="f-atras">${icon('back')} Todas las pruebas</button><div class="f-cab"><i class="pin gr" style="--c:${COLOR[m.k]}"><span>${m.k + 1}</span></i><div><h2>${o.name}</h2><p>${num(y)} m de altitud</p></div></div><p class="f-d">A ${dist(Math.hypot(m.x - p.x, m.z - p.z))} de ti, ${Math.abs(dy) < 15 ? 'a tu altura' : `${num(Math.abs(dy))} m más ${dy > 0 ? 'arriba' : 'abajo'}`}. ${sig ? 'La verás en pantalla hasta que llegues.' : ''}</p><button type="button" class="senal pri" id="f-ir"><span>${sig ? 'Ir hacia allí' : 'Seguir esta marca'}</span></button>${de ? `<button type="button" class="bt" id="f-cerca">${icon('map')} Salir desde ${esc(de[1].name)} (a ${dist(de[2])})</button>` : ''}<button type="button" class="bt" id="f-quita">${icon('close')} Quitar la marca</button>`;
+    $('#f-ir', this.ficha).addEventListener('click', () => { if (sig) G.closeMap(); else { this.ui.target = o.id; this.pick(o, false); } }); $('#f-cerca', this.ficha)?.addEventListener('click', () => { this.ui.target = o.id; G.travel(de[0]); }); $('#f-quita', this.ficha).addEventListener('click', () => { G.marcas.quita(m); this.back(); this._marcas(); G.audio.tick?.(); });
+  }
   open(sel) {
+    this._marcas();
     const G = this.G, S = G.save; txt(this.res, `${S.stars} de ${EVENTS.length * 3} estrellas · ${S.d.places.length} de ${Object.keys(G.spots).length} sitios · ${S.d.bells.length} de ${G.amb.bells.length} cencerros`);
     for (const o of this.items) { if (o.t === 'ev') { const ok = G.unlocked(o.e), s = S.d.stars[o.id]; cls(o.b, 'cerrado', !ok); html($('.mk-s', o.b), ok ? (s ? stars(s) : '') : `${icon('lock')}${o.e.star}`); cls(o.b, 'nuevo', ok && !s); } else { const k = G.known(o.id); cls(o.b, 'cerrado', !k); txt($('.mk-t', o.b), k ? o.name : 'Sin descubrir'); } }
-    this.list(); this.sel = null; show(this.ficha, false); show(this.lista, true); txt(this.ayuda, G.input.device === 'touch' ? 'Arrastra para moverte, pellizca para acercarte' : G.input.device === 'pad' ? 'Palancas para moverte y girar, A para elegir' : 'Arrastra o WASD para moverte, rueda para acercarte, botón derecho para girar');
+    this.list(); this.sel = null; show(this.ficha, false); show(this.lista, true); txt(this.ayuda, G.input.device === 'touch' ? 'Toca la montaña para poner una marca' : G.input.device === 'pad' ? 'Palancas para moverte y girar, A para elegir o poner una marca' : 'Pulsa en la montaña para poner una marca. Arrastra para moverte, rueda para acercarte');
     this._hueco(); if (sel) { const o = this.items.find((i) => i.t === 'ev' && i.id === sel); if (o) this.pick(o); }
   }
   /** Lo que hay que correr la imagen (en partes de la pantalla) para que lo elegido quede en medio de lo que el panel deja libre. */
@@ -63,7 +78,7 @@ export class Mapa {
   }
   pick(o, fly = true) {
     const G = this.G, M = G.map; this.sel = o; G.audio.tick?.(); if (fly) { M.x = clamp(o.x, -3900, 3900); M.z = clamp(o.z, -3900, 3900); M.D = Math.min(M.D, o.t === 'ev' ? 1150 : 1300); }
-    if (o.t === 'ev') {
+    if (o.t === 'marca') this._fMarca(o); else if (o.t === 'ev') {
       const e = o.e, ok = G.unlocked(e), s = G.save.d.stars[e.id] || [], b = G.save.d.best[e.id];
       this.ficha.innerHTML = `<button type="button" class="atras" id="f-atras">${icon('back')} Todas las pruebas</button><div class="f-cab">${disc(e.dif, e.sport, 'gr')}<div><h2>${esc(e.name)}</h2><p>${esc(legsText(e))} · ${DIF[e.dif]}</p></div></div><p class="f-d">${esc(e.desc)}</p><ul class="metas">${e.goals.map((g, i) => `<li class="${s[i] ? 'on' : ''}">${icon('star')}<span>${goalText(g, e)}</span></li>`).join('')}</ul>${b !== undefined ? `<p class="f-r">Tu mejor marca: <b>${bestText(e, b)}</b></p>` : ''}${ok ? `<button type="button" class="senal pri" id="f-ir"><span>Empezar</span></button>` : `<p class="f-c">${icon('lock')} Te faltan ${e.star - G.save.stars} estrellas para abrirla.</p>`}`;
       $('#f-ir', this.ficha)?.addEventListener('click', () => G.startEvent(e.id));
@@ -75,7 +90,7 @@ export class Mapa {
   }
   back() { this.sel = null; show(this.ficha, false); show(this.lista, true); for (const i of this.items) cls(i.b, 'sel', false); }
   /** Tecla de acción: abre lo que haya bajo la mira, o arranca la ficha abierta. */
-  use() { const b = this.sel && $('#f-ir', this.ficha); if (b) { b.click(); return; } const o = this.near; if (o) this.pick(o, true); }
+  use() { const b = this.sel && $('#f-ir', this.ficha); if (b) { b.click(); return; } const o = this.near; if (o) this.pick(o, true); else this.clava(-this.fx * 2, this.fy * 2); }
   update(dt) {
     const G = this.G, c = G.camera, W = VP.w, H = VP.h, L = [], far = G.map.d; let best = null, bd = 90; const I = G.input; if (I.hit('use') || I.hit('jump')) this.use(); if (I.hit('g2') || I.hit('back')) { if (this.sel) this.back(); else G.closeMap(); }
     const R = (this.box ||= []); if (!((this.fr = (this.fr || 0) + 1) % 12) || !R.length) { R.length = 0; this._hueco(); for (const n of [this.side, $('.m-top', this.root), $('.m-pie', this.root)]) { const r = caja(n); if (r.width) R.push([r.left - 26, r.top < 60 ? -99 : r.top - 26, r.right + 26, r.bottom > H - 60 ? H + 99 : r.bottom + 34]); } } // nada de marcas bajo los paneles
@@ -85,7 +100,7 @@ export class Mapa {
     }
     // Se apartan unos de otros para que siempre se puedan pulsar.
     const D = W < 620 ? 40 : 46; for (const o of L) { o.x1 = o.px; o.y1 = o.py; } for (let k = 0; k < 4; k++) for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; let dx = b.x1 - a.x1, dy = b.y1 - a.y1; const d = Math.hypot(dx, dy); if (d >= D) continue; if (d < 0.5) { dx = Math.cos(i * 2.4); dy = Math.sin(i * 2.4); } else { dx /= d; dy /= d; } const m = (D - d) * 0.5; a.x1 -= dx * m; a.y1 -= dy * m; b.x1 += dx * m; b.y1 += dy * m; }
-    const q = Math.min(1, dt * 14); for (const o of L) { const ox = o.x1 - o.px, oy = o.y1 - o.py; o.sx += (ox - o.sx) * q; o.sy += (oy - o.sy) * q; const x = o.px + o.sx, y = o.py + o.sy; show(o.b, true); o.b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; o.b.style.zIndex = String(1000 - Math.round(o.z1 * 900) + (o.t === 'ev' ? 50 : 0)); const d = Math.hypot(x - cx + (I.device === 'pad' ? 0 : 0), y - cy); if (d < bd) { bd = d; best = o; } }
+    const q = Math.min(1, dt * 14); for (const o of L) { const ox = o.x1 - o.px, oy = o.y1 - o.py; o.sx += (ox - o.sx) * q; o.sy += (oy - o.sy) * q; const x = o.px + o.sx, y = o.py + o.sy; show(o.b, true); o.b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; o.b.style.zIndex = String(1000 - Math.round(o.z1 * 900) + (o.t === 'ev' ? 50 : o.t === 'marca' ? 400 : 0)); const d = Math.hypot(x - cx + (I.device === 'pad' ? 0 : 0), y - cy); if (d < bd) { bd = d; best = o; } }
     if (this.sel) best = null; if (this.near !== best) { if (this.near) cls(this.near.b, 'cerca', false); this.near = best; if (best) cls(best.b, 'cerca', true); }
     const p = G.player.r; v.copy(p.p).y += 6; v.project(c); if (v.z < 1) { this.me.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((0.5 - v.y * 0.5) * H).toFixed(1)}px) rotate(${(-(p.yaw - G.map.yaw)).toFixed(2)}rad)`; show(this.me, true); } else show(this.me, false);
   }

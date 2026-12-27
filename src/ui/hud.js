@@ -7,6 +7,7 @@ import { LABEL } from '../game/input.js';
 import { Save } from '../game/save.js';
 import { el, $, txt, html, sty, cls, show, esc, pulse, num, dec, clock, dist } from './dom.js';
 import { icon, disc } from './icons.js';
+import { COLOR } from '../game/marcas.js';
 import { VP } from '../core/pantalla.js';
 
 const v = new Vector3(), CARD = ['N', 'NO', 'O', 'SO', 'S', 'SE', 'E', 'NE'];
@@ -36,14 +37,14 @@ export class Hud {
       <div class="h-truco" id="h-truco" aria-live="polite"><p class="tk-n" id="tk-n"></p><p class="tk-p" id="tk-p"></p><p class="tk-c" id="tk-c"></p></div>
       <p class="h-cal" id="h-cal" aria-hidden="true"></p>
       <button class="h-usar" id="h-usar" type="button" hidden></button>
-      <div class="h-mk" id="h-mk" aria-hidden="true" hidden><svg viewBox="0 0 40 40"><path d="M6 9 20 25 34 9v9L20 34 6 18z"/></svg><b></b></div>
+      <div class="h-mk" id="h-mk" aria-hidden="true" hidden><svg viewBox="0 0 40 40"><path d="M6 9 20 25 34 9v9L20 34 6 18z"/></svg><b></b></div>${COLOR.map((c, i) => `<div class="h-pin" style="--c:${c}" aria-hidden="true" hidden><i>${i + 1}</i><b></b></div>`).join('')}
       <p class="h-rew" id="h-rew" hidden>${icon('rewind')} Rebobinando</p>
       <div class="h-spy" id="h-spy" aria-hidden="true" hidden><span></span></div>
       <div class="h-tip panel" id="h-tip" role="status" hidden></div>
     </div>`);
     ui.root.append(this.root); const q = (id) => $('#' + id, this.root);
     this.e = { comp: q('h-comp'), ev: $('.h-ev', this.root), libre: $('.h-libre', this.root), disc: q('h-disc'), name: q('h-name'), body: q('h-body'), sitio: q('h-sitio'), hora: q('h-hora'), tiempo: q('h-tiempo'), est: q('h-est'), niv: q('h-niv'), xp: q('h-xp'), rank: q('h-rank'), ruta: q('h-ruta'), dep: q('h-dep'), v: q('h-v'), alt: q('h-alt'), vz: q('h-vz'), imp: q('h-imp'), impt: q('h-impt'), fuel: q('h-fuel'), stab: q('h-stab'), salto: q('h-salto'), truco: q('h-truco'), n: q('tk-n'), p: q('tk-p'), c: q('tk-c'), cal: q('h-cal'), usar: q('h-usar'), mk: q('h-mk'), rew: q('h-rew'), spy: q('h-spy'), tip: q('h-tip') };
-    this.cx = this.e.comp.getContext('2d'); this.mkT = $('b', this.e.mk); this.mkS = $('svg', this.e.mk);
+    this.cx = this.e.comp.getContext('2d'); this.mkT = $('b', this.e.mk); this.mkS = $('svg', this.e.mk); this.pins = [...this.root.querySelectorAll('.h-pin')];
     this.e.usar.addEventListener('click', () => { if (this.G.input.device !== 'kb') this.G._use(); else this.G._use(); });
     this.kind = null; this.trT = 0; this.calT = 0; this.tip = null; this.dt = 0; this.sinB = 0; this.cw = 0; this.yB = NaN;
     new ResizeObserver(([x]) => { this.cw = x.contentRect.width; this.ch = x.contentRect.height; this.yB = NaN; this._compass(); }).observe(this.e.comp); // preguntar la medida en cada fotograma obliga a maquetar a destiempo
@@ -103,7 +104,7 @@ export class Hud {
     const { G, e: E } = this, S = G.state, on = (S === 'free' || S === 'event') && G.save.d.cfg.hud && !G.binoc, r = G.player.r; show(this.root, on || (G.binoc && S === 'free')); cls(this.root, 'bino', G.binoc && !G.run); if (this.root.hidden) return;
     // Lo escrito se repasa unas quince veces por segundo, todo en el mismo fotograma; la flecha, en todos; la brújula, en los que quedan libres.
     const R = G.run, dev = this.dev, intro = R && R.state === 'intro', toca = (this.dt += dt) > 0.048 || S !== this.S0 || R !== this.R0 || intro !== this.I0;
-    this._marker(R && !intro ? R.marker() : this.ui.target ? this.ui.targetPos() : null, toca); this.sinB++; if (!toca) { if (this.sinB > 1) this._compass(); return; } if (this.sinB > 2) this._compass();
+    this._marker(R && !intro ? R.marker() : this.ui.target ? this.ui.targetPos() : null, toca); this._pines(!R && !G.rewOn, toca); this.sinB++; if (!toca) { if (this.sinB > 1) this._compass(); return; } if (this.sinB > 2) this._compass();
     dt = this.dt; this.dt = 0; this.S0 = S; this.R0 = R; this.I0 = intro; this.t += dt; this.slow -= dt;
     cls(this.root, 'quieto', intro || (R && R.state === 'end'));
     show(E.ev, !!R && !intro); show(E.libre, !R); if (!R) { show(E.rank, false); show(E.ruta, false); } else if (!intro) this._event(R.hud());
@@ -119,7 +120,7 @@ export class Hud {
     // Acción contextual
     const c = G.ctx, u = c && !(c.soft && dev !== 'touch' && this.seenSoft?.[c.k] > 6); if (c?.soft && u) { (this.seenSoft ||= {})[c.k] = (this.seenSoft[c.k] || 0) + dt; }
     show(E.usar, !!u && !G.binoc); if (u) { html(E.usar, c.k === 'lock' ? `${icon('lock')}<span>${esc(c.text)}</span>` : `${dev === 'touch' ? '' : key('use', dev)}<span>${esc(c.text)}</span>`); cls(E.usar, 'no', c.k === 'lock'); cls(E.usar, 'ev', c.k === 'ev'); E.usar.disabled = c.k === 'lock'; }
-    if (G.binoc) { const s = G.spy; show(E.spy, true); txt(E.spy.firstElementChild, s ? `${s[1].name} · ${dist(s[2])}` : 'Busca sitios nuevos con el ratón'); cls(E.spy, 'on', !!s); } else show(E.spy, false);
+    if (G.binoc) { const s = G.spy; show(E.spy, true); txt(E.spy.firstElementChild, s ? `${s[1].name} · ${dist(s[2])}` : dev === 'kb' ? 'Busca sitios nuevos con el ratón · E pone una marca' : 'Busca sitios nuevos'); cls(E.spy, 'on', !!s); } else show(E.spy, false);
     if (this.slow <= 0) {
       this.slow = 0.24; const s = G.save, L = Save.levelOf(s.d.xp); if (!R) {
         let near = null, bd = 520; for (const id in G.spots) { const o = G.spots[id], d = Math.min(Math.hypot(o.px - r.p.x, o.pz - r.p.z), Math.hypot(o.x - r.p.x, o.z - r.p.z)); if (d < bd && !o.balloon) { bd = d; near = o; } } txt(E.sitio, near ? near.name : 'Valle de Valdenieve'); const h = G.light.hour; txt(E.hora, `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`); txt(E.tiempo, WEATHER[G.light.weather] || ''); txt(E.est, s.stars); txt(E.niv, L.n); sty(E.xp, '--k', L.k.toFixed(3));
@@ -128,9 +129,16 @@ export class Hud {
   }
   /** Flecha hacia el siguiente objetivo; si queda fuera de cuadro se pega al borde. */
   _marker(m, toca) {
-    const E = this.e.mk; if (!m || this.G.rewOn) { show(E, false); return; } const c = this.G.camera, W = VP.w, H = VP.h, p = this.G.player.r.p, d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); v.set(m.x, m.y, m.z).project(c); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -Math.abs(y) - 0.4; }
+    const E = this.e.mk; if (!m || this.G.rewOn) { show(E, false); return; } sty(E, '--c', m.col || '#ffcc00'); const c = this.G.camera, W = VP.w, H = VP.h, p = this.G.player.r.p, d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z); v.set(m.x, m.y, m.z).project(c); const behind = v.z > 1; let x = v.x, y = v.y; if (behind) { x = -x; y = -Math.abs(y) - 0.4; }
     const lx = 1 - 74 / W, ly = 1 - 150 / H, out = behind || Math.abs(x) > lx || Math.abs(y) > ly; let a = 0; if (out) { const k = Math.min(lx / Math.max(1e-3, Math.abs(x)), ly / Math.max(1e-3, Math.abs(y))); a = Math.atan2(-y * H, x * W) - Math.PI / 2; x *= k; y *= k; }
     show(E, d > 7); const X = (x * 0.5 + 0.5) * W, Y = (0.5 - y * 0.5) * H; E.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; this.mkS.style.transform = out ? `rotate(${a.toFixed(2)}rad)` : ''; if (toca) txt(this.mkT, m.label ? `${m.label} · ${dist(d)}` : dist(d)); cls(E, 'fin', m.fin);
+  }
+  /** Las demás marcas, más discretas: solo se ven si caen dentro del cuadro. */
+  _pines(on, toca) {
+    const G = this.G, L = G.marcas.L, W = VP.w, H = VP.h, p = G.player.r.p; for (let k = 0; k < this.pins.length; k++) {
+      const n = this.pins[k], m = on ? L.find((q) => q.k === k) : null; if (!m || G.marcas.id(m) === this.ui.target) { show(n, false); continue; } const y = G.hf.base(m.x, m.z) + 5; v.set(m.x, y, m.z).project(G.camera); const ve = v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.84; show(n, ve); if (!ve) continue;
+      n.style.transform = `translate(${((v.x * 0.5 + 0.5) * W).toFixed(1)}px,${((0.5 - v.y * 0.5) * H).toFixed(1)}px)`; if (toca) txt(n.lastChild, dist(Math.hypot(m.x - p.x, y - p.y, m.z - p.z)));
+    }
   }
   /** Brújula con las pruebas y sitios cercanos. */
   _compass() {
@@ -143,6 +151,6 @@ export class Hud {
     for (let q = 0; q < 2; q++) { g.font = `italic 800 ${q ? 14 : 19}px "Barlow Condensed", sans-serif`; for (let i = q; i < 8; i += 2) { const x = X(Math.PI + i * Math.PI / 4); if (x < 4 || x > w - 4) continue; g.globalAlpha = fade(x); g.fillStyle = i ? '#fff' : '#ffcc00'; g.fillText(CARD[i], x, 10); } }
     const p = this.G.player.r.p, dot = (x, z, col, s, tri) => { const q = X(Math.atan2(x - p.x, z - p.z)); if (q < 4 || q > w - 4) return; g.globalAlpha = fade(q); g.fillStyle = col; g.beginPath(); if (tri) { g.moveTo(q - 6, 21); g.lineTo(q + 6, 21); g.lineTo(q, 29); } else g.arc(q, 25, s, 0, 7); g.fill(); g.lineWidth = 1.5; g.strokeStyle = '#0d1420'; g.stroke(); };
     if (!this.G.run) { for (const e of EVENTS) { const d = Math.hypot(e.x - p.x, e.z - p.z); if (d < 1500 && d > 20 && this.G.unlocked(e)) dot(e.x, e.z, { verde: '#1f9d4d', azul: '#1c6fd0', roja: '#d8232a', negra: '#14171c' }[e.dif], 4.5); } for (const b of this.G.amb.bells) if (b.on && Math.hypot(b.x - p.x, b.z - p.z) < 240) dot(b.x, b.z, '#ffcc00', 3.4); }
-    const m = this.G.run ? this.G.run.marker() : this.ui.target ? this.ui.targetPos() : null; if (m) dot(m.x, m.z, '#ffcc00', 5, true); g.globalAlpha = 1;
+    const m = this.G.run ? this.G.run.marker() : this.ui.target ? this.ui.targetPos() : null; if (!this.G.run) for (const q of this.G.marcas.L) if (this.G.marcas.id(q) !== this.ui.target) dot(q.x, q.z, COLOR[q.k], 5, true); if (m) dot(m.x, m.z, m.col || '#ffcc00', 5, true); g.globalAlpha = 1;
   }
 }
