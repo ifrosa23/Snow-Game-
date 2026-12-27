@@ -74,35 +74,35 @@ export class Fx {
     const lean = r.lean, al = Math.abs(lean), sk = Math.abs(r.skid), sx = Math.sin(r.yaw), cx = Math.cos(r.yaw), out = al > 0.05 ? Math.sign(lean) : sk > 0.2 ? -Math.sign(r.skid) : 0; // el chorro sale hacia fuera del giro (izquierda si se inclina a la derecha)
     const carve = smooth(0.12, 0.7, al) * smooth(5, 16, sp), eng = r.S.engine ? 0.8 * Math.max(0, r.in.fwd) * (1 + 1.6 * r.pat) : 0;
     const k = snow * (carve * 0.8 + sk * 1.3 + pow * smooth(6, 22, sp) * 0.75 + eng + smooth(18, 38, sp) * 0.18);
-    const C = s.trail, n = r.n;
+    const C = s.trail, n = r.n, pala = r.sport === 'board' ? 0.62 : r.sport === 'ski' ? 0.75 : 0.3, cv = 1 - 0.8 * sk; let la = 0, lx = 0, lz = 0; const canto = () => { la = 2 * S() * sk; lx = cx * la * pala + sx * 0.4 * sk; lz = -sx * la * pala + cx * 0.4 * sk; }; // atravesadas, las tablas levantan la nieve a todo lo largo y la tiran hacia delante
     // Polvo en suspensión
     o.acc += dt * k * (26 + sp * 2.6) * d * pt.k;
     while (o.acc > 1) {
-      o.acc--;
-      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : -0.2 - R() * 0.4, side = out * (carve * 0.32 + sk * (0.06 + 0.40 * R())) * sp, fw = sp * (sk > 0.3 ? 0.66 + 0.34 * R() : 0.3 + R() * 0.2), q = sp * 0.05; // en una frenada el abanico sale por delante, ladera abajo
-      pt.emit(P.POLVO, p.x + sx * b + S() * 0.2, p.y + 0.08, p.z + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.9 + sp * (0.08 + sk * 0.15 + carve * 0.09 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.16 + R() * 0.20 + pow * 0.14 + sk * 0.12, 0.6 + R() * (0.7 + pow * 0.9), 0.45 + 0.5 * Math.min(1, k));
+      o.acc--; canto();
+      const p = C[R() < 0.5 ? 0 : 1], b = r.S.engine ? -0.7 : (-0.2 - R() * 0.4) * cv, side = (out * (carve * 0.32 * cv + sk * 0.10 * R()) + la * 0.10) * sp, fw = sp * lerp(0.3 + R() * 0.2, 1.15 + 0.45 * R(), sk), q = sp * 0.05; // en una frenada el abanico sale por delante, ladera abajo
+      pt.emit(P.POLVO, p.x + lx + sx * b + S() * 0.2, p.y + 0.08, p.z + lz + cx * b + S() * 0.2, sx * fw + cx * side + S() * q * 2, 0.5 + R() * (0.9 + sp * (0.08 + sk * 0.02 + carve * 0.09 + eng * 0.12)), cx * fw - sx * side + S() * q * 2, 0.16 + R() * 0.20 + pow * 0.14 + sk * 0.12, 0.6 + R() * (0.7 + pow * 0.9), 0.45 + 0.5 * Math.min(1, k));
     }
     // Cola: unas pocas bocanadas grandes que se quedan flotando detrás y dan cuerpo a la nube
     o.ac5 = (o.ac5 || 0) + dt * snow * (carve * 0.7 + sk * 1.1 + pow * smooth(8, 22, sp) * 0.9 + eng * 0.5) * 9 * d * pt.k * smooth(5, 14, sp);
     while (o.ac5 > 1) {
-      o.ac5--;
-      const p = C[R() < 0.5 ? 0 : 1], b = -0.7 - R() * 0.6, side = out * (carve * 0.22 + sk * 0.12) * sp, fw = sp * (0.25 + R() * 0.25);
-      pt.emit(P.POLVO, p.x + sx * b + S() * 0.3, p.y + 0.15 + R() * 0.2, p.z + cx * b + S() * 0.3, sx * fw + cx * side + S() * 1.2, 0.9 + R() * (0.8 + sp * 0.05), cx * fw - sx * side + S() * 1.2, 0.30 + R() * 0.16 + pow * 0.10, 1.3 + R() * (0.7 + pow * 0.6), 0.55 + 0.3 * pow);
+      o.ac5--; canto();
+      const p = C[R() < 0.5 ? 0 : 1], b = -0.7 - R() * 0.6, side = (out * carve * 0.22 * cv + la * 0.16) * sp, fw = sp * lerp(0.25 + R() * 0.25, 1.1 + 0.4 * R(), sk);
+      pt.emit(P.POLVO, p.x + lx + sx * b + S() * 0.3, p.y + 0.15 + R() * 0.2, p.z + lz + cx * b + S() * 0.3, sx * fw + cx * side + S() * 1.2, 0.9 + R() * (0.8 + sp * 0.05), cx * fw - sx * side + S() * 1.2, 0.30 + R() * 0.16 + pow * 0.10, 1.3 + R() * (0.7 + pow * 0.6), 0.55 + 0.3 * pow);
     }
     // Granos y terrones
     o.ac2 += dt * snow * (carve * 1.2 + sk * 2.4 + eng * 1.6 + pow * smooth(10, 25, sp) * 0.5) * (34 + sp * 6) * d * pt.k * (me ? 1 : 0.4);
     while (o.ac2 > 1) {
-      o.ac2--;
-      const p = C[R() < 0.5 ? 0 : 1], side = out * (0.18 + R() * 0.4) * sp * (0.5 + carve), fw = sp * (0.45 + R() * 0.4) * (r.S.engine ? -0.1 : 1);
-      pt.emit(P.GRANO, p.x + S() * 0.25, p.y + 0.05, p.z + S() * 0.25, sx * fw + cx * side + S() * 1.5, 0.8 + R() * (1.2 + sp * (0.11 + sk * 0.12)), cx * fw - sx * side + S() * 1.5, 0.0035 + R() * R() * R() * 0.011, 0.35 + R() * 0.6, 0.55 + R() * 0.45);
+      o.ac2--; canto();
+      const p = C[R() < 0.5 ? 0 : 1], side = (out * (0.18 + R() * 0.4) * (0.5 + carve) * cv + la * 0.18) * sp, fw = sp * (0.45 + 0.75 * sk + R() * 0.4) * (r.S.engine ? -0.1 : 1);
+      pt.emit(P.GRANO, p.x + lx + S() * 0.25, p.y + 0.05, p.z + lz + S() * 0.25, sx * fw + cx * side + S() * 1.5, 0.8 + R() * (1.2 + sp * (0.11 + sk * 0.12)), cx * fw - sx * side + S() * 1.5, 0.0035 + R() * R() * R() * 0.011, 0.35 + R() * 0.6, 0.55 + R() * 0.45);
     }
     // Cortina: nieve apelmazada que sale pegada al canto, a lo largo de todo el esquí, y cae en arco
     o.ac3 = (o.ac3 || 0) + dt * snow * (carve * (1 + pow * 0.4) + sk * 1.5) * (60 + sp * 11) * d * pt.k * (me ? 1 : 0.35);
     const vx = r.v.x / sp, vz = r.v.z / sp;
     while (o.ac3 > 1) {
-      o.ac3--;
-      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = 0.5 - R() * 1.3, u = R(), side = out * (0.10 + 0.26 * u) * sp * (0.35 + carve + 0.7 * sk), fw = sp * (0.88 - (0.4 - 0.25 * Math.min(1, sk)) * u);
-      pt.emit(P.CORTINA, p.x + sx * b + S() * 0.05, p.y + 0.03, p.z + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.12 + sk * 0.17) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.065 + R() * 0.085 + pow * 0.03, 0.34 + R() * 0.48, 0.95);
+      o.ac3--; canto();
+      const p = C[R() < 0.62 ? (out > 0 ? 0 : 1) : R() < 0.5 ? 0 : 1], b = (0.5 - R() * 1.3) * cv, u = R(), side = (out * (0.10 + 0.26 * u) * (0.35 + carve) * cv + la * 0.12) * sp, fw = sp * lerp(0.88 - 0.4 * u, 1.12 + 0.4 * u, Math.min(1, sk));
+      pt.emit(P.CORTINA, p.x + lx + sx * b + S() * 0.05, p.y + 0.03, p.z + lz + cx * b + S() * 0.05, vx * fw + cx * side + S() * 0.9, 0.5 + u * sp * (0.12 + sk * 0.06) * (0.6 + R() * 0.8), vz * fw - sx * side + S() * 0.9, 0.065 + R() * 0.085 + pow * 0.03, 0.34 + R() * 0.48, 0.95);
     }
     // Terrones que el canto arranca de una ladera empinada y se van rodando
     if (this.bolas && n.y < 0.93) {

@@ -23,9 +23,9 @@ void main(){
   else if (vT == 6) { vec2 q = vec2(u, (vL.x / vE.w - 0.5) * 2.0) + r2 * 0.8; float f = 1.0 - smoothstep(0.55, 0.95, length(q)); t = b * f * (0.15 + dot(q, vec2(L, vE.y)) * (vK.w * 0.9 + 0.1)); }
   else {
     // Un canal con sus dos paredes: la del lado del sol echa su sombra dentro, la de enfrente se enciende, y fuera queda el cordón de nieve apartada.
-    float ras = vL.y, e = vT == 5 ? 0.9 : 0.22 + ras * 0.6; u += (r.x + r2.x * 0.8) * 0.30 * e; x = abs(u); g = sign(u);
-    float fon = 1.0 - smoothstep(0.50, 0.70, x), sg = L < 0.0 ? -1.0 : 1.0, al = abs(L), s = u * sg, tap = h * min(1.15, 0.30 * al * sqrt(max(0.0, 1.0 - uSol.y * uSol.y)) / max(0.10, uSol.y) + 0.10), dentro = smoothstep(0.60 - 1.2 * tap - 0.20, 0.60 - 1.2 * tap + 0.12, s) * fon, enf = smoothstep(-0.18, -0.52, s) * (1.0 - smoothstep(0.62, 0.76, x)) * al, cor = smoothstep(0.62, 0.78, x) * (1.0 - smoothstep(0.80, 1.0, x)), lado = 1.0 + g * vE.z * 1.4;
-    t = -h * (dentro * (0.30 + 0.45 * vK.w) + fon * 0.16 * (1.0 - x)) + h * enf * vK.w * (1.0 - dentro) * 0.9 + cor * b * lado * (g * L * 0.75 * vK.w + 0.06) - cor * h * 0.05;
+    float ras = vL.y, an = 1.0 / (1.0 + 4.0 * ras), e = vT == 5 ? 0.9 : 0.22 + ras * 0.12; u += (r.x + r2.x * 0.8) * 0.30 * e; x = abs(u); g = sign(u);
+    float fon = 1.0 - smoothstep(0.50 + 0.10 * ras, 0.70, x), sg = L < 0.0 ? -1.0 : 1.0, al = abs(L), s = u * sg, tap = h * min(1.15, 0.30 * al * sqrt(max(0.0, 1.0 - uSol.y * uSol.y)) / max(0.10, uSol.y) + 0.10) * an, dentro = smoothstep(0.62 - 1.2 * tap - 0.24 * an, 0.62 - 1.2 * tap + 0.10 * an, s) * fon, enf = smoothstep(-0.18, -0.52, s) * (1.0 - smoothstep(0.62, 0.76, x)) * al, cor = smoothstep(0.62, 0.78, x) * (1.0 - smoothstep(0.80, 1.0, x)), lado = 1.0 + g * vE.z * 1.4;
+    t = -h * (dentro * (0.30 + 0.45 * vK.w) * (0.15 + 0.85 * an) + fon * (0.16 + 0.10 * ras) * (1.0 - x * (1.0 - ras))) + h * enf * vK.w * (1.0 - dentro) * 0.9 + cor * b * lado * (g * L * (0.75 - 0.52 * ras) * vK.w + 0.06) - cor * h * 0.05;
     if (ras > 0.02) t += (abs(fract(u * 5.0 + r.y * 2.0) - 0.5) - 0.25) * 0.55 * ras * h * fon;
     if (vT == 1) { float z = abs(fract(vL.x * 11.0 + x * 1.4) - 0.5); t -= h * fon * 0.42 * smoothstep(0.22, 0.30, z); } else if (vT == 2) { float z = abs(fract(vL.x * 9.0) - 0.5); t -= h * fon * 0.50 * smoothstep(0.24, 0.32, z); }
   }

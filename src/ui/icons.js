@@ -33,6 +33,7 @@ const I = {
   exit: '<path d="M13 3.500H4.500v17H13M9.500 12h12M17.500 7.500 22 12l-4.500 4.500"/>',
   next: '<path d="m9.500 4.500 7.500 7.500-7.500 7.500"/>',
   up: '<path d="m12 4 7 9h-4.300v7H9.300v-7H5z" fill="currentColor"/>',
+  salto: '<path d="M12 13.500V3M7 7.800l5-5 5 5"/><path d="M2.500 20.800c4.300 0 6-4 9.500-4s5.200 4 9.500 4"/>',
   bolt: '<path d="M13.500 2 4.500 13.500h6L9.500 22l9-11.500h-6z" fill="currentColor"/>',
   check: '<path d="m4 12.800 5.300 5.300L20.500 6.500" stroke-width="3"/>',
   clock: '<circle cx="12" cy="12" r="9.300"/><path d="M12 6.500V12l3.800 2.500"/>',

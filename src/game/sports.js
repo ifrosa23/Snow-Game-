@@ -16,8 +16,8 @@ export const SPORTS = {
     push: 4, pushV: 8.5, climb: 0.3, brake: 8.5, pop: [2.4, 5.3], absorb: 15, spin: 7.9, flip: 5.6, grabs: ['Mute', 'Safety', 'Japan', 'Tail'], canto: 12.5, vuelco: 20, pierna: 0.36, sitio: 0.6, deriva: 1,
   },
   board: {
-    name: 'Snowboard', kind: 'snow', two: true, turn: 2.1, aC: 18, giro: 13.8, k: 13, slide: 6.6, resp: 11, mu: [0.036, 0.046, 0.014, 0.42], drag: 0.0058, tuck: 0.0034,
-    push: 3.2, pushV: 7, climb: 0.2, brake: 8, pop: [2.7, 5.9], absorb: 16, spin: 8.2, flip: 5.4, grabs: ['Indy', 'Melon', 'Método', 'Stalefish'], canto: 11, vuelco: 16, pierna: 0.36, sitio: 0.5, deriva: 1.1,
+    name: 'Snowboard', kind: 'snow', two: true, turn: 2.1, aC: 17, giro: 13.8, k: 13, slide: 6.6, resp: 11, mu: [0.036, 0.046, 0.014, 0.42], drag: 0.0058, tuck: 0.0034,
+    push: 3.2, pushV: 7, climb: 0.2, brake: 8, pop: [2.7, 5.9], absorb: 16, spin: 8.2, flip: 5.4, grabs: ['Indy', 'Melon', 'Método', 'Stalefish'], canto: 9.5, vuelco: 13, pierna: 0.36, sitio: 0.5, deriva: 1.1,
   },
   sled: {
     name: 'Trineo', kind: 'snow', two: false, turn: 1.7, aC: 12.5, giro: 10.5, k: 7, slide: 5.2, resp: 7, mu: [0.022, 0.058, 0.01, 0.36], drag: 0.0040, tuck: 0.0027,

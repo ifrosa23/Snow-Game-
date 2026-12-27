@@ -171,7 +171,7 @@ export class Rider {
     let sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     f.set(sy, -(n.x * sy + n.z * cy) / n.y, cy).normalize(); r.crossVectors(f, n);
     let vf = v.dot(f), vr = v.dot(r);
-    if (vf < -1.4 && S.two) { this.yaw = wrapPi(this.yaw + PI); this.sw = !this.sw; f.negate(); r.negate(); vf = -vf; vr = -vr; }
+    if (vf < -1.4 && S.two) { this.yaw = wrapPi(this.yaw + PI); this.sw = !this.sw; this.lean = -this.lean; this.leanV = -this.leanV; f.negate(); r.negate(); vf = -vf; vr = -vr; }
 
     const fwd = this.charge > 0 && I.fwd < 0 ? 0 : I.fwd, brk = Math.max(0, -fwd), tk = Math.max(0, fwd);
     const air = this.hop > 0 ? 0.35 : 1; // botes cortos: casi sin contacto, pero sin perder el control
@@ -246,9 +246,9 @@ export class Rider {
     if (sp > 3 && this.rails(0.55, 0.35, 0.12)) return;
 
     // Frenar en seco cruza las tablas; despacio basta con la cuña. Una vez parado se queda así, con los cantos clavados, hasta que se empuja, se gira o se salta.
-    if (brk > 0.3 && sp > 3.6) this.para = true; else if (tk > 0.1 || I.jump || (brk < 0.1 && (sp > 1.2 || Math.abs(I.steer) > 0.3))) this.para = false;
-    if (I.steer > 0.15) this.skidS = -1; else if (I.steer < -0.15) this.skidS = 1;
-    const sk = this.para ? Math.max(brk, 1 - smooth(0.7, 2, sp)) * (this.skidS || 1) : 0, dk = (this.apoyo > 0 ? -0.34 : 0.34) * this.der, sd = Math.abs(sk) > Math.abs(dk) ? sk : dk, ws = S.two ? 9.5 : 7;
+    if (brk > 0.3 && sp > 3.6) { if (!this.para && this.sport === 'board' && Math.abs(I.steer) < 0.3) this.skidS = Math.abs(this.lean) > 0.2 ? -Math.sign(this.lean) : this.sw ? -1 : 1; this.para = true; } else if (tk > 0.1 || I.jump || (brk < 0.1 && (sp > 1.2 || Math.abs(I.steer) > 0.3))) this.para = false;
+    if (Math.abs(I.steer) > (this.para ? 0.5 : 0.15) && Math.abs(this.skid) < (this.para ? 0.6 : 2)) this.skidS = -Math.sign(I.steer); // ya cruzado no se cambia de lado
+    const sk = this.para ? Math.max(brk, 1 - smooth(0.7, 2, sp)) * (this.skidS || 1) : 0, dk = (this.apoyo > 0 ? -0.34 : 0.34) * this.der, sd = Math.abs(sk) > Math.abs(dk) ? sk : dk, ws = S.two ? 8.2 : 7;
     this.skidV += ((sd - this.skid) * ws * ws - this.skidV * 1.9 * ws) * dt; this.skid += this.skidV * dt;
     this.yawOff -= this.yawOff * K[9];
     this._groundQ(dt);
@@ -270,7 +270,7 @@ export class Rider {
     d *= smooth(2.5, 7, sp); this.der += (d - this.der) * (d > this.der ? K[7] : lerp(K[4], K[14], su));
     const beta = Math.atan2(vr, vf > 0.5 ? vf : 0.5); this.beta = Math.abs(beta); this.apoyo = q > 1 ? sg * cabe : hace;
     let w = -((q > 1 ? sg * cabe * (1 + 0.1 * this.der) : hace) + gR) / va; // lo que gira la trayectoria…
-    const eb = -sg * this.der * (0.28 + 0.17 * brk) * S.deriva - beta, ae = Math.abs(eb) - 0.05; if (ae > 0) w += (eb < 0 ? -6 : 6) * (1 + 1.7 * su) * ae * smooth(1, 5, sp); // …y lo que se cruzan los esquís respecto a ella
+    const eb = -sg * this.der * (0.28 + 0.17 * brk) * S.deriva * (S.two ? Math.max(0, 1 - Math.abs(this.skid)) : 1) - beta, ae = Math.abs(eb) - 0.05; if (ae > 0) w += (eb < 0 ? -6 : 6) * (1 + 1.7 * su) * ae * smooth(1, 5, sp); // …y lo que se cruzan los esquís respecto a ella
     if (sp < 2.6 && S.sitio) w -= st * S.turn * S.sitio * (1 - smooth(0.3, 2.6, sp));
     this.w += (w - this.w) * K[S.resp];
     let y = this.yaw + this.w * dt; if (y > PI) y -= TAU; else if (y < -PI) y += TAU; this.yaw = y;
