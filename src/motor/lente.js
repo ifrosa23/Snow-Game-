@@ -22,7 +22,7 @@ uniform vec4 uL, uC; in highp vec2 vQ;
 float disco(vec2 q, float r, float b){ return smoothstep(r, r * (1.0 - b), length(q)); }
 void main(){
   vec2 s = uC.xy * vec2(uL.x, 1.0), q = vQ - s; float r = length(q), a = atan(q.y, q.x), f = 0.34 * exp(-r * 2.1) + 0.42 * exp(-r * 9.0), ra = pow(abs(cos(a * 3.0 + 0.4)), 60.0) * 0.5 + pow(abs(cos(a * 4.0 + 1.9)), 90.0) * 0.35 + pow(abs(cos(a * 7.0 + 0.9)), 30.0) * 0.16; f += ra * exp(-r * 3.6) * 0.55;
-  vec3 c = mix(uBrs.rgb, uLuz.rgb, 0.35) * f; vec2 e = -s; // reflejos de la lente
+  vec3 c = mix(uBrs.rgb, vec3(1.0, 0.80, 0.78), 0.62) * f; vec2 e = -s; // reflejos de la lente
   c += vec3(0.10, 0.16, 0.20) * disco(vQ - e * 0.42, 0.16, 0.25) * 0.30 + vec3(0.24, 0.12, 0.05) * disco(vQ - e * 0.78, 0.075, 0.4) * 0.34 + vec3(0.07, 0.16, 0.12) * disco(vQ + e * 0.36, 0.055, 0.5) * 0.45; float ar = length(vQ - e * 1.15); c += vec3(smoothstep(0.03, 0.0, abs(ar - 0.42)), smoothstep(0.03, 0.0, abs(ar - 0.40)), smoothstep(0.03, 0.0, abs(ar - 0.38))) * 0.035;
   sale = vec4(c * uC.z, 0.0);
 }`;
