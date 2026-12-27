@@ -56,12 +56,12 @@ void main(){
       if (cer > 0.01) { vec4 U = mix(texture(uRoca, vec2(p.x, y) / 13.0), texture(uRoca, vec2(p.y, y) / 13.0 + 0.4), lx); e += inc(U) * 0.9 * cer; alb = mix(alb, U.b, 0.55 * cer); } else { vec4 U = mix(texture(uRoca, vec2(p.x, y) / 410.0), texture(uRoca, vec2(p.y, y) / 410.0 + 0.4), lx); e = e * 0.8 + inc(U) * 1.1; alb = mix(alb, U.b, 0.45); }
       vec3 N = normalize(N0 + vec3(mix(-e.x, 0.0, lx), -e.y * 0.75, mix(0.0, -e.x, lx)) * 1.25);
       vec3 c = mix(vec3(0.115, 0.105, 0.110), vec3(0.43, 0.385, 0.345), smoothstep(0.18, 0.86, alb)) * (0.86 + 0.28 * tl);
-      float R = smoothstep(-0.10, 0.10, roq + (alb - 0.5) * 0.45), rep = smoothstep(0.60, 0.76, N.y + (0.5 - alb) * 0.42 + (ti - 0.5) * 0.35 - smoothstep(0.9, 2.2, pen) * 0.16); // repisas con nieve
+      float ro0 = roq + (alb - 0.5) * 0.45, rg = min(0.2, fwidth(ro0) * 0.8), R = smoothstep(-0.10 - rg, 0.10 + rg, ro0), re0 = N.y + (0.5 - alb) * 0.42 + (ti - 0.5) * 0.35 - smoothstep(0.9, 2.2, pen) * 0.16, rf = min(0.22, fwidth(re0) * 0.9), rep = smoothstep(0.60 - rf, 0.76 + rf, re0); // repisas con nieve
       vec3 Ns = normalize(mix(n, N, 0.35)); a = mix(a, mix(c, nieve(br), rep), R); n = normalize(mix(n, mix(N, Ns, rep), R)); k = mix(k, dia(n), R); bri *= 1.0 - R * (1.0 - rep);
     }
   }
   #endif
-  float lej = smoothstep(uCal.z * 0.55, uCal.z * 0.95, d) * smoothstep(0.18, 0.42, bos + (r.b - 0.5) * 0.5 + (r2.r - 0.5) * 0.35 + (br.x - 0.5) * 0.30); if (lej > 0.0) { vec2 T = p / 15.0 + vec2(sin(p.y * 0.021), cos(p.x * 0.017)), I = floor(T), F = fract(T); float h = azar(I), fi = (1.0 - smoothstep(0.10, 0.5, uCam.w * d / 15.0)); a = mix(a, hoja(mix(0.5, h, fi), smoothstep(0.50, 0.70, r2.g + (h - 0.5) * 0.3 * fi), 0.30 + 0.35 * step(F.x + 0.6 * F.y, 0.8) * fi + 0.12), lej * 0.94); } // y donde ya no se dibujan árboles, su color
+  float le0 = bos + (r.b - 0.5) * 0.5 + (r2.r - 0.5) * 0.35 + (br.x - 0.5) * 0.30, lf = min(0.25, fwidth(le0) * 0.7), lej = smoothstep(uCal.z * 0.55, uCal.z * 0.95, d) * smoothstep(0.18 - lf, 0.42 + lf, le0); if (lej > 0.0) { float h = texture(uNieve, vec2(p.x * 0.7 + p.y * 0.71, p.y * 0.7 - p.x * 0.71) / 173.0 + r2.rg * 0.6).b * 0.35 + r.b * 0.40 + r2.b * 0.25, ho = smoothstep(0.25, 0.75, h); a = mix(a, mix(hoja(h, 0.45 * smoothstep(0.55, 0.75, r2.g), 0.22 + 0.55 * ho), nieve(br), 0.16 * smoothstep(0.55, 0.9, ho) + 0.10 * smoothstep(1400.0, 1900.0, vP.y)), lej * 0.92); } // y donde ya no se dibujan árboles, su color
   sale = vec4(bruma(tinta(a, k * sol * uSol.w, n.y) + mix(uLuz.rgb, uBrs.rgb, 0.4) * bri * sol * uSol.w, vP) + (azar(gl_FragCoord.xy) - 0.5) / 255.0, 1.0);
 }`;
 

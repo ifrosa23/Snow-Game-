@@ -21,7 +21,7 @@ void main(){
   const int K = FALDAS * LADOS * 3 + TRONCO; int n = gl_VertexID / K, i = gl_VertexID - n * K; Arbol t = arbol(n); vec3 q = t.p - uCam.xyz; float d = length(q);
   if (d < uR.x || d >= uR.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float H = t.h * 1.16 * uR.z * (1.0 - smoothstep(0.86, 1.0, d / uCal.z)), ale = step(2.5, t.tipo), z = az(t.r * 7.0 + 1.0), z2 = az(t.r * 13.0 + 4.0), gordo = mix(0.20, 0.30, z2) * (uR.z > 1.0 ? 1.30 : 1.0), g0 = t.r * TAU, niv = smoothstep(1350.0, 2000.0, t.p.y), pie = mix(0.07, 0.20, az(t.r + 3.0)); vec3 v, N;
-  float oto = max(ale, 0.9 * smoothstep(0.54, 0.76, textureLod(uRuido, t.p.xz / 700.0 + 0.3, 0.0).g + (z2 - 0.5) * 0.34));
+  float oto = max(ale, 0.42 * smoothstep(0.54, 0.76, textureLod(uRuido, t.p.xz / 700.0 + 0.3, 0.0).g + (z2 - 0.5) * 0.34));
   #if TRONCO
   if (i >= K - TRONCO) { int k = i - (K - TRONCO), c = k % 6, l = k / 6; float a = float(l + (c == 1 || c == 2 || c == 4 ? 1 : 0)) * TAU / 4.0 + g0, y = c == 2 || c == 4 || c == 5 ? pie + 0.08 : -0.06; if (c == 4) a = float(l + 1) * TAU / 4.0 + g0; vec2 e = vec2(cos(a), sin(a)); N = vec3(e.x, 0.1, e.y); v = vec3(e.x * 0.022, y, e.y * 0.022) * H; vT = vec4(0.0, a, y, 0.0); vec3 c0 = tinta(vec3(0.34, 0.21, 0.24), dia(N) * 0.6 * uSol.w, 0.0); vA = vB = bruma(c0, t.p); gl_Position = uVP * vec4(t.p + v, 1.0); return; }
   #endif
@@ -34,7 +34,7 @@ void main(){
   #endif
   vec3 P = t.p + v * H; float so2 = solar(t.p + vec3(0.0, H * 0.5, 0.0)), k = dia(N) * so2 * uSol.w, den = (c == 0 ? 0.66 : 0.84 + 0.26 * pu); // bajo la falda de arriba, más oscuro; en las puntas, más claro
   vec3 ver = hoja(z, oto, v.y * 0.80 + 0.16 * pu - (c == 0 && f < FALDAS - 1 ? 0.10 : 0.0)) * (0.97 + 0.09 * az(float(l) + F * 7.0 + t.r * 3.0)) * den; vec3 lt = tinta(ver, k, N.y);
-  { vec3 V = normalize(P - uCam.xyz); float tr = max(0.0, dot(V, uSol.xyz)); lt += uLuz.rgb * vec3(0.16, 0.15, 0.06) * tr * tr * tr * pu * so2 * uSol.w; } vA = bruma(lt * 1.10, P); // a contraluz se encienden las puntas
+  { vec3 V = normalize(P - uCam.xyz); float tr = max(0.0, dot(V, uSol.xyz)); lt += uLuz.rgb * vec3(0.10, 0.11, 0.05) * tr * tr * tr * pu * so2 * uSol.w; } vA = bruma(lt * 1.10, P); // a contraluz se encienden las puntas
   vB = bruma(tinta(vec3(0.95, 0.955, 0.99), k, N.y), P);
   float ni = mix(-0.02, 0.62, niv) + 0.62 * (az(t.r * 3.0) - 0.5) - 0.7 * ale; vT = vec4(c == 0 ? 1.0 : 1.0 - 1.0 / max(ni + 0.34 * (az(float(l) + F * 3.0 + t.r) - 0.5), 0.02), (float(l) + float(c == 2 ? 1 : 0)) * 0.21 + t.r, v.y * H * 0.13, step(0.03, ni)); // cruza el cero donde empieza la nieve
   gl_Position = uVP * vec4(P, 1.0);

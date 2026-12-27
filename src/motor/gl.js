@@ -29,7 +29,7 @@ vec3 bruma(vec3 c, vec3 p){
   return mix(tono(c), mix(uBru.rgb, uBrs.rgb, s), 1.0 - exp(-d * (uBru.w * (1.0 + 1.3 * s) + uBrs.w * b)));
 }
 /** Color de las copas. z: azar de cada árbol; o: cuánto otoño hay por aquí; y: de abajo (0) a la punta (1). */
-vec3 hoja(float z, float o, float y){ vec3 v = mix(vec3(0.10, 0.17, 0.15), vec3(0.24, 0.30, 0.19), z), t = mix(vec3(0.34, 0.23, 0.15), vec3(0.52, 0.37, 0.20), z); return mix(vec3(0.07, 0.09, 0.10), mix(v, t, o * 0.75), smoothstep(-0.12, 0.78, y)); }
+vec3 hoja(float z, float o, float y){ vec3 v = mix(vec3(0.105, 0.190, 0.170), vec3(0.20, 0.300, 0.215), z), t = mix(vec3(0.34, 0.23, 0.15), vec3(0.52, 0.37, 0.20), z); return mix(vec3(0.060, 0.095, 0.105), mix(v, t, o * 0.8), smoothstep(-0.12, 0.78, y)); }
 `;
 /** El color de la nieve: casi blanca, con rodales más y menos compactos. La usan el suelo, las sombras y todo lo que lleva nieve encima. b: los anchos; c: los de cerca. */
 export const NIEVE = /* glsl */ `

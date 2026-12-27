@@ -4,6 +4,7 @@ import { Vector3, Quaternion, Camara } from '../motor/mates.js';
 import { relieve, pistas } from '../motor/relieve.js';
 import { Suelo } from '../motor/suelo.js';
 import { Cielo } from '../motor/cielo.js';
+import { Mar } from '../motor/mar.js';
 import { Light } from '../motor/luz.js';
 import { Bosque } from '../motor/bosque.js';
 import { Matas } from '../motor/matas.js';
@@ -63,7 +64,7 @@ export class Game {
   async load(step, base = 'assets/world/') {
     if (!abre(this.canvas, true)) return false; tamano(Math.round(VP.w), Math.round(VP.h)); this.camera = new Camara(60, VP.w / VP.h, 0.3, 30000); this.reloj = 0; this.extra = []; const raiz = base.replace(/world\/$/, ''), brocha = pincel(raiz); brocha.catch(() => {});
     await step(0.05, 'Abriendo pistas'); this.quality = new Quality(this); const hf = (this.hf = await HeightField.load(base)), pide = (coste, nombre, f) => new Promise((ok) => taller.urge(coste, ok, nombre, f, hf.suelto())), siembra = pide(58, 'siembra', (d) => sowTrees(HeightField.de(d))), piel = pide(90, 'suelo', (d) => ({ ...relieve(d.q, d.masks, d.esc), pista: pistas(HeightField.de(d)) })); // en otros núcleos, mientras aquí se hace lo demás
-    await step(0.18, 'Encerando las tablas'); this.light = new Light(hf); this.sky = new Cielo(); this.matas = new Matas(); this.riders = new Riders(52); this.trails = new Trails(hf); this.parts = new Particles(); this.snow = new Snowfall(); this.est = new Estelas(); this.lente = new Lente(); this.lines = new Lineas(hf); this.fx = new Fx(this.trails, this.parts, this.est);
+    await step(0.18, 'Encerando las tablas'); this.light = new Light(hf); this.sky = new Cielo(); this.mar = new Mar(); this.matas = new Matas(); this.riders = new Riders(52); this.trails = new Trails(hf); this.parts = new Particles(); this.snow = new Snowfall(); this.est = new Estelas(); this.lente = new Lente(); this.lines = new Lineas(hf); this.fx = new Fx(this.trails, this.parts, this.est);
     await step(0.28, 'Plantando 310.000 abetos'); const S = await siembra; this.trees = new TreeIndex(S); this.bosque = new Bosque(hf, S);
     await step(0.40, 'Encendiendo las chimeneas'); this.props = new Props(hf, this.trees); this.world = new World(hf, this.trees, this.props);
     await step(0.66, 'Pisando la nieve'); this.suelo = new Suelo(hf, await piel); this._oldTracks();
@@ -336,7 +337,7 @@ export class Game {
     }
     if (this.bi) { this.bi = null; this.cam.cut(); }
     if (this.silla.on) { this.silla.camara(this.state === 'pause' ? 1e-4 : dt); return; }
-    if (live || this.state === 'pause') this.cam.update(this.state === 'pause' ? 0.0001 : dt, r, s, this.input, { portrait: VP.h > VP.w * 1.15, noFirst: this.run && this.run.state === 'end' }); void st;
+    if (live || this.state === 'pause') this.cam.update(this.state === 'pause' ? 0.0001 : dt, r, s, this.input, { portrait: VP.h > VP.w * 1.15, noFirst: this.run && this.run.state === 'end', mirador: (this.mirador = live && this.state === 'free' && !this.run && (r.mode === 'ground' || r.mode === 'foot') && r.speed < 0.7 && this.input.quieto > 7 && this.save.d.cfg.calma !== false), sol: this.light.elev > -2 && this.light.w.cloud < 0.7 ? this.light.sun : null }); void st;
   }
   _spy(dt) {
     let best = null, bd = 0.09; for (const id in this.spots) { const s = this.spots[id]; if (this.save.d.places.includes(id)) continue; v.set(s.px, s.y ?? this.hf.base(s.px, s.pz) + 20, s.pz); const d = v.distanceTo(this.camera.position); if (d > 5200 || d < 60) continue; v.project(this.camera); if (v.z > 1) continue; const e = Math.hypot(v.x * this.camera.aspect, v.y); if (e < bd * 3) { bd = e / 3; best = [id, s, d]; } } this.spy = best; if (best && this.spyId === best[0]) { this.spyT += dt; if (this.spyT > 0.75) { this.discover(best[0]); this.spyT = 0; } } else { this.spyId = best?.[0]; this.spyT = 0; }
@@ -353,7 +354,7 @@ export class Game {
   _render(dt, st) {
     if (this.blind === true) return; // solo en pruebas: simula sin dibujar (2 = todo salvo la imagen)
     const { camera: c, light: L, suelo, props, riders, bosque, trails, extra, state: S } = this, o = c.position, r = this.player.r, av = this.player.slot.av, t = (this.reloj += st), mapa = S === 'map', fuera = mapa || S === 'title';
-    L.under = L.w.sea > 0.02 ? smooth(1515, 1425, o.y) : 0; L.update(st); this.viento.update(st, L, o.x, o.z); this.eyeCut = false; { const n = this.player.slot.fp ? 0.1 : 0.3; if (c.near !== n) { c.near = n; c.updateProjectionMatrix(); } } c.updateMatrixWorld(); c.getWorldDirection(v);
+    L.under = L.w.sea > 0.02 ? smooth(1610, 1520, o.y) : 0; L.update(st); this.viento.update(st, L, o.x, o.z); this.eyeCut = false; { const n = this.player.slot.fp ? 0.1 : 0.3; if (c.near !== n) { c.near = n; c.updateProjectionMatrix(); } } c.updateMatrixWorld(); c.getWorldDirection(v);
     c.vp.toArray(marco, 0); pon('uCam', o.x, o.y, o.z, (2 * Math.tan((c.fov * Math.PI) / 360)) / M.h); suelo.prepara(c); pon('uCal', bosque.r[0], bosque.r[1], bosque.r[3], suelo.K); pon('uVer', o.x, o.y, o.z, suelo.a); { const e = c.matrixWorld.elements; pon('uDer', e[0], e[1], e[2], 0); pon('uArr', e[4], e[5], e[6], 0); }
     if (L.night > 0.05 && !fuera) { const h = av.p[3], d = v2; if (r.speed > 2) d.copy(r.v).normalize(); else d.set(Math.sin(r.yaw), 0, Math.cos(r.yaw)); d.y -= 0.12; d.normalize(); pon('uFoc', h.x, h.y + 0.15, h.z, L.night); pon('uFod', d.x, d.y, d.z, 0); } else pon('uFoc', 0, 0, 0, 0); // el frontal
     this.coladas.update(st); this.tejados.update(st); this.bolas.update(st); this.velas.update(L); riders.update(S === 'pause' || S === 'photo' ? 1e-5 : Math.max(1e-5, S === 'wardrobe' ? dt : st), this.t, c, suelo);
@@ -363,7 +364,7 @@ export class Game {
     // De delante a atrás: primero los cuerpos, luego el suelo y el cielo; encima, huellas, sombras, luces y polvo.
     empieza(); riders.pinta(); props.pinta(c, suelo); for (const x of extra) x.pinta?.(c, suelo); this.aves.pinta(c); bosque.pinta(suelo, c); this.matas.pinta(c, suelo); suelo.pinta(); this.sky.pinta(c);
     trails.pinta(); bosque.sombras(suelo, c); props.sombras(c, suelo); for (const x of extra) x.sombras?.(c, suelo); riders.sombras(); props.focos.pinta(L.luces); props.hilos.pinta(); props.focos.halos(L.luces);
-    riders.fantasmas(); this.est.pinta(); this.parts.pinta(mapa || !this.player ? 0 : c.position.distanceTo(this.player.r.p)); for (const x of extra) x.velo?.(); this.snow.pinta(); if (mapa) this.lines.pinta(this.pw / VP.w); this._destello(dt, mapa); this.lente.pinta(c.aspect, fuera ? 0 : this.esc, this.rwK);
+    if (!mapa) this.mar.pinta(L, c); riders.fantasmas(); this.est.pinta(); this.parts.pinta(mapa || !this.player ? 0 : c.position.distanceTo(this.player.r.p)); for (const x of extra) x.velo?.(); this.snow.pinta(); if (mapa) this.lines.pinta(this.pw / VP.w); this._destello(dt, mapa); this.lente.pinta(c.aspect, fuera ? 0 : this.esc, this.rwK);
     if (this.revela) { const f = this.revela; this.revela = null; f(this.canvas); } // la foto se saca del lienzo antes de que se borre
   }
 }

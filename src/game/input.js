@@ -88,6 +88,7 @@ export class Input {
     this.fwd = clamp(ky + (P ? -this.padY + this.rt - this.lt : 0) + this.ty, -1, 1);
     // Vector sin suavizar para moverse a pie respecto a la cámara
     this.vx = clamp(kx + (P ? this.padX : 0) + this.tx, -1, 1); this.vy = clamp(ky + (P ? -this.padY : 0) + this.ty, -1, 1);
+    this.quieto = this.keys.size || this.pad.size || this.touch.size || this.vx || this.vy || this.steer ? 0 : (this.quieto || 0) + dt; // segundos sin mandar nada (girar la cámara no cuenta)
     this.grab = this.down('g1') ? 1 : this.down('g2') ? 2 : this.down('g3') ? 3 : this.down('g4') ? 4 : 0;
   }
   /** Fin del fotograma: olvida las pulsaciones puntuales. */

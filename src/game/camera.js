@@ -15,9 +15,9 @@ export class Camera {
   constructor(cam, world) {
     this.c = cam; this.W = world; this.pos = V(); this.look = V(); this.yaw = 0; this.pitch = 0; this.dist = 5; this.fov = 62; this.roll = 0;
     this.mode = 0; // 0 cerca, 1 lejos, 2 primera persona
-    this.az = 0; this.el = 0; this.idle = 9; this.zoomK = 1; this.shake = 0; this.kick = 0; this.t = 0; this.back = false; this.ready = false; this.lag = V(); this.shakeK = 1; this.orbit = null; this.up = 1.5; this.slowT = 0; this.lift = 0; this.pull = 1; this.vs = this.va = 0;
+    this.az = 0; this.el = 0; this.idle = 9; this.zoomK = 1; this.shake = 0; this.kick = 0; this.t = 0; this.back = false; this.ready = false; this.lag = V(); this.shakeK = 1; this.orbit = null; this.up = 1.5; this.slowT = 0; this.lift = 0; this.pull = 1; this.vs = this.va = 0; this.mira = 0;
   }
-  cut() { this.ready = false; this.az = this.el = 0; }
+  cut() { this.ready = this.mirando = false; this.az = this.el = 0; }
   bump(k) { this.golpe?.(k); this.shake = Math.min(1.4, this.shake + k); this.kick = Math.min(1, this.kick + k * 0.6); if (this.mu) this.mu.v -= Math.min(1.5, k * 1.7); }
   /** Lo que nota quien lleva la cámara, que baja con el deportista: un muelle amortiguado recoge los baches, los aterrizajes y el traqueteo de la nieve dura; en llano, el pulso de tenerla en la mano. */
   _nota(dt, r, k) {
@@ -41,6 +41,10 @@ export class Camera {
     if (g) { const k = 1 / (2 * Math.tan((c.fov * Math.PI) / 360)); c.setViewOffset(VP.w, VP.h, (g * Math.sin(roll) * k * VP.w) / c.aspect, -g * Math.cos(roll) * k * VP.h, VP.w, VP.h); } else { if (recta !== undefined && c.view?.enabled) c.clearViewOffset(); c.updateProjectionMatrix(); }
     c.updateMatrixWorld(true);
   }
+  /** Hacia dónde merece la pena mirar desde aquí: lejos, con montaña al fondo y, si está bajo, cerca del sol. */
+  _vista(r, sol) {
+    const { hf, props: P } = this.W, y0 = r.p.y + 1.8, casa = (g) => { const x = Math.sin(g), z = Math.cos(g); let c = 0; if (P) for (let s = -7; s < 22; s += 1.5) if (P.hitBox(r.p.x + x * s, y0, r.p.z + z * s, 0.8, hb)) c += s < 0 ? 0.25 : 0.12; return c; }; let best = -9, w = this.yaw; for (let i = 0; i < 24; i++) { const g = (i / 24) * Math.PI * 2, x = Math.sin(g), z = Math.cos(g); let cer = -1, lej = -1; for (let s = 12; s < 3600; s *= 1.28) { const e = (hf.base(r.p.x + x * s, r.p.z + z * s) - y0) / s; if (s < 220) cer = Math.max(cer, e); else lej = Math.max(lej, e); } const k = -casa(g) - 0.6 * casa(g + 0.5) - 0.6 * casa(g - 0.5) - 0.4 * (casa(g + 0.9) + casa(g - 0.9)) - Math.max(0, cer + 0.04) * 5 - Math.abs(lej - 0.05) * 1.6 + (sol && sol.y > -0.03 ? 0.34 * smooth(0.5, 0.15, sol.y) * smooth(0.1, 1, x * sol.x + z * sol.z) : 0) + 0.10 * Math.cos(g - this.yaw); if (k > best) { best = k; w = g; } } return w;
+  }
   /** Altura mínima en un punto: la separación se mide en perpendicular, para que una pala muy inclinada no corte el encuadre. */
   _floor(x, z, gap) { const hf = this.W.hf; return hf.base(x, z) + gap / Math.max(0.4, hf.normal(x, z, 1.5, nn).y); }
   /** Parte del camino del jugador a la cámara que queda libre de casas. */
@@ -58,6 +62,8 @@ export class Camera {
     // Giro manual: vuelve detrás tras un rato sin tocar.
     if (Math.abs(I.camX) + Math.abs(I.camY) > 0.0005) { this.az = wrapPi(this.az + I.camX); this.el = clamp(this.el + I.camY, -0.55, 1.05); this.idle = 0; } else this.idle += dt;
     this.zoomK = clamp(this.zoomK * (1 + I.zoom * 0.09), 0.6, 2.4);
+    // Mirador: parado un rato, la cámara se abre, busca la vista y pasea despacio por ella.
+    { const m = !!o.mirador && !(this.mode === 2) && (this.mirando || this.idle > 6); if (m && !this.mirando) { this.vis = this._vista(r, o.sol); this.tm = 0; this.vaz = 0; } this.mirando = m; this.mira = this.ready ? damp(this.mira, m ? 1 : 0, m ? 0.55 : 3.2, dt) : 0; if (m && this.idle > 5) { this.tm += dt; const e = wrapPi(this.vis + Math.sin(this.tm * 0.075) * 0.55 - this.yaw - this.az), q = clamp(e * 0.5, -0.16, 0.16); this.vaz = damp(this.vaz, q, 0.8, dt); this.az = wrapPi(this.az + this.vaz * dt); this.el = damp(this.el, 0, 0.4, dt); } else this.vaz = 0; }
     if (this.idle > 1.6 && sp > 2.5 && !foot) { this.az = damp(this.az, 0, 2.4, dt); this.el = damp(this.el, 0, 2.4, dt); }
 
     // Rumbo suavizado
@@ -95,6 +101,7 @@ export class Camera {
     }
     const ancha = clamp((VP.w / VP.h - 1.78) / 0.4); // en una pantalla muy ancha, un paso más atrás para que quepan las tablas
     D *= far * this.zoomK * (o.portrait ? 1.25 : 1 + 0.06 * ancha); H *= 0.55 + 0.45 * far * this.zoomK;
+    D += this.mira * 2.1; H += this.mira * 0.55;
     this.dist = this.ready ? damp(this.dist, D, 3.2, dt) : D; this.up = this.ready ? damp(this.up, H, 3.2, dt) : H;
     // En vuelo la cámara sigue también el picado.
     const pit = fly ? clamp(Math.atan2(v.y, hs || 1), -1.1, 0.8) * (r.S.canopy ? 0.3 : 0.62) : air ? clamp(Math.atan2(v.y, hs || 1), -0.7, 0.5) * 0.35 : 0;
@@ -112,6 +119,7 @@ export class Camera {
     // En los virajes la cámara se abre hacia fuera y mira a la salida de la curva.
     this.ab = this.ready ? damp(this.ab || 0, fly || foot || M === 'crash' || back ? 0 : clamp(r.lean || 0, -1, 1) * smooth(4, 16, sp), 3.2, dt) : 0; const Rx = -Math.cos(yw), Rz = Math.sin(yw); b.x += Rx * this.ab * 0.75; b.z += Rz * this.ab * 0.75;
     if (air && !back && r.pred.T > 0.5) { a.copy(r.pred.p).sub(b).multiplyScalar(0.1 * smooth(0.5, 1.6, r.pred.T)); a.y = Math.max(a.y, -2.5); b.add(a); } // hacia la recepción; con tope, que sobre un precipicio dejaría al jugador fuera de cuadro
+    if (this.mira > 0.002) { const k = this.mira; b.x += Rx * 1.55 * k; b.z += Rz * 1.55 * k; b.y += 1.25 * k; } // quien juega queda a un lado y abajo; el paisaje, en medio
     this.accel = damp(this.accel || 0, clamp(r.accel * 0.05, -0.7, 0.9), 3, dt);
     const pos = u.copy(t).add(d).addScaledVector(a.copy(v).multiplyScalar(1 / Math.max(sp, 6)), -this.accel); pos.x -= Rx * this.ab * 0.55; pos.z -= Rz * this.ab * 0.55;
     if (back && !fly) pos.y = Math.min(pos.y, Math.max(pos.y - 5, this.W.hf.base(pos.x, pos.z) + 1.5)); // mirada atrás desde abajo: se ve lo que viene por la ladera
